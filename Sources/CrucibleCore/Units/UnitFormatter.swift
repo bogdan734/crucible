@@ -10,7 +10,9 @@ public struct UnitFormatter: Sendable {
         guard let definition = UnitCatalog.definition(for: unit), definition.dimension == q.dimension else {
             preconditionFailure("unit \(unit.id) does not match the dimension of the quantity")
         }
-        return number(definition.fromSI(q.si), digits: digits) + " " + definition.label(lang)
+        let value = number(definition.fromSI(q.si), digits: digits)
+        let label = definition.label(lang)
+        return label.isEmpty ? value : value + " " + label
     }
 
     func number(_ value: Double, digits: Int) -> String {

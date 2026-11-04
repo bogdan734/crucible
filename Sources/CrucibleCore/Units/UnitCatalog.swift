@@ -29,13 +29,14 @@ enum UnitCatalog {
         en: String, ru: String? = nil, uk: String? = nil, aliases: [String] = []
     ) -> UnitDefinition {
         let labels: [Lang: String] = [.en: en, .ru: ru ?? en, .uk: uk ?? ru ?? en]
-        let spellings = Set(labels.values).union(aliases).sorted()
+        let spellings = Set(labels.values).union(aliases).filter { !$0.isEmpty }.sorted()
         return UnitDefinition(
             symbol: UnitSymbol(id), dimension: dimension, factor: factor, offset: offset,
             labels: labels, aliases: spellings)
     }
 
     private static let all: [UnitDefinition] = [
+        unit("1", .dimensionless, 1, en: ""),
         unit("m", .length, 1, en: "m", ru: "м"),
         unit("cm", .length, 0.01, en: "cm", ru: "см"),
         unit("mm", .length, 0.001, en: "mm", ru: "мм"),

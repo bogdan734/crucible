@@ -1,0 +1,44 @@
+public struct ChoiceOption: Equatable, Sendable {
+    public let id: String
+    public let names: [Lang: [String]]
+
+    public init(id: String, names: [Lang: [String]]) {
+        self.id = id
+        self.names = names
+    }
+}
+
+/// What a parameter may hold. `hard` is enforced; `typical` only produces a warning.
+public enum ParamDomain: Sendable {
+    case number(dimension: Dimension, display: UnitSymbol, hard: ClosedRange<Double>, typical: ClosedRange<Double>)
+    case integer(ClosedRange<Int>)
+    case choice([ChoiceOption])
+    case flag
+}
+
+public enum ValueCheck: Equatable, Sendable {
+    case ok
+    case outsideTypical(typical: ClosedRange<Double>)
+    case outOfRange(allowed: ClosedRange<Double>)
+    case outOfIntegerRange(allowed: ClosedRange<Int>)
+    case unknownChoice(options: [String])
+    case typeMismatch
+}
+
+extension ParamDomain {
+    public func check(_ value: ParamValue) -> ValueCheck {
+        switch (self, value) {
+        case let (.number(_, _, hard, typical), .number(v)):
+            guard hard.contains(v) else { return .outOfRange(allowed: hard) }
+            return typical.contains(v) ? .ok : .outsideTypical(typical: typical)
+        case let (.integer(range), .integer(v)):
+            return range.contains(v) ? .ok : .outOfIntegerRange(allowed: range)
+        case let (.choice(options), .choice(id)):
+            return options.contains { $0.id == id } ? .ok : .unknownChoice(options: options.map(\.id))
+        case (.flag, .flag):
+            return .ok
+        default:
+            return .typeMismatch
+        }
+    }
+}

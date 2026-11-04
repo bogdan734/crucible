@@ -123,7 +123,7 @@
 - `UnitParserTests`: `barToPascal` «2 бар» → 200 000 Па · `metricHorsepower` «300 л.с.» → 220 649,6 Вт · `mechanicalHorsepower` «300 hp» → 223 710,0 Вт · `commaDecimal` «5,5 мм» → 0,0055 м · `celsius` «95 °C» → 368,15 K · `rpm` «3000 об/мин» → 314,159 рад/с · `bareNumberUsesDefaultUnit` «1,2» с единицей «бар» → 120 000 Па · `mismatchThrows` «300 л.с.» как длина → `.dimensionMismatch`.
 - Проверка: `scripts/check`
 
-**T0.2 Схема и реестр.** `Sources/CrucibleCore/Schema/{ParamKey,ParamDomain,ParamValue,ParameterSpec,PortSpec,ComponentSpec,ComponentRegistry,Lang,Level,SchemaError}.swift`; `enum Lang { ru, uk, en }`, `enum Level { novice, engineer, expert }`, `struct ChoiceOption { id: String; names: [Lang: [String]] }`
+**T0.2 Схема и реестр.** `Sources/CrucibleCore/Schema/{ParamKey,ParamDomain,ParamValue,ParameterSpec,PortSpec,ComponentSpec,ComponentRegistry,SchemaError}.swift`; `enum Level { novice, engineer, expert }`, `struct ChoiceOption { id: String; names: [Lang: [String]] }`
 - `enum ParamDomain: Sendable { case number(dimension: Dimension, display: UnitSymbol, hard: ClosedRange<Double>, typical: ClosedRange<Double>), integer(ClosedRange<Int>), choice([ChoiceOption]), flag }`
 - `enum ParamValue: Hashable, Codable, Sendable { case number(Double), integer(Int), choice(String), flag(Bool) }`; числа хранятся в СИ.
 - `struct ParameterSpec: Sendable { key: ParamKey; domain: ParamDomain; defaultValue: ParamValue; names: [Lang: [String]]; doc: [Lang: String]; group: String; level: Level; source: String? }`

@@ -66,6 +66,11 @@ import Testing
         #expect(UnitFormatter(lang: .en).string(boost, in: "bar", digits: 4) == "1.2 bar")
     }
 
+    @Test func dimensionlessHasNoLabel() {
+        let ratio = Quantity(si: 10.5, dimension: .dimensionless)
+        #expect(UnitFormatter(lang: .ru).string(ratio, in: "1", digits: 4) == "10,5")
+    }
+
     @Test func convertsOffsetUnits() {
         let t = Quantity(si: 368.15, dimension: .temperature)
         #expect(UnitFormatter(lang: .en).string(t, in: "degC", digits: 4) == "95 °C")
