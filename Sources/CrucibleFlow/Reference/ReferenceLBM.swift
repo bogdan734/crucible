@@ -1,8 +1,6 @@
 /// A plain double-precision LBM on small periodic grids: the yardstick for the GPU kernel.
 /// Each step streams (pull, half-way bounce-back at solid cells) and then collides with Guo forcing.
 public struct ReferenceLBM {
-    public enum Collision: Sendable { case srt, trt }
-
     public let nx: Int
     public let ny: Int
     public let nz: Int
