@@ -1,0 +1,73 @@
+import Testing
+
+@testable import CrucibleCore
+
+@Suite struct UnitParserTests {
+    private func si(_ text: String, _ dimension: Dimension, default unit: UnitSymbol? = nil) throws -> Double {
+        try UnitParser.parse(text, expecting: dimension, defaultUnit: unit).si
+    }
+
+    @Test func barToPascal() throws {
+        #expect(try si("2 бар", .pressure) == 200_000)
+    }
+
+    @Test func metricHorsepower() throws {
+        #expect(abs(try si("300 л.с.", .power) - 220_649.625) < 0.01)
+    }
+
+    @Test func mechanicalHorsepower() throws {
+        #expect(abs(try si("300 hp", .power) - 223_710.0) < 1.0)
+    }
+
+    @Test func commaDecimal() throws {
+        #expect(abs(try si("5,5 мм", .length) - 0.0055) < 1e-12)
+    }
+
+    @Test func celsius() throws {
+        #expect(abs(try si("95 °C", .temperature) - 368.15) < 1e-9)
+    }
+
+    @Test func rpm() throws {
+        #expect(abs(try si("3000 об/мин", .angularVelocity) - 314.159_265) < 1e-5)
+    }
+
+    @Test func bareNumberUsesDefaultUnit() throws {
+        #expect(try si("1,2", .pressure, default: "bar") == 120_000)
+    }
+
+    @Test func mismatchThrows() {
+        #expect(throws: UnitError.dimensionMismatch(expected: .length, got: .power)) {
+            try UnitParser.parse("300 л.с.", expecting: .length, defaultUnit: nil)
+        }
+    }
+
+    @Test func emptyAndGarbageThrow() {
+        #expect(throws: UnitError.empty) {
+            try UnitParser.parse("  ", expecting: .length, defaultUnit: nil)
+        }
+        #expect(throws: UnitError.invalidNumber("бар")) {
+            try UnitParser.parse("бар", expecting: .pressure, defaultUnit: nil)
+        }
+        #expect(throws: UnitError.unknownUnit("парсек")) {
+            try UnitParser.parse("5 парсек", expecting: .length, defaultUnit: nil)
+        }
+        #expect(throws: UnitError.missingUnit(expected: .length)) {
+            try UnitParser.parse("5", expecting: .length, defaultUnit: nil)
+        }
+    }
+}
+
+@Suite struct UnitFormatterTests {
+    @Test func dropsTrailingZerosAndLocalizesLabel() {
+        let kmh = Quantity(si: 30, dimension: .velocity)
+        #expect(UnitFormatter(lang: .ru).string(kmh, in: "km/h", digits: 4) == "108 км/ч")
+        let boost = Quantity(si: 120_000, dimension: .pressure)
+        #expect(UnitFormatter(lang: .ru).string(boost, in: "bar", digits: 4) == "1,2 бар")
+        #expect(UnitFormatter(lang: .en).string(boost, in: "bar", digits: 4) == "1.2 bar")
+    }
+
+    @Test func convertsOffsetUnits() {
+        let t = Quantity(si: 368.15, dimension: .temperature)
+        #expect(UnitFormatter(lang: .en).string(t, in: "degC", digits: 4) == "95 °C")
+    }
+}

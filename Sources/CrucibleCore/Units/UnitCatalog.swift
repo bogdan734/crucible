@@ -1,0 +1,85 @@
+import Foundation
+
+/// A unit: `si = value * factor + offset`. Offsets exist only for absolute temperatures.
+struct UnitDefinition: Sendable {
+    let symbol: UnitSymbol
+    let dimension: Dimension
+    let factor: Double
+    let offset: Double
+    let labels: [Lang: String]
+    let aliases: [String]
+
+    func toSI(_ value: Double) -> Double { value * factor + offset }
+    func fromSI(_ si: Double) -> Double { (si - offset) / factor }
+    func label(_ lang: Lang) -> String { labels[lang] ?? symbol.id }
+}
+
+enum UnitCatalog {
+    static func definition(for symbol: UnitSymbol) -> UnitDefinition? { bySymbol[symbol] }
+
+    /// Exact spelling first; a case-insensitive spelling only when it names one unit.
+    static func lookup(alias: String) -> UnitDefinition? {
+        if let exact = byAlias[alias] { return exact }
+        let folded = byFoldedAlias[alias.lowercased()] ?? []
+        return folded.count == 1 ? folded[0] : nil
+    }
+
+    private static func unit(
+        _ id: String, _ dimension: Dimension, _ factor: Double, offset: Double = 0,
+        en: String, ru: String? = nil, uk: String? = nil, aliases: [String] = []
+    ) -> UnitDefinition {
+        let labels: [Lang: String] = [.en: en, .ru: ru ?? en, .uk: uk ?? ru ?? en]
+        let spellings = Set(labels.values).union(aliases).sorted()
+        return UnitDefinition(
+            symbol: UnitSymbol(id), dimension: dimension, factor: factor, offset: offset,
+            labels: labels, aliases: spellings)
+    }
+
+    private static let all: [UnitDefinition] = [
+        unit("m", .length, 1, en: "m", ru: "м"),
+        unit("cm", .length, 0.01, en: "cm", ru: "см"),
+        unit("mm", .length, 0.001, en: "mm", ru: "мм"),
+        unit("km", .length, 1000, en: "km", ru: "км"),
+        unit("um", .length, 1e-6, en: "µm", ru: "мкм", aliases: ["um"]),
+        unit("m2", .area, 1, en: "m²", ru: "м²", aliases: ["m2", "м2"]),
+        unit("m3", .volume, 1, en: "m³", ru: "м³", aliases: ["m3", "м3"]),
+        unit("L", .volume, 1e-3, en: "L", ru: "л", aliases: ["l"]),
+        unit("cm3", .volume, 1e-6, en: "cm³", ru: "см³", aliases: ["cm3", "см3", "cc"]),
+        unit("kg", .mass, 1, en: "kg", ru: "кг"),
+        unit("g", .mass, 1e-3, en: "g", ru: "г"),
+        unit("t", .mass, 1000, en: "t", ru: "т"),
+        unit("s", .time, 1, en: "s", ru: "с"),
+        unit("ms", .time, 1e-3, en: "ms", ru: "мс"),
+        unit("m/s", .velocity, 1, en: "m/s", ru: "м/с"),
+        unit("km/h", .velocity, 1 / 3.6, en: "km/h", ru: "км/ч", uk: "км/год", aliases: ["kph", "kmh"]),
+        unit("N", .force, 1, en: "N", ru: "Н"),
+        unit("kN", .force, 1000, en: "kN", ru: "кН"),
+        unit("Pa", .pressure, 1, en: "Pa", ru: "Па"),
+        unit("kPa", .pressure, 1000, en: "kPa", ru: "кПа"),
+        unit("MPa", .pressure, 1e6, en: "MPa", ru: "МПа"),
+        unit("bar", .pressure, 1e5, en: "bar", ru: "бар"),
+        unit("atm", .pressure, 101_325, en: "atm", ru: "атм"),
+        unit("psi", .pressure, 6894.757_293_168, en: "psi", ru: "psi", aliases: ["пси"]),
+        unit("J", .energy, 1, en: "J", ru: "Дж"),
+        unit("kJ", .energy, 1000, en: "kJ", ru: "кДж"),
+        unit("N*m", .torque, 1, en: "N·m", ru: "Н·м", aliases: ["N*m", "Nm", "Н*м", "Нм"]),
+        unit("W", .power, 1, en: "W", ru: "Вт"),
+        unit("kW", .power, 1000, en: "kW", ru: "кВт"),
+        unit("PS", .power, 735.498_75, en: "PS", ru: "л.с.", uk: "к.с.", aliases: ["л.с", "лс", "к.с", "кс", "ps"]),
+        unit("hp", .power, 745.699_871_582_270_2, en: "hp", aliases: ["HP", "bhp"]),
+        unit("K", .temperature, 1, en: "K", ru: "К"),
+        unit("degC", .temperature, 1, offset: 273.15, en: "°C", aliases: ["°С", "degC", "C", "С"]),
+        unit("rpm", .angularVelocity, 2 * Double.pi / 60, en: "rpm", ru: "об/мин", uk: "об/хв", aliases: ["RPM"]),
+        unit("rad/s", .angularVelocity, 1, en: "rad/s", ru: "рад/с"),
+    ]
+
+    private static let bySymbol: [UnitSymbol: UnitDefinition] =
+        Dictionary(uniqueKeysWithValues: all.map { ($0.symbol, $0) })
+
+    private static let byAlias: [String: UnitDefinition] =
+        Dictionary(uniqueKeysWithValues: all.flatMap { def in def.aliases.map { ($0, def) } })
+
+    private static let byFoldedAlias: [String: [UnitDefinition]] =
+        Dictionary(grouping: all.flatMap { def in def.aliases.map { ($0.lowercased(), def) } }, by: \.0)
+            .mapValues { pairs in Array(Set(pairs.map(\.1.symbol.id))).sorted().compactMap { bySymbol[UnitSymbol($0)] } }
+}

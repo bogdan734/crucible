@@ -1,0 +1,7 @@
+#!/bin/sh
+# Full gate; red means not done.
+# Keep it under ~2 minutes and quiet on success (CHECK_TIMEOUT raises the limit).
+set -eu
+cd "$(dirname "$0")/.."
+swift build
+swift test
