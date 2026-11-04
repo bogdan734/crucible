@@ -1,0 +1,91 @@
+import CrucibleCore
+import CrucibleGPU
+import Testing
+
+@testable import CrucibleFlow
+
+@Suite(.serialized) struct TunnelTests {
+    private let budget = GPUBudget(capBytes: 17_000_000_000)
+
+    @Test func carSizedBodyOnTheGround() throws {
+        let car = AABB(min: [0, -0.9, 0], max: [4.5, 0.9, 1.5])
+        let setup = try TunnelSizing.setup(
+            body: car, speed: 30, kinematicViscosity: 1.5e-5, soundSpeed: 340, cells: 30_000_000, budget: budget)
+        let dx = setup.units.dx
+        #expect(setup.ground)
+        #expect(1.8 * 1.5 / (Double(setup.grid.ny * setup.grid.nz) * dx * dx) <= TunnelSizing.maxBlockage)
+        #expect(car.min.x - setup.origin.x >= 3 * 1.8 - 1e-9)
+        #expect(setup.origin.x + Double(setup.grid.nx - 1) * dx - car.max.x >= 6 * 1.8 - dx)
+        #expect(abs(Double(setup.grid.cells) / 30e6 - 1) < 0.05)
+        #expect(abs(setup.units.uLattice - 30 / 340 / 3.0.squareRoot()) < 1e-12)
+    }
+
+    @Test func overBudgetThrows() {
+        let sphere = AABB(min: [-0.5, -0.5, 1], max: [0.5, 0.5, 2])
+        #expect(throws: BudgetError.self) {
+            _ = try TunnelSizing.setup(
+                body: sphere, speed: 30, kinematicViscosity: 1.5e-5, soundSpeed: 340, cells: 4_000_000,
+                budget: GPUBudget(capBytes: 1_000_000))
+        }
+    }
+
+    @Test func airAtSeaLevel() {
+        let air = Air(temperature: 288.15, pressure: 101_325)
+        #expect(abs(air.density / 1.225 - 1) < 0.001)
+        #expect(abs(air.kinematicViscosity / 1.461e-5 - 1) < 0.02)
+        #expect(abs(air.soundSpeed - 340.3) < 0.3)
+    }
+
+    @Test func starterSphereGivesFiniteDrag() async throws {
+        let simulation = TunnelSimulation(context: try GPUContext(), cells: [.look: 150_000])
+        let outcome = try await simulation.outcome(FlowKinds.starterGraph(), target: "tunnel", fidelity: .look) { _ in }
+        let cd = try #require(outcome.result.metrics["cd"])
+        #expect(cd.value.isFinite && cd.value > 0.05 && cd.value < 2, "cD \(cd.value)")
+        #expect(cd.uncertainty != nil)
+        #expect(outcome.result.series["cd"]?.isEmpty == false)
+        #expect((outcome.result.metrics["frontalArea"]?.value ?? 0) > 0.5)
+        #expect(outcome.field.rho.contains { $0 > 0 })
+    }
+
+    @Test func onlyTunnelsCanBeRun() async throws {
+        let simulation = TunnelSimulation(context: try GPUContext(), cells: [.look: 10_000])
+        await #expect(throws: TunnelError.notATunnel("body1")) {
+            _ = try await simulation.run(FlowKinds.starterGraph(), target: "body1", fidelity: .look) { _ in }
+        }
+    }
+}
+
+@Suite struct RunServiceTests {
+    private actor Counter {
+        var runs = 0
+        func hit() { runs += 1 }
+    }
+
+    private struct Fake: Simulation {
+        static let kind = "fake"
+        let version = "1"
+        let counter: Counter
+
+        func run(
+            _ graph: ModelGraph, target: ComponentID, fidelity: Fidelity, progress: @escaping @Sendable (Double) -> Void
+        ) async throws -> RunResult {
+            await counter.hit()
+            return RunResult(kind: Self.kind, fidelity: fidelity, metrics: [:], series: [:])
+        }
+    }
+
+    @Test func cachesBySameModelAndRerunsAfterAChange() async throws {
+        let service = RunService()
+        let counter = Counter()
+        let fake = Fake(counter: counter)
+        var graph = FlowKinds.starterGraph()
+        _ = try await service.run(fake, graph: graph, target: "tunnel", fidelity: .look)
+        _ = try await service.run(fake, graph: graph, target: "tunnel", fidelity: .look)
+        #expect(await counter.runs == 1)
+
+        graph = try graph.applying(.set("tunnel", "speed", .number(40)), registry: FlowKinds.registry).graph
+        _ = try await service.run(fake, graph: graph, target: "tunnel", fidelity: .look)
+        _ = try await service.run(fake, graph: graph, target: "tunnel", fidelity: .work)
+        #expect(await counter.runs == 3)
+    }
+}
