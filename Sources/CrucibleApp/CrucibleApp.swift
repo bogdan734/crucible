@@ -1,10 +1,11 @@
+import CrucibleUI
 import SwiftUI
 
 @main
 struct CrucibleApp: App {
     var body: some Scene {
-        WindowGroup {
-            Text("Crucible")
+        DocumentGroup(newDocument: { MainActor.assumeIsolated { ProjectDocument() } }) { file in
+            MainWindow(store: file.document.store)
         }
     }
 }

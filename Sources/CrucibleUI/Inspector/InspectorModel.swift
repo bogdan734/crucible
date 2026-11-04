@@ -7,7 +7,7 @@ import Observation
 public final class InspectorModel {
     public enum Control: Equatable, Sendable {
         case text(unit: String)
-        case choice([Option])
+        case choice([Option], selected: String)
         case flag(Bool)
     }
 
@@ -104,7 +104,10 @@ public final class InspectorModel {
         switch domain {
         case let .number(_, display, _, _): return .text(unit: presenter.formatter.label(for: display))
         case .integer: return .text(unit: "")
-        case let .choice(options): return .choice(options.map { Option(id: $0.id, title: presenter.title(of: $0)) })
+        case let .choice(options):
+            let selected: String
+            if case .choice(let id) = value { selected = id } else { selected = "" }
+            return .choice(options.map { Option(id: $0.id, title: presenter.title(of: $0)) }, selected: selected)
         case .flag:
             if case .flag(let on) = value { return .flag(on) }
             return .flag(false)

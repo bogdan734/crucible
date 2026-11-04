@@ -32,7 +32,7 @@ import Testing
         let shape = try row(model(), "body1", "shape")
         #expect(shape.control == .choice([
             .init(id: "sphere", title: "Сфера"), .init(id: "cylinder", title: "Цилиндр"), .init(id: "box", title: "Коробка"),
-        ]))
+        ], selected: "sphere"))
     }
 
     @Test func commitParsesUnits() throws {

@@ -48,7 +48,8 @@ public final class GPUContext: @unchecked Sendable {
         return state
     }
 
-    private func library(source: String) throws(GPUError) -> any MTLLibrary {
+    /// A library compiled once per distinct source text.
+    public func library(source: String) throws(GPUError) -> any MTLLibrary {
         if let cached = lock.withLock({ libraries[source] }) { return cached }
         let library: any MTLLibrary
         do { library = try device.makeLibrary(source: source, options: nil) } catch {
