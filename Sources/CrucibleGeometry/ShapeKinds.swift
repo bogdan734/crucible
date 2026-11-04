@@ -89,7 +89,7 @@ public enum ShapeKinds {
             smooth,
         ])
 
-    public static let all = [group, sphere, box, cylinder, cone, torus, capsule, ellipsoid, extrude, revolve, loft]
+    public static let all = [group, sphere, box, cylinder, cone, torus, capsule, ellipsoid, extrude, revolve, loft] + generators
 
     private static let kinds = Set(all.map(\.kind))
 

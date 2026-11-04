@@ -46,6 +46,14 @@ final class ShapeRenderer {
     private var pickPipeline: (any MTLComputePipelineState)?
     private var parameters: (any MTLBuffer)?
     private var leaves: (any MTLBuffer)?
+    private var colours: [SIMD4<Float>] = []
+
+    /// Body paint in sRGB with glossiness: calm engineering colours; tyres in matte rubber.
+    private static let palette: [SIMD4<Float>] = [
+        [0.62, 0.70, 0.80, 0.7], [0.80, 0.80, 0.82, 0.8], [0.56, 0.69, 0.61, 0.6], [0.79, 0.68, 0.56, 0.6],
+        [0.67, 0.62, 0.79, 0.6], [0.60, 0.74, 0.78, 0.7],
+    ]
+    private static let rubber: SIMD4<Float> = [0.11, 0.11, 0.12, 0.05]
 
     init(context: GPUContext, colorFormat: MTLPixelFormat, depthFormat: MTLPixelFormat, sampleCount: Int) {
         self.context = context
@@ -80,6 +88,12 @@ final class ShapeRenderer {
         }
         parameters = try buffer(program.parameters.isEmpty ? [0] : program.parameters)
         leaves = try buffer(program.leaves.isEmpty ? [0] : program.leaves.map(UInt32.init))
+        var paints = 0
+        colours = program.bodies.map { body in
+            if body.kind == "wheel" { return Self.rubber }
+            defer { paints += 1 }
+            return Self.palette[paints % Self.palette.count]
+        }
         self.program = program
     }
 
@@ -96,6 +110,7 @@ final class ShapeRenderer {
         encoder.setRenderPipelineState(drawPipeline)
         encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
         encoder.setFragmentBuffer(parameters, offset: 0, index: 1)
+        encoder.setFragmentBytes(colours, length: colours.count * MemoryLayout<SIMD4<Float>>.stride, index: 2)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
     }
 

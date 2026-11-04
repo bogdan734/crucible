@@ -1,4 +1,5 @@
 import CrucibleCore
+import CrucibleGeometry
 import SwiftUI
 
 /// The project window: components on the left, the 3D view in the middle, parameters on the right.
@@ -44,6 +45,11 @@ public struct MainWindow: View {
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItemGroup {
             AddShapeMenu(onAdd: addShape)
+            Menu("Заготовки", systemImage: "shippingbox") {
+                ForEach(ShapePresets.all) { preset in
+                    Button(preset.title) { insert(preset) }.help(preset.source)
+                }
+            }
             Button("Удалить", systemImage: "trash", action: removeSelection)
                 .disabled(selection == nil)
         }
@@ -102,6 +108,12 @@ public struct MainWindow: View {
     }
 
     private func move(_ id: ComponentID, under parent: ComponentID) { perform(.move(id, parent: parent)) }
+
+    private func insert(_ preset: ShapePreset) {
+        let (command, root) = preset.make(tunnel, store.graph)
+        perform(command)
+        selection = root
+    }
 
     /// A change from the window; one that the model refuses is reported with a beep.
     private func perform(_ command: Command) {

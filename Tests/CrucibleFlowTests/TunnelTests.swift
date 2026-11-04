@@ -2,6 +2,7 @@ import CrucibleCore
 import CrucibleGPU
 import CrucibleGeometry
 import Testing
+import simd
 
 @testable import CrucibleFlow
 
@@ -84,6 +85,31 @@ import Testing
         let moving = try await floorSpeed("moving")
         let fixed = try await floorSpeed("fixed")
         #expect(fixed < 0.8 * moving, "fixed floor \(fixed), moving road \(moving)")
+    }
+
+    @Test func wheelsSpinWithMovingRoad() throws {
+        var graph = FlowKinds.starterGraph()
+        let preset = try #require(ShapePresets.all.first { $0.id == "sedan" })
+        graph = try graph.applying(preset.make("tunnel", graph).command, registry: FlowKinds.registry).graph
+        let bodies = ShapeCompiler.shapes(under: "tunnel", in: graph)
+        let program = try ShapeCompiler.compile(graph, bodies: bodies, registry: FlowKinds.registry)
+        let setup = try TunnelSizing.setup(
+            body: program.bounds, speed: 30, kinematicViscosity: 1.5e-5, soundSpeed: 340, cells: 1_000_000, budget: budget,
+            road: .moving)
+        let motions = TunnelSimulation.motions(bodies: bodies, graph: graph, setup: setup)
+        let u = setup.units.uLattice
+        let radiusCells = 0.32 / setup.units.dx
+        let wheelMotions = bodies.indices.filter { graph.components[bodies[$0]]?.kind == "wheel" }.compactMap { motions[UInt8($0 + 1)] }
+        #expect(wheelMotions.count == 4)
+        for motion in wheelMotions {
+            #expect(abs(motion.angularVelocity.y + u / radiusCells) < 1e-12, "turns so the contact patch moves with the road")
+            // The bottom of the wheel moves at the road's speed.
+            #expect(abs(simd_cross(motion.angularVelocity, [0, 0, -radiusCells]).x - u) < 1e-12)
+        }
+        #expect(motions[15]?.velocity == [u, 0, 0])
+        let fixed = try TunnelSizing.setup(
+            body: program.bounds, speed: 30, kinematicViscosity: 1.5e-5, soundSpeed: 340, cells: 1_000_000, budget: budget, road: .fixed)
+        #expect(TunnelSimulation.motions(bodies: bodies, graph: graph, setup: fixed).isEmpty)
     }
 
     @Test func tooManyBodiesThrow() async throws {

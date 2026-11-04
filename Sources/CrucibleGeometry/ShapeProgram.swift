@@ -7,9 +7,10 @@ public enum ShapeError: Error, Equatable, Sendable {
     case unknownKind(String)
 }
 
-/// One body of a scene: a top shape node and the box around it, in world metres.
+/// One body of a scene: a top shape node, its kind and the box around it, in world metres.
 public struct ShapeBody: Sendable, Equatable {
     public let id: ComponentID
+    public let kind: String
     public let bounds: AABB
 }
 

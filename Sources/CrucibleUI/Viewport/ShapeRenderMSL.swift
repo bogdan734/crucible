@@ -29,9 +29,6 @@ enum ShapeRenderMSL {
             float depth [[depth(any)]];
         };
 
-        constant float3 palette[6] = {
-            float3(0.62, 0.70, 0.80), float3(0.80, 0.80, 0.82), float3(0.56, 0.69, 0.61),
-            float3(0.79, 0.68, 0.56), float3(0.67, 0.62, 0.79), float3(0.60, 0.74, 0.78) };
         constant float3 amber = float3(1.0, 0.72, 0.28);
 
         inline float3 to_linear(float3 c) { return pow(c, 2.2f); }
@@ -123,8 +120,9 @@ enum ShapeRenderMSL {
             return out;
         }
 
+        /// colours: per body, sRGB in xyz and glossiness in w.
         fragment ShapePixel shape_fragment(FullscreenVarying in [[stage_in]], constant ShapeUniforms& u [[buffer(0)]],
-                                           const device float* P [[buffer(1)]]) {
+                                           const device float* P [[buffer(1)]], constant float4* colours [[buffer(2)]]) {
             const float4 nearPoint = u.inverseViewProjection * float4(in.ndc, 0.0f, 1.0f);
             const float4 farPoint = u.inverseViewProjection * float4(in.ndc, 1.0f, 1.0f);
             const float3 ro = u.camera.xyz;
@@ -161,8 +159,8 @@ enum ShapeRenderMSL {
             const float3 p = ro + rd * t;
             const float e = max(2e-4f * t, 1e-6f);
             const float3 n = shape_normal(p, e, P);
-            const int body = int(scene(p, P).y);
-            float3 base = to_linear(palette[max(body, 0) % 6]);
+            const float4 paint = colours[max(int(scene(p, P).y), 0)];
+            float3 base = to_linear(paint.xyz);
             if (u.selected >= 0 && abs(node_distance(uint(u.selected), p, P)) < 4.0f * e + 2e-3f * size) {
                 base = mix(base, to_linear(amber), 0.85f);
             }
@@ -171,7 +169,7 @@ enum ShapeRenderMSL {
             const float shadow = diffuse > 0.0f ? soft_shadow(p + n * 4.0f * e, l, 0.004f * size, 2.0f * size, P) : 0.0f;
             const float ao = occlusion(p, n, size, P);
             const float3 h = normalize(l + v);
-            const float specular = pow(max(dot(n, h), 0.0f), 48.0f) * 0.35f * shadow;
+            const float specular = pow(max(dot(n, h), 0.0f), 16.0f + 80.0f * paint.w) * (0.08f + 0.4f * paint.w) * shadow;
             const float fresnel = pow(1.0f - max(dot(n, v), 0.0f), 5.0f);
             const float3 sky = mix(float3(0.035f, 0.04f, 0.05f), float3(0.20f, 0.25f, 0.34f), 0.5f + 0.5f * n.z);
             float3 color = base * (diffuse * shadow * float3(1.0f, 0.96f, 0.90f) * 1.25f + sky * ao * 1.6f)

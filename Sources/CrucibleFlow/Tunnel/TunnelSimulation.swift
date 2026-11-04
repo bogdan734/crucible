@@ -72,7 +72,7 @@ public struct TunnelSimulation: Simulation {
             tau: setup.units.tau, collision: .trt, smagorinsky: 0.17, inflow: .uniform([u, 0, 0]),
             sponge: Swift.max(4, grid.nx / 12))
         let solver = try LBMSolver(context: context, grid: grid, storage: .fp16s, settings: settings, budget: &budget)
-        try solver.setMotions(road == .moving ? [VoxelKernels.roadBody: BodyMotion(velocity: [u, 0, 0])] : [:])
+        try solver.setMotions(Self.motions(bodies: bodies, graph: graph, setup: setup))
         try Voxelizer(context: context, program: program).voxelize(solver, layout: setup.layout)
         solver.initialize()
         let shadows = Self.shadows(solver, bodies: bodies.count)
@@ -123,6 +123,25 @@ public struct TunnelSimulation: Simulation {
         let result = RunResult(kind: Self.kind, fidelity: fidelity, metrics: metrics, series: ["cd": series])
         let stride = Swift.max(1, Int(cbrt(Double(grid.cells) / 2_000_000).rounded(.up)))
         return Outcome(result: result, setup: setup, field: solver.snapshot(stride: stride))
+    }
+
+    /// The road moves with the air; on a moving road each wheel turns about its axle so its contact patch keeps
+    /// pace with the road. Lattice units: velocities in cells per step, centres in cells.
+    static func motions(bodies: [ComponentID], graph: ModelGraph, setup: TunnelSetup) -> [UInt8: BodyMotion] {
+        guard setup.road == .moving else { return [:] }
+        let registry = FlowKinds.registry
+        let u = setup.units.uLattice
+        var motions: [UInt8: BodyMotion] = [VoxelKernels.roadBody: BodyMotion(velocity: [u, 0, 0])]
+        for (index, id) in bodies.enumerated() where graph.components[id]?.kind == "wheel" {
+            let frame = ShapeFrame.parent(of: id, in: graph, registry: registry)
+                .composed(with: ShapeFrame.local(of: id, in: graph, registry: registry))
+            guard case .number(let radius) = graph.value(of: id, key: "radius", registry: registry) else { continue }
+            let axle = simd_normalize(frame.rotation.columns.1)
+            let cells = radius * frame.scale / setup.units.dx
+            motions[UInt8(index + 1)] = BodyMotion(
+                angularVelocity: -u / cells * axle, center: (frame.translation - setup.origin) / setup.units.dx)
+        }
+        return motions
     }
 
     /// Cells each body and all bodies together cover, seen along the flow.

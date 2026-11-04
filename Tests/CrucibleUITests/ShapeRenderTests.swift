@@ -6,6 +6,7 @@ import CrucibleGeometry
 import Foundation
 import MetalKit
 import Testing
+import simd
 
 @testable import CrucibleUI
 
@@ -90,6 +91,24 @@ import Testing
         let plate = pixel(image, ndc: [offset, 0])
         #expect(ball.r > ball.b + 40, "the selected ball is amber, got \(ball)")
         #expect(plate.b > plate.r, "the plate keeps its colour, got \(plate)")
+    }
+
+    @Test func everyPresetDraws() throws {
+        let renderer = try renderer()
+        let empty = try #require(renderer.snapshot(width: width, height: height))
+        for preset in ShapePresets.all {
+            var graph = ModelGraph()
+            graph = try graph.applying(preset.make(nil, graph).command, registry: registry).graph
+            let bounds = try #require(ViewportScene(graph: graph, registry: registry, selection: nil).shapes?.bounds)
+            let size = Float(simd_length(bounds.size))
+            renderer.camera = OrbitCamera(target: SIMD3<Float>(bounds.center), distance: 1.6 * size, yaw: -0.7, pitch: 0.32)
+            renderer.scene = ViewportScene(graph: graph, registry: registry, selection: nil)
+            let image = try #require(renderer.snapshot(width: width, height: height))
+            dumpSnapshot(image, name: "preset-\(preset.id)")
+            var covered = 0
+            for k in stride(from: 0, to: image.bgra.count, by: 4) where abs(Int(image.bgra[k]) - Int(empty.bgra[k])) > 20 { covered += 1 }
+            #expect(covered > width * height / 25, "\(preset.title) covers \(covered) pixels")
+        }
     }
 
     @Test func numberEditDoesNotRecompile() throws {

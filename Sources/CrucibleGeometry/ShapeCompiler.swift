@@ -20,12 +20,12 @@ public enum ShapeCompiler {
             guard ShapeKinds.isShape(component.kind) else { throw .notAShape(id) }
             guard registry.spec(component.kind) != nil else { throw .unknownKind(component.kind) }
             let node = builder.emit(id, ancestors: [])
-            shapeBodies.append(ShapeBody(id: id, bounds: node.bounds))
+            shapeBodies.append(ShapeBody(id: id, kind: component.kind, bounds: node.bounds))
             calls += "    { const float d = n\(node.index)(p, P); if (d < r.x) r = float2(d, \(index).0f); }\n"
         }
         let scene = "float2 scene(float3 p, const device float* P) {\n    float2 r = float2(1e9f, -1.0f);\n\(calls)    return r;\n}\n\n"
         return ShapeProgram(
-            source: ShapeMSL.library + builder.code + scene + builder.nodeDistance(), parameters: builder.parameters,
+            source: ShapeMSL.library + Generators.source + builder.code + scene + builder.nodeDistance(), parameters: builder.parameters,
             bodies: shapeBodies, nodes: builder.nodes, leaves: builder.leaves)
     }
 
@@ -150,66 +150,61 @@ private struct Builder {
             + [Float(frame.translation.x), Float(frame.translation.y), Float(frame.translation.z), Float(frame.scale)]
     }
 
-    private struct Own {
-        let expression: String
-        let numbers: [Float]
-        let bounds: AABB
-    }
-
-    private func ownShape(_ component: Component) -> Own {
+    private func ownShape(_ component: Component) -> OwnShape {
         let id = component.id
         func box(_ half: SIMD3<Double>) -> AABB { AABB(min: -half, max: half) }
         switch component.kind {
         case "sphere":
             let r = double(id, "radius")
-            return Own(expression: "length(q) - T[18]", numbers: [Float(r)], bounds: box(SIMD3(repeating: r)))
+            return OwnShape(expression: "length(q) - T[18]", numbers: [Float(r)], bounds: box(SIMD3(repeating: r)))
         case "box", "ellipsoid":
             let half = SIMD3(double(id, "sizeX"), double(id, "sizeY"), double(id, "sizeZ")) / 2
             let call = component.kind == "box" ? "sd_box" : "sd_ellipsoid"
-            return Own(expression: "\(call)(q, float3(T[18], T[19], T[20]))", numbers: half.floats, bounds: box(half))
+            return OwnShape(expression: "\(call)(q, float3(T[18], T[19], T[20]))", numbers: half.floats, bounds: box(half))
         case "cylinder", "capsule":
             let r = double(id, "radius")
             let h = double(id, "length") / 2
             let reach = component.kind == "capsule" ? h + r : h
             let call = component.kind == "cylinder" ? "sd_cylinder" : "sd_capsule"
-            return Own(expression: "\(call)(q, T[18], T[19])", numbers: [Float(r), Float(h)], bounds: box([r, r, reach]))
+            return OwnShape(expression: "\(call)(q, T[18], T[19])", numbers: [Float(r), Float(h)], bounds: box([r, r, reach]))
         case "cone":
             let (r1, r2, h) = (double(id, "radius1"), double(id, "radius2"), double(id, "length") / 2)
             let r = Swift.max(r1, r2)
-            return Own(
+            return OwnShape(
                 expression: "sd_cone(q, T[18], T[19], T[20])", numbers: [Float(r1), Float(r2), Float(h)], bounds: box([r, r, h]))
         case "torus":
             let (major, minor) = (double(id, "majorRadius"), double(id, "minorRadius"))
-            return Own(
+            return OwnShape(
                 expression: "sd_torus(q, T[18], T[19])", numbers: [Float(major), Float(minor)],
                 bounds: box([major + minor, major + minor, minor]))
         case "extrude":
             let outline = sketch(id, "profile")
             let h = double(id, "depth") / 2
-            let flat = Self.flatBounds(outline)
-            return Own(
+            let flat = ShapePacking.flatBounds(outline)
+            return OwnShape(
                 expression: "sd_extrude(q, T[18], T + 20, int(T[19]))",
-                numbers: [Float(h), Float(outline.count)] + Self.padded(outline),
+                numbers: [Float(h), Float(outline.count)] + ShapePacking.padded(outline),
                 bounds: AABB(min: [flat.min.x, flat.min.y, -h], max: [flat.max.x, flat.max.y, h]))
         case "revolve":
             let outline = sketch(id, "profile")
-            let flat = Self.flatBounds(outline)
+            let flat = ShapePacking.flatBounds(outline)
             let r = Swift.max(abs(flat.min.x), abs(flat.max.x))
-            return Own(
+            return OwnShape(
                 expression: "sd_revolve(q, T[18], T + 20, int(T[19]))",
-                numbers: [number(id, "angle"), Float(outline.count)] + Self.padded(outline),
+                numbers: [number(id, "angle"), Float(outline.count)] + ShapePacking.padded(outline),
                 bounds: AABB(min: [-r, -r, flat.min.y], max: [r, r, flat.max.y]))
         case "loft":
             let bottom = Profile.resampled(sketch(id, "profile"), count: ShapeCompiler.loftPoints)
             let top = Profile.resampled(sketch(id, "profileTop"), count: ShapeCompiler.loftPoints)
             let height = double(id, "height")
-            let flat = Self.flatBounds(bottom + top)
-            return Own(
+            let flat = ShapePacking.flatBounds(bottom + top)
+            return OwnShape(
                 expression: "sd_loft(q, T[18], T + 20, T + \(20 + 2 * Profile.capacity), int(T[19]))",
-                numbers: [Float(height), Float(ShapeCompiler.loftPoints)] + Self.padded(bottom) + Self.padded(top),
+                numbers: [Float(height), Float(ShapeCompiler.loftPoints)] + ShapePacking.padded(bottom) + ShapePacking.padded(top),
                 bounds: AABB(min: [flat.min.x, flat.min.y, 0], max: [flat.max.x, flat.max.y, height]))
         default:
-            return Own(expression: "1e9f", numbers: [], bounds: .empty)
+            return Generators.own(component.kind, ShapeValues(graph: graph, registry: registry, id: id))
+                ?? OwnShape(expression: "1e9f", numbers: [], bounds: .empty)
         }
     }
 
@@ -230,47 +225,75 @@ private struct Builder {
     }
 
     private func sketch(_ id: ComponentID, _ key: ParamKey) -> [SIMD2<Double>] {
-        guard case .points(let points) = value(id, key), case .flag(let smooth) = value(id, "smooth") else {
-            preconditionFailure("\(id.raw).\(key.raw) is not a sketch")
-        }
-        return Profile.prepared(points, smooth: smooth)
-    }
-
-    private static func padded(_ outline: [SIMD2<Double>]) -> [Float] {
-        let flat = outline.flatMap { [Float($0.x), Float($0.y)] }
-        return flat + Array(repeating: 0, count: 2 * Profile.capacity - flat.count)
-    }
-
-    private static func flatBounds(_ outline: [SIMD2<Double>]) -> (min: SIMD2<Double>, max: SIMD2<Double>) {
-        outline.reduce((SIMD2(repeating: .infinity), SIMD2(repeating: -.infinity))) { ($0.0.min($1), $0.1.max($1)) }
+        Profile.prepared(values(id).points(key), smooth: values(id).flag("smooth"))
     }
 
     // MARK: Reading values
 
-    /// Every shape kind lists these keys with defaults, and the graph keeps its formulas evaluable,
-    /// so a missing value is a bug in the kinds, not in the model.
-    private func value(_ id: ComponentID, _ key: ParamKey) -> ParamValue {
+    private func double(_ id: ComponentID, _ key: ParamKey) -> Double { values(id).double(key) }
+    private func number(_ id: ComponentID, _ key: ParamKey) -> Float { Float(double(id, key)) }
+    private func arrayCount(_ id: ComponentID) -> Int { values(id).integer("arrayCount") }
+    private func choice(_ id: ComponentID, _ key: ParamKey) -> String { values(id).choice(key) }
+    private func values(_ id: ComponentID) -> ShapeValues { ShapeValues(graph: graph, registry: registry, id: id) }
+}
+
+/// What a node contributes on its own, before its children: Metal expression of `q` and `T`, its numbers after the
+/// common block, and its box in its own frame.
+struct OwnShape {
+    let expression: String
+    let numbers: [Float]
+    let bounds: AABB
+}
+
+/// A node's values. Every shape kind lists the keys it reads with defaults, and the graph keeps its formulas
+/// evaluable, so a missing value is a bug in the kinds, not in the model.
+struct ShapeValues {
+    let graph: ModelGraph
+    let registry: ComponentRegistry
+    let id: ComponentID
+
+    func value(_ key: ParamKey) -> ParamValue {
         guard let value = graph.value(of: id, key: key, registry: registry) else {
             preconditionFailure("\(id.raw) has no value for \(key.raw)")
         }
         return value
     }
 
-    private func double(_ id: ComponentID, _ key: ParamKey) -> Double {
-        guard case .number(let number) = value(id, key) else { preconditionFailure("\(id.raw).\(key.raw) is not a number") }
+    func double(_ key: ParamKey) -> Double {
+        guard case .number(let number) = value(key) else { preconditionFailure("\(id.raw).\(key.raw) is not a number") }
         return number
     }
 
-    private func number(_ id: ComponentID, _ key: ParamKey) -> Float { Float(double(id, key)) }
-
-    private func arrayCount(_ id: ComponentID) -> Int {
-        guard case .integer(let count) = value(id, "arrayCount") else { preconditionFailure("arrayCount is not an integer") }
-        return count
+    func integer(_ key: ParamKey) -> Int {
+        guard case .integer(let number) = value(key) else { preconditionFailure("\(id.raw).\(key.raw) is not an integer") }
+        return number
     }
 
-    private func choice(_ id: ComponentID, _ key: ParamKey) -> String {
-        guard case .choice(let option) = value(id, key) else { preconditionFailure("\(id.raw).\(key.raw) is not a choice") }
+    func choice(_ key: ParamKey) -> String {
+        guard case .choice(let option) = value(key) else { preconditionFailure("\(id.raw).\(key.raw) is not a choice") }
         return option
+    }
+
+    func flag(_ key: ParamKey) -> Bool {
+        guard case .flag(let on) = value(key) else { preconditionFailure("\(id.raw).\(key.raw) is not a flag") }
+        return on
+    }
+
+    func points(_ key: ParamKey) -> [SIMD2<Double>] {
+        guard case .points(let points) = value(key) else { preconditionFailure("\(id.raw).\(key.raw) is not a sketch") }
+        return points
+    }
+}
+
+/// Outlines as the parameter buffer holds them.
+enum ShapePacking {
+    static func padded(_ outline: [SIMD2<Double>]) -> [Float] {
+        let flat = outline.flatMap { [Float($0.x), Float($0.y)] }
+        return flat + Array(repeating: 0, count: 2 * Profile.capacity - flat.count)
+    }
+
+    static func flatBounds(_ outline: [SIMD2<Double>]) -> (min: SIMD2<Double>, max: SIMD2<Double>) {
+        outline.reduce((SIMD2(repeating: .infinity), SIMD2(repeating: -.infinity))) { (simd_min($0.0, $1), simd_max($0.1, $1)) }
     }
 }
 
@@ -278,7 +301,3 @@ extension SIMD3 where Scalar == Double {
     fileprivate var floats: [Float] { [Float(x), Float(y), Float(z)] }
 }
 
-extension SIMD2 where Scalar == Double {
-    fileprivate func min(_ other: SIMD2<Double>) -> SIMD2<Double> { simd_min(self, other) }
-    fileprivate func max(_ other: SIMD2<Double>) -> SIMD2<Double> { simd_max(self, other) }
-}
