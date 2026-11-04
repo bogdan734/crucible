@@ -34,6 +34,7 @@ public struct UnitFormatter: Sendable {
     }
 
     func number(_ value: Double, digits: Int) -> String {
+        guard value.isFinite else { return value.isNaN ? "—" : value > 0 ? "∞" : "−∞" }
         guard value != 0 else { return "0" }
         let magnitude = Int(floor(log10(abs(value))))
         let decimals = min(max(digits - 1 - magnitude, 0), 9)

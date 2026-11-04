@@ -10,6 +10,25 @@ struct ParameterPresenter: Sendable {
         capitalized(parameter.names[lang]?.first ?? parameter.names[.en]?.first ?? parameter.key.raw)
     }
 
+    /// A dimension in words: `длина`, `скорость`; an unnamed one as SI base units, `м²·с⁻¹`.
+    func dimensionName(_ dimension: Dimension) -> String {
+        let named: [(Dimension, String)] = [
+            (.dimensionless, "безразмерная величина"), (.length, "длина"), (.area, "площадь"), (.volume, "объём"),
+            (.mass, "масса"), (.time, "время"), (.temperature, "температура"), (.velocity, "скорость"),
+            (.acceleration, "ускорение"), (.force, "сила"), (.pressure, "давление"), (.energy, "энергия или момент"),
+            (.power, "мощность"), (.angularVelocity, "частота вращения"), (.density, "плотность"),
+        ]
+        if let name = named.first(where: { $0.0 == dimension })?.1 { return name }
+        let superscripts: [Character: Character] = ["-": "⁻", "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹"]
+        let parts: [(String, Int8)] = [
+            ("м", dimension.m), ("кг", dimension.kg), ("с", dimension.s), ("А", dimension.a), ("К", dimension.k),
+            ("моль", dimension.mol), ("кд", dimension.cd),
+        ]
+        return parts.filter { $0.1 != 0 }.map { unit, power in
+            power == 1 ? unit : unit + String(String(power).map { superscripts[$0] ?? $0 })
+        }.joined(separator: "·")
+    }
+
     /// `1 точка`, `3 точки`, `12 точек`.
     static func points(_ count: Int) -> String {
         let tens = count % 100

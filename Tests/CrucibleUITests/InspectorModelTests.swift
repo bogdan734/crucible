@@ -89,6 +89,37 @@ import Testing
         #expect(model.rows(for: "ghost", level: .expert).isEmpty)
     }
 
+    @Test func formulaCommitBinds() throws {
+        let model = model()
+        #expect(model.commit("= radius * 2 + 10 cm", row: try row(model, "body1", "x")) == .applied(warnings: []))
+        #expect(stored(model, "body1", "x") == .number(1.1))
+        let x = try row(model, "body1", "x")
+        #expect(x.formula == "radius * 2 + 10 cm" && x.editText == "= radius * 2 + 10 cm")
+        #expect(model.commit("0,3", row: x) == .applied(warnings: []))
+        #expect(try row(model, "body1", "x").formula == nil)
+    }
+
+    @Test func formulaErrorsReadAsRussian() throws {
+        let model = model()
+        let x = try row(model, "body1", "x")
+        #expect(model.commit("= хорда * 2", row: x) == .rejected("Нет параметра «хорда»"))
+        #expect(model.commit("= radius *", row: x) == .rejected("Формула обрывается"))
+        #expect(model.commit("= radius * radius", row: x) == .rejected("Не та размерность: нужна длина, вышла площадь"))
+        #expect(model.store.journal.isEmpty)
+    }
+
+    @Test func customParameterRow() throws {
+        let model = model()
+        #expect(model.addParameter(name: "хорда", unit: "mm", value: "250", to: "body1") == .applied(warnings: []))
+        let chord = try row(model, "body1", "хорда")
+        #expect(chord.group == InspectorModel.customGroup && chord.isCustom && chord.valueText == "250 мм")
+        #expect(model.commit("= хорда * 2", row: try row(model, "body1", "radius")) == .applied(warnings: []))
+        #expect(stored(model, "body1", "radius") == .number(0.5))
+        #expect(model.addParameter(name: "хорда", unit: "m", value: "1", to: "body1") == .rejected("Параметр с таким именем уже есть"))
+        #expect(model.addParameter(name: "2x", unit: "m", value: "1", to: "body1") == .rejected("Имя: буквы, цифры и _, первой идёт буква"))
+        #expect(model.removeParameter(chord) == .rejected("Нет параметра «хорда»"))
+    }
+
     @Test func integersAndFlags() throws {
         var registry = ComponentRegistry()
         try registry.register(

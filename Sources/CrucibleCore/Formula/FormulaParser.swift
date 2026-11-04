@@ -10,7 +10,7 @@ struct FormulaParser {
     mutating func parse() throws(FormulaError) -> FormulaNode {
         let node = try sum()
         skipSpaces()
-        guard i == chars.count else { throw .syntax("an operator before «\(rest)»") }
+        guard i == chars.count else { throw .syntax(at: rest) }
         return node
     }
 
@@ -55,7 +55,7 @@ struct FormulaParser {
 
     private mutating func primary() throws(FormulaError) -> FormulaNode {
         skipSpaces()
-        guard let c = peek else { throw .syntax("a number or a name at the end") }
+        guard let c = peek else { throw .syntax(at: rest) }
         if c == "(" {
             i += 1
             let inner = try sum()
@@ -63,7 +63,7 @@ struct FormulaParser {
             return inner
         }
         if c.isASCII, c.isNumber { return try numberWithUnit() }
-        guard c.isLetter || c == "_" else { throw .syntax("a number or a name at «\(rest)»") }
+        guard c.isLetter || c == "_" else { throw .syntax(at: rest) }
         let name = scanName()
         skipSpaces()
         guard peek == "(" else { return .name(name) }
@@ -94,7 +94,7 @@ struct FormulaParser {
             }
         }
         let literal = String(chars[start..<i]).replacingOccurrences(of: ",", with: ".")
-        guard let value = Double(literal) else { throw .syntax("a number at «\(literal)»") }
+        guard let value = Double(literal) else { throw .syntax(at: String(chars[start...])) }
         let afterNumber = i
         skipSpaces()
         if let unit = scanUnit() {
@@ -141,7 +141,7 @@ struct FormulaParser {
 
     private mutating func expect(_ wanted: Character) throws(FormulaError) {
         skipSpaces()
-        guard peek == wanted else { throw .syntax("«\(wanted)» at «\(rest)»") }
+        guard peek == wanted else { throw .syntax(at: rest) }
         i += 1
     }
 
@@ -155,7 +155,7 @@ struct FormulaParser {
 
     private var peek: Character? { i < chars.count ? chars[i] : nil }
     private var next: Character? { i + 1 < chars.count ? chars[i + 1] : nil }
-    private var rest: String { i < chars.count ? String(chars[i...]) : "the end" }
+    private var rest: String { i < chars.count ? String(chars[i...]) : "" }
 
     private static func endsToken(_ c: Character) -> Bool { c.isWhitespace || "+-−*/×·÷^();,".contains(c) }
 }
@@ -229,7 +229,7 @@ indirect enum FormulaNode: Sendable {
 
     private static func call(_ name: String, _ arguments: [Quantity]) throws(FormulaError) -> Quantity {
         func single() throws(FormulaError) -> Quantity {
-            guard arguments.count == 1 else { throw .syntax("one argument for \(name)") }
+            guard arguments.count == 1 else { throw .arguments(name) }
             return arguments[0]
         }
         func scalar(_ value: Double) -> Quantity { Quantity(si: value, dimension: .dimensionless) }
@@ -250,7 +250,7 @@ indirect enum FormulaNode: Sendable {
             }
             return Quantity(si: value.si.squareRoot(), dimension: dimension)
         case "min", "max":
-            guard let first = arguments.first else { throw .syntax("an argument for \(name)") }
+            guard let first = arguments.first else { throw .arguments(name) }
             for value in arguments where value.dimension != first.dimension {
                 throw .dimensionMismatch(expected: first.dimension, got: value.dimension)
             }

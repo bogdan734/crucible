@@ -20,6 +20,13 @@ struct InspectorView: View {
                         }
                     }
                 }
+                if let component {
+                    Section {
+                        AddParameterRow(model: model, component: component)
+                    } footer: {
+                        Text("Свой параметр можно звать по имени в формулах: «= хорда * 0,12».")
+                    }
+                }
             }
             .formStyle(.grouped)
         }
@@ -40,6 +47,7 @@ private struct ParameterRowView: View {
     @State private var text = ""
     @State private var message: String?
     @State private var messageIsError = false
+    @State private var editingSketch = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -53,7 +61,12 @@ private struct ParameterRowView: View {
         }
         .padding(.vertical, 2)
         .background(isHighlighted ? Color.accentColor.opacity(0.18) : .clear, in: .rect(cornerRadius: 6))
-        .help(row.doc ?? "")
+        .help(row.formula.map { "Формула: \($0)" } ?? row.doc ?? "")
+        .contextMenu {
+            if row.isCustom {
+                Button("Удалить параметр", role: .destructive) { report(model.removeParameter(row)) }
+            }
+        }
         .onAppear { text = row.editText }
         .onChange(of: row.editText) { text = row.editText }
     }
@@ -63,6 +76,9 @@ private struct ParameterRowView: View {
         case .text(let unit):
             HStack(spacing: 6) {
                 Text(row.title).frame(maxWidth: .infinity, alignment: .leading)
+                if row.formula != nil {
+                    Image(systemName: "function").foregroundStyle(.secondary).help("Значение считается по формуле")
+                }
                 TextField("", text: $text)
                     .labelsHidden()
                     .textFieldStyle(.roundedBorder)
@@ -81,6 +97,18 @@ private struct ParameterRowView: View {
             HStack(spacing: 6) {
                 Text(row.title).frame(maxWidth: .infinity, alignment: .leading)
                 Text(row.valueText).foregroundStyle(.secondary)
+                Button("Изменить…") { editingSketch = true }
+            }
+            .sheet(isPresented: $editingSketch) {
+                if let sketch = model.sketch(of: row) {
+                    ProfileEditor(
+                        title: row.title, outline: sketch.outline, smooth: sketch.smooth,
+                        onDone: { editor in
+                            report(model.commitSketch(editor, row: row))
+                            editingSketch = false
+                        },
+                        onCancel: { editingSketch = false })
+                }
             }
         }
     }
@@ -94,6 +122,51 @@ private struct ParameterRowView: View {
             message = reason
             messageIsError = true
             text = row.editText
+        }
+    }
+}
+
+/// Adds a parameter of the owner's to the selected component.
+private struct AddParameterRow: View {
+    let model: InspectorModel
+    let component: ComponentID
+
+    @State private var name = ""
+    @State private var value = ""
+    @State private var unit: UnitSymbol = "m"
+    @State private var message: String?
+
+    private static let units: [(UnitSymbol, String)] = [
+        ("m", "м"), ("mm", "мм"), ("deg", "°"), ("1", "без единиц"), ("%", "%"), ("kg", "кг"), ("N", "Н"),
+        ("m/s", "м/с"), ("kPa", "кПа"), ("s", "с"), ("degC", "°C"),
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                TextField("Имя", text: $name).textFieldStyle(.roundedBorder)
+                TextField("Значение", text: $value).textFieldStyle(.roundedBorder).frame(width: 80)
+                Picker("", selection: $unit) {
+                    ForEach(Self.units, id: \.0) { Text($0.1).tag($0.0) }
+                }
+                .labelsHidden()
+                .frame(width: 96)
+                Button("Добавить", systemImage: "plus") { add() }
+                    .labelStyle(.iconOnly)
+                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || value.isEmpty)
+            }
+            if let message { Text(message).font(.caption).foregroundStyle(.red) }
+        }
+    }
+
+    private func add() {
+        switch model.addParameter(name: name, unit: unit, value: value, to: component) {
+        case .applied:
+            name = ""
+            value = ""
+            message = nil
+        case .rejected(let reason):
+            message = reason
         }
     }
 }

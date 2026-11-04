@@ -16,7 +16,7 @@ public struct CustomParameter: Codable, Sendable, Equatable {
     /// The spec the inspector, formulas and search see; nil when the unit is unknown.
     public var spec: ParameterSpec? {
         guard let definition = UnitCatalog.definition(for: unit) else { return nil }
-        let anything = -Double.greatestFiniteMagnitude...Double.greatestFiniteMagnitude
+        let anything = -1e12...1e12
         return ParameterSpec(
             key: key,
             domain: .number(dimension: definition.dimension, display: unit, hard: anything, typical: anything),

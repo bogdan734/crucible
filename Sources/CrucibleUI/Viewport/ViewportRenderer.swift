@@ -34,10 +34,17 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
         var uv: SIMD2<Float>
     }
 
+    private struct OverlayVertex {
+        var position: SIMD4<Float>
+        var color: SIMD4<Float>
+    }
+
     private let context: GPUContext
     private let linePipeline: any MTLRenderPipelineState
     private let slicePipeline: any MTLRenderPipelineState
+    private let overlayPipeline: any MTLRenderPipelineState
     private let depthState: any MTLDepthStencilState
+    private let onTopState: any MTLDepthStencilState
     private let lines: any MTLBuffer
     private let lineCount: Int
 
@@ -52,6 +59,8 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
         }
     }
     var camera = OrbitCamera.initial
+    /// The arrow being dragged, drawn brighter.
+    var activeHandle: Int?
     private let shapes: ShapeRenderer
     /// Flow results drawn with the bodies; GPU copies are rebuilt only when a new overlay arrives.
     var overlay: FlowOverlay? {
@@ -74,17 +83,23 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
         view.isPaused = true
 
         let library = try context.library(source: ViewportShaders.source)
-        func pipeline(_ vertex: String, _ fragment: String) throws -> any MTLRenderPipelineState {
+        func pipeline(_ vertex: String, _ fragment: String, blended: Bool = false) throws -> any MTLRenderPipelineState {
             let descriptor = MTLRenderPipelineDescriptor()
             descriptor.vertexFunction = library.makeFunction(name: vertex)
             descriptor.fragmentFunction = library.makeFunction(name: fragment)
             descriptor.colorAttachments[0].pixelFormat = Self.colorFormat
+            if blended {
+                descriptor.colorAttachments[0].isBlendingEnabled = true
+                descriptor.colorAttachments[0].sourceRGBBlendFactor = .sourceAlpha
+                descriptor.colorAttachments[0].destinationRGBBlendFactor = .oneMinusSourceAlpha
+            }
             descriptor.depthAttachmentPixelFormat = Self.depthFormat
             descriptor.rasterSampleCount = Self.sampleCount
             return try device.makeRenderPipelineState(descriptor: descriptor)
         }
         linePipeline = try pipeline("line_vertex", "line_fragment")
         slicePipeline = try pipeline("slice_vertex", "slice_fragment")
+        overlayPipeline = try pipeline("overlay_vertex", "line_fragment", blended: true)
 
         shapes = ShapeRenderer(
             context: context, colorFormat: Self.colorFormat, depthFormat: Self.depthFormat, sampleCount: Self.sampleCount)
@@ -94,6 +109,11 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
         depth.isDepthWriteEnabled = true
         guard let depthState = device.makeDepthStencilState(descriptor: depth) else { throw GPUError.noDevice }
         self.depthState = depthState
+        let onTop = MTLDepthStencilDescriptor()
+        onTop.depthCompareFunction = .always
+        onTop.isDepthWriteEnabled = false
+        guard let onTopState = device.makeDepthStencilState(descriptor: onTop) else { throw GPUError.noDevice }
+        self.onTopState = onTopState
 
         let floor = Self.floorLines()
         guard let lineBuffer = device.makeBuffer(
@@ -195,7 +215,40 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
             encoder.drawPrimitives(type: .line, vertexStart: 0, vertexCount: streamlineCount)
         }
 
+        if let gizmo = scene.gizmo, let arrows = gizmo.screenArrows(camera, aspect: aspect) {
+            let vertices = Self.arrowVertices(arrows, aspect: aspect, height: size.y, active: activeHandle)
+            encoder.setRenderPipelineState(overlayPipeline)
+            encoder.setDepthStencilState(onTopState)
+            encoder.setVertexBytes(vertices, length: vertices.count * MemoryLayout<OverlayVertex>.stride, index: 0)
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: vertices.count)
+        }
         encoder.endEncoding()
+    }
+
+    /// Each arrow as a 3-pixel band with a head, in clip space; arrows come with x stretched by the aspect.
+    private static func arrowVertices(
+        _ arrows: [(start: SIMD2<Float>, tip: SIMD2<Float>)], aspect: Float, height: Float, active: Int?
+    ) -> [OverlayVertex] {
+        let pixel = 2 / max(height, 1)
+        var vertices: [OverlayVertex] = []
+        func add(_ points: [SIMD2<Float>], _ color: SIMD4<Float>) {
+            vertices += points.map { OverlayVertex(position: [$0.x / aspect, $0.y, 0, 1], color: color) }
+        }
+        for (axis, arrow) in arrows.enumerated() {
+            let along = arrow.tip - arrow.start
+            let length = simd_length(along)
+            guard length > 1e-5 else { continue }
+            let direction = along / length
+            let side = SIMD2(-direction.y, direction.x)
+            var color = MoveGizmo.colors[axis]
+            if let active { color.w = axis == active ? 1 : 0.35 }
+            let half = 1.5 * pixel * (axis == active ? 1.6 : 1)
+            let from = arrow.start + direction * 0.12 * length
+            let neck = arrow.tip - direction * 12 * pixel
+            add([from - side * half, from + side * half, neck + side * half, from - side * half, neck + side * half, neck - side * half], color)
+            add([neck - side * 6 * pixel, neck + side * 6 * pixel, arrow.tip], color)
+        }
+        return vertices
     }
 
     private func uploadOverlay() {

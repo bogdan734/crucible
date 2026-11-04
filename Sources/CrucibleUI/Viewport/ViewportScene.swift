@@ -5,10 +5,13 @@ import CrucibleGeometry
 public struct ViewportScene: Equatable, Sendable {
     public let shapes: ShapeProgram?
     public let selection: ComponentID?
+    /// Arrows on the selected shape node.
+    let gizmo: MoveGizmo?
 
     public init(shapes: ShapeProgram? = nil, selection: ComponentID? = nil) {
         self.shapes = shapes
         self.selection = selection
+        gizmo = nil
     }
 
     public init(graph: ModelGraph, registry: ComponentRegistry, selection: ComponentID?) {
@@ -18,5 +21,6 @@ public struct ViewportScene: Equatable, Sendable {
             preconditionFailure("shapes of a valid model failed to compile: \(error)")
         }
         self.selection = selection
+        gizmo = selection.flatMap { MoveGizmo(node: $0, graph: graph, registry: registry) }
     }
 }

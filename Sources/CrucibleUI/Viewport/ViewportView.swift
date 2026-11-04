@@ -10,11 +10,20 @@ public struct ViewportView: NSViewRepresentable {
     public let overlay: FlowOverlay?
     /// A click picks the shape node under the pointer, or nil over empty space.
     public let onSelect: (ComponentID?) -> Void
+    /// While an arrow is dragged: the command the gesture would apply, nil when it ends.
+    public let onPreview: (Command?) -> Void
+    /// The gesture's command when the arrow is released.
+    public let onCommit: (Command) -> Void
 
-    public init(scene: ViewportScene, overlay: FlowOverlay? = nil, onSelect: @escaping (ComponentID?) -> Void = { _ in }) {
+    public init(
+        scene: ViewportScene, overlay: FlowOverlay? = nil, onSelect: @escaping (ComponentID?) -> Void = { _ in },
+        onPreview: @escaping (Command?) -> Void = { _ in }, onCommit: @escaping (Command) -> Void = { _ in }
+    ) {
         self.scene = scene
         self.overlay = overlay
         self.onSelect = onSelect
+        self.onPreview = onPreview
+        self.onCommit = onCommit
     }
 
     public func makeCoordinator() -> Coordinator { Coordinator() }
@@ -40,23 +49,64 @@ public struct ViewportView: NSViewRepresentable {
         let coordinator = context.coordinator
         view.onClick = { [weak renderer, weak view] ndc in
             guard let renderer, let view else { return }
-            let size = view.bounds.size
-            coordinator.onSelect(renderer.pick(ndc: ndc, aspect: Float(size.width / max(size.height, 1))))
+            coordinator.onSelect(renderer.pick(ndc: ndc, aspect: view.aspect))
         }
-        coordinator.onSelect = onSelect
+        view.onPress = { [weak view] ndc in
+            guard let view else { return false }
+            return coordinator.press(ndc, aspect: view.aspect)
+        }
+        view.onDragTo = { [weak view] ndc in
+            guard let view else { return }
+            coordinator.drag(to: ndc, aspect: view.aspect)
+            view.needsDisplay = true
+        }
+        view.onRelease = { [weak view] in
+            coordinator.release()
+            view?.needsDisplay = true
+        }
+        coordinator.callbacks = (onSelect, onPreview, onCommit)
         return view
     }
 
     public func updateNSView(_ view: MTKView, context: Context) {
         context.coordinator.renderer?.scene = scene
         context.coordinator.renderer?.overlay = overlay
-        context.coordinator.onSelect = onSelect
+        context.coordinator.callbacks = (onSelect, onPreview, onCommit)
         view.needsDisplay = true
     }
 
+    /// Turns pointer gestures on the arrows into commands; the gizmo is the one shown when the press began.
     @MainActor public final class Coordinator {
         fileprivate var renderer: ViewportRenderer?
-        fileprivate var onSelect: (ComponentID?) -> Void = { _ in }
+        fileprivate var callbacks: (select: (ComponentID?) -> Void, preview: (Command?) -> Void, commit: (Command) -> Void) =
+            ({ _ in }, { _ in }, { _ in })
+        private var drag: (gizmo: MoveGizmo, axis: Int, start: SIMD2<Float>, command: Command?)?
+
+        fileprivate func onSelect(_ id: ComponentID?) { callbacks.select(id) }
+
+        fileprivate func press(_ ndc: SIMD2<Float>, aspect: Float) -> Bool {
+            guard let renderer, let gizmo = renderer.scene.gizmo,
+                let axis = gizmo.handle(at: ndc, camera: renderer.camera, aspect: aspect)
+            else { return false }
+            drag = (gizmo, axis, ndc, nil)
+            renderer.activeHandle = axis
+            return true
+        }
+
+        fileprivate func drag(to ndc: SIMD2<Float>, aspect: Float) {
+            guard let renderer, var current = drag else { return }
+            current.command = current.gizmo.command(axis: current.axis, from: current.start, to: ndc, camera: renderer.camera, aspect: aspect)
+            drag = current
+            callbacks.preview(current.command)
+        }
+
+        fileprivate func release() {
+            let command = drag?.command
+            drag = nil
+            renderer?.activeHandle = nil
+            callbacks.preview(nil)
+            if let command { callbacks.commit(command) }
+        }
     }
 }
 
@@ -68,22 +118,45 @@ final class ViewportMTKView: MTKView {
     var onZoom: (@MainActor (Float) -> Void)?
     /// A press and release without dragging, at normalized device coordinates.
     var onClick: (@MainActor (SIMD2<Float>) -> Void)?
+    /// A press; true when it grabbed a handle, so the drag moves it instead of the camera.
+    var onPress: (@MainActor (SIMD2<Float>) -> Bool)?
+    var onDragTo: (@MainActor (SIMD2<Float>) -> Void)?
+    var onRelease: (@MainActor () -> Void)?
 
     private var dragged: Float = 0
+    private var grabbed = false
+
+    var aspect: Float { Float(bounds.width / max(bounds.height, 1)) }
 
     override var acceptsFirstResponder: Bool { true }
 
-    override func mouseDown(with event: NSEvent) { dragged = 0 }
+    override func mouseDown(with event: NSEvent) {
+        dragged = 0
+        grabbed = onPress?(ndc(event)) ?? false
+    }
 
     override func mouseUp(with event: NSEvent) {
+        if grabbed {
+            grabbed = false
+            onRelease?()
+            return
+        }
         guard dragged < 3, bounds.width > 0, bounds.height > 0 else { return }
-        let point = convert(event.locationInWindow, from: nil)
-        onClick?([Float(2 * point.x / bounds.width - 1), Float(2 * point.y / bounds.height - 1)])
+        onClick?(ndc(event))
     }
 
     override func mouseDragged(with event: NSEvent) {
         dragged += abs(Float(event.deltaX)) + abs(Float(event.deltaY))
-        onOrbit?(Float(event.deltaX), Float(event.deltaY))
+        if grabbed {
+            onDragTo?(ndc(event))
+        } else {
+            onOrbit?(Float(event.deltaX), Float(event.deltaY))
+        }
+    }
+
+    private func ndc(_ event: NSEvent) -> SIMD2<Float> {
+        let point = convert(event.locationInWindow, from: nil)
+        return [Float(2 * point.x / max(bounds.width, 1) - 1), Float(2 * point.y / max(bounds.height, 1) - 1)]
     }
 
     override func rightMouseDragged(with event: NSEvent) {

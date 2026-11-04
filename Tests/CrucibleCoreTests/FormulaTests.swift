@@ -64,9 +64,10 @@ import Testing
     }
 
     @Test func badTextThrows() {
-        #expect(throws: FormulaError.syntax("a number or a name at the end")) { try value("2 *") }
-        #expect(throws: FormulaError.syntax("«)» at «the end»")) { try value("(1 + 2") }
-        #expect(throws: FormulaError.syntax("an operator before «chord»")) { try value("2 chord") }
+        #expect(throws: FormulaError.syntax(at: "")) { try value("2 *") }
+        #expect(throws: FormulaError.syntax(at: "")) { try value("(1 + 2") }
+        #expect(throws: FormulaError.syntax(at: "chord")) { try value("2 chord") }
+        #expect(throws: FormulaError.arguments("sin")) { try value("sin(1; 2)") }
         #expect(throws: FormulaError.notFinite) { try value("1 / 0") }
     }
 

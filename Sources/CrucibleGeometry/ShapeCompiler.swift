@@ -77,9 +77,9 @@ private struct Builder {
         chains.append(ancestors)
         let base = parameters.count
         bases.append(base)
-        let transform = transform(of: id)
+        let transform = ShapeFrame.local(of: id, in: graph, registry: registry)
         let own = ownShape(component)
-        parameters += transform.block + [
+        parameters += Self.block(transform) + [
             number(id, "blend"), number(id, "shell"), number(id, "round"), number(id, "arraySpacing"), Float(arrayCount(id)),
         ] + own.numbers
 
@@ -143,31 +143,11 @@ private struct Builder {
 
     // MARK: Numbers of a node
 
-    private struct Transform {
-        let rotation: simd_double3x3
-        let translation: SIMD3<Double>
-        let scale: Double
-
-        /// Rows of Rᵀ, the translation and the scale, as the shader reads them.
-        var block: [Float] {
-            let r = rotation
-            return [r.columns.0, r.columns.1, r.columns.2].flatMap { [Float($0.x), Float($0.y), Float($0.z)] }
-                + [Float(translation.x), Float(translation.y), Float(translation.z), Float(scale)]
-        }
-
-        func apply(_ p: SIMD3<Double>) -> SIMD3<Double> { rotation * (scale * p) + translation }
-    }
-
-    private func transform(of id: ComponentID) -> Transform {
-        let (cx, sx) = (cos(double(id, "rx")), sin(double(id, "rx")))
-        let (cy, sy) = (cos(double(id, "ry")), sin(double(id, "ry")))
-        let (cz, sz) = (cos(double(id, "rz")), sin(double(id, "rz")))
-        let rx = simd_double3x3(rows: [[1, 0, 0], [0, cx, -sx], [0, sx, cx]])
-        let ry = simd_double3x3(rows: [[cy, 0, sy], [0, 1, 0], [-sy, 0, cy]])
-        let rz = simd_double3x3(rows: [[cz, -sz, 0], [sz, cz, 0], [0, 0, 1]])
-        return Transform(
-            rotation: rz * ry * rx, translation: [double(id, "x"), double(id, "y"), double(id, "z")],
-            scale: double(id, "scale"))
+    /// Rows of Rᵀ, the translation and the scale, as the shader reads them.
+    private static func block(_ frame: ShapeFrame) -> [Float] {
+        let r = frame.rotation
+        return [r.columns.0, r.columns.1, r.columns.2].flatMap { [Float($0.x), Float($0.y), Float($0.z)] }
+            + [Float(frame.translation.x), Float(frame.translation.y), Float(frame.translation.z), Float(frame.scale)]
     }
 
     private struct Own {
@@ -234,7 +214,7 @@ private struct Builder {
     }
 
     /// The node's box in its parent's frame: grown by rounding and shell, repeated, moved, mirrored.
-    private func parentBounds(of id: ComponentID, local: AABB, transform: Transform) -> AABB {
+    private func parentBounds(of id: ComponentID, local: AABB, transform: ShapeFrame) -> AABB {
         var bounds = local.expanded(by: double(id, "round") + double(id, "shell") / 2)
         let copies = arrayCount(id)
         if copies > 1, !bounds.isEmpty { bounds.max.x += Double(copies - 1) * double(id, "arraySpacing") }

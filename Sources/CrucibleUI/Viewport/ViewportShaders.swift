@@ -33,6 +33,17 @@ enum ViewportShaders {
             return in.color;
         }
 
+        struct OverlayVertex { float4 position; float4 color; };
+
+        /// Already in clip space: handles drawn on top of everything.
+        vertex Varying overlay_vertex(uint vertexID [[vertex_id]], const device OverlayVertex* vertices [[buffer(0)]]) {
+            Varying out;
+            out.position = vertices[vertexID].position;
+            out.normal = float3(0.0, 0.0, 1.0);
+            out.color = vertices[vertexID].color;
+            return out;
+        }
+
         struct SliceVertex { float3 position; float2 uv; };
         struct SliceVarying { float4 position [[position]]; float2 uv; };
 

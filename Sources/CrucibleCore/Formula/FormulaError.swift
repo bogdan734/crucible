@@ -1,6 +1,8 @@
 public enum FormulaError: Error, Equatable, Sendable {
-    /// What the parser expected and the text left at that point.
-    case syntax(String)
+    /// The parser stopped here; the text left from that point, empty at the end.
+    case syntax(at: String)
+    /// A function got the wrong number of arguments.
+    case arguments(String)
     case unknownName(String)
     case unknownFunction(String)
     /// The name is a choice or a flag, not a number.

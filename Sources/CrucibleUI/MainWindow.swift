@@ -11,18 +11,20 @@ public struct MainWindow: View {
     @State private var highlight: ParamKey?
     @State private var flow = FlowRunModel()
     @State private var fidelity: Fidelity = .look
+    /// What an arrow being dragged would do; shown, not yet applied.
+    @State private var preview: Command?
     @Environment(\.undoManager) private var undoManager
 
     public init(store: ProjectStore) { self.store = store }
 
     public var body: some View {
         NavigationSplitView {
-            ComponentTreeView(nodes: ComponentTree.nodes(graph: store.graph), selection: $selection)
+            ComponentTreeView(nodes: ComponentTree.nodes(graph: store.graph), selection: $selection, onMove: move)
                 .navigationSplitViewColumnWidth(min: 180, ideal: 220, max: 320)
         } detail: {
             ViewportView(
-                scene: ViewportScene(graph: store.graph, registry: store.registry, selection: selection), overlay: flow.overlay,
-                onSelect: { selection = $0 })
+                scene: ViewportScene(graph: shownGraph, registry: store.registry, selection: selection), overlay: flow.overlay,
+                onSelect: { selection = $0 }, onPreview: { preview = $0 }, onCommit: perform)
                 .overlay(alignment: .topLeading) { FlowHUD(flow: flow) }
                 .inspector(isPresented: .constant(true)) {
                     InspectorView(model: InspectorModel(store: store), component: selection, level: level, highlight: highlight)
@@ -41,11 +43,7 @@ public struct MainWindow: View {
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItemGroup {
-            Menu("Добавить", systemImage: "plus") {
-                Button("Шар") { addShape("sphere", name: "Шар") }
-                Button("Брусок") { addShape("box", name: "Брусок") }
-                Button("Цилиндр") { addShape("cylinder", name: "Цилиндр") }
-            }
+            AddShapeMenu(onAdd: addShape)
             Button("Удалить", systemImage: "trash", action: removeSelection)
                 .disabled(selection == nil)
         }
@@ -91,14 +89,26 @@ public struct MainWindow: View {
         flow.run(graph: store.graph, tunnel: tunnel, fidelity: fidelity)
     }
 
-    private func addShape(_ kind: String, name: String) {
-        let id = store.graph.freshID(prefix: kind)
-        let shape = Component(id: id, kind: kind, name: name, parent: tunnel, values: ["z": .number(0.75)])
+    /// The model with an arrow drag shown on top, while one is going on.
+    private var shownGraph: ModelGraph {
+        guard let preview, let applied = try? store.graph.applying(preview, registry: store.registry) else { return store.graph }
+        return applied.graph
+    }
+
+    private func addShape(_ kind: String) {
+        let (command, id) = ShapeCatalog.addition(kind: kind, selection: selection, graph: store.graph)
+        perform(command)
+        selection = id
+    }
+
+    private func move(_ id: ComponentID, under parent: ComponentID) { perform(.move(id, parent: parent)) }
+
+    /// A change from the window; one that the model refuses is reported with a beep.
+    private func perform(_ command: Command) {
         do {
-            try store.apply(.add(shape), origin: .user)
-            selection = id
+            try store.apply(command, origin: .user)
         } catch {
-            assertionFailure("adding a shape failed: \(error)")
+            NSSound.beep()
         }
     }
 

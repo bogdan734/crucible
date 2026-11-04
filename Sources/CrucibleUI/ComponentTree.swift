@@ -20,32 +20,24 @@ enum ComponentTree {
         return graph.components.values.filter { $0.parent == nil }.sorted { $0.id < $1.id }.map(node)
     }
 
-    private static func symbol(for kind: String) -> String {
-        switch kind {
-        case "wind_tunnel": "wind"
-        case "group": "square.stack.3d.up"
-        case "sphere": "circle"
-        case "box": "cube"
-        case "cylinder": "cylinder"
-        case "cone": "cone"
-        case "torus": "circle.circle"
-        case "capsule": "capsule"
-        case "ellipsoid": "oval"
-        case "extrude": "square.on.square.dashed"
-        case "revolve": "arrow.trianglehead.2.clockwise.rotate.90"
-        case "loft": "square.3.layers.3d"
-        default: "square.dashed"
-        }
-    }
+    private static func symbol(for kind: String) -> String { ShapeCatalog.symbol(for: kind) }
 }
 
+/// Drag a component onto another to put it inside.
 struct ComponentTreeView: View {
     let nodes: [TreeNode]
     @Binding var selection: ComponentID?
+    let onMove: (ComponentID, ComponentID) -> Void
 
     var body: some View {
         List(nodes, children: \.children, selection: $selection) { node in
             Label(node.title, systemImage: node.symbol)
+                .draggable(node.id.raw)
+                .dropDestination(for: String.self) { items, _ in
+                    guard let dragged = items.first.map(ComponentID.init), dragged != node.id else { return false }
+                    onMove(dragged, node.id)
+                    return true
+                }
         }
     }
 }
