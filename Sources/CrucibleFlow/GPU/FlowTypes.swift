@@ -62,10 +62,13 @@ public struct FlowSettings: Sendable {
     public var inflow: Inflow
     /// Cells next to the inlet and outlet planes with raised viscosity, to damp waves; 0 switches it off.
     public var sponge: Int
+    /// Walls slide so that the cell next to them carries the stress of Spalding's law of the wall: for boundary
+    /// layers far thinner than a cell. Off, walls do not slip.
+    public var wallModel: Bool
 
     public init(
         tau: Double, collision: Collision = .trt, smagorinsky: Double? = nil, force: SIMD3<Double> = .zero,
-        inflow: Inflow = .uniform(.zero), sponge: Int = 0
+        inflow: Inflow = .uniform(.zero), sponge: Int = 0, wallModel: Bool = false
     ) {
         self.tau = tau
         self.collision = collision
@@ -73,6 +76,7 @@ public struct FlowSettings: Sendable {
         self.force = force
         self.inflow = inflow
         self.sponge = sponge
+        self.wallModel = wallModel
     }
 }
 

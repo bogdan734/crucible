@@ -16,6 +16,7 @@ public final class LBMSolver: @unchecked Sendable {
         var sponge: Float
         var force: SIMD4<Float>
         var inflow: SIMD4<Float>
+        var nu: Float
     }
 
     private struct KernelBody {
@@ -51,6 +52,8 @@ public final class LBMSolver: @unchecked Sendable {
     private var starts: (any MTLBuffer)?
     /// Per wall-adjacent cell: unit normal into the fluid and distance to the wall in cells.
     private var walls: (any MTLBuffer)?
+    /// Per wall-adjacent cell: how fast its walls slide now, for the wall model.
+    private var slips: (any MTLBuffer)?
     private var wallCells = 0
     private var bodiesWithLinks: [UInt8] = []
 
@@ -67,7 +70,7 @@ public final class LBMSolver: @unchecked Sendable {
         if case .parabolicX = settings.inflow { parabolic = true } else { parabolic = false }
         let source = LBMKernels.source(
             storage: storage, collision: settings.collision, les: settings.smagorinsky != nil,
-            force: settings.force != .zero, parabolicInflow: parabolic)
+            force: settings.force != .zero, parabolicInflow: parabolic, wallModel: settings.wallModel)
         streamCollide = try context.pipeline("stream_collide", source: source)
         initializer = try context.pipeline("initialize", source: source)
         snapshotter = try context.pipeline("snapshot", source: source)
@@ -192,6 +195,13 @@ public final class LBMSolver: @unchecked Sendable {
         linkCount = count
         self.starts = starts
         self.walls = walls
+        slips = context.device.makeBuffer(length: Swift.max(cells, 1) * MemoryLayout<SIMD4<Float>>.stride, options: .storageModePrivate)
+        if let slips, let commands = context.queue.makeCommandBuffer(), let blit = commands.makeBlitCommandEncoder() {
+            blit.fill(buffer: slips, range: 0..<slips.length, value: 0)
+            blit.endEncoding()
+            commands.commit()
+            commands.waitUntilCompleted()
+        }
         wallCells = cells
         bodiesWithLinks = bodies.filter { $0 != 0 }
     }
@@ -257,6 +267,8 @@ public final class LBMSolver: @unchecked Sendable {
         encoder.setBuffer(links, offset: 0, index: 6)
         encoder.setBuffer(starts, offset: 0, index: 7)
         encoder.setBytes(&count, length: 4, index: 8)
+        encoder.setBuffer(walls, offset: 0, index: 9)
+        encoder.setBuffer(slips, offset: 0, index: 10)
         encoder.dispatchThreads(
             MTLSize(width: wallCells, height: 1, depth: 1),
             threadsPerThreadgroup: MTLSize(width: min(wallCells, 128), height: 1, depth: 1))
@@ -362,7 +374,7 @@ public final class LBMSolver: @unchecked Sendable {
         return KernelParams(
             nx: UInt32(grid.nx), ny: UInt32(grid.ny), nz: UInt32(grid.nz), parity: UInt32(parity),
             cells: UInt32(grid.cells), omega: Float(1 / settings.tau), smagorinsky: smagorinsky, sponge: Float(settings.sponge),
-            force: SIMD4(SIMD3<Float>(settings.force), 0), inflow: inflow)
+            force: SIMD4(SIMD3<Float>(settings.force), 0), inflow: inflow, nu: Float((settings.tau - 0.5) / 3))
     }
 
     private func bindCommon(_ encoder: any MTLComputeCommandEncoder) {
