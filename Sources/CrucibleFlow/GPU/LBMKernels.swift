@@ -358,6 +358,8 @@ enum LBMKernels {
         /// The walls' slide follows the wall model with a time constant of 20 steps. Taken at once, it fed back into
         /// the cell's velocity within a step, and the nose of the Ahmed body blew up at work fidelity.
         constant float SLIP_RATE = 0.05f;
+        /// The walls never slide faster than three quarters of the air next to them.
+        constant float SLIP_LIMIT = 0.75f;
         /// u+ of a cell where y+ u+ = re = y U / nu, by Spalding's law of the wall (1961; kappa 0.41, B 5.2) and
         /// Newton's method from above: both sqrt(re) and ln(1 + re e^(kappa B)) / kappa bound the root from above,
         /// and y+ u+ is convex in u+.
@@ -415,7 +417,11 @@ enum LBMKernels {
         #else
             const float gradient = stress / nuCell;
         #endif
-            return clamp(speed - gradient * y, 0.0f, speed) / speed * along;
+            // Cells a whole cell or more from the wall reach it through one to three slanted links only (at the
+            // rounded corners of a body); sliding there pushed the air along the difference of those links with
+            // nothing to hold it back. The slide fades from full at half a cell to none at one cell.
+            const float reach = clamp(2.0f * (1.0f - y), 0.0f, 1.0f);
+            return reach * clamp(speed - gradient * y, 0.0f, SLIP_LIMIT * speed) / speed * along;
         }
         #endif
 

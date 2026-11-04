@@ -49,7 +49,7 @@ import simd
             let u = simd_length(along)
             let stress = pow(u / spaldingUPlus(0.5 * u / nu), 2)
             let gradient = 2 * stress / (nu + (nu * nu + 4 * cs2 * stress).squareRoot())
-            let expected = max(0, u - 0.5 * gradient) / u * along
+            let expected = min(max(0, u - 0.5 * gradient), 0.75 * u) / u * along
             #expect(simd_length(slip - expected) <= 2e-3 * u, "speed \(speed): slip \(slip), expected \(expected)")
         }
     }
