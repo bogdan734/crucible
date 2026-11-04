@@ -26,8 +26,25 @@ enum ShapeCatalog {
         case "extrude": "square.on.square.dashed"
         case "revolve": "arrow.trianglehead.2.clockwise.rotate.90"
         case "loft": "square.3.layers.3d"
+        case "mesh": "cube.transparent"
+        case "naca_wing": "airplane"
+        case "ahmed_body": "car.side"
+        case "car_body": "car"
+        case "wheel": "circle.circle.fill"
         default: "square.dashed"
         }
+    }
+
+    /// A mesh node for an imported file, placed like any new node; STL and OBJ carry no units, millimetres assumed.
+    static func meshAddition(hash: String, fileName: String, selection: ComponentID?, graph: ModelGraph) -> (Command, ComponentID) {
+        let (command, id) = addition(kind: "mesh", selection: selection, graph: graph)
+        guard case .add(var node) = command else { return (command, id) }
+        node.name = fileName
+        node.values["asset"] = .text(hash)
+        node.values["fileName"] = .text(fileName)
+        let usd = ["usd", "usda", "usdc", "usdz"].contains((fileName as NSString).pathExtension.lowercased())
+        node.values["unit"] = .choice(usd ? "m" : "mm")
+        return (.add(node), id)
     }
 
     /// A new node of `kind` and its id. It goes inside the selected shape, so it can add to it or cut it; else
@@ -52,6 +69,7 @@ enum ShapeCatalog {
 /// The toolbar menu that adds any shape node.
 struct AddShapeMenu: View {
     let onAdd: (String) -> Void
+    let onImport: () -> Void
 
     var body: some View {
         Menu("Добавить", systemImage: "plus") {
@@ -61,6 +79,9 @@ struct AddShapeMenu: View {
                         Button(ShapeCatalog.title(of: kind), systemImage: ShapeCatalog.symbol(for: kind)) { onAdd(kind) }
                     }
                 }
+            }
+            Section("Файл") {
+                Button("Сетка из файла (STL, OBJ, USDZ)…", systemImage: "square.and.arrow.down", action: onImport)
             }
         }
     }

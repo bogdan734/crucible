@@ -11,6 +11,8 @@ public final class InspectorModel {
         case flag(Bool)
         /// A sketch, edited in its own editor.
         case sketch(points: Int)
+        /// Read only.
+        case label
     }
 
     public struct Option: Equatable, Sendable, Identifiable {
@@ -102,6 +104,8 @@ public final class InspectorModel {
             return .rejected("Этот параметр переключается кнопкой")
         case .profile:
             return .rejected("Эскиз меняется в редакторе эскиза")
+        case .text:
+            return .rejected("Это меняется импортом")
         }
     }
 
@@ -179,6 +183,8 @@ public final class InspectorModel {
         case .profile:
             if case .points(let points) = value { return .sketch(points: points.count) }
             return .sketch(points: 0)
+        case .text:
+            return .label
         }
     }
 
@@ -187,7 +193,7 @@ public final class InspectorModel {
         case let .number(_, _, hard, typical):
             return typical == hard ? nil : "обычно \(presenter.rangeText(typical, in: domain))"
         case let .integer(range): return "от \(range.lowerBound) до \(range.upperBound)"
-        case .choice, .flag, .profile: return nil
+        case .choice, .flag, .profile, .text: return nil
         }
     }
 

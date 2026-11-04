@@ -1,5 +1,6 @@
 import CrucibleCore
 import CrucibleFlow
+import CrucibleGeometry
 import Foundation
 import SwiftUI
 import UniformTypeIdentifiers
@@ -16,6 +17,7 @@ public final class ProjectDocument: ReferenceFileDocument, @unchecked Sendable {
     public struct Snapshot: Sendable {
         public let graph: ModelGraph
         public let journal: [JournalEntry]
+        public let runs: [RunRecord]
     }
 
     public static var readableContentTypes: [UTType] { [.crucibleProject] }
@@ -24,32 +26,43 @@ public final class ProjectDocument: ReferenceFileDocument, @unchecked Sendable {
     @MainActor private var cachedStore: ProjectStore?
 
     public init() {
-        initial = Snapshot(graph: FlowKinds.starterGraph(), journal: [])
+        initial = Snapshot(graph: FlowKinds.starterGraph(), journal: [], runs: [])
     }
 
     public required init(configuration: ReadConfiguration) throws {
-        let (graph, journal) = try ProjectPackage.read(configuration.file)
+        let contents = try ProjectPackage.read(configuration.file)
+        for (name, data) in contents.assets { _ = try MeshStore.shared.add(data: data, name: name) }
         do throws(ModelError) {
-            try graph.checkFormulas(registry: FlowKinds.registry)
+            try contents.graph.checkFormulas(registry: FlowKinds.registry)
         } catch {
             throw DocumentError.corrupt("formula: \(error)")
         }
-        initial = Snapshot(graph: graph, journal: journal)
+        initial = Snapshot(graph: contents.graph, journal: contents.journal, runs: contents.runs)
     }
 
     @MainActor public var store: ProjectStore {
         if let cachedStore { return cachedStore }
-        let store = ProjectStore(registry: FlowKinds.registry, graph: initial.graph, journal: initial.journal)
+        let store = ProjectStore(registry: FlowKinds.registry, graph: initial.graph, journal: initial.journal, runs: initial.runs)
         cachedStore = store
         return store
     }
 
     public func snapshot(contentType: UTType) throws -> Snapshot {
-        onMainActor { Snapshot(graph: self.store.graph, journal: self.store.journal) }
+        onMainActor { Snapshot(graph: self.store.graph, journal: self.store.journal, runs: self.store.runs) }
     }
 
     public func fileWrapper(snapshot: Snapshot, configuration: WriteConfiguration) throws -> FileWrapper {
-        try ProjectPackage.write(snapshot.graph, snapshot.journal)
+        try ProjectPackage.write(snapshot.graph, snapshot.journal, runs: snapshot.runs, assets: Self.meshFiles(of: snapshot.graph))
+    }
+
+    /// The imported mesh files the model uses, named `<hash>.<extension>`.
+    static func meshFiles(of graph: ModelGraph) -> [String: Data] {
+        var files: [String: Data] = [:]
+        for component in graph.components.values where component.kind == "mesh" {
+            guard case .text(let hash) = component.values["asset"], let file = MeshStore.shared.file(hash) else { continue }
+            files["\(hash).\((file.name as NSString).pathExtension.lowercased())"] = file.data
+        }
+        return files
     }
 
     private func onMainActor<T: Sendable>(_ body: @MainActor () -> T) -> T {

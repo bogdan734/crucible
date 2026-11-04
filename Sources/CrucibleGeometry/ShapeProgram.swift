@@ -27,6 +27,8 @@ public struct ShapeProgram: Sendable, Equatable {
     public let nodes: [ComponentID]
     /// Nodes without shape children: what a click picks.
     public let leaves: [Int]
+    /// Mesh nodes whose file is not loaded; they are empty in the program.
+    public let missingMeshes: [ComponentID]
 
     public var bounds: AABB { bodies.reduce(AABB.empty) { $0.union($1.bounds) } }
 }

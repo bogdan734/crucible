@@ -1,3 +1,4 @@
+import Foundation
 import CrucibleCore
 import CrucibleGPU
 import CrucibleGeometry
@@ -122,6 +123,24 @@ import simd
         await #expect(throws: TunnelError.tooManyBodies(TunnelSimulation.maxBodies + 2)) {
             _ = try await simulation.run(graph, target: "tunnel", fidelity: .look) { _ in }
         }
+    }
+
+    @Test func runStreamsFrames() async throws {
+        final class Frames: @unchecked Sendable {
+            private let lock = NSLock()
+            private var frames: [TunnelFrame] = []
+            func add(_ frame: TunnelFrame) { lock.withLock { frames.append(frame) } }
+            var all: [TunnelFrame] { lock.withLock { frames } }
+        }
+        let frames = Frames()
+        let simulation = TunnelSimulation(context: try GPUContext(), cells: [.look: 150_000])
+        let outcome = try await simulation.outcome(
+            FlowKinds.starterGraph(), target: "tunnel", fidelity: .look, progress: { _ in }, frames: frames.add, frameInterval: 0)
+        let seen = frames.all
+        #expect(seen.count > 10)
+        #expect(zip(seen, seen.dropFirst()).allSatisfy { ($0.progress ?? 0) < ($1.progress ?? 0) })
+        #expect(seen.allSatisfy { $0.field.grid == outcome.field.grid })
+        #expect(seen.last?.series.count == outcome.result.series["cd"]?.count)
     }
 
     @Test func onlyTunnelsCanBeRun() async throws {

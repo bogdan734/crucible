@@ -28,9 +28,21 @@ import Testing
 
     @Test func roundTripEqual() throws {
         let (graph, journal) = try sample()
-        let (loadedGraph, loadedJournal) = try ProjectPackage.read(try ProjectPackage.write(graph, journal))
-        #expect(loadedGraph == graph)
-        #expect(loadedJournal == journal)
+        let loaded = try ProjectPackage.read(try ProjectPackage.write(graph, journal))
+        #expect(loaded.graph == graph)
+        #expect(loaded.journal == journal)
+        #expect(loaded.runs.isEmpty)
+    }
+
+    @Test func runsRoundTripInPackage() throws {
+        let (graph, journal) = try sample()
+        let result = RunResult(
+            kind: "tunnel", fidelity: .work, metrics: ["cd": Measured(0.31, "1", uncertainty: 0.004)], series: ["cd": [[0, 0.5], [1, 0.31]]])
+        let first = RunRecord(date: Date(timeIntervalSinceReferenceDate: 100), label: "До", target: "engine", result: result, model: graph)
+        let second = RunRecord(date: Date(timeIntervalSinceReferenceDate: 200), label: "После", target: "engine", result: result, model: graph)
+        let wrapper = try ProjectPackage.write(graph, journal, runs: [second, first])
+        #expect(wrapper.fileWrappers?["runs"]?.fileWrappers?.count == 2)
+        #expect(try ProjectPackage.read(wrapper).runs == [first, second])
     }
 
     @Test func layoutHasModelJournalAndRuns() throws {

@@ -26,7 +26,7 @@ public enum ShapeCompiler {
         let scene = "float2 scene(float3 p, const device float* P) {\n    float2 r = float2(1e9f, -1.0f);\n\(calls)    return r;\n}\n\n"
         return ShapeProgram(
             source: ShapeMSL.library + Generators.source + builder.code + scene + builder.nodeDistance(), parameters: builder.parameters,
-            bodies: shapeBodies, nodes: builder.nodes, leaves: builder.leaves)
+            bodies: shapeBodies, nodes: builder.nodes, leaves: builder.leaves, missingMeshes: builder.missing)
     }
 
     /// Shape nodes that are not inside another shape: each one is a body of the scene. Sorted by id.
@@ -53,6 +53,7 @@ private struct Builder {
     var parameters: [Float] = []
     var nodes: [ComponentID] = []
     var leaves: [Int] = []
+    var missing: [ComponentID] = []
     var code = ""
     /// Ancestor indices of each node, root first, and the offset of each node's block.
     private var chains: [[Int]] = []
@@ -78,7 +79,8 @@ private struct Builder {
         let base = parameters.count
         bases.append(base)
         let transform = ShapeFrame.local(of: id, in: graph, registry: registry)
-        let own = ownShape(component)
+        var own = ownShape(component)
+        if component.kind == "mesh" { own = meshShape(id) }
         parameters += Self.block(transform) + [
             number(id, "blend"), number(id, "shell"), number(id, "round"), number(id, "arraySpacing"), Float(arrayCount(id)),
         ] + own.numbers
@@ -150,7 +152,7 @@ private struct Builder {
             + [Float(frame.translation.x), Float(frame.translation.y), Float(frame.translation.z), Float(frame.scale)]
     }
 
-    private func ownShape(_ component: Component) -> OwnShape {
+    private mutating func ownShape(_ component: Component) -> OwnShape {
         let id = component.id
         func box(_ half: SIMD3<Double>) -> AABB { AABB(min: -half, max: half) }
         switch component.kind {
@@ -206,6 +208,19 @@ private struct Builder {
             return Generators.own(component.kind, ShapeValues(graph: graph, registry: registry, id: id))
                 ?? OwnShape(expression: "1e9f", numbers: [], bounds: .empty)
         }
+    }
+
+    /// An imported mesh's volume; empty, and listed as missing, while its file is not loaded.
+    private mutating func meshShape(_ id: ComponentID) -> OwnShape {
+        let v = values(id)
+        guard case .text(let hash) = v.value("asset"),
+            let unit = ShapeKinds.fileUnits.first(where: { $0.id == v.choice("unit") }),
+            let volume = MeshStore.shared.volume(hash, scale: Float(unit.metres), cells: v.integer("cells"))
+        else {
+            missing.append(id)
+            return OwnShape(expression: "1e9f", numbers: [], bounds: .empty)
+        }
+        return OwnShape(expression: "sd_volume(q, T + 18)", numbers: volume.packed, bounds: volume.bounds)
     }
 
     /// The node's box in its parent's frame: grown by rounding and shell, repeated, moved, mirrored.

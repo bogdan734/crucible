@@ -63,6 +63,8 @@ struct ParameterPresenter: Sendable {
             return on ? "вкл" : "выкл"
         case let (.points(points), _):
             return "эскиз, " + Self.points(points.count)
+        case let (.text(words), _):
+            return words
         default:
             return "?"
         }

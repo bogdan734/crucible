@@ -1,28 +1,66 @@
 import CrucibleCore
+import CrucibleFlow
 import SwiftUI
 
-/// Progress and results of the last wind-tunnel run, over the 3D view.
+/// The live flow, or the progress and results of the last wind-tunnel run, over the 3D view.
 struct FlowHUD: View {
     let flow: FlowRunModel
+    let live: LiveFlowModel
 
     var body: some View {
         Group {
-            switch flow.state {
-            case .idle:
-                EmptyView()
-            case .running(let progress):
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Продуваю…").font(.headline)
-                    ProgressView(value: progress).frame(width: 200)
-                }
-                .hudCard()
-            case .failed(let message):
-                Text("Не получилось: \(message)").foregroundStyle(.red).hudCard()
-            case .finished:
-                if let result = flow.result { ResultCard(result: result).hudCard() }
+            if live.isOn {
+                LiveCard(status: live.status).hudCard()
+            } else if let failure = live.failure {
+                Text("Живой поток остановлен: \(failure)").foregroundStyle(.red).hudCard()
+            } else {
+                runCard
             }
         }
         .padding(12)
+    }
+
+    @ViewBuilder private var runCard: some View {
+        switch flow.state {
+        case .idle:
+            EmptyView()
+        case .running(let progress):
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Продуваю…").font(.headline)
+                ProgressView(value: progress).frame(width: 200)
+                if let cd = flow.series.last?.y {
+                    Text("Cd сейчас \(Self.number(cd))").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+            }
+            .hudCard()
+        case .failed(let message):
+            Text("Не получилось: \(message)").foregroundStyle(.red).hudCard()
+        case .finished:
+            if let result = flow.result { ResultCard(result: result).hudCard() }
+        }
+    }
+
+    static func number(_ value: Double) -> String {
+        UnitFormatter(lang: .ru).string(Quantity(si: value, dimension: CrucibleCore.Dimension.dimensionless), in: "1", digits: 3)
+    }
+}
+
+/// Cd of the live flow and whether it has settled since the last edit.
+private struct LiveCard: View {
+    let status: LiveTunnel.Status?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label("Живой поток", systemImage: "wind.circle.fill").font(.headline)
+            if let cd = status?.cd {
+                Text("Cd \(FlowHUD.number(cd))").font(.title3.monospacedDigit())
+                Text(status?.settled == true ? "установилось" : "устанавливается…")
+                    .font(.caption).foregroundStyle(status?.settled == true ? Color.green : Color.orange)
+            } else {
+                Text("разгоняю поток…").font(.caption).foregroundStyle(.secondary)
+            }
+            SpeedLegend()
+        }
     }
 }
 

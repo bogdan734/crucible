@@ -2,13 +2,13 @@ import CrucibleFlow
 import Foundation
 
 /// Runs every case of a suite and prints `case · check · ours · reference · rule · ok`. True when all pass.
-func runValidation(_ suite: ValidationSuite, _ context: ValidationContext) -> Bool {
+func runValidation(_ suite: ValidationSuite, _ context: ValidationContext) async -> Bool {
     var allPassed = true
     print("case\tcheck\tours\treference\trule\tok\tseconds")
     for validation in suite.cases {
         let start = Date()
         do {
-            let results = try validation.run(context)
+            let results = try await validation.run(context)
             let seconds = Date().timeIntervalSince(start)
             for result in results {
                 allPassed = allPassed && result.passed

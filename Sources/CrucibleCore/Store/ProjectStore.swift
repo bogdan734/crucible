@@ -6,6 +6,8 @@ import Observation
 public final class ProjectStore {
     public private(set) var graph: ModelGraph
     public private(set) var journal: [JournalEntry]
+    /// Finished runs, oldest first; kept with the project, outside the model's history.
+    public private(set) var runs: [RunRecord]
     public let registry: ComponentRegistry
 
     private struct Step {
@@ -22,10 +24,32 @@ public final class ProjectStore {
     /// Undo and redo must then be triggered through this manager, not by calling `undo()` directly.
     public var undoManager: UndoManager?
 
-    public init(registry: ComponentRegistry, graph: ModelGraph = ModelGraph(), journal: [JournalEntry] = []) {
+    public init(registry: ComponentRegistry, graph: ModelGraph = ModelGraph(), journal: [JournalEntry] = [], runs: [RunRecord] = []) {
         self.registry = registry
         self.graph = graph
         self.journal = journal
+        self.runs = runs
+    }
+
+    /// Keeps a finished run. Undo forgets it again, which also tells the window there is something to save.
+    public func record(_ run: RunRecord) {
+        runs.append(run)
+        undoManager?.registerUndo(withTarget: self) { store in
+            MainActor.assumeIsolated { store.forget(run.id) }
+        }
+    }
+
+    public func forget(_ id: RunRecord.ID) {
+        guard let index = runs.firstIndex(where: { $0.id == id }) else { return }
+        let run = runs.remove(at: index)
+        undoManager?.registerUndo(withTarget: self) { store in
+            MainActor.assumeIsolated { store.record(run) }
+        }
+    }
+
+    public func rename(run id: RunRecord.ID, to label: String) {
+        guard let index = runs.firstIndex(where: { $0.id == id }) else { return }
+        runs[index].label = label
     }
 
     @discardableResult

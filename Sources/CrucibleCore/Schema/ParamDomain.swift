@@ -16,6 +16,8 @@ public enum ParamDomain: Sendable {
     case flag
     /// A sketch: a closed outline of `minPoints...maxPoints` points.
     case profile(minPoints: Int, maxPoints: Int)
+    /// Words set by the app, such as which imported file a mesh came from.
+    case text
 }
 
 public enum ValueCheck: Equatable, Sendable {
@@ -50,6 +52,8 @@ extension ParamDomain {
         case let (.choice(options), .choice(id)):
             return options.contains { $0.id == id } ? .ok : .unknownChoice(options: options.map(\.id))
         case (.flag, .flag):
+            return .ok
+        case (.text, .text):
             return .ok
         case let (.profile(minPoints, maxPoints), .points(points)):
             guard points.allSatisfy({ $0.x.isFinite && $0.y.isFinite }) else { return .typeMismatch }

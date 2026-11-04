@@ -119,6 +119,24 @@ enum ShapeMSL {
             return d;
         }
 
+        /// A distance volume V: size, cell, origin, then the values; trilinear inside, plus the way to the box outside.
+        inline float sd_volume(float3 p, const device float* V) {
+            const int3 n = int3(int(V[0]), int(V[1]), int(V[2]));
+            const float3 g = (p - float3(V[4], V[5], V[6])) / V[3];
+            const float3 c = clamp(g, float3(0.0f), float3(n - 1));
+            const int3 i = min(int3(floor(c)), n - 2);
+            const float3 f = c - float3(i);
+            const device float* v = V + 7;
+            float corners[8];
+            for (int k = 0; k < 8; k++) {
+                const int3 o = i + int3(k & 1, (k >> 1) & 1, (k >> 2) & 1);
+                corners[k] = v[o.x + n.x * (o.y + n.y * o.z)];
+            }
+            const float x0 = mix(mix(corners[0], corners[1], f.x), mix(corners[2], corners[3], f.x), f.y);
+            const float x1 = mix(mix(corners[4], corners[5], f.x), mix(corners[6], corners[7], f.x), f.y);
+            return mix(x0, x1, f.z) + length(g - c) * V[3];
+        }
+
         /// Outline a at z = 0 turning into outline b at z = height.
         inline float sd_loft(float3 p, float height, const device float* a, const device float* b, int n) {
             const float t = clamp(p.z / height, 0.0f, 1.0f);

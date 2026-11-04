@@ -60,12 +60,14 @@ public struct ValidationContext: Sendable {
 
 public struct ValidationCase: Sendable {
     public let name: String
-    public let run: @Sendable (ValidationContext) throws -> [ValidationResult]
+    public let run: @Sendable (ValidationContext) async throws -> [ValidationResult]
 }
 
 public enum ValidationSuite: String, CaseIterable, Sendable {
-    /// `accuracy` holds the cases that are known to miss today; S7 has to turn them green.
-    case quick, full, perf, accuracy
+    /// `accuracy` holds the hardest small cases; `shapes` the S2 gates in minutes; `ahmed-fine` the Ahmed body at
+    /// the fine and reference fidelities, which take hours.
+    case quick, full, perf, accuracy, shapes
+    case ahmedFine = "ahmed-fine"
 
     public var cases: [ValidationCase] {
         switch self {
@@ -73,6 +75,15 @@ public enum ValidationSuite: String, CaseIterable, Sendable {
         case .full: [FlowCases.cylinderRe100, FlowCases.sphere(reynolds: 50), FlowCases.taylorGreen]
         case .perf: [FlowCases.throughput(size: 128), FlowCases.throughput(size: 256)]
         case .accuracy: [FlowCases.sphere(reynolds: 200)]
+        case .shapes:
+            [ShapeCases.naca0012]
+                + [25, 35].flatMap { degrees in
+                    [ShapeCases.ahmed(degrees: degrees, fidelity: .look, tolerance: 1), ShapeCases.ahmed(degrees: degrees, fidelity: .work, tolerance: 1)]
+                }
+        case .ahmedFine:
+            [25, 35].flatMap { degrees in
+                [ShapeCases.ahmed(degrees: degrees, fidelity: .fine, tolerance: 0.15), ShapeCases.ahmed(degrees: degrees, fidelity: .reference, tolerance: 0.15)]
+            }
         }
     }
 }

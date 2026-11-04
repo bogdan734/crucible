@@ -21,7 +21,25 @@ public enum ProjectPackage {
         let graph: ModelGraph
     }
 
-    public static func write(_ graph: ModelGraph, _ journal: [JournalEntry]) throws -> FileWrapper {
+    /// What a project file holds.
+    public struct Contents: Sendable, Equatable {
+        public var graph: ModelGraph
+        public var journal: [JournalEntry]
+        public var runs: [RunRecord]
+        /// Files the model refers to, such as imported meshes, by file name.
+        public var assets: [String: Data]
+
+        public init(graph: ModelGraph, journal: [JournalEntry], runs: [RunRecord] = [], assets: [String: Data] = [:]) {
+            self.graph = graph
+            self.journal = journal
+            self.runs = runs
+            self.assets = assets
+        }
+    }
+
+    public static func write(
+        _ graph: ModelGraph, _ journal: [JournalEntry], runs: [RunRecord] = [], assets: [String: Data] = [:]
+    ) throws -> FileWrapper {
         let pretty = JSONEncoder()
         pretty.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         let line = JSONEncoder()
@@ -32,15 +50,24 @@ public enum ProjectPackage {
             journalData += try line.encode(entry)
             journalData.append(0x0A)
         }
-        return FileWrapper(directoryWithFileWrappers: [
+        var runFiles: [String: FileWrapper] = [:]
+        for run in runs {
+            runFiles["\(run.id.uuidString).json"] = FileWrapper(regularFileWithContents: try pretty.encode(run))
+        }
+        var files: [String: FileWrapper] = [
             "model.json": FileWrapper(
                 regularFileWithContents: try pretty.encode(ModelFile(formatVersion: formatVersion, graph: graph))),
             "journal.jsonl": FileWrapper(regularFileWithContents: journalData),
-            "runs": FileWrapper(directoryWithFileWrappers: [:]),
-        ])
+            "runs": FileWrapper(directoryWithFileWrappers: runFiles),
+        ]
+        if !assets.isEmpty {
+            files["assets"] = FileWrapper(directoryWithFileWrappers: assets.mapValues { FileWrapper(regularFileWithContents: $0) })
+        }
+        return FileWrapper(directoryWithFileWrappers: files)
     }
 
-    public static func read(_ wrapper: FileWrapper) throws(DocumentError) -> (ModelGraph, [JournalEntry]) {
+    /// Runs come back oldest first.
+    public static func read(_ wrapper: FileWrapper) throws(DocumentError) -> Contents {
         let modelData = try contents(of: "model.json", in: wrapper)
         let journalData = try contents(of: "journal.jsonl", in: wrapper)
         let decoder = JSONDecoder()
@@ -62,7 +89,18 @@ public enum ProjectPackage {
                 throw .corrupt("journal.jsonl line \(index + 1): \(error)")
             }
         }
-        return (graph, journal)
+
+        var runs: [RunRecord] = []
+        for (name, file) in (wrapper.fileWrappers?["runs"]?.fileWrappers ?? [:]).sorted(by: { $0.key < $1.key }) {
+            guard let data = file.regularFileContents else { throw .corrupt("runs/\(name) is not a file") }
+            do { runs.append(try decoder.decode(RunRecord.self, from: data)) } catch { throw .corrupt("runs/\(name): \(error)") }
+        }
+        var assets: [String: Data] = [:]
+        for (name, file) in wrapper.fileWrappers?["assets"]?.fileWrappers ?? [:] {
+            guard let data = file.regularFileContents else { throw .corrupt("assets/\(name) is not a file") }
+            assets[name] = data
+        }
+        return Contents(graph: graph, journal: journal, runs: runs.sorted { $0.date < $1.date }, assets: assets)
     }
 
     private static func contents(of name: String, in wrapper: FileWrapper) throws(DocumentError) -> Data {

@@ -8,6 +8,8 @@ public enum TunnelError: Error, Equatable, Sendable {
     case notATunnel(ComponentID)
     case noBodies
     case tooManyBodies(Int)
+    /// The mesh file of this node is not loaded: the body would be empty.
+    case missingMesh(ComponentID)
 }
 
 /// Air flow around the shapes inside a wind-tunnel component: drag, lift and side force with their uncertainty,
@@ -40,60 +42,40 @@ public struct TunnelSimulation: Simulation {
         try await outcome(graph, target: target, fidelity: fidelity, progress: progress).result
     }
 
+    /// The run with its final field. `frames`, when given, gets the flow about two times a second while it develops.
     public func outcome(
-        _ graph: ModelGraph, target: ComponentID, fidelity: Fidelity, progress: @escaping @Sendable (Double) -> Void
+        _ graph: ModelGraph, target: ComponentID, fidelity: Fidelity, progress: @escaping @Sendable (Double) -> Void,
+        frames: (@Sendable (TunnelFrame) -> Void)? = nil, frameInterval: Double = 0.5
     ) async throws -> Outcome {
-        let registry = FlowKinds.registry
-        guard graph.components[target]?.kind == "wind_tunnel" else { throw TunnelError.notATunnel(target) }
-        func number(_ key: ParamKey) -> Double {
-            guard case .number(let value) = graph.value(of: target, key: key, registry: registry) else {
-                preconditionFailure("the tunnel has no number \(key.raw)")
-            }
-            return value
-        }
-        guard case .choice(let roadID) = graph.value(of: target, key: "road", registry: registry),
-            let road = RoadMode(rawValue: roadID)
-        else { preconditionFailure("the tunnel has no road mode") }
-        let speed = number("speed")
-        let air = Air(temperature: number("temperature"), pressure: number("pressure"))
-
-        let bodies = ShapeCompiler.shapes(under: target, in: graph)
-        guard !bodies.isEmpty else { throw TunnelError.noBodies }
-        guard bodies.count <= Self.maxBodies else { throw TunnelError.tooManyBodies(bodies.count) }
-        let program = try ShapeCompiler.compile(graph, bodies: bodies, registry: registry)
-
-        var budget = context.defaultBudget()
-        let setup = try TunnelSizing.setup(
-            body: program.bounds, speed: speed, kinematicViscosity: air.kinematicViscosity, soundSpeed: air.soundSpeed,
-            cells: cells[fidelity] ?? TunnelSizing.defaultCells[fidelity]!, budget: budget, road: road)
+        let rig = try TunnelRig(
+            context: context, graph: graph, tunnel: target, cells: cells[fidelity] ?? TunnelSizing.defaultCells[fidelity]!)
+        let setup = rig.setup
+        let solver = rig.solver
         let grid = setup.grid
         let u = setup.units.uLattice
-        let settings = FlowSettings(
-            tau: setup.units.tau, collision: .trt, smagorinsky: 0.17, inflow: .uniform([u, 0, 0]),
-            sponge: Swift.max(4, grid.nx / 12))
-        let solver = try LBMSolver(context: context, grid: grid, storage: .fp16s, settings: settings, budget: &budget)
-        try solver.setMotions(Self.motions(bodies: bodies, graph: graph, setup: setup))
-        try Voxelizer(context: context, program: program).voxelize(solver, layout: setup.layout)
-        solver.initialize()
-        let shadows = Self.shadows(solver, bodies: bodies.count)
-
         let transient = Int(2 * Double(grid.nx) / u)
         let window = Int(Double(grid.nx) / u)
         let sampleEvery = Swift.max(1, window / 100)
         let total = transient + window
         var samples: [[SIMD3<Double>]] = []
         var series: [SIMD2<Double>] = []
-        let scale = 1 / (0.5 * u * u * Double(shadows.all))
+        let scale = rig.coefficientScale
+        var lastFrame = Date()
         while solver.timeStep < total {
             try Task.checkCancellation()
             solver.step(Swift.min(sampleEvery, total - solver.timeStep))
-            let forces = solver.forces()
-            let perBody = bodies.indices.map { forces[UInt8($0 + 1)]?.force ?? .zero }
+            let perBody = rig.forces()
             series.append([Double(solver.timeStep) * setup.units.dt, perBody.reduce(.zero, +).x * scale])
             if solver.timeStep > transient { samples.append(perBody) }
-            progress(Double(solver.timeStep) / Double(total))
+            let done = Double(solver.timeStep) / Double(total)
+            progress(done)
+            if let frames, Date().timeIntervalSince(lastFrame) >= frameInterval {
+                lastFrame = Date()
+                frames(rig.frame(series: series, progress: done))
+            }
         }
 
+        let air = rig.air
         let newtons = { (lattice: Double) in setup.units.newtons(lattice, density: air.density) }
         func averaged(_ pick: ([SIMD3<Double>]) -> SIMD3<Double>) -> (mean: SIMD3<Double>, spread: SIMD3<Double>) {
             let values = samples.map(pick)
@@ -103,26 +85,27 @@ public struct TunnelSimulation: Simulation {
             return (values.reduce(.zero, +) / Double(values.count), simd_abs(late - early))
         }
         let sum = averaged { $0.reduce(.zero, +) }
+        let area = setup.units.dx * setup.units.dx
+        let span = try ShapeCompiler.compile(graph, bodies: rig.bodies, registry: FlowKinds.registry).bounds.size.x
         var metrics: [String: Measured] = [
             "cd": Measured(sum.mean.x * scale, "1", uncertainty: sum.spread.x * scale),
             "cl": Measured(sum.mean.z * scale, "1", uncertainty: sum.spread.z * scale),
             "cs": Measured(sum.mean.y * scale, "1", uncertainty: sum.spread.y * scale),
             "drag": Measured(newtons(sum.mean.x), "N", uncertainty: newtons(sum.spread.x)),
             "lift": Measured(newtons(sum.mean.z), "N", uncertainty: newtons(sum.spread.z)),
-            "frontalArea": Measured(Double(shadows.all) * setup.units.dx * setup.units.dx, "m2"),
-            "reynolds": Measured(speed * program.bounds.size.x / air.kinematicViscosity, "1"),
+            "frontalArea": Measured(Double(rig.shadows.all) * area, "m2"),
+            "reynolds": Measured(rig.conditions.speed * span / air.kinematicViscosity, "1"),
             "cellSize": Measured(setup.units.dx, "m"),
             "cells": Measured(Double(grid.cells), "1"),
             "throughput": Measured(solver.throughput, "1"),
         ]
-        for (index, id) in bodies.enumerated() {
+        for (index, id) in rig.bodies.enumerated() {
             let body = averaged { $0[index] }
             metrics["drag:\(id.raw)"] = Measured(newtons(body.mean.x), "N", uncertainty: newtons(body.spread.x))
-            metrics["frontalArea:\(id.raw)"] = Measured(Double(shadows.each[index]) * setup.units.dx * setup.units.dx, "m2")
+            metrics["frontalArea:\(id.raw)"] = Measured(Double(rig.shadows.each[index]) * area, "m2")
         }
         let result = RunResult(kind: Self.kind, fidelity: fidelity, metrics: metrics, series: ["cd": series])
-        let stride = Swift.max(1, Int(cbrt(Double(grid.cells) / 2_000_000).rounded(.up)))
-        return Outcome(result: result, setup: setup, field: solver.snapshot(stride: stride))
+        return Outcome(result: result, setup: setup, field: rig.frame(series: series, progress: 1).field)
     }
 
     /// The road moves with the air; on a moving road each wheel turns about its axle so its contact patch keeps
@@ -142,28 +125,6 @@ public struct TunnelSimulation: Simulation {
                 angularVelocity: -u / cells * axle, center: (frame.translation - setup.origin) / setup.units.dx)
         }
         return motions
-    }
-
-    /// Cells each body and all bodies together cover, seen along the flow.
-    private static func shadows(_ solver: LBMSolver, bodies: Int) -> (each: [Int], all: Int) {
-        let grid = solver.grid
-        let types = solver.flags.contents().bindMemory(to: UInt8.self, capacity: grid.cells)
-        let ids = solver.bodyIDs.contents().bindMemory(to: UInt8.self, capacity: grid.cells)
-        var each = [Int](repeating: 0, count: bodies)
-        var all = 0
-        for z in 0..<grid.nz {
-            for y in 0..<grid.ny {
-                var seen = Set<UInt8>()
-                for x in 0..<grid.nx {
-                    let n = x + grid.nx * (y + grid.ny * z)
-                    let id = ids[n]
-                    if types[n] & 3 == CellType.solid.rawValue, id >= 1, Int(id) <= bodies { seen.insert(id) }
-                }
-                for id in seen { each[Int(id) - 1] += 1 }
-                if !seen.isEmpty { all += 1 }
-            }
-        }
-        return (each, all)
     }
 }
 

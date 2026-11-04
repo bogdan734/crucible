@@ -6,7 +6,7 @@ import Foundation
 let usage = """
     usage: crucible version
            crucible new <path.crucible>
-           crucible validate --suite quick|full|perf|accuracy [--refs <folder>]
+           crucible validate --suite quick|full|perf|accuracy|shapes|ahmed-fine [--refs <folder>]
 
     """
 let arguments = Array(CommandLine.arguments.dropFirst())
@@ -38,7 +38,7 @@ case "validate":
     let references = URL(fileURLWithPath: option("--refs") ?? "Validation/refs")
     do {
         let context = ValidationContext(gpu: try GPUContext(), references: references)
-        if !runValidation(suite, context) { exit(1) }
+        if await !runValidation(suite, context) { exit(1) }
     } catch {
         fail("validation could not start: \(error)", code: 1)
     }

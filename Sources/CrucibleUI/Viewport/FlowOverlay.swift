@@ -22,9 +22,11 @@ public struct FlowOverlay: Sendable {
     /// Speeds from 0 to 1.5 times the free stream span the colour map.
     public static let speedRange: Float = 1.5
 
-    public init(outcome: TunnelSimulation.Outcome) {
-        let field = outcome.field
-        let setup = outcome.setup
+    public init(outcome: TunnelSimulation.Outcome) { self.init(field: outcome.field, setup: outcome.setup) }
+
+    public init(frame: TunnelFrame) { self.init(field: frame.field, setup: frame.setup) }
+
+    public init(field: FieldSnapshot, setup: TunnelSetup) {
         let step = Float(setup.units.dx) * Float(field.stride)
         let origin = SIMD3<Float>(setup.origin)
         let free = Float(setup.units.uLattice)

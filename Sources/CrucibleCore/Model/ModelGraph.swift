@@ -13,6 +13,18 @@ public struct ModelGraph: Codable, Sendable, Equatable {
         return ComponentID("\(prefix)\(number)")
     }
 
+    /// Unused ids for several new components at once, distinct from each other: `box1`, `wheel1`, `wheel2`, ...
+    public func freshIDs(prefixes: [String]) -> [ComponentID] {
+        var taken = Set(components.keys)
+        return prefixes.map { prefix in
+            var number = 1
+            while taken.contains(ComponentID("\(prefix)\(number)")) { number += 1 }
+            let id = ComponentID("\(prefix)\(number)")
+            taken.insert(id)
+            return id
+        }
+    }
+
     /// The formula's result, else the stored value, else the spec default. Nil for an unknown key, and for a formula
     /// that does not evaluate: `applying` never leaves one behind, `checkFormulas` names it in a file read from disk.
     public func value(of id: ComponentID, key: ParamKey, registry: ComponentRegistry) -> ParamValue? {
@@ -44,7 +56,7 @@ public struct ModelGraph: Codable, Sendable, Equatable {
     }
 
     /// `root` and everything below it, parents before children.
-    func subtree(of root: ComponentID) -> [ComponentID] {
+    public func subtree(of root: ComponentID) -> [ComponentID] {
         var order = [root]
         var next = 0
         while next < order.count {

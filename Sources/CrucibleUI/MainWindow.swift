@@ -1,6 +1,7 @@
 import CrucibleCore
 import CrucibleGeometry
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The project window: components on the left, the 3D view in the middle, parameters on the right.
 public struct MainWindow: View {
@@ -9,8 +10,11 @@ public struct MainWindow: View {
     @State private var selection: ComponentID?
     @State private var level: Level = .engineer
     @State private var showsPalette = false
+    @State private var showsLibrary = false
+    @State private var showsHistory = false
     @State private var highlight: ParamKey?
     @State private var flow = FlowRunModel()
+    @State private var live = LiveFlowModel()
     @State private var fidelity: Fidelity = .look
     /// What an arrow being dragged would do; shown, not yet applied.
     @State private var preview: Command?
@@ -24,9 +28,10 @@ public struct MainWindow: View {
                 .navigationSplitViewColumnWidth(min: 180, ideal: 220, max: 320)
         } detail: {
             ViewportView(
-                scene: ViewportScene(graph: shownGraph, registry: store.registry, selection: selection), overlay: flow.overlay,
+                scene: ViewportScene(graph: shownGraph, registry: store.registry, selection: selection),
+                overlay: live.isOn ? live.overlay : flow.overlay,
                 onSelect: { selection = $0 }, onPreview: { preview = $0 }, onCommit: perform)
-                .overlay(alignment: .topLeading) { FlowHUD(flow: flow) }
+                .overlay(alignment: .topLeading) { FlowHUD(flow: flow, live: live) }
                 .inspector(isPresented: .constant(true)) {
                     InspectorView(model: InspectorModel(store: store), component: selection, level: level, highlight: highlight)
                         .inspectorColumnWidth(min: 280, ideal: 320, max: 460)
@@ -36,7 +41,24 @@ public struct MainWindow: View {
         .sheet(isPresented: $showsPalette) {
             CommandPaletteView(model: PaletteModel(store: store), selection: selection, onPick: pick)
         }
+        .sheet(isPresented: $showsHistory) {
+            HistoryPanel(store: store, onClose: { showsHistory = false })
+        }
+        .sheet(isPresented: $showsLibrary) {
+            LibraryPanel(
+                store: store, selection: selection,
+                onInsert: { make in
+                    let (command, root) = make(tunnel, store.graph)
+                    perform(command)
+                    selection = root
+                    showsLibrary = false
+                },
+                onClose: { showsLibrary = false })
+        }
         .onChange(of: undoManager, initial: true) { store.undoManager = undoManager }
+        .onChange(of: store.graph) { _, graph in
+            if live.isOn, let tunnel { live.follow(graph: graph, tunnel: tunnel) }
+        }
         .onAppear { selection = selection ?? ComponentTree.nodes(graph: store.graph).first?.id }
         .onDeleteCommand(perform: removeSelection)
         .frame(minWidth: 960, minHeight: 600)
@@ -44,12 +66,16 @@ public struct MainWindow: View {
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItemGroup {
-            AddShapeMenu(onAdd: addShape)
+            AddShapeMenu(onAdd: addShape, onImport: importMesh)
             Menu("Заготовки", systemImage: "shippingbox") {
                 ForEach(ShapePresets.all) { preset in
                     Button(preset.title) { insert(preset) }.help(preset.source)
                 }
             }
+            Button("Дублировать", systemImage: "plus.square.on.square", action: duplicateSelection)
+                .disabled(selection == nil)
+                .keyboardShortcut("d")
+            Button("Библиотека", systemImage: "books.vertical") { showsLibrary = true }
             Button("Удалить", systemImage: "trash", action: removeSelection)
                 .disabled(selection == nil)
         }
@@ -66,6 +92,12 @@ public struct MainWindow: View {
                 Text("Точный").tag(Fidelity.fine)
                 Text("Эталон").tag(Fidelity.reference)
             }
+            Toggle(isOn: Binding(get: { live.isOn }, set: { $0 ? startLive() : live.stop() })) {
+                Label("Живой поток", systemImage: "wind.circle")
+            }
+            .toggleStyle(.button)
+            .disabled(tunnel == nil)
+            .help("Поток идёт всё время и сразу показывает правки формы")
             if flow.isRunning {
                 Button("Стоп", systemImage: "stop.fill") { flow.cancel() }
             } else {
@@ -73,6 +105,7 @@ public struct MainWindow: View {
                     .disabled(tunnel == nil)
                     .keyboardShortcut("r")
             }
+            Button("История", systemImage: "clock.arrow.circlepath") { showsHistory = true }
         }
         ToolbarItemGroup {
             Picker("Уровень", selection: $level) {
@@ -92,7 +125,27 @@ public struct MainWindow: View {
 
     private func runTunnel() {
         guard let tunnel else { return }
-        flow.run(graph: store.graph, tunnel: tunnel, fidelity: fidelity)
+        live.stop()
+        let model = store.graph
+        let label = "Прогон \(store.runs.count + 1) · \(Self.title(of: fidelity))"
+        flow.run(graph: model, tunnel: tunnel, fidelity: fidelity) { result in
+            store.record(RunRecord(label: label, target: tunnel, result: result, model: model))
+        }
+    }
+
+    private static func title(of fidelity: Fidelity) -> String {
+        switch fidelity {
+        case .look: "взгляд"
+        case .work: "рабочий"
+        case .fine: "точный"
+        case .reference: "эталон"
+        }
+    }
+
+    private func startLive() {
+        guard let tunnel else { return }
+        flow.cancel()
+        live.start(graph: store.graph, tunnel: tunnel)
     }
 
     /// The model with an arrow drag shown on top, while one is going on.
@@ -108,6 +161,40 @@ public struct MainWindow: View {
     }
 
     private func move(_ id: ComponentID, under parent: ComponentID) { perform(.move(id, parent: parent)) }
+
+    /// Picks a mesh file, keeps it with the project and adds it; warns when it has holes.
+    private func importMesh() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = MeshImport.extensions.compactMap { UTType(filenameExtension: $0) }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let hash = try MeshStore.shared.add(data: try Data(contentsOf: url), name: url.lastPathComponent)
+            let (command, id) = ShapeCatalog.meshAddition(hash: hash, fileName: url.lastPathComponent, selection: selection, graph: store.graph)
+            perform(command)
+            selection = id
+            if let report = MeshStore.shared.report(hash), !report.isClosed {
+                let alert = NSAlert()
+                alert.messageText = "Сетка не замкнута"
+                alert.informativeText = "Открытых рёбер: \(report.openEdges), лишних: \(report.nonManifoldEdges). Где внутри, а где снаружи, может определиться неверно, и продувка соврёт."
+                alert.runModal()
+            }
+        } catch {
+            let alert = NSAlert()
+            alert.messageText = "Не прочитал файл"
+            alert.informativeText = "\(error)"
+            alert.runModal()
+        }
+    }
+
+    /// A copy of the selected part beside it, with fresh ids and its formulas following the copy.
+    private func duplicateSelection() {
+        guard let id = selection, let original = store.graph.components[id],
+            let part = try? PartFile(id, of: store.graph, name: original.name, registry: store.registry)
+        else { return }
+        let (command, root) = PartLibrary.insertion(part, under: original.parent, into: store.graph)
+        perform(command)
+        selection = root
+    }
 
     private func insert(_ preset: ShapePreset) {
         let (command, root) = preset.make(tunnel, store.graph)
