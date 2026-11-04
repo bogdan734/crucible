@@ -45,10 +45,11 @@ final class TunnelRig: @unchecked Sendable {
             body: program.bounds, speed: conditions.speed, kinematicViscosity: air.kinematicViscosity, soundSpeed: air.soundSpeed,
             cells: cells, budget: budget, road: conditions.road)
         let grid = setup.grid
-        // SRT, not TRT: with the magic parameter fixed, TRT's second rate goes to zero as tau nears 1/2 and the
-        // antisymmetric modes stop relaxing (the Ahmed body at 35° turned to NaN). Smagorinsky keeps SRT stable.
+        // Regularized, not TRT: with the magic parameter fixed, TRT's second rate goes to zero as tau nears 1/2 and
+        // the antisymmetric modes stop relaxing (the Ahmed body at 35° turned to NaN); SRT keeps a grid-scale density
+        // checkerboard there, which the regularized collision damps threefold every step.
         let settings = FlowSettings(
-            tau: setup.units.tau, collision: .srt, smagorinsky: 0.17, inflow: .uniform([setup.units.uLattice, 0, 0]),
+            tau: setup.units.tau, collision: .regularized, smagorinsky: 0.17, inflow: .uniform([setup.units.uLattice, 0, 0]),
             sponge: Swift.max(4, grid.nx / 12))
         solver = try LBMSolver(context: context, grid: grid, storage: .fp16s, settings: settings, budget: &budget)
         self.context = context

@@ -1,3 +1,5 @@
+import simd
+
 /// A plain double-precision LBM on small periodic grids: the yardstick for the GPU kernel.
 /// Each step streams (pull, half-way bounce-back at solid cells) and then collides with Guo forcing.
 public struct ReferenceLBM {
@@ -122,6 +124,19 @@ public struct ReferenceLBM {
                 out[o] = f[o] - omega * plus + omegaMinus * minus + (1 - omega / 2) * sPlus - (1 - omegaMinus / 2) * sMinus
             }
             return out
+        case .regularized:
+            // Projects f - eq + source / 2, which carries no mass and no momentum, on the second-order Hermite part.
+            var pi = simd_double3x3()
+            for i in 0..<19 {
+                let c = SIMD3<Double>(D3Q19.c[i])
+                pi += (f[i] - eq[i] + source[i] / 2) * simd_double3x3(rows: [c * c.x, c * c.y, c * c.z])
+            }
+            let trace = (pi[0, 0] + pi[1, 1] + pi[2, 2]) / 3
+            return (0..<19).map { i in
+                let c = SIMD3<Double>(D3Q19.c[i])
+                let qpi = (pi * c).dot(c) - trace
+                return eq[i] + (1 - omega) * 4.5 * D3Q19.w[i] * qpi + source[i] / 2
+            }
         }
     }
 }

@@ -1,4 +1,6 @@
-public enum Collision: Sendable { case srt, trt }
+/// `regularized` relaxes only the second-order part of the non-equilibrium (Latt and Chopard 2006): what is left of
+/// the other modes is dropped every step, so the grid-scale density checkerboard of SRT near tau = 1/2 dies out.
+public enum Collision: Sendable { case srt, trt, regularized }
 
 public struct GridSize: Hashable, Sendable {
     public let nx: Int

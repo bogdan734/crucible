@@ -51,7 +51,7 @@ func makeSolver(_ grid: GridSize, _ storage: Storage = .fp32, _ settings: FlowSe
     }
 
     @Test func matchesReferenceFP32() throws {
-        for collision in [Collision.srt, .trt] {
+        for collision in [Collision.srt, .trt, .regularized] {
             let difference = try differenceFromReference(.fp32, collision)
             #expect(difference.rho < 1e-5 && difference.u < 1e-5, "\(collision): \(difference)")
         }

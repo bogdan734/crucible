@@ -15,6 +15,7 @@ enum LBMKernels {
     static func source(storage: Storage, collision: Collision, les: Bool, force: Bool, parabolicInflow: Bool) -> String {
         var defines: [String] = [storage == .fp16s ? "FP16S" : "FP32"]
         if collision == .trt { defines.append("TRT") }
+        if collision == .regularized { defines.append("REGULARIZED") }
         if les { defines.append("LES") }
         if force { defines.append("FORCE") }
         if parabolicInflow { defines.append("PARABOLIC") }
@@ -184,13 +185,22 @@ enum LBMKernels {
         inline void collide(thread float* fh, float rho, float3 u, float omega, constant Params& p) {
             float feq[19];
             equilibrium(rho, u, feq);
-        #ifdef LES
+        #if defined(LES) || defined(REGULARIZED)
+            // Second moment of the non-equilibrium part, with half the force's share (u F + F u) / 2 as in Guo's
+            // velocity: without it the regularized collision drops (1 - omega) F / 2 of momentum every step.
             float pxx = 0.0f, pyy = 0.0f, pzz = 0.0f, pxy = 0.0f, pxz = 0.0f, pyz = 0.0f;
             for (uint i = 1u; i < 19u; i++) {
                 const float d = fh[i] - feq[i];
                 pxx += CX[i] * CX[i] * d; pyy += CY[i] * CY[i] * d; pzz += CZ[i] * CZ[i] * d;
                 pxy += CX[i] * CY[i] * d; pxz += CX[i] * CZ[i] * d; pyz += CY[i] * CZ[i] * d;
             }
+        #ifdef FORCE
+            const float3 F = p.force.xyz;
+            pxx += u.x * F.x; pyy += u.y * F.y; pzz += u.z * F.z;
+            pxy += 0.5f * (u.x * F.y + u.y * F.x); pxz += 0.5f * (u.x * F.z + u.z * F.x); pyz += 0.5f * (u.y * F.z + u.z * F.y);
+        #endif
+        #endif
+        #ifdef LES
             const float q = pxx * pxx + pyy * pyy + pzz * pzz + 2.0f * (pxy * pxy + pxz * pxz + pyz * pyz);
             const float tau0 = 1.0f / omega;
             omega = 2.0f / (tau0 + sqrt(tau0 * tau0 + p.smagorinsky * sqrt(q) / rho));
@@ -204,7 +214,17 @@ enum LBMKernels {
                 s[i] = 0.0f;
         #endif
             }
-        #ifdef TRT
+        #if defined(REGULARIZED)
+            // f = f_eq + (1 - omega) 9/2 w_i Q_i : Pi + s_i / 2, Q_i = c_i c_i - I/3: only the part of the
+            // non-equilibrium that carries stress survives the collision. This is Guo's forcing written around
+            // f - f_eq + s / 2, whose mass and momentum are zero, so the projection loses neither.
+            const float trace = (pxx + pyy + pzz) / 3.0f;
+            for (uint i = 0u; i < 19u; i++) {
+                const float qpi = CX[i] * CX[i] * pxx + CY[i] * CY[i] * pyy + CZ[i] * CZ[i] * pzz
+                    + 2.0f * (CX[i] * CY[i] * pxy + CX[i] * CZ[i] * pxz + CY[i] * CZ[i] * pyz) - trace;
+                fh[i] = feq[i] + (1.0f - omega) * 4.5f * W[i] * qpi + 0.5f * s[i];
+            }
+        #elif defined(TRT)
             const float omegaMinus = 1.0f / (0.5f + 0.1875f / (1.0f / omega - 0.5f));
             fh[0] = fh[0] - omega * (fh[0] - feq[0]) + (1.0f - 0.5f * omega) * s[0];
             for (uint i = 1u; i < 19u; i += 2u) {
