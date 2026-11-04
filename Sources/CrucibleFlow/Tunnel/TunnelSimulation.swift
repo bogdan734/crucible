@@ -16,7 +16,7 @@ public enum TunnelError: Error, Equatable, Sendable {
 /// for all bodies together and drag for each. Each shape node right under the tunnel is one body.
 public struct TunnelSimulation: Simulation {
     public static let kind = "tunnel"
-    public let version = "s7-regularized-1"
+    public let version = "s7-wall-1"
 
     public struct Outcome: Sendable {
         public let result: RunResult

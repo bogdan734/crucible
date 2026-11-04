@@ -47,10 +47,12 @@ final class TunnelRig: @unchecked Sendable {
         let grid = setup.grid
         // Regularized, not TRT: with the magic parameter fixed, TRT's second rate goes to zero as tau nears 1/2 and
         // the antisymmetric modes stop relaxing (the Ahmed body at 35° turned to NaN); SRT keeps a grid-scale density
-        // checkerboard there, which the regularized collision damps threefold every step.
+        // checkerboard there, which the regularized collision damps threefold every step. The wall model, since the
+        // first cell sits hundreds of wall units out: without it the boundary layer of the Ahmed body lived as at
+        // Re 3000 and came off right behind the nose.
         let settings = FlowSettings(
             tau: setup.units.tau, collision: .regularized, smagorinsky: 0.17, inflow: .uniform([setup.units.uLattice, 0, 0]),
-            sponge: Swift.max(4, grid.nx / 12))
+            sponge: Swift.max(4, grid.nx / 12), wallModel: true)
         solver = try LBMSolver(context: context, grid: grid, storage: .fp16s, settings: settings, budget: &budget)
         self.context = context
         self.bodies = bodies

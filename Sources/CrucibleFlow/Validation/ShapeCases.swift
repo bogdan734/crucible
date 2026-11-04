@@ -28,8 +28,8 @@ enum ShapeCases {
         let grid = GridSize(nx: 8 * c, ny: 4, nz: 6 * c)
         let u = 0.05
         let settings = FlowSettings(
-            tau: 0.5 + 3 * u * Double(c) / 6e6, collision: .srt, smagorinsky: 0.17, inflow: .uniform([u, 0, 0]),
-            sponge: max(4, grid.nx / 12))
+            tau: 0.5 + 3 * u * Double(c) / 6e6, collision: .regularized, smagorinsky: 0.17, inflow: .uniform([u, 0, 0]),
+            sponge: max(4, grid.nx / 12), wallModel: true)
         let solver = try context.solver(grid, .fp16s, settings)
         var graph = ModelGraph()
         let wing = Component(

@@ -85,7 +85,8 @@ import simd
         }
         let moving = try await floorSpeed("moving")
         let fixed = try await floorSpeed("fixed")
-        #expect(fixed < 0.8 * moving, "fixed floor \(fixed), moving road \(moving)")
+        // With the wall model the first cell above a fixed floor keeps most of the stream, as the log law says.
+        #expect(fixed < 0.9 * moving, "fixed floor \(fixed), moving road \(moving)")
     }
 
     @Test func wheelsSpinWithMovingRoad() throws {
