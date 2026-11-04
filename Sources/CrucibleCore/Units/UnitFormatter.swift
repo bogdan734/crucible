@@ -6,13 +6,30 @@ public struct UnitFormatter: Sendable {
 
     public init(lang: Lang = .ru) { self.lang = lang }
 
+    /// Value and label, for example `108 км/ч`.
     public func string(_ q: Quantity, in unit: UnitSymbol, digits: Int) -> String {
-        guard let definition = UnitCatalog.definition(for: unit), definition.dimension == q.dimension else {
+        let value = value(q, in: unit, digits: digits)
+        let label = label(for: unit)
+        return label.isEmpty ? value : value + " " + label
+    }
+
+    /// The number alone, for example `108`.
+    public func value(_ q: Quantity, in unit: UnitSymbol, digits: Int) -> String {
+        number(definition(unit, matching: q.dimension).fromSI(q.si), digits: digits)
+    }
+
+    public func label(for unit: UnitSymbol) -> String {
+        guard let definition = UnitCatalog.definition(for: unit) else {
+            preconditionFailure("unknown unit \(unit.id)")
+        }
+        return definition.label(lang)
+    }
+
+    private func definition(_ unit: UnitSymbol, matching dimension: Dimension) -> UnitDefinition {
+        guard let definition = UnitCatalog.definition(for: unit), definition.dimension == dimension else {
             preconditionFailure("unit \(unit.id) does not match the dimension of the quantity")
         }
-        let value = number(definition.fromSI(q.si), digits: digits)
-        let label = definition.label(lang)
-        return label.isEmpty ? value : value + " " + label
+        return definition
     }
 
     func number(_ value: Double, digits: Int) -> String {

@@ -66,6 +66,14 @@ import Testing
         #expect(UnitFormatter(lang: .en).string(boost, in: "bar", digits: 4) == "1.2 bar")
     }
 
+    @Test func valueAndLabelCanBeAskedSeparately() {
+        let speed = Quantity(si: 30, dimension: .velocity)
+        let formatter = UnitFormatter(lang: .uk)
+        #expect(formatter.value(speed, in: "km/h", digits: 4) == "108")
+        #expect(formatter.label(for: "km/h") == "км/год")
+        #expect(formatter.label(for: "1") == "")
+    }
+
     @Test func dimensionlessHasNoLabel() {
         let ratio = Quantity(si: 10.5, dimension: .dimensionless)
         #expect(UnitFormatter(lang: .ru).string(ratio, in: "1", digits: 4) == "10,5")

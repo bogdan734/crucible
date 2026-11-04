@@ -1,0 +1,37 @@
+import CrucibleCore
+import CrucibleFlow
+import Testing
+
+@testable import CrucibleUI
+
+@MainActor @Suite struct PaletteModelTests {
+    private func palette() -> PaletteModel {
+        PaletteModel(store: ProjectStore(registry: FlowKinds.registry, graph: FlowKinds.starterGraph()))
+    }
+
+    @Test func findsAParameterByItsRussianName() {
+        let first = palette().results(for: "скорость", selection: nil).first
+        #expect(first?.component == "tunnel" && first?.key == "speed")
+        #expect(first?.title == "скорость потока" && first?.subtitle == "Труба" && first?.valueText == "108 км/ч")
+    }
+
+    @Test func prefersTheSelectedComponent() {
+        #expect(palette().results(for: "положение x", selection: "body1").first?.component == "body1")
+    }
+
+    @Test func nothingFoundGivesNoResults() {
+        #expect(palette().results(for: "квантовый телепорт", selection: nil).isEmpty)
+    }
+}
+
+@Suite struct FlowKindsTests {
+    @Test func starterGraphHasATunnelWithABody() {
+        let graph = FlowKinds.starterGraph()
+        #expect(graph.components.keys.sorted() == ["body1", "tunnel"])
+        #expect(graph.components["body1"]?.parent == "tunnel")
+    }
+
+    @Test func everyKindIsRegistered() {
+        #expect(FlowKinds.registry.all.map(\.kind) == ["primitive", "wind_tunnel"])
+    }
+}
