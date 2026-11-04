@@ -10,6 +10,14 @@ struct ParameterPresenter: Sendable {
         capitalized(parameter.names[lang]?.first ?? parameter.names[.en]?.first ?? parameter.key.raw)
     }
 
+    /// `1 точка`, `3 точки`, `12 точек`.
+    static func points(_ count: Int) -> String {
+        let tens = count % 100
+        let ones = count % 10
+        if (11...14).contains(tens) || ones == 0 || ones >= 5 { return "\(count) точек" }
+        return ones == 1 ? "\(count) точка" : "\(count) точки"
+    }
+
     func title(of spec: ComponentSpec) -> String { spec.names[lang] ?? spec.names[.en] ?? spec.kind }
 
     func title(of option: ChoiceOption) -> String {
@@ -34,6 +42,8 @@ struct ParameterPresenter: Sendable {
             return options.first { $0.id == id }.map(title(of:)) ?? id
         case let (.flag(on), _):
             return on ? "вкл" : "выкл"
+        case let (.points(points), _):
+            return "эскиз, " + Self.points(points.count)
         default:
             return "?"
         }

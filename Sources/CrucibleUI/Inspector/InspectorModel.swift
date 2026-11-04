@@ -9,6 +9,8 @@ public final class InspectorModel {
         case text(unit: String)
         case choice([Option], selected: String)
         case flag(Bool)
+        /// A sketch, edited in its own editor.
+        case sketch(points: Int)
     }
 
     public struct Option: Equatable, Sendable, Identifiable {
@@ -82,6 +84,8 @@ public final class InspectorModel {
             return apply(.choice(id), to: parameter, of: row)
         case .flag:
             return .rejected("Этот параметр переключается кнопкой")
+        case .profile:
+            return .rejected("Эскиз меняется в редакторе эскиза")
         }
     }
 
@@ -115,6 +119,9 @@ public final class InspectorModel {
         case .flag:
             if case .flag(let on) = value { return .flag(on) }
             return .flag(false)
+        case .profile:
+            if case .points(let points) = value { return .sketch(points: points.count) }
+            return .sketch(points: 0)
         }
     }
 
@@ -122,7 +129,7 @@ public final class InspectorModel {
         switch domain {
         case let .number(_, _, _, typical): return "обычно \(presenter.rangeText(typical, in: domain))"
         case let .integer(range): return "от \(range.lowerBound) до \(range.upperBound)"
-        case .choice, .flag: return nil
+        case .choice, .flag, .profile: return nil
         }
     }
 

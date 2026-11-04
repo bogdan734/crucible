@@ -77,6 +77,11 @@ private struct ParameterRowView: View {
             }
         case .flag(let on):
             Toggle(row.title, isOn: Binding(get: { on }, set: { report(model.set(.flag($0), row: row)) }))
+        case .sketch:
+            HStack(spacing: 6) {
+                Text(row.title).frame(maxWidth: .infinity, alignment: .leading)
+                Text(row.valueText).foregroundStyle(.secondary)
+            }
         }
     }
 

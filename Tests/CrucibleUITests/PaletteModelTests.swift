@@ -1,5 +1,6 @@
 import CrucibleCore
 import CrucibleFlow
+import CrucibleGeometry
 import Testing
 
 @testable import CrucibleUI
@@ -32,6 +33,7 @@ import Testing
     }
 
     @Test func everyKindIsRegistered() {
-        #expect(FlowKinds.registry.all.map(\.kind) == ["primitive", "wind_tunnel"])
+        let kinds = FlowKinds.registry.all.map(\.kind)
+        #expect(kinds == (["primitive", "wind_tunnel"] + ShapeKinds.all.map(\.kind)).sorted())
     }
 }

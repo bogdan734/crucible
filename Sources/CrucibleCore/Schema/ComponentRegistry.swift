@@ -49,7 +49,7 @@ public struct ComponentRegistry: Sendable {
         switch p.domain.check(p.defaultValue) {
         case .ok, .outsideTypical: break
         case .typeMismatch: throw .defaultTypeMismatch(kind: kind, key: p.key)
-        case .outOfRange, .outOfIntegerRange: throw .defaultOutsideHard(kind: kind, key: p.key)
+        case .outOfRange, .outOfIntegerRange, .pointCount: throw .defaultOutsideHard(kind: kind, key: p.key)
         case .unknownChoice: throw .choiceDefaultMustBeOption(kind: kind, key: p.key)
         }
     }

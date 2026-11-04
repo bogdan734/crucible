@@ -9,6 +9,7 @@ public enum ModelError: Error, Equatable, Sendable {
     case outOfRange(ComponentID, ParamKey, allowed: ClosedRange<Double>)
     case outOfIntegerRange(ComponentID, ParamKey, allowed: ClosedRange<Int>)
     case unknownChoice(ComponentID, ParamKey, options: [String])
+    case pointCount(ComponentID, ParamKey, allowed: ClosedRange<Int>)
     case unknownPort(PortRef)
     case portKindMismatch(PortRef, PortRef)
     case selfConnection(PortRef)

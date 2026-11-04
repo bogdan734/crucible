@@ -1,5 +1,6 @@
 import CrucibleCore
 import CrucibleGPU
+import CrucibleGeometry
 import Foundation
 import simd
 

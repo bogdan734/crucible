@@ -214,6 +214,7 @@ extension ModelGraph {
         case .outOfRange(let allowed): throw .outOfRange(id, parameter.key, allowed: allowed)
         case .outOfIntegerRange(let allowed): throw .outOfIntegerRange(id, parameter.key, allowed: allowed)
         case .unknownChoice(let options): throw .unknownChoice(id, parameter.key, options: options)
+        case .pointCount(let allowed): throw .pointCount(id, parameter.key, allowed: allowed)
         case .typeMismatch: throw .typeMismatch(id, parameter.key)
         }
     }

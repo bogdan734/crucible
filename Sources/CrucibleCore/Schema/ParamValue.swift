@@ -4,11 +4,13 @@ public enum ParamValue: Hashable, Sendable {
     case integer(Int)
     case choice(String)
     case flag(Bool)
+    /// A closed 2D outline in metres: the sketch of an extrusion, a revolution or a loft.
+    case points([SIMD2<Double>])
 }
 
 /// Encoded as a one-member object, `{"number": 2.5}`, so a whole number never turns into an integer on reload.
 extension ParamValue: Codable {
-    private enum Member: String, CodingKey { case number, integer, choice, flag }
+    private enum Member: String, CodingKey { case number, integer, choice, flag, points }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: Member.self)
@@ -20,6 +22,8 @@ extension ParamValue: Codable {
             self = .choice(value)
         } else if let value = try container.decodeIfPresent(Bool.self, forKey: .flag) {
             self = .flag(value)
+        } else if let value = try container.decodeIfPresent([SIMD2<Double>].self, forKey: .points) {
+            self = .points(value)
         } else {
             throw DecodingError.dataCorrupted(
                 .init(codingPath: decoder.codingPath, debugDescription: "empty parameter value"))
@@ -33,6 +37,7 @@ extension ParamValue: Codable {
         case .integer(let value): try container.encode(value, forKey: .integer)
         case .choice(let value): try container.encode(value, forKey: .choice)
         case .flag(let value): try container.encode(value, forKey: .flag)
+        case .points(let value): try container.encode(value, forKey: .points)
         }
     }
 }

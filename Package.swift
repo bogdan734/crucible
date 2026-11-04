@@ -7,13 +7,15 @@ let package = Package(
     targets: [
         .target(name: "CrucibleCore"),
         .target(name: "CrucibleGPU"),
-        .target(name: "CrucibleFlow", dependencies: ["CrucibleCore", "CrucibleGPU"]),
-        .target(name: "CrucibleUI", dependencies: ["CrucibleCore", "CrucibleGPU", "CrucibleFlow"]),
+        .target(name: "CrucibleGeometry", dependencies: ["CrucibleCore", "CrucibleGPU"]),
+        .target(name: "CrucibleFlow", dependencies: ["CrucibleCore", "CrucibleGPU", "CrucibleGeometry"]),
+        .target(name: "CrucibleUI", dependencies: ["CrucibleCore", "CrucibleGPU", "CrucibleGeometry", "CrucibleFlow"]),
         .executableTarget(name: "CrucibleApp", dependencies: ["CrucibleUI", "CrucibleFlow", "CrucibleCore"]),
         .executableTarget(name: "crucible", dependencies: ["CrucibleCore", "CrucibleFlow"]),
         .testTarget(name: "CrucibleCoreTests", dependencies: ["CrucibleCore"]),
         .testTarget(name: "CrucibleGPUTests", dependencies: ["CrucibleGPU"]),
-        .testTarget(name: "CrucibleFlowTests", dependencies: ["CrucibleFlow", "CrucibleCore", "CrucibleGPU"]),
-        .testTarget(name: "CrucibleUITests", dependencies: ["CrucibleUI", "CrucibleFlow", "CrucibleCore"]),
+        .testTarget(name: "CrucibleGeometryTests", dependencies: ["CrucibleGeometry", "CrucibleCore", "CrucibleGPU"]),
+        .testTarget(name: "CrucibleFlowTests", dependencies: ["CrucibleFlow", "CrucibleCore", "CrucibleGPU", "CrucibleGeometry"]),
+        .testTarget(name: "CrucibleUITests", dependencies: ["CrucibleUI", "CrucibleFlow", "CrucibleCore", "CrucibleGeometry"]),
     ]
 )

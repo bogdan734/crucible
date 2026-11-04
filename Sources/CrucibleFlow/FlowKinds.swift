@@ -1,4 +1,5 @@
 import CrucibleCore
+import CrucibleGeometry
 
 /// Component kinds of the wind tunnel. S0 defines only what can be edited and drawn; the solver arrives in S1.
 public enum FlowKinds {
@@ -83,6 +84,7 @@ public enum FlowKinds {
     public static func register(in registry: inout ComponentRegistry) throws(SchemaError) {
         try registry.register(windTunnel)
         try registry.register(primitive)
+        try ShapeKinds.register(in: &registry)
     }
 
     /// Every kind the app knows, for the app and for tests.

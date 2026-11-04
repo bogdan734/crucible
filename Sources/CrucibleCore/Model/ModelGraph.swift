@@ -35,7 +35,7 @@ public struct ModelGraph: Codable, Sendable, Equatable {
             guard let parameter = spec.parameter(key) ?? old.custom.first(where: { $0.key == key })?.spec else { continue }
             switch parameter.domain.check(value) {
             case .ok, .outsideTypical: values[key] = value
-            default: break
+            case .outOfRange, .outOfIntegerRange, .unknownChoice, .pointCount, .typeMismatch: break
             }
         }
         let formulas = old.formulas.filter { values[$0.key] != nil }

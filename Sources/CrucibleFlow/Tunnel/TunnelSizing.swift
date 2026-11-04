@@ -1,24 +1,8 @@
 import CrucibleCore
 import CrucibleGPU
+import CrucibleGeometry
 import Foundation
 import simd
-
-public struct AABB: Equatable, Sendable {
-    public var min: SIMD3<Double>
-    public var max: SIMD3<Double>
-
-    public init(min: SIMD3<Double>, max: SIMD3<Double>) {
-        self.min = min
-        self.max = max
-    }
-
-    public var size: SIMD3<Double> { max - min }
-    public var center: SIMD3<Double> { (min + max) / 2 }
-
-    public func union(_ other: AABB) -> AABB {
-        AABB(min: simd_min(min, other.min), max: simd_max(max, other.max))
-    }
-}
 
 /// The air around the body: domain size, cell size and lattice units for one fidelity.
 public struct TunnelSetup: Sendable {
