@@ -1,0 +1,43 @@
+{
+  "name": "Ahmed body: geometry and drag at 25 and 35 degree rear slant",
+  "source": "Ahmed, Ramm, Faltin: Some salient features of the time-averaged ground vehicle wake, SAE Technical Paper 840300, 1984. The paper itself was not accessible; the numbers are quoted from the secondary sources in urls",
+  "urls": [
+    "https://doc.comsol.com/5.6/doc/com.comsol.help.models.cfd.ahmed_body/models.cfd.ahmed_body.pdf",
+    "https://www.kbwiki.ercoftac.org/w/index.php/Description_AC1-05",
+    "https://www.simscale.com/docs/validation-cases/aerodynamics-flow-around-the-ahmed-body/",
+    "https://www.cfdsupport.com/ahmed-body-tcfd-benchmark/"
+  ],
+  "kind": "secondary quotes of measured values",
+  "accessed": "2026-11-04",
+  "geometry": {
+    "lengthAtZeroSlant": 1.044,
+    "width": 0.389,
+    "height": 0.288,
+    "frontRadius": 0.100,
+    "forebodyLength": 0.182,
+    "centralLength": 0.640,
+    "slantLengthAlongSurface": 0.222,
+    "groundClearance": 0.050,
+    "stiltDiameter": 0.030,
+    "stiltPositions": "not in the accessible sources, not checked",
+    "note": "COMSOL gives the base height as H - Sl sin(phi) = 0.19418 m at 25 deg, so the 222 mm run along the slant; ERCOFTAC gives 182 + 640 + 222 = 1044 mm, the length with the slant flat"
+  },
+  "conditions": { "speed": 60, "reynoldsByLength": 4.29e6, "fluid": "air at ambient conditions" },
+  "drag": {
+    "slant25": {
+      "cd": 0.285,
+      "front": 0.020,
+      "slant": 0.140,
+      "base": 0.070,
+      "friction": 0.055,
+      "quotedBy": "COMSOL, Airflow over an Ahmed Body, Table 1, measurements from Ref. 1 (Ahmed 1984); CFD Support quotes 0.285; SimScale reads 0.2875 off Fig. 4 of the paper"
+    },
+    "slant35": {
+      "cd": 0.26,
+      "range": [0.255, 0.26],
+      "quotedBy": "secondary only: CFD studies citing Ahmed 1984 give about 0.26, a VKI comparison table gives 0.255; not checked against the paper"
+    }
+  },
+  "stilts": "the 25 deg breakdown front + slant + base + friction adds up to the total, so the quoted cd is the body without its stilts; ERCOFTAC says the stilts add about 10 % of the drag",
+  "used": "S2b gate: cd of the body without stilts, every fidelity recorded, target ±15 % on fine"
+}
