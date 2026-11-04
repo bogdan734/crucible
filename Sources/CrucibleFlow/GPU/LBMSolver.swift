@@ -34,16 +34,18 @@ public final class LBMSolver: @unchecked Sendable {
     private let streamCollide: any MTLComputePipelineState
     private let initializer: any MTLComputePipelineState
     private let snapshotter: any MTLComputePipelineState
-    private let wallForces: any MTLComputePipelineState
+    private let wallPass: any MTLComputePipelineState
+    private let linkForces: any MTLComputePipelineState
     private let populations: any MTLBuffer
-    private let flags: any MTLBuffer
-    private let bodyIDs: any MTLBuffer
+    let flags: any MTLBuffer
+    let bodyIDs: any MTLBuffer
     private let bodies: any MTLBuffer
     /// Boundary lanes: [parity][next to inflow, next to outflow][y + ny z] as (u, rho).
     private let lanes: any MTLBuffer
-    private var surface: (any MTLBuffer)?
-    private var surfaceCount = 0
-    private var bodiesWithSurface: [UInt8] = []
+    private var links: (any MTLBuffer)?
+    /// Wall links in use; the walls of every solid cell next to fluid.
+    public private(set) var linkCount = 0
+    private var bodiesWithLinks: [UInt8] = []
 
     public static func bytesPerCell(_ storage: Storage) -> Int { 19 * storage.bytesPerPopulation + 2 }
 
@@ -62,7 +64,8 @@ public final class LBMSolver: @unchecked Sendable {
         streamCollide = try context.pipeline("stream_collide", source: source)
         initializer = try context.pipeline("initialize", source: source)
         snapshotter = try context.pipeline("snapshot", source: source)
-        wallForces = try context.pipeline("wall_forces", source: source)
+        wallPass = try context.pipeline("wall_links", source: source)
+        linkForces = try context.pipeline("link_forces", source: source)
 
         let device = context.device
         func buffer(_ length: Int, _ options: MTLResourceOptions) throws -> any MTLBuffer {
@@ -81,9 +84,12 @@ public final class LBMSolver: @unchecked Sendable {
         memset(bodies.contents(), 0, bodies.length)
     }
 
-    /// Marks every cell, then finds the fluid cells next to moving walls and the wall cells that feel forces.
+    /// Marks every cell and links each fluid cell to the solid cells next to it. `distance`, signed and positive in
+    /// the fluid, in cells from cell centres, places each wall where it cuts its link; without it, or where it does not
+    /// change sign along a link, the wall sits halfway.
     public func setCells(
-        motions: [UInt8: BodyMotion] = [:], _ cell: (SIMD3<Int>) -> (CellType, UInt8)
+        motions: [UInt8: BodyMotion] = [:], distance: ((SIMD3<Double>) -> Double)? = nil,
+        _ cell: (SIMD3<Int>) -> (CellType, UInt8)
     ) throws(LBMError) {
         let count = grid.cells
         let types = flags.contents().bindMemory(to: UInt8.self, capacity: count)
@@ -99,6 +105,30 @@ public final class LBMSolver: @unchecked Sendable {
                 }
             }
         }
+        try setMotions(motions)
+
+        var found: [WallLink] = []
+        for z in 0..<grid.nz {
+            for y in 0..<grid.ny {
+                for x in 0..<grid.nx {
+                    let n = x + grid.nx * (y + grid.ny * z)
+                    guard types[n] & 3 == CellType.fluid.rawValue else { continue }
+                    for d in 1..<19 {
+                        let c = D3Q19.c[d]
+                        let m = wrapped(x + Int(c.x), grid.nx) + grid.nx * (wrapped(y + Int(c.y), grid.ny) + grid.ny * wrapped(z + Int(c.z), grid.nz))
+                        guard types[m] & 3 == CellType.solid.rawValue else { continue }
+                        let from = SIMD3<Double>(Double(x), Double(y), Double(z))
+                        let q = distance.map { Self.crossing(from, SIMD3<Double>(c), $0) } ?? 0.5
+                        found.append(WallLink(cell: UInt32(n), direction: UInt8(d), body: ids[m], q: Float16(q)))
+                    }
+                }
+            }
+        }
+        setLinks(found)
+    }
+
+    /// The body motions of the next steps; the centre is the pivot for walls and torque.
+    func setMotions(_ motions: [UInt8: BodyMotion]) throws(LBMError) {
         let table = bodies.contents().bindMemory(to: KernelBody.self, capacity: LBMKernels.maxBodies)
         for id in 0..<LBMKernels.maxBodies { table[id] = KernelBody(velocity: .zero, angular: .zero, center: .zero) }
         for (id, motion) in motions {
@@ -107,37 +137,27 @@ public final class LBMSolver: @unchecked Sendable {
                 velocity: SIMD4(SIMD3<Float>(motion.velocity), 0), angular: SIMD4(SIMD3<Float>(motion.angularVelocity), 0),
                 center: SIMD4(SIMD3<Float>(motion.center), 0))
         }
-        let moving = Set(motions.filter { $0.value.velocity != .zero || $0.value.angularVelocity != .zero }.keys)
+    }
 
-        var surfaceCells: [UInt32] = []
-        var withSurface = Set<UInt8>()
-        for z in 0..<grid.nz {
-            for y in 0..<grid.ny {
-                for x in 0..<grid.nx {
-                    let n = x + grid.nx * (y + grid.ny * z)
-                    let solid = types[n] & 3 == CellType.solid.rawValue
-                    var touchesFluid = false
-                    var touchesMovingWall = false
-                    for i in 1..<19 {
-                        let c = D3Q19.c[i]
-                        let m = wrapped(x + Int(c.x), grid.nx) + grid.nx * (wrapped(y + Int(c.y), grid.ny) + grid.ny * wrapped(z + Int(c.z), grid.nz))
-                        let neighbourSolid = types[m] & 3 == CellType.solid.rawValue
-                        if !neighbourSolid { touchesFluid = true }
-                        if neighbourSolid, moving.contains(ids[m]) { touchesMovingWall = true }
-                    }
-                    if solid, ids[n] != 0, touchesFluid {
-                        surfaceCells.append(UInt32(n))
-                        withSurface.insert(ids[n])
-                    }
-                    if !solid, touchesMovingWall { types[n] |= 16 }
-                }
-            }
-        }
-        surfaceCount = surfaceCells.count
-        bodiesWithSurface = withSurface.sorted()
-        surface = surfaceCells.isEmpty
+    /// Links in the order the force sums use: by cell, then by direction.
+    func setLinks(_ found: [WallLink]) {
+        linkCount = found.count
+        bodiesWithLinks = Set(found.map(\.body)).filter { $0 != 0 }.sorted()
+        links = found.isEmpty
             ? nil
-            : context.device.makeBuffer(bytes: surfaceCells, length: surfaceCells.count * 4, options: .storageModeShared)
+            : context.device.makeBuffer(bytes: found, length: found.count * MemoryLayout<WallLink>.stride, options: .storageModeShared)
+    }
+
+    /// Fraction of the link from `from` along `c` where `distance` changes sign, by bisection; halfway if it does not.
+    private static func crossing(_ from: SIMD3<Double>, _ c: SIMD3<Double>, _ distance: (SIMD3<Double>) -> Double) -> Double {
+        guard distance(from) > 0, distance(from + c) <= 0 else { return 0.5 }
+        var low = 0.0
+        var high = 1.0
+        for _ in 0..<30 {
+            let middle = (low + high) / 2
+            if distance(from + middle * c) > 0 { low = middle } else { high = middle }
+        }
+        return Swift.min(Swift.max((low + high) / 2, 1e-3), 1)
     }
 
     /// Equilibrium everywhere: density 1 and the inflow velocity in fluid, rest in walls; or the given (rho, u) per cell.
@@ -158,6 +178,22 @@ public final class LBMSolver: @unchecked Sendable {
         }
         timeStep = 0
         gpuSeconds = 0
+        applyWalls()
+    }
+
+    /// Writes what the walls send back for the next step; idempotent between steps.
+    func applyWalls() {
+        guard linkCount > 0 else { return }
+        run(wallPass, parity: timeStep % 2) { encoder in encodeWallPass(encoder) }
+    }
+
+    private func encodeWallPass(_ encoder: any MTLComputeCommandEncoder) {
+        var count = UInt32(linkCount)
+        encoder.setBuffer(links, offset: 0, index: 6)
+        encoder.setBytes(&count, length: 4, index: 7)
+        encoder.dispatchThreads(
+            MTLSize(width: linkCount, height: 1, depth: 1),
+            threadsPerThreadgroup: MTLSize(width: min(linkCount, 128), height: 1, depth: 1))
     }
 
     public func step(_ count: Int = 1) {
@@ -167,12 +203,17 @@ public final class LBMSolver: @unchecked Sendable {
             guard let commands = context.queue.makeCommandBuffer(), let encoder = commands.makeComputeCommandEncoder() else {
                 preconditionFailure("Metal command queue is gone")
             }
-            encoder.setComputePipelineState(streamCollide)
             bindCommon(encoder)
             for k in 0..<chunk {
                 var parameters = params(parity: (timeStep + k) % 2)
+                encoder.setComputePipelineState(streamCollide)
                 encoder.setBytes(&parameters, length: MemoryLayout<KernelParams>.stride, index: 3)
                 dispatchCells(encoder, pipeline: streamCollide, size: grid)
+                guard linkCount > 0 else { continue }
+                var next = params(parity: (timeStep + k + 1) % 2)
+                encoder.setComputePipelineState(wallPass)
+                encoder.setBytes(&next, length: MemoryLayout<KernelParams>.stride, index: 3)
+                encodeWallPass(encoder)
             }
             encoder.endEncoding()
             commands.commit()
@@ -208,26 +249,26 @@ public final class LBMSolver: @unchecked Sendable {
         return FieldSnapshot(grid: out, stride: stride, rho: rho, u: u)
     }
 
-    /// Momentum exchange on every body's wall cells for the current step; sums are finished in double precision
-    /// in a fixed order, so the same run gives the same bits.
+    /// Momentum exchange over every body's wall links for the current step; sums are finished in double precision
+    /// in a fixed order, so the same run gives the same bits. Body 0 (walls that are no body) is left out.
     public func forces() -> [UInt8: Force] {
-        guard let surface, surfaceCount > 0 else { return [:] }
-        let groups = (surfaceCount + LBMKernels.forceGroupSize - 1) / LBMKernels.forceGroupSize
+        guard let links, linkCount > 0 else { return [:] }
+        let groups = (linkCount + LBMKernels.forceGroupSize - 1) / LBMKernels.forceGroupSize
         let slots = groups * LBMKernels.maxBodies * 2
         guard let partials = context.device.makeBuffer(length: slots * MemoryLayout<SIMD4<Float>>.stride, options: .storageModeShared)
         else { preconditionFailure("cannot allocate force partials") }
-        var count = UInt32(surfaceCount)
-        run(wallForces, parity: timeStep % 2) { encoder in
-            encoder.setBuffer(surface, offset: 0, index: 5)
-            encoder.setBuffer(partials, offset: 0, index: 6)
+        var count = UInt32(linkCount)
+        run(linkForces, parity: timeStep % 2) { encoder in
+            encoder.setBuffer(links, offset: 0, index: 6)
             encoder.setBytes(&count, length: 4, index: 7)
+            encoder.setBuffer(partials, offset: 0, index: 8)
             encoder.dispatchThreadgroups(
                 MTLSize(width: groups, height: 1, depth: 1),
                 threadsPerThreadgroup: MTLSize(width: LBMKernels.forceGroupSize, height: 1, depth: 1))
         }
         let values = partials.contents().bindMemory(to: SIMD4<Float>.self, capacity: slots)
         var result: [UInt8: Force] = [:]
-        for id in bodiesWithSurface {
+        for id in bodiesWithLinks {
             var force = SIMD3<Double>.zero
             var torque = SIMD3<Double>.zero
             for group in 0..<groups {

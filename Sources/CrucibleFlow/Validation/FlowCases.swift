@@ -183,7 +183,10 @@ enum FlowCases {
         let tau = 3 * meanVelocity * Double(d) / reynolds + 0.5
         let settings = FlowSettings(tau: tau, collision: .trt, inflow: .parabolicX(peak: 1.5 * meanVelocity))
         let solver = try context.solver(GridSize(nx: nx, ny: ny, nz: 1), .fp32, settings)
-        try solver.setCells(motions: [2: BodyMotion(center: SIMD3(centre, 0))]) { p in
+        let walls = { (p: SIMD3<Double>) -> Double in
+            min(simd_length(SIMD2(p.x, p.y) - centre) - radius, p.y - 0.5, Double(ny) - 1.5 - p.y)
+        }
+        try solver.setCells(motions: [2: BodyMotion(center: SIMD3(centre, 0))], distance: walls) { p in
             if p.y == 0 || p.y == ny - 1 { return (.solid, 0) }
             if simd_length(SIMD2<Double>(Double(p.x), Double(p.y)) - centre) <= radius { return (.solid, 2) }
             return p.x == 0 ? (.inflow, 0) : p.x == nx - 1 ? (.outflow, 0) : (.fluid, 0)
@@ -195,7 +198,6 @@ enum FlowCases {
         return DFGChannel(solver: solver, diameter: Double(d), meanVelocity: meanVelocity, probes: (front, rear))
     }
 
-    /// Sphere of 16 cells in a box periodic sideways; drag against the Schiller–Naumann correlation.
     /// Sphere of 16 cells, inlet 6 diameters upstream, box 8 diameters wide and periodic sideways; drag against the
     /// standard drag curve. At Re 200 the boundary layer is about one cell thick, so that case waits for S7.
     static func sphere(reynolds: Double) -> ValidationCase {
@@ -209,7 +211,8 @@ enum FlowCases {
             let settings = FlowSettings(tau: 3 * speed * d / reynolds + 0.5, collision: collision, inflow: .uniform([speed, 0, 0]))
             let solver = try context.solver(grid, .fp32, settings)
             let centre = SIMD3<Double>(6 * d, 63.5, 63.5)
-            try solver.setCells(motions: [1: BodyMotion(center: centre)]) { p in
+            let wall = { (p: SIMD3<Double>) in simd_length(p - centre) - d / 2 }
+            try solver.setCells(motions: [1: BodyMotion(center: centre)], distance: wall) { p in
                 if p.x == 0 { return (.inflow, 0) }
                 if p.x == grid.nx - 1 { return (.outflow, 0) }
                 return simd_length(SIMD3<Double>(p) - centre) <= d / 2 ? (.solid, 1) : (.fluid, 0)

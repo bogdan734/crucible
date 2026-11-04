@@ -5,7 +5,9 @@
 ///
 /// Streaming is Esoteric-Pull (Lehmann 2022): one population buffer, updated in place; on even steps a cell reads its
 /// own slot `i+1` and the neighbour's slot `i`, on odd steps the other way round, and writes back to the slots it read.
-/// Solid cells are skipped, so populations that enter them come back two steps later: bounce-back without extra work.
+/// Solid cells are skipped. Walls are handled by a pass over wall links after each step: it writes the population
+/// a fluid cell will receive from the wall into the slot that cell reads next, interpolated by Bouzidi, Firdaouss and
+/// Lallemand (2001) from where the wall cuts the link. Left alone, Esoteric-Pull would return it two steps late.
 enum LBMKernels {
     static let forceGroupSize = 128
     static let maxBodies = 16
@@ -28,7 +30,6 @@ enum LBMKernels {
         #define TYPE_SOLID 1u
         #define TYPE_INFLOW 2u
         #define TYPE_OUTFLOW 3u
-        #define MOVING_NEIGHBOR 16u
         #define FORCE_GROUP 128u
         #define MAX_BODIES 16u
 
@@ -40,6 +41,7 @@ enum LBMKernels {
         constant float CX[19] = { 0, 1,-1, 0, 0, 0, 0, 1,-1, 1,-1, 0, 0, 1,-1, 1,-1, 0, 0 };
         constant float CY[19] = { 0, 0, 0, 1,-1, 0, 0, 1,-1, 0, 0, 1,-1,-1, 1, 0, 0, 1,-1 };
         constant float CZ[19] = { 0, 0, 0, 0, 0, 1,-1, 0, 0, 1,-1, 1,-1, 0, 0,-1, 1,-1, 1 };
+        constant uint OPPOSITE[19] = { 0, 2, 1, 4, 3, 6, 5, 8, 7, 10, 9, 12, 11, 14, 13, 16, 15, 18, 17 };
 
         struct Params {
             uint nx; uint ny; uint nz; uint parity;
@@ -49,6 +51,13 @@ enum LBMKernels {
         };
 
         struct Body { float4 velocity; float4 angular; float4 center; };
+
+        /// A fluid cell next to a wall: the direction from the cell into the wall, the body the wall belongs to and the
+        /// fraction q of the link at which the wall cuts it.
+        struct WallLink { uint cell; uchar direction; uchar body; half q; };
+
+        /// Where a population sits in memory: slot and cell.
+        struct Slot { uint slot; uint cell; };
 
         #ifdef FP16S
         typedef half fstore;
@@ -111,21 +120,28 @@ enum LBMKernels {
             }
         }
 
-        inline float3 wall_velocity(uint s, const device uchar* body, constant Body* bodies, constant Params& p) {
-            const Body b = bodies[body[s]];
-            const float3 position = float3(coordinates(s, p));
-            return b.velocity.xyz + cross(b.angular.xyz, position - b.center.xyz);
+        /// Where a step of the given parity reads population e of cell n (as in `load_all`).
+        inline Slot slot_in(uint n, thread const uint* j, uint e, bool odd) {
+            if (e == 0u) return Slot{0u, n};
+            if (e & 1u) return Slot{odd ? e : e + 1u, n};
+            return Slot{odd ? e : e - 1u, j[e - 1u]};
         }
 
-        /// Populations arriving from a moving wall pick up its momentum (Ladd).
-        inline void apply_moving_walls(thread float* fh, thread const uint* j, const device uchar* flags,
-                                       const device uchar* body, constant Body* bodies, constant Params& p) {
-            for (uint i = 1u; i < 19u; i++) {
-                const uint source = j[(i & 1u) ? i + 1u : i - 1u];
-                if ((flags[source] & TYPE_MASK) != TYPE_SOLID) continue;
-                const float3 uw = wall_velocity(source, body, bodies, p);
-                fh[i] += 6.0f * W[i] * (CX[i] * uw.x + CY[i] * uw.y + CZ[i] * uw.z);
-            }
+        /// Where a step of the given parity writes population e of cell n after the collision (as in `store_all`).
+        inline Slot slot_out(uint n, thread const uint* j, uint e, bool odd) {
+            if (e == 0u) return Slot{0u, n};
+            if (e & 1u) return Slot{odd ? e + 1u : e, j[e]};
+            return Slot{odd ? e - 1u : e, n};
+        }
+
+        inline float load_slot(const device fstore* f, Slot s, ulong N) { return load_f(f, s.slot, s.cell, N); }
+
+        /// The wall's velocity where it cuts the link, in lattice units.
+        inline float3 link_wall_velocity(WallLink link, constant Body* bodies, constant Params& p) {
+            const Body b = bodies[link.body];
+            const float3 e = float3(CX[link.direction], CY[link.direction], CZ[link.direction]);
+            const float3 wall = float3(coordinates(link.cell, p)) + float(link.q) * e;
+            return b.velocity.xyz + cross(b.angular.xyz, wall - b.center.xyz);
         }
 
         inline void equilibrium(float rho, float3 u, thread float* feq) {
@@ -223,7 +239,6 @@ enum LBMKernels {
             neighbors(g, p, j);
             float fh[19];
             load_all(f, n, j, odd, N, fh);
-            if (flag & MOVING_NEIGHBOR) apply_moving_walls(fh, j, flags, body, bodies, p);
 
             // Boundary lanes, double-buffered by parity: [parity][0 = next to inflow, 1 = next to outflow][y + ny z].
             const uint plane = p.ny * p.nz;
@@ -293,18 +308,52 @@ enum LBMKernels {
             neighbors(c, p, j);
             float fh[19];
             load_all(f, n, j, p.parity != 0u, ulong(p.cells), fh);
-            if (flag & MOVING_NEIGHBOR) apply_moving_walls(fh, j, flags, body, bodies, p);
             float rho;
             float3 momentum;
             moments(fh, rho, momentum);
             out[index] = float4(velocity(rho, momentum, p), rho);
         }
 
-        /// Momentum exchange on the solid cells next to fluid, summed per body and threadgroup in a fixed order.
-        kernel void wall_forces(const device fstore* f [[buffer(0)]], const device uchar* flags [[buffer(1)]],
-                                const device uchar* body [[buffer(2)]], constant Params& p [[buffer(3)]],
-                                constant Body* bodies [[buffer(4)]], const device uint* surface [[buffer(5)]],
-                                device float4* partials [[buffer(6)]], constant uint& count [[buffer(7)]],
+        /// After a step, before the next one of parity `p.parity`: the population each linked cell will receive from
+        /// the wall. A = what the cell sent into the wall, C = what it sent away from it, B = what arrives along the link
+        /// from the cell behind. q < 1/2 interpolates A and B, q >= 1/2 interpolates A and C; a moving wall adds Ladd's
+        /// momentum, divided by 2q in the second case. Reads and writes different slots, so it may run twice.
+        kernel void wall_links(device fstore* f [[buffer(0)]], const device uchar* flags [[buffer(1)]],
+                               constant Params& p [[buffer(3)]], constant Body* bodies [[buffer(4)]],
+                               const device WallLink* links [[buffer(6)]], constant uint& count [[buffer(7)]],
+                               uint t [[thread_position_in_grid]]) {
+            if (t >= count) return;
+            const WallLink link = links[t];
+            const uint d = link.direction;
+            const uint back = OPPOSITE[d];
+            const ulong N = p.cells;
+            const bool odd = p.parity != 0u;
+            uint j[19];
+            neighbors(coordinates(link.cell, p), p, j);
+            const float a = load_slot(f, slot_out(link.cell, j, d, !odd), N);
+            const float3 e = float3(CX[d], CY[d], CZ[d]);
+            const float ladd = -6.0f * W[d] * dot(e, link_wall_velocity(link, bodies, p));
+            const float q = float(link.q);
+            float value;
+            if (q >= 0.5f) {
+                const float c = load_slot(f, slot_out(link.cell, j, back, !odd), N);
+                const float inv = 0.5f / q;
+                value = inv * (a + ladd) + (1.0f - inv) * c;
+            } else if ((flags[j[back]] & TYPE_MASK) != TYPE_SOLID) {
+                const float b = load_slot(f, slot_in(link.cell, j, d, odd), N);
+                value = 2.0f * q * a + (1.0f - 2.0f * q) * b + ladd;
+            } else {
+                value = a + ladd;
+            }
+            const Slot target = slot_in(link.cell, j, back, odd);
+            store_f(f, target.slot, target.cell, N, value);
+        }
+
+        /// Momentum exchange over the wall links between steps, with the moving-wall correction of Wen et al. (2014);
+        /// summed per body and threadgroup in a fixed order.
+        kernel void link_forces(const device fstore* f [[buffer(0)]], constant Params& p [[buffer(3)]],
+                                constant Body* bodies [[buffer(4)]], const device WallLink* links [[buffer(6)]],
+                                constant uint& count [[buffer(7)]], device float4* partials [[buffer(8)]],
                                 uint t [[thread_position_in_grid]], uint l [[thread_position_in_threadgroup]],
                                 uint group [[threadgroup_position_in_grid]]) {
             threadgroup float4 forces[FORCE_GROUP];
@@ -313,21 +362,20 @@ enum LBMKernels {
             float3 torque = float3(0.0f);
             uint id = 0u;
             if (t < count) {
-                const uint s = surface[t];
-                id = body[s];
-                const uint3 c = coordinates(s, p);
+                const WallLink link = links[t];
+                id = link.body;
+                const uint d = link.direction;
+                const bool odd = p.parity != 0u;
+                const ulong N = p.cells;
                 uint j[19];
+                const uint3 c = coordinates(link.cell, p);
                 neighbors(c, p, j);
-                float fh[19];
-                load_all(f, s, j, p.parity != 0u, ulong(p.cells), fh);
-                const float3 uw = wall_velocity(s, body, bodies, p);
-                for (uint i = 1u; i < 19u; i++) {
-                    const uint source = j[(i & 1u) ? i + 1u : i - 1u];
-                    if ((flags[source] & TYPE_MASK) == TYPE_SOLID) continue;
-                    const float3 e = float3(CX[i], CY[i], CZ[i]);
-                    force += e * (2.0f * fh[i] - 6.0f * W[i] * dot(e, uw));
-                }
-                torque = cross(float3(c) - bodies[id].center.xyz, force);
+                const float out = load_slot(f, slot_out(link.cell, j, d, !odd), N);
+                const float back = load_slot(f, slot_in(link.cell, j, OPPOSITE[d], odd), N);
+                const float3 e = float3(CX[d], CY[d], CZ[d]);
+                const float3 uw = link_wall_velocity(link, bodies, p);
+                force = e * (out + back) - uw * (out - back);
+                torque = cross(float3(c) + float(link.q) * e - bodies[id].center.xyz, force);
             }
             forces[l] = float4(force, float(id));
             torques[l] = float4(torque, 0.0f);

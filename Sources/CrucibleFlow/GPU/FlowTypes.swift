@@ -84,6 +84,22 @@ public struct FieldSnapshot: Sendable {
     public func index(_ x: Int, _ y: Int, _ z: Int) -> Int { x + grid.nx * (y + grid.ny * z) }
 }
 
+/// A fluid cell next to a wall: the direction into the wall, the wall's body and the fraction of the link at which
+/// the wall cuts it (½ is the classic halfway wall). Same layout as `WallLink` in the kernels.
+public struct WallLink: Equatable, Sendable {
+    public var cell: UInt32
+    public var direction: UInt8
+    public var body: UInt8
+    public var q: Float16
+
+    public init(cell: UInt32, direction: UInt8, body: UInt8, q: Float16) {
+        self.cell = cell
+        self.direction = direction
+        self.body = body
+        self.q = q
+    }
+}
+
 /// Force and torque in lattice units.
 public struct Force: Equatable, Sendable {
     public var force: SIMD3<Double>
