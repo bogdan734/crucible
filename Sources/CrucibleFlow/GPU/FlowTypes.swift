@@ -58,16 +58,19 @@ public struct FlowSettings: Sendable {
     /// Body force per cell, lattice units.
     public var force: SIMD3<Double>
     public var inflow: Inflow
+    /// Cells next to the inlet and outlet planes with raised viscosity, to damp waves; 0 switches it off.
+    public var sponge: Int
 
     public init(
         tau: Double, collision: Collision = .trt, smagorinsky: Double? = nil, force: SIMD3<Double> = .zero,
-        inflow: Inflow = .uniform(.zero)
+        inflow: Inflow = .uniform(.zero), sponge: Int = 0
     ) {
         self.tau = tau
         self.collision = collision
         self.smagorinsky = smagorinsky
         self.force = force
         self.inflow = inflow
+        self.sponge = sponge
     }
 }
 

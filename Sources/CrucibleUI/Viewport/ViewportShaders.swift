@@ -53,5 +53,23 @@ enum ViewportShaders {
         fragment float4 line_fragment(Varying in [[stage_in]]) {
             return in.color;
         }
+
+        struct SliceVertex { float3 position; float2 uv; };
+        struct SliceVarying { float4 position [[position]]; float2 uv; };
+
+        vertex SliceVarying slice_vertex(uint vertexID [[vertex_id]],
+                                         const device SliceVertex* vertices [[buffer(0)]],
+                                         constant Scene& scene [[buffer(1)]]) {
+            SliceVertex v = vertices[vertexID];
+            SliceVarying out;
+            out.position = scene.viewProjection * float4(v.position, 1.0);
+            out.uv = v.uv;
+            return out;
+        }
+
+        fragment float4 slice_fragment(SliceVarying in [[stage_in]], texture2d<float> image [[texture(0)]]) {
+            constexpr sampler linear(filter::linear, address::clamp_to_edge);
+            return image.sample(linear, in.uv);
+        }
         """
 }

@@ -12,7 +12,7 @@ public final class LBMSolver: @unchecked Sendable {
         var cells: UInt32
         var omega: Float
         var smagorinsky: Float
-        var unused: Float = 0
+        var sponge: Float
         var force: SIMD4<Float>
         var inflow: SIMD4<Float>
     }
@@ -254,7 +254,7 @@ public final class LBMSolver: @unchecked Sendable {
         let smagorinsky = settings.smagorinsky.map { Float(18 * 2.0.squareRoot() * $0 * $0) } ?? 0
         return KernelParams(
             nx: UInt32(grid.nx), ny: UInt32(grid.ny), nz: UInt32(grid.nz), parity: UInt32(parity),
-            cells: UInt32(grid.cells), omega: Float(1 / settings.tau), smagorinsky: smagorinsky,
+            cells: UInt32(grid.cells), omega: Float(1 / settings.tau), smagorinsky: smagorinsky, sponge: Float(settings.sponge),
             force: SIMD4(SIMD3<Float>(settings.force), 0), inflow: inflow)
     }
 

@@ -66,7 +66,9 @@ public struct TunnelSimulation: Simulation {
             cells: cells[fidelity] ?? TunnelSizing.defaultCells[fidelity]!, budget: budget)
         let grid = setup.grid
         let u = setup.units.uLattice
-        let settings = FlowSettings(tau: setup.units.tau, collision: .trt, smagorinsky: 0.17, inflow: .uniform([u, 0, 0]))
+        let settings = FlowSettings(
+            tau: setup.units.tau, collision: .trt, smagorinsky: 0.17, inflow: .uniform([u, 0, 0]),
+            sponge: Swift.max(4, grid.nx / 12))
         let solver = try LBMSolver(context: context, grid: grid, storage: .fp16s, settings: settings, budget: &budget)
 
         var shadow = Set<Int>()

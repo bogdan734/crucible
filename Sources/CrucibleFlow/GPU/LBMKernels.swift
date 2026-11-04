@@ -43,7 +43,7 @@ enum LBMKernels {
 
         struct Params {
             uint nx; uint ny; uint nz; uint parity;
-            uint cells; float omega; float smagorinsky; float unused;
+            uint cells; float omega; float smagorinsky; float sponge;
             float4 force;
             float4 inflow;
         };
@@ -153,10 +153,20 @@ enum LBMKernels {
         #endif
         }
 
-        inline void collide(thread float* fh, float rho, float3 u, constant Params& p) {
+        /// Relaxation rate with the sponge: within `p.sponge` cells of the inlet or outlet plane the viscosity rises
+        /// smoothly towards tau = 0.8, which damps waves without touching a uniform stream.
+        inline float base_omega(uint x, constant Params& p) {
+            if (p.sponge <= 0.0f) return p.omega;
+            const float d = min(float(x), float(p.nx - 1u - x));
+            const float tau = 1.0f / p.omega;
+            if (d >= p.sponge || tau >= 0.8f) return p.omega;
+            const float s = 1.0f - d / p.sponge;
+            return 1.0f / (tau + (0.8f - tau) * s * s);
+        }
+
+        inline void collide(thread float* fh, float rho, float3 u, float omega, constant Params& p) {
             float feq[19];
             equilibrium(rho, u, feq);
-            float omega = p.omega;
         #ifdef LES
             float pxx = 0.0f, pyy = 0.0f, pzz = 0.0f, pxy = 0.0f, pxz = 0.0f, pyz = 0.0f;
             for (uint i = 1u; i < 19u; i++) {
@@ -240,7 +250,7 @@ enum LBMKernels {
                 const float3 u = velocity(rho, momentum, p);
                 if (g.x == 1u) lanes[written + slot] = float4(u, rho);
                 if (g.x + 2u == p.nx) lanes[written + plane + slot] = float4(u, rho);
-                collide(fh, rho, u, p);
+                collide(fh, rho, u, base_omega(g.x, p), p);
             }
             store_all(f, n, j, odd, N, fh);
         }

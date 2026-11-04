@@ -34,6 +34,11 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
         var color: SIMD4<Float>
     }
 
+    private struct SliceVertex {
+        var position: SIMD3<Float>
+        var uv: SIMD2<Float>
+    }
+
     private struct GPUMesh {
         let vertices: any MTLBuffer
         let indices: any MTLBuffer
@@ -43,6 +48,7 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
     private let context: GPUContext
     private let meshPipeline: any MTLRenderPipelineState
     private let linePipeline: any MTLRenderPipelineState
+    private let slicePipeline: any MTLRenderPipelineState
     private let depthState: any MTLDepthStencilState
     private let meshes: [ViewportScene.Shape: GPUMesh]
     private let lines: any MTLBuffer
@@ -55,6 +61,14 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
 
     var scene = ViewportScene()
     var camera = OrbitCamera.initial
+    /// Flow results drawn with the bodies; GPU copies are rebuilt only when a new overlay arrives.
+    var overlay: FlowOverlay? {
+        didSet { if overlay?.id != oldValue?.id { uploadOverlay() } }
+    }
+    private var sliceTexture: (any MTLTexture)?
+    private var sliceVertices: (any MTLBuffer)?
+    private var streamlineVertices: (any MTLBuffer)?
+    private var streamlineCount = 0
 
     init(context: GPUContext, view: MTKView) throws {
         self.context = context
@@ -79,6 +93,7 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
         }
         meshPipeline = try pipeline("mesh_vertex", "mesh_fragment")
         linePipeline = try pipeline("line_vertex", "line_fragment")
+        slicePipeline = try pipeline("slice_vertex", "slice_fragment")
 
         let depth = MTLDepthStencilDescriptor()
         depth.depthCompareFunction = .lessEqual
@@ -180,6 +195,20 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
         encoder.setVertexBuffer(lines, offset: 0, index: 0)
         encoder.setVertexBytes(&uniforms, length: uniformsLength, index: 1)
         encoder.drawPrimitives(type: .line, vertexStart: 0, vertexCount: lineCount)
+        if let sliceTexture, let sliceVertices {
+            encoder.setRenderPipelineState(slicePipeline)
+            encoder.setVertexBuffer(sliceVertices, offset: 0, index: 0)
+            encoder.setVertexBytes(&uniforms, length: uniformsLength, index: 1)
+            encoder.setFragmentTexture(sliceTexture, index: 0)
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6)
+        }
+        // Streamlines lie in the slice plane; drawn after it, equal depth passes.
+        if let streamlineVertices, streamlineCount > 0 {
+            encoder.setRenderPipelineState(linePipeline)
+            encoder.setVertexBuffer(streamlineVertices, offset: 0, index: 0)
+            encoder.setVertexBytes(&uniforms, length: uniformsLength, index: 1)
+            encoder.drawPrimitives(type: .line, vertexStart: 0, vertexCount: streamlineCount)
+        }
 
         encoder.setRenderPipelineState(meshPipeline)
         encoder.setCullMode(.none)
@@ -198,6 +227,45 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
                 indexBufferOffset: 0, instanceCount: instances.count)
         }
         encoder.endEncoding()
+    }
+
+    private func uploadOverlay() {
+        guard let overlay else {
+            sliceTexture = nil
+            sliceVertices = nil
+            streamlineVertices = nil
+            streamlineCount = 0
+            return
+        }
+        let device = context.device
+        let slice = overlay.slice
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .rgba8Unorm, width: slice.width, height: slice.height, mipmapped: false)
+        descriptor.usage = .shaderRead
+        sliceTexture = device.makeTexture(descriptor: descriptor)
+        sliceTexture?.replace(
+            region: MTLRegionMake2D(0, 0, slice.width, slice.height), mipmapLevel: 0, withBytes: slice.pixels,
+            bytesPerRow: slice.width * 4)
+        let o = slice.origin
+        let corners: [SliceVertex] = [
+            SliceVertex(position: o, uv: [0, 0]), SliceVertex(position: o + slice.across, uv: [1, 0]),
+            SliceVertex(position: o + slice.across + slice.up, uv: [1, 1]), SliceVertex(position: o, uv: [0, 0]),
+            SliceVertex(position: o + slice.across + slice.up, uv: [1, 1]), SliceVertex(position: o + slice.up, uv: [0, 1]),
+        ]
+        sliceVertices = device.makeBuffer(
+            bytes: corners, length: corners.count * MemoryLayout<SliceVertex>.stride, options: .storageModeShared)
+
+        var segments: [LineVertex] = []
+        for line in overlay.streamlines where line.count > 1 {
+            for (a, b) in zip(line, line.dropFirst()) {
+                let color = SIMD4(Colormap.viridis(a.speed / FlowOverlay.speedRange), 1)
+                segments += [LineVertex(position: a.position, color: color), LineVertex(position: b.position, color: color)]
+            }
+        }
+        streamlineCount = segments.count
+        streamlineVertices = segments.isEmpty
+            ? nil
+            : device.makeBuffer(bytes: segments, length: segments.count * MemoryLayout<LineVertex>.stride, options: .storageModeShared)
     }
 
     private static func instance(_ body: ViewportScene.Body) -> Instance {

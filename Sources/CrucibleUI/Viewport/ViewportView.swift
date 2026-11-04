@@ -6,8 +6,12 @@ import SwiftUI
 /// The 3D view. Drag to orbit, right-drag or shift-scroll to pan, scroll or pinch to zoom.
 public struct ViewportView: NSViewRepresentable {
     public let scene: ViewportScene
+    public let overlay: FlowOverlay?
 
-    public init(scene: ViewportScene) { self.scene = scene }
+    public init(scene: ViewportScene, overlay: FlowOverlay? = nil) {
+        self.scene = scene
+        self.overlay = overlay
+    }
 
     public func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -16,6 +20,7 @@ public struct ViewportView: NSViewRepresentable {
         guard let gpu = try? GPUContext(), let renderer = try? ViewportRenderer(context: gpu, view: view) else { return view }
         context.coordinator.renderer = renderer
         renderer.scene = scene
+        renderer.overlay = overlay
         view.onOrbit = { [weak renderer, weak view] dx, dy in
             renderer?.camera.orbit(deltaYaw: -dx * 0.008, deltaPitch: dy * 0.008)
             view?.needsDisplay = true
@@ -33,6 +38,7 @@ public struct ViewportView: NSViewRepresentable {
 
     public func updateNSView(_ view: MTKView, context: Context) {
         context.coordinator.renderer?.scene = scene
+        context.coordinator.renderer?.overlay = overlay
         view.needsDisplay = true
     }
 

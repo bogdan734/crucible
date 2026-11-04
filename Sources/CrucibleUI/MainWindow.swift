@@ -9,6 +9,8 @@ public struct MainWindow: View {
     @State private var level: Level = .engineer
     @State private var showsPalette = false
     @State private var highlight: ParamKey?
+    @State private var flow = FlowRunModel()
+    @State private var fidelity: Fidelity = .look
     @Environment(\.undoManager) private var undoManager
 
     public init(store: ProjectStore) { self.store = store }
@@ -18,7 +20,8 @@ public struct MainWindow: View {
             ComponentTreeView(nodes: ComponentTree.nodes(graph: store.graph), selection: $selection)
                 .navigationSplitViewColumnWidth(min: 180, ideal: 220, max: 320)
         } detail: {
-            ViewportView(scene: ViewportScene(graph: store.graph, registry: store.registry, selection: selection))
+            ViewportView(scene: ViewportScene(graph: store.graph, registry: store.registry, selection: selection), overlay: flow.overlay)
+                .overlay(alignment: .topLeading) { FlowHUD(flow: flow) }
                 .inspector(isPresented: .constant(true)) {
                     InspectorView(model: InspectorModel(store: store), component: selection, level: level, highlight: highlight)
                         .inspectorColumnWidth(min: 280, ideal: 320, max: 460)
@@ -51,6 +54,21 @@ public struct MainWindow: View {
                 .disabled(!store.canRedo)
         }
         ToolbarItemGroup {
+            Picker("Точность", selection: $fidelity) {
+                Text("Взгляд").tag(Fidelity.look)
+                Text("Рабочий").tag(Fidelity.work)
+                Text("Точный").tag(Fidelity.fine)
+                Text("Эталон").tag(Fidelity.reference)
+            }
+            if flow.isRunning {
+                Button("Стоп", systemImage: "stop.fill") { flow.cancel() }
+            } else {
+                Button("Продуть", systemImage: "wind") { runTunnel() }
+                    .disabled(tunnel == nil)
+                    .keyboardShortcut("r")
+            }
+        }
+        ToolbarItemGroup {
             Picker("Уровень", selection: $level) {
                 Text("Новичок").tag(Level.novice)
                 Text("Инженер").tag(Level.engineer)
@@ -62,9 +80,17 @@ public struct MainWindow: View {
         }
     }
 
+    private var tunnel: ComponentID? {
+        store.graph.components.values.filter { $0.kind == "wind_tunnel" }.map(\.id).min()
+    }
+
+    private func runTunnel() {
+        guard let tunnel else { return }
+        flow.run(graph: store.graph, tunnel: tunnel, fidelity: fidelity)
+    }
+
     private func addBody(shape: String) {
         let id = store.graph.freshID(prefix: "body")
-        let tunnel = store.graph.components.values.first { $0.kind == "wind_tunnel" }?.id
         let body = Component(
             id: id, kind: "primitive", name: "Тело \(id.raw.dropFirst(4))", parent: tunnel, values: ["shape": .choice(shape)])
         do {
