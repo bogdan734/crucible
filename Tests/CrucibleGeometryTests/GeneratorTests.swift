@@ -43,13 +43,15 @@ import simd
         let base = Float(1.044 - 0.222 + 0.222 * cos(angle))
         let distances = try ShapeSampler(context: GPUContext(), program: program).distances([
             [base - 0.003, 0, 0.19418 - 0.003], [base - 0.003, 0, 0.19418 + 0.003], [base + 0.01, 0, 0.1], [0.5, 0, 0.144],
-            [0, 0, 0.144], [0.01, 0.1945 - 0.01, 0.288 - 0.01],
+            [0, 0, 0.144], [0.01, 0.1945 - 0.01, 0.288 - 0.01], [0.095, 0.1895, 0.283], [0.5, 0.1945 - 0.002, 0.288 - 0.002],
         ])
         #expect(distances[0] < 0 && distances[1] > 0, "the base ends at 194.2 mm: \(distances)")
         #expect(abs(distances[2] - 0.01) < 1e-4)
         #expect(abs(distances[3] + 0.144) < 1e-4)
         #expect(abs(distances[4]) < 1e-4, "the nose touches x = 0")
-        #expect(abs(distances[5] - Float(0.27.squareRoot() * 0.3 - 0.1)) < 2e-3, "the front corner is a 100 mm sphere: \(distances[5])")
+        #expect(abs(distances[5] - Float(0.09 * 2.0.squareRoot() - 0.1)) < 1e-3, "the front corner follows both roundings: \(distances[5])")
+        #expect(distances[6] < 0, "no step where the nose rounding ends: \(distances[6])")
+        #expect(abs(distances[7] + 0.002) < 1e-4, "the edges along the body are sharp: \(distances[7])")
         #expect(abs(program.bodies[0].bounds.max.x - 1.044) < 1e-12)
     }
 

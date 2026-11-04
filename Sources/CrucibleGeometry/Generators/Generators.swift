@@ -111,11 +111,6 @@ enum Generators {
     }
 
     static let source = """
-        inline float sd_round_box(float3 p, float3 b, float r) {
-            const float3 q = abs(p) - b + r;
-            return length(max(q, 0.0f)) + min(max(q.x, max(q.y, q.z)), 0.0f) - r;
-        }
-
         /// Span along y, centred; chord along +x from the root leading edge. W: root chord, half span, taper,
         /// tan sweep, tip twist (nose up), tan dihedral, outline size, then the unit-chord section.
         inline float sd_wing(float3 p, const device float* W) {
@@ -131,14 +126,25 @@ enum Generators {
             return cap(sd_polygon(q, W + 7, int(W[6])) * chord, abs(p.y) - halfSpan);
         }
 
+        /// Rectangle of half size b around p = 0 with its corners rounded by r.
+        inline float sd_round_rect(float2 p, float2 b, float r) {
+            const float2 q = abs(p) - b + r;
+            return length(max(q, 0.0f)) + min(max(q.x, q.y), 0.0f) - r;
+        }
+
         /// Ahmed body from the nose at x = 0, bottom at z = 0. A: length, width, height, front radius, slant length
-        /// along the slant, slant angle.
+        /// along the slant, slant angle. The four front edges are round and the edges along the body sharp: the
+        /// plan and the side view, each with round front corners, intersected. (A box rounded on every edge as the
+        /// nose left forward-facing steps on 8 % of the frontal area where the sharp edges began.)
         inline float sd_ahmed(float3 p, const device float* A) {
             const float R = A[3];
             const float roof = A[0] - A[4];
             const float base = roof + A[4] * cos(A[5]);
-            float d = sd_box(p - float3(0.5f * (R + base), 0.0f, 0.5f * A[2]), float3(0.5f * (base - R), 0.5f * A[1], 0.5f * A[2]));
-            d = min(d, sd_round_box(p - float3(2.0f * R, 0.0f, 0.5f * A[2]), float3(2.0f * R, 0.5f * A[1], 0.5f * A[2]), R));
+            // Both outlines run a radius past the base, so only their front corners are round.
+            const float middle = 0.5f * (base + R);
+            const float plan = sd_round_rect(float2(p.x - middle, p.y), float2(middle, 0.5f * A[1]), R);
+            const float side = sd_round_rect(float2(p.x - middle, p.z - 0.5f * A[2]), float2(middle, 0.5f * A[2]), R);
+            const float d = max(max(plan, side), p.x - base);
             return max(d, dot(p - float3(roof, 0.0f, A[2]), float3(sin(A[5]), 0.0f, cos(A[5]))));
         }
 
