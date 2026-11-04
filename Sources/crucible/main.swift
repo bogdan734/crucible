@@ -6,7 +6,7 @@ import Foundation
 let usage = """
     usage: crucible version
            crucible new <path.crucible>
-           crucible validate --suite quick|full|perf|accuracy|shapes|ahmed-fine [--refs <folder>]
+           crucible validate --suite quick|full|perf|accuracy|shapes|walls|ahmed-fine [--refs <folder>]
 
     """
 let arguments = Array(CommandLine.arguments.dropFirst())

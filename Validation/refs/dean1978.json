@@ -1,0 +1,11 @@
+{
+  "name": "Skin friction of fully developed turbulent channel flow against bulk Reynolds number, and the log law",
+  "source": "Dean, Reynolds number dependence of skin friction and other bulk flow variables in two-dimensional rectangular duct flow, J. Fluids Eng. 100, 215–223 (1978); log-law constants from Pope, Turbulent Flows (2000), section 7.1",
+  "kind": "correlation as quoted by later papers (web search 2026-11-04); Dean's paper and Pope's book not re-read",
+  "accessed": "2026-11-04",
+  "formula": "Cf = coefficient * Re_b^exponent, Cf = tau_w / (rho U_b^2 / 2), Re_b = U_b * 2 delta / nu (full channel height)",
+  "coefficient": 0.073,
+  "exponent": -0.25,
+  "note": "Zanoun, Nagib and Durst (2009), as quoted by Abe: a logarithmic friction law fits experiments better than Dean's power law above delta+ = 2000; this case sits at 2000",
+  "logLaw": { "kappa": 0.41, "B": 5.2 }
+}

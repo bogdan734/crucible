@@ -64,9 +64,9 @@ public struct ValidationCase: Sendable {
 }
 
 public enum ValidationSuite: String, CaseIterable, Sendable {
-    /// `accuracy` holds the hardest small cases; `shapes` the S2 gates in minutes; `ahmed-fine` the Ahmed body at
-    /// the fine and reference fidelities, which take hours.
-    case quick, full, perf, accuracy, shapes
+    /// `accuracy` holds the hardest small cases; `shapes` the S2 gates in minutes; `walls` the turbulent channel of
+    /// the wall model; `ahmed-fine` the Ahmed body at the fine and reference fidelities, which take hours.
+    case quick, full, perf, accuracy, shapes, walls
     case ahmedFine = "ahmed-fine"
 
     public var cases: [ValidationCase] {
@@ -80,6 +80,7 @@ public enum ValidationSuite: String, CaseIterable, Sendable {
                 + [25, 35].flatMap { degrees in
                     [ShapeCases.ahmed(degrees: degrees, fidelity: .look, tolerance: 1), ShapeCases.ahmed(degrees: degrees, fidelity: .work, tolerance: 1)]
                 }
+        case .walls: [WallCases.channel]
         case .ahmedFine:
             [25, 35].flatMap { degrees in
                 [ShapeCases.ahmed(degrees: degrees, fidelity: .fine, tolerance: 0.15), ShapeCases.ahmed(degrees: degrees, fidelity: .reference, tolerance: 0.15)]
