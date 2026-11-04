@@ -1,0 +1,8 @@
+{
+  "name": "Decaying Taylor-Green vortex in 2D",
+  "source": "Taylor, Green: Mechanism of the production of small eddies from large ones, Proc. R. Soc. A 158, 499-521, 1937",
+  "urls": [],
+  "kind": "analytic solution of the Navier-Stokes equations",
+  "accessed": "2026-11-04",
+  "formula": "u = U0 sin(kx x) cos(ky y) e^(-nu (kx^2 + ky^2) t); kinetic energy decays as e^(-2 nu (kx^2 + ky^2) t)"
+}

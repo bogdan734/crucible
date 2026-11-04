@@ -1,0 +1,14 @@
+{
+  "name": "DFG flow around a cylinder, 2D-1 (Re 20) and 2D-2 (Re 100)",
+  "source": "Schäfer, Turek: Benchmark computations of laminar flow around a cylinder, Notes on Numerical Fluid Mechanics 52, 547-566, Vieweg 1996; reference values from the FeatFlow benchmark pages (TU Dortmund)",
+  "urls": [
+    "http://www.mathematik.tu-dortmund.de/~featflow/en/benchmarks/cfdbenchmarking/flow/dfg_benchmark1_re20.html",
+    "http://www.mathematik.tu-dortmund.de/~featflow/en/benchmarks/cfdbenchmarking/flow/dfg_benchmark2_re100.html"
+  ],
+  "kind": "primary",
+  "accessed": "2026-11-04",
+  "geometry": { "length": 2.2, "height": 0.41, "cylinderCenter": [0.2, 0.2], "radius": 0.05, "nu": 0.001, "rho": 1.0 },
+  "coefficients": "cD = 2 FD / (Umean^2 D), cL = 2 FL / (Umean^2 D), D = 0.1, inflow u(y) = 4 Umax y (H - y) / H^2",
+  "re20": { "uMax": 0.3, "uMean": 0.2, "cd": 5.57953523384, "cl": 0.010618948146, "pressureDifference": 0.11752016697 },
+  "re100": { "uMax": 1.5, "uMean": 1.0, "cdMax": 3.2200, "cdMean": 3.1884, "clMax": 0.9859, "strouhal": 0.30188, "note": "finest listed level 6, time step 1/200" }
+}
