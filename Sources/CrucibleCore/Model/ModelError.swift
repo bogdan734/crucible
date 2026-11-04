@@ -14,6 +14,15 @@ public enum ModelError: Error, Equatable, Sendable {
     case selfConnection(PortRef)
     case alreadyConnected(PortRef, PortRef)
     case notConnected(PortRef, PortRef)
+    /// The formula on this key does not evaluate after the change.
+    case formula(ComponentID, ParamKey, FormulaError)
+    case formulaNotNumeric(ComponentID, ParamKey)
+    case duplicateParameter(ComponentID, ParamKey)
+    case invalidParameterKey(ParamKey)
+    case notCustomParameter(ComponentID, ParamKey)
+    case unknownUnit(String)
+    /// The new parent lies inside the component's own subtree.
+    case cyclicParent(ComponentID)
 }
 
 /// A value was accepted although it lies outside the usual range of the parameter.

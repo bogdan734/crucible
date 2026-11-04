@@ -10,7 +10,8 @@ public struct UnitFormatter: Sendable {
     public func string(_ q: Quantity, in unit: UnitSymbol, digits: Int) -> String {
         let value = value(q, in: unit, digits: digits)
         let label = label(for: unit)
-        return label.isEmpty ? value : value + " " + label
+        if label.isEmpty { return value }
+        return label == "°" ? value + label : value + " " + label
     }
 
     /// The number alone, for example `108`.

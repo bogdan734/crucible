@@ -37,6 +37,9 @@ enum UnitCatalog {
 
     private static let all: [UnitDefinition] = [
         unit("1", .dimensionless, 1, en: ""),
+        unit("deg", .dimensionless, Double.pi / 180, en: "°", aliases: ["deg", "град"]),
+        unit("rad", .dimensionless, 1, en: "rad", ru: "рад"),
+        unit("%", .dimensionless, 0.01, en: "%"),
         unit("m", .length, 1, en: "m", ru: "м"),
         unit("cm", .length, 0.01, en: "cm", ru: "см"),
         unit("mm", .length, 0.001, en: "mm", ru: "мм"),
@@ -73,6 +76,10 @@ enum UnitCatalog {
         unit("rpm", .angularVelocity, 2 * Double.pi / 60, en: "rpm", ru: "об/мин", uk: "об/хв", aliases: ["RPM"]),
         unit("rad/s", .angularVelocity, 1, en: "rad/s", ru: "рад/с"),
     ]
+
+    /// Every exact spelling with its unit, longest first, for units written after a number in a formula.
+    static let spellings: [(String, UnitDefinition)] =
+        all.flatMap { def in def.aliases.map { ($0, def) } }.sorted { ($0.0.count, $0.0) > ($1.0.count, $1.0) }
 
     private static let bySymbol: [UnitSymbol: UnitDefinition] =
         Dictionary(uniqueKeysWithValues: all.map { ($0.symbol, $0) })

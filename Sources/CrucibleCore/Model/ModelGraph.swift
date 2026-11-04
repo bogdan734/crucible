@@ -13,10 +13,15 @@ public struct ModelGraph: Codable, Sendable, Equatable {
         return ComponentID("\(prefix)\(number)")
     }
 
-    /// The stored value, or the spec default when the key was never set.
+    /// The formula's result, else the stored value, else the spec default. Nil for an unknown key, and for a formula
+    /// that does not evaluate: `applying` never leaves one behind, `checkFormulas` names it in a file read from disk.
     public func value(of id: ComponentID, key: ParamKey, registry: ComponentRegistry) -> ParamValue? {
         guard let component = components[id] else { return nil }
-        return component.values[key] ?? registry.spec(component.kind)?.parameter(key)?.defaultValue
+        if component.formulas[key] != nil {
+            guard let result = try? quantity(of: id, key: key, registry: registry, path: []) else { return nil }
+            return .number(result.si)
+        }
+        return component.values[key] ?? parameter(key, of: component, registry: registry)?.defaultValue
     }
 
     /// The component `id` turned into another kind: values whose key exists in the new kind and still fit are kept.
@@ -27,13 +32,15 @@ public struct ModelGraph: Codable, Sendable, Equatable {
         guard let spec = registry.spec(kind) else { throw .unknownKind(kind) }
         var values: [ParamKey: ParamValue] = [:]
         for (key, value) in old.values {
-            guard let parameter = spec.parameter(key) else { continue }
+            guard let parameter = spec.parameter(key) ?? old.custom.first(where: { $0.key == key })?.spec else { continue }
             switch parameter.domain.check(value) {
             case .ok, .outsideTypical: values[key] = value
             default: break
             }
         }
-        return Component(id: id, kind: kind, name: old.name, parent: old.parent, values: values)
+        let formulas = old.formulas.filter { values[$0.key] != nil }
+        return Component(
+            id: id, kind: kind, name: old.name, parent: old.parent, values: values, formulas: formulas, custom: old.custom)
     }
 
     /// `root` and everything below it, parents before children.

@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import CrucibleCore
@@ -176,5 +177,103 @@ import Testing
         let graph = try assembled()
         #expect(throws: ModelError.unknownComponent("ghost")) { try apply(graph, .rename("ghost", "x")) }
         #expect(throws: ModelError.unknownComponent("ghost")) { try apply(graph, .remove("ghost")) }
+    }
+
+    /// A plenum with its own `chord` parameter and an engine under it whose bore follows the chord.
+    private func wing() throws -> ModelGraph {
+        var graph = ModelGraph()
+        let steps: [Command] = [
+            .add(Component(id: "plenum", kind: "plenum", name: "Wing")),
+            .addParameter("plenum", CustomParameter(key: "chord", name: "хорда", unit: "m", value: 0.5)),
+            .add(Component(id: "engine", kind: "engine", name: "Spar", parent: "plenum")),
+            .setFormula("engine", "bore", Formula("chord * 0,12")),
+        ]
+        for step in steps { graph = try apply(graph, step).graph }
+        return graph
+    }
+
+    @Test func formulaFollowsParent() throws {
+        var graph = try wing()
+        #expect(graph.value(of: "engine", key: "bore", registry: registry) == .number(0.06))
+        graph = try apply(graph, .set("plenum", "chord", .number(1))).graph
+        #expect(graph.value(of: "engine", key: "bore", registry: registry) == .number(0.12))
+        #expect(throws: ModelError.outOfRange("engine", "bore", allowed: 0.01...0.2)) {
+            try apply(graph, .set("plenum", "chord", .number(2)))
+        }
+        #expect(throws: ModelError.formula("engine", "bore", .dimensionMismatch(expected: .length, got: .area))) {
+            try apply(graph, .setFormula("engine", "bore", Formula("chord * chord")))
+        }
+    }
+
+    @Test func cycleRejected() throws {
+        var graph = try wing()
+        graph = try apply(graph, .addParameter("plenum", CustomParameter(key: "span", name: "размах", unit: "m", value: 2))).graph
+        graph = try apply(graph, .setFormula("plenum", "span", Formula("chord * 4"))).graph
+        #expect(throws: ModelError.formula("plenum", "chord", .cycle(["plenum.chord", "plenum.span", "plenum.chord"]))) {
+            try apply(graph, .setFormula("plenum", "chord", Formula("span / 4")))
+        }
+    }
+
+    @Test func removingReferencedParameterRejected() throws {
+        let graph = try wing()
+        #expect(throws: ModelError.formula("engine", "bore", .unknownName("chord"))) {
+            try apply(graph, .removeParameter("plenum", "chord"))
+        }
+        #expect(throws: ModelError.notCustomParameter("engine", "bore")) { try apply(graph, .removeParameter("engine", "bore")) }
+        let both = try apply(graph, .batch([.setFormula("engine", "bore", nil), .removeParameter("plenum", "chord")]))
+        #expect(both.graph.value(of: "engine", key: "bore", registry: registry) == .number(0.06))
+        #expect(try apply(both.graph, both.inverse).graph == graph)
+    }
+
+    @Test func setDropsFormulaAndUndoRestoresIt() throws {
+        let graph = try wing()
+        let applied = try apply(graph, .set("engine", "bore", .number(0.09)))
+        #expect(applied.graph.components["engine"]?.formulas.isEmpty == true)
+        #expect(applied.graph.value(of: "engine", key: "bore", registry: registry) == .number(0.09))
+        #expect(try apply(applied.graph, applied.inverse).graph == graph)
+    }
+
+    @Test func customParameterRules() throws {
+        let graph = try wing()
+        #expect(throws: ModelError.duplicateParameter("plenum", "chord")) {
+            try apply(graph, .addParameter("plenum", CustomParameter(key: "chord", name: "x", unit: "m", value: 1)))
+        }
+        #expect(throws: ModelError.duplicateParameter("engine", "bore")) {
+            try apply(graph, .addParameter("engine", CustomParameter(key: "bore", name: "x", unit: "m", value: 1)))
+        }
+        #expect(throws: ModelError.invalidParameterKey("two words")) {
+            try apply(graph, .addParameter("plenum", CustomParameter(key: "two words", name: "x", unit: "m", value: 1)))
+        }
+        #expect(throws: ModelError.unknownUnit("parsec")) {
+            try apply(graph, .addParameter("plenum", CustomParameter(key: "far", name: "x", unit: "parsec", value: 1)))
+        }
+        #expect(throws: ModelError.formulaNotNumeric("engine", "fuel")) {
+            try apply(graph, .setFormula("engine", "fuel", Formula("1")))
+        }
+    }
+
+    @Test func moveInverseRestores() throws {
+        let before = try assembled()
+        let applied = try apply(before, .move("gearbox", parent: "engine"))
+        #expect(applied.graph.components["gearbox"]?.parent == "engine")
+        #expect(try apply(applied.graph, applied.inverse).graph == before)
+    }
+
+    @Test func moveIntoOwnSubtreeRejected() throws {
+        let graph = try wing()
+        #expect(throws: ModelError.cyclicParent("plenum")) { try apply(graph, .move("plenum", parent: "engine")) }
+        #expect(throws: ModelError.unknownParent("ghost")) { try apply(graph, .move("engine", parent: "ghost")) }
+        #expect(throws: ModelError.formula("engine", "bore", .unknownName("chord"))) {
+            try apply(graph, .move("engine", parent: nil))
+        }
+    }
+
+    @Test func customParameterRoundTrip() throws {
+        let graph = try wing()
+        let data = try JSONEncoder().encode(graph)
+        #expect(try JSONDecoder().decode(ModelGraph.self, from: data) == graph)
+        let plain = try JSONEncoder().encode(Component(id: "p", kind: "plenum", name: "P"))
+        let text = try #require(String(data: plain, encoding: .utf8))
+        #expect(!text.contains("formulas") && !text.contains("custom"))
     }
 }

@@ -29,6 +29,11 @@ public final class ProjectDocument: ReferenceFileDocument, @unchecked Sendable {
 
     public required init(configuration: ReadConfiguration) throws {
         let (graph, journal) = try ProjectPackage.read(configuration.file)
+        do throws(ModelError) {
+            try graph.checkFormulas(registry: FlowKinds.registry)
+        } catch {
+            throw DocumentError.corrupt("formula: \(error)")
+        }
         initial = Snapshot(graph: graph, journal: journal)
     }
 
