@@ -157,12 +157,43 @@ enum VoxelKernels {
             return clamp(0.5f * (low + high), 1e-3f, 1.0f);
         }
 
+        /// Distance in metres to the nearest wall: the shapes and, with a road, the floor and ceiling planes, which lie
+        /// halfway between the first two and the last two rows of cells.
+        inline float wall_distance(float3 x, constant VoxelParams& v, const device float* P) {
+            float d = scene(x, P).x;
+            if (v.road != 0u) {
+                const float floorZ = v.origin.z + 0.5f * v.origin.w;
+                const float ceilingZ = v.origin.z + (float(v.nz) - 1.5f) * v.origin.w;
+                d = min(d, min(x.z - floorZ, ceilingZ - x.z));
+            }
+            return d;
+        }
+
+        /// Unit normal into the fluid and distance to the wall in cells at the centre of cell g, from the gradient
+        /// of the wall distance (dividing by its length keeps blended and scaled shapes honest to first order).
+        /// Where the gradient is lost, the normal points away from the cell's links and the distance is halfway.
+        inline float4 wall_geometry(uint3 g, float3 away, constant VoxelParams& v, const device float* P) {
+            const float3 x = voxel_position(g, v);
+            const float h = 0.5f * v.origin.w;
+            const float3 gradient = float3(
+                wall_distance(x + float3(h, 0.0f, 0.0f), v, P) - wall_distance(x - float3(h, 0.0f, 0.0f), v, P),
+                wall_distance(x + float3(0.0f, h, 0.0f), v, P) - wall_distance(x - float3(0.0f, h, 0.0f), v, P),
+                wall_distance(x + float3(0.0f, 0.0f, h), v, P) - wall_distance(x - float3(0.0f, 0.0f, h), v, P))
+                / (2.0f * h);
+            const float size = length(gradient);
+            if (!(size > 1e-3f) || !isfinite(size)) {
+                return float4(length(away) > 0.0f ? normalize(away) : float3(0.0f, 0.0f, 1.0f), 0.5f);
+            }
+            const float d = wall_distance(x, v, P) / (size * v.origin.w);
+            return float4(gradient / size, clamp(d, 1e-3f, 1.75f));
+        }
+
         /// Writes each cell's links from its block's link offset (`offsets[2 group]`), and where its links start among
-        /// the cells with links (`offsets[2 group + 1]`), into `starts`.
+        /// the cells with links (`offsets[2 group + 1]`), into `starts`; its wall normal and distance into `walls`.
         kernel void link_write(const device uchar* flags [[buffer(0)]], const device uchar* body [[buffer(1)]],
                                constant VoxelParams& v [[buffer(2)]], const device float* P [[buffer(3)]],
                                const device uint* offsets [[buffer(4)]], device VoxelLink* links [[buffer(5)]],
-                               device uint* starts [[buffer(6)]],
+                               device uint* starts [[buffer(6)]], device float4* walls [[buffer(7)]],
                                uint n [[thread_position_in_grid]], uint group [[threadgroup_position_in_grid]],
                                uint lane [[thread_index_in_simdgroup]], uint simd [[simdgroup_index_in_threadgroup]]) {
             threadgroup uint sums[8];
@@ -188,12 +219,15 @@ enum VoxelKernels {
             }
             starts[index] = at;
             const uint3 g = voxel_coordinates(n, v);
+            float3 away = float3(0.0f);
             for (uint d = 1u; d < 19u; d++) {
                 const uint m = voxel_neighbor(g, d, v);
                 if ((flags[m] & 3u) != 1u) continue;
                 links[at] = VoxelLink{n, uchar(d), body[m], half(link_fraction(g, d, body[m], v, P))};
                 at++;
+                away -= (d < 7u ? 2.0f : 1.0f) * float3(float(VX[d]), float(VY[d]), float(VZ[d]));
             }
+            walls[index] = wall_geometry(g, away, v, P);
         }
         """
 }

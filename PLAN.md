@@ -244,7 +244,7 @@ Fine и reference для Ахмеда не гонялись: часы счёта
 - `CollisionTests`: `regularizedKeepsPoiseuille` (< 0,1 %) · `regularizedDampsCheckerboard` (≥ 1000× за 10 шагов, у SRT — нет) · `regularizedTaylorGreen` (не хуже SRT). Наборы quick и full не хуже; сфера Re 200 — записать.
 
 **T7.2 Нормаль и расстояние у стенки.** Правки `VoxelKernels`, `Voxelizer`, `LBMSolver`.
-- На каждую ячейку со связями — `SIMD4<Float>`: нормаль в жидкость (градиент SDF, у дороги ±z) и расстояние y до стенки в ячейках. y = Σ w·q·|e·n| / Σ w по связям с e·n < 0.
+- На каждую ячейку со связями — `SIMD4<Float>`: нормаль в жидкость (градиент SDF, у дороги ±z) и расстояние y до стенки в ячейках, y = SDF / |∇SDF|. Сделано так, а не средним q·|e·n| по связям: на кривой стенке проекции связей расходятся с нормалью на ≈ 0,03 ячейки.
 - `setLinks(buffer:count:starts:cells:bodies:walls:)`; путь `setCells(motions:distance:_:)` считает то же на CPU.
 - `VoxelizerTests`: `sphereNormalsMatchAnalytic` (< 2°) · `sphereWallDistanceMatches` (< 0,02 ячейки) · `roadNormalsVertical`.
 

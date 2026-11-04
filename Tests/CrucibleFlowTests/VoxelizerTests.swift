@@ -52,6 +52,8 @@ import simd
         let cpuLinks = cpu.wallLinks()
         #expect(gpuLinks.count == cpuLinks.count && gpuLinks.count > 1000)
         #expect(zip(gpuLinks, cpuLinks).allSatisfy { $0.cell == $1.cell && $0.direction == $1.direction && $0.body == $1.body })
+        let walls = zip(gpu.wallGeometry(), cpu.wallGeometry()).map { simd_length($0 - $1) }
+        #expect(walls.count == Set(cpuLinks.map(\.cell)).count && (walls.max() ?? 1) < 2e-3, "wall geometry differs by \(walls.max() ?? 1)")
     }
 
     @Test func qMatchesAnalyticSphere() throws {
@@ -115,5 +117,48 @@ import simd
         let fluid = field.rho.indices.filter { field.rho[$0] > 0 }
         #expect(fluid.allSatisfy { field.rho[$0].isFinite && abs(field.rho[$0] - 1) < 0.1 && simd_length(field.u[$0]) < 0.2 })
         #expect(fluid.count > grid.cells * 9 / 10)
+    }
+
+    /// Each wall geometry with the cell it belongs to, in link order.
+    private func wallCells(_ solver: LBMSolver) -> [(cell: SIMD3<Double>, wall: SIMD4<Float>)] {
+        var cells: [Int] = []
+        for link in solver.wallLinks() where cells.last != Int(link.cell) { cells.append(Int(link.cell)) }
+        let walls = solver.wallGeometry()
+        precondition(cells.count == walls.count)
+        return zip(cells, walls).map { n, wall in
+            let g = solver.grid
+            return (SIMD3<Double>(Double(n % g.nx), Double((n / g.nx) % g.ny), Double(n / (g.nx * g.ny))), wall)
+        }
+    }
+
+    @Test func sphereNormalsMatchAnalytic() throws {
+        let gpu = try solver(grid)
+        try Voxelizer(context: context, program: try sphere(radius: radius, centre: centre)).voxelize(gpu, layout: layout)
+        var worst = 0.0
+        for (cell, wall) in wallCells(gpu) {
+            let exact = simd_normalize(cell * 0.05 - centre)
+            worst = max(worst, acos(min(1, simd_dot(exact, SIMD3<Double>(SIMD3<Float>(wall.x, wall.y, wall.z))))) * 180 / .pi)
+        }
+        #expect(worst < 2, "largest normal error \(worst)°")
+    }
+
+    @Test func sphereWallDistanceMatches() throws {
+        let gpu = try solver(grid)
+        try Voxelizer(context: context, program: try sphere(radius: radius, centre: centre)).voxelize(gpu, layout: layout)
+        let walls = wallCells(gpu)
+        let worst = walls.map { abs(Double($0.wall.w) - (simd_length($0.cell * 0.05 - centre) - radius) / 0.05) }.max() ?? 1
+        #expect(walls.count > 500 && worst < 0.02, "largest distance error \(worst) cells")
+    }
+
+    @Test func roadNormalsVertical() throws {
+        let gpu = try solver(grid)
+        let road = TunnelLayout(origin: [0, 0, -0.025], dx: 0.05, road: .fixed)
+        try Voxelizer(context: context, program: try sphere(radius: radius, centre: centre)).voxelize(gpu, layout: road)
+        let walls = wallCells(gpu)
+        let floor = walls.filter { $0.cell.z == 1 }
+        let ceiling = walls.filter { $0.cell.z == Double(grid.nz - 2) }
+        #expect(floor.count == grid.nx * grid.ny - 2 * grid.ny && ceiling.count == floor.count)
+        #expect(floor.allSatisfy { abs($0.wall.z - 1) < 1e-5 && abs($0.wall.w - 0.5) < 1e-4 })
+        #expect(ceiling.allSatisfy { abs($0.wall.z + 1) < 1e-5 && abs($0.wall.w - 0.5) < 1e-4 })
     }
 }

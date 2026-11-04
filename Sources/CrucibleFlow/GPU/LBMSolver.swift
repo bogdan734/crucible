@@ -1,6 +1,7 @@
 import CrucibleGPU
 import Foundation
 import Metal
+import simd
 
 /// The D3Q19 lattice Boltzmann solver on the GPU. Use one instance from one thread at a time.
 public final class LBMSolver: @unchecked Sendable {
@@ -48,6 +49,8 @@ public final class LBMSolver: @unchecked Sendable {
     public private(set) var linkCount = 0
     /// Where each wall-adjacent cell's links start, and one past the last link.
     private var starts: (any MTLBuffer)?
+    /// Per wall-adjacent cell: unit normal into the fluid and distance to the wall in cells.
+    private var walls: (any MTLBuffer)?
     private var wallCells = 0
     private var bodiesWithLinks: [UInt8] = []
 
@@ -113,23 +116,43 @@ public final class LBMSolver: @unchecked Sendable {
         try setMotions(motions)
 
         var found: [WallLink] = []
+        var walls: [SIMD4<Float>] = []
         for z in 0..<grid.nz {
             for y in 0..<grid.ny {
                 for x in 0..<grid.nx {
                     let n = x + grid.nx * (y + grid.ny * z)
                     guard types[n] & 3 == CellType.fluid.rawValue else { continue }
+                    let from = SIMD3<Double>(Double(x), Double(y), Double(z))
+                    var away = SIMD3<Double>.zero
                     for d in 1..<19 {
                         let c = D3Q19.c[d]
                         let m = wrapped(x + Int(c.x), grid.nx) + grid.nx * (wrapped(y + Int(c.y), grid.ny) + grid.ny * wrapped(z + Int(c.z), grid.nz))
                         guard types[m] & 3 == CellType.solid.rawValue else { continue }
-                        let from = SIMD3<Double>(Double(x), Double(y), Double(z))
                         let q = distance.map { Self.crossing(from, SIMD3<Double>(c), $0) } ?? 0.5
                         found.append(WallLink(cell: UInt32(n), direction: UInt8(d), body: ids[m], q: Float16(q)))
+                        away -= (d < 7 ? 2 : 1) * SIMD3<Double>(c)
                     }
+                    if found.last?.cell == UInt32(n) { walls.append(Self.wallGeometry(at: from, away: away, distance)) }
                 }
             }
         }
-        setLinks(found)
+        setLinks(found, walls: walls)
+    }
+
+    /// Unit normal into the fluid and distance to the wall in cells, as the GPU voxelizer finds them: from the gradient
+    /// of `distance`, or pointing away from the links with the wall halfway.
+    private static func wallGeometry(
+        at p: SIMD3<Double>, away: SIMD3<Double>, _ distance: ((SIMD3<Double>) -> Double)?
+    ) -> SIMD4<Float> {
+        let fallback = SIMD4<Float>(SIMD3<Float>(simd_length(away) > 0 ? simd_normalize(away) : [0, 0, 1]), 0.5)
+        guard let distance else { return fallback }
+        let h = 0.5
+        let gradient = SIMD3<Double>(
+            distance(p + [h, 0, 0]) - distance(p - [h, 0, 0]), distance(p + [0, h, 0]) - distance(p - [0, h, 0]),
+            distance(p + [0, 0, h]) - distance(p - [0, 0, h])) / (2 * h)
+        let size = simd_length(gradient)
+        guard size > 1e-3, size.isFinite else { return fallback }
+        return SIMD4(SIMD3<Float>(gradient / size), Float(Swift.min(Swift.max(distance(p) / size, 1e-3), 1.75)))
     }
 
     /// The body motions of the next steps; the centre is the pivot for walls and torque.
@@ -144,26 +167,31 @@ public final class LBMSolver: @unchecked Sendable {
         }
     }
 
-    /// Links in the order the force sums use: by cell, then by direction.
-    func setLinks(_ found: [WallLink]) {
+    /// Links in the order the force sums use: by cell, then by direction; one wall geometry per cell with links.
+    func setLinks(_ found: [WallLink], walls: [SIMD4<Float>]) {
         let buffer = found.isEmpty
             ? nil
             : context.device.makeBuffer(bytes: found, length: found.count * MemoryLayout<WallLink>.stride, options: .storageModeShared)
         var firsts: [UInt32] = []
         for k in found.indices where k == 0 || found[k].cell != found[k - 1].cell { firsts.append(UInt32(k)) }
+        precondition(firsts.count == walls.count, "one wall geometry per cell with links")
         firsts.append(UInt32(found.count))
         setLinks(
             buffer: buffer, count: found.count,
             starts: context.device.makeBuffer(bytes: firsts, length: firsts.count * 4, options: .storageModeShared),
-            cells: firsts.count - 1, bodies: Set(found.map(\.body)).sorted())
+            cells: firsts.count - 1, bodies: Set(found.map(\.body)).sorted(),
+            walls: walls.isEmpty
+                ? nil
+                : context.device.makeBuffer(bytes: walls, length: walls.count * MemoryLayout<SIMD4<Float>>.stride, options: .storageModeShared))
     }
 
-    /// Links already on the GPU, in cell order, with where each cell's links start (and one past the last);
-    /// `bodies` are the ones `forces()` reports, body 0 never.
-    func setLinks(buffer: (any MTLBuffer)?, count: Int, starts: (any MTLBuffer)?, cells: Int, bodies: [UInt8]) {
+    /// Links already on the GPU, in cell order, with where each cell's links start (and one past the last) and each
+    /// such cell's wall normal and distance; `bodies` are the ones `forces()` reports, body 0 never.
+    func setLinks(buffer: (any MTLBuffer)?, count: Int, starts: (any MTLBuffer)?, cells: Int, bodies: [UInt8], walls: (any MTLBuffer)?) {
         links = buffer
         linkCount = count
         self.starts = starts
+        self.walls = walls
         wallCells = cells
         bodiesWithLinks = bodies.filter { $0 != 0 }
     }
@@ -172,6 +200,12 @@ public final class LBMSolver: @unchecked Sendable {
     func wallLinks() -> [WallLink] {
         guard let links, linkCount > 0 else { return [] }
         return Array(UnsafeBufferPointer(start: links.contents().bindMemory(to: WallLink.self, capacity: linkCount), count: linkCount))
+    }
+
+    /// Per cell with links, in link order: unit normal into the fluid and distance to the wall in cells; for checks.
+    func wallGeometry() -> [SIMD4<Float>] {
+        guard let walls, wallCells > 0 else { return [] }
+        return Array(UnsafeBufferPointer(start: walls.contents().bindMemory(to: SIMD4<Float>.self, capacity: wallCells), count: wallCells))
     }
 
     /// Cells marked as uncovered walls start at rest, as if they had come out of the last step in equilibrium.

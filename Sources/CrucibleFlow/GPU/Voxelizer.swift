@@ -119,7 +119,8 @@ public final class Voxelizer: @unchecked Sendable {
         }
         guard let offsetBuffer = context.device.makeBuffer(bytes: offsets, length: 2 * blocks * 4, options: .storageModeShared),
             let links = context.device.makeBuffer(length: max(total, 1) * MemoryLayout<WallLink>.stride, options: .storageModeShared),
-            let starts = context.device.makeBuffer(length: (walled + 1) * 4, options: .storageModeShared)
+            let starts = context.device.makeBuffer(length: (walled + 1) * 4, options: .storageModeShared),
+            let walls = context.device.makeBuffer(length: max(walled, 1) * MemoryLayout<SIMD4<Float>>.stride, options: .storageModeShared)
         else { preconditionFailure("cannot allocate wall links") }
         starts.contents().bindMemory(to: UInt32.self, capacity: walled + 1)[walled] = UInt32(total)
         encode { encoder in
@@ -131,11 +132,12 @@ public final class Voxelizer: @unchecked Sendable {
             encoder.setBuffer(offsetBuffer, offset: 0, index: 4)
             encoder.setBuffer(links, offset: 0, index: 5)
             encoder.setBuffer(starts, offset: 0, index: 6)
+            encoder.setBuffer(walls, offset: 0, index: 7)
             dispatchBlocks(encoder, blocks)
         }
 
         let bodies = program.bodies.indices.map { UInt8($0 + 1) } + (layout.road == .none ? [] : [VoxelKernels.roadBody])
-        solver.setLinks(buffer: total > 0 ? links : nil, count: total, starts: starts, cells: walled, bodies: bodies)
+        solver.setLinks(buffer: total > 0 ? links : nil, count: total, starts: starts, cells: walled, bodies: bodies, walls: walls)
         solver.refill()
         solver.applyWalls()
         return VoxelStats(links: total, sealed: sealed, seconds: Date().timeIntervalSince(started))
