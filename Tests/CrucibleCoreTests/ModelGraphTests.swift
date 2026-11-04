@@ -161,6 +161,17 @@ import Testing
         }
     }
 
+    @Test func freshIDFillsGaps() throws {
+        var graph = ModelGraph()
+        for name in ["part1", "part2", "part3"] {
+            graph = try apply(graph, .add(Component(id: ComponentID(name), kind: "plenum", name: name))).graph
+        }
+        #expect(graph.freshID(prefix: "part") == "part4")
+        graph = try apply(graph, .remove("part2")).graph
+        #expect(graph.freshID(prefix: "part") == "part2")
+        #expect(graph.freshID(prefix: "other") == "other1")
+    }
+
     @Test func unknownComponentThrows() throws {
         let graph = try assembled()
         #expect(throws: ModelError.unknownComponent("ghost")) { try apply(graph, .rename("ghost", "x")) }

@@ -6,6 +6,13 @@ public struct ModelGraph: Codable, Sendable, Equatable {
 
     public init() {}
 
+    /// The first unused id of the form `prefix1`, `prefix2`, ...
+    public func freshID(prefix: String) -> ComponentID {
+        var number = 1
+        while components[ComponentID("\(prefix)\(number)")] != nil { number += 1 }
+        return ComponentID("\(prefix)\(number)")
+    }
+
     /// The stored value, or the spec default when the key was never set.
     public func value(of id: ComponentID, key: ParamKey, registry: ComponentRegistry) -> ParamValue? {
         guard let component = components[id] else { return nil }

@@ -63,6 +63,26 @@ import Testing
         #expect(store.graph == base)
     }
 
+    @Test func undoManagerIsFedAndDrivesTheStore() throws {
+        let store = try storeWithEngine()
+        let manager = UndoManager()
+        manager.groupsByEvent = false
+        store.undoManager = manager
+        let base = store.graph
+
+        manager.beginUndoGrouping()
+        try store.apply(.set("engine", "cylinders", .integer(6)), origin: .user)
+        manager.endUndoGrouping()
+        #expect(manager.canUndo)
+
+        manager.undo()
+        #expect(store.graph == base)
+        #expect(manager.canRedo)
+
+        manager.redo()
+        #expect(cylinders(store) == .integer(6))
+    }
+
     @Test func failedApplyChangesNothing() throws {
         let store = try storeWithEngine()
         let base = store.graph

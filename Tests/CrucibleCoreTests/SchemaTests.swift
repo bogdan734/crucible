@@ -81,6 +81,17 @@ import Testing
         #expect(pressure.check(.number(.nan)) == .outOfRange(allowed: 0...10))
     }
 
+    @Test func choiceResolvesByIdOrAnyName() {
+        let fuel = Fixtures.engine.parameter("fuel")!.domain
+        #expect(fuel.choiceID(for: "Бензин") == "gasoline")
+        #expect(fuel.choiceID(for: "бензін") == "gasoline")
+        #expect(fuel.choiceID(for: "PETROL") == "gasoline")
+        #expect(fuel.choiceID(for: "diesel") == "diesel")
+        #expect(fuel.choiceID(for: "керосин") == nil)
+        #expect(fuel.choiceID(for: "  ") == nil)
+        #expect(ParamDomain.flag.choiceID(for: "x") == nil)
+    }
+
     @Test func integerChoiceAndFlag() {
         #expect(ParamDomain.integer(1...4).check(.integer(5)) == .outOfIntegerRange(allowed: 1...4))
         let choice = ParamDomain.choice([ChoiceOption(id: "a", names: [:]), ChoiceOption(id: "b", names: [:])])

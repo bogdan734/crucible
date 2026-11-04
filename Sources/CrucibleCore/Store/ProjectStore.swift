@@ -18,6 +18,10 @@ public final class ProjectStore {
     public var canUndo: Bool { !undoStack.isEmpty }
     public var canRedo: Bool { !redoStack.isEmpty }
 
+    /// When set, every change is also registered here, so the document window shows edits and Edit > Undo works.
+    /// Undo and redo must then be triggered through this manager, not by calling `undo()` directly.
+    public var undoManager: UndoManager?
+
     public init(registry: ComponentRegistry, graph: ModelGraph = ModelGraph(), journal: [JournalEntry] = []) {
         self.registry = registry
         self.graph = graph
@@ -30,6 +34,7 @@ public final class ProjectStore {
         commit(applied, command: command, origin: origin)
         undoStack.append(Step(command: command, inverse: applied.inverse))
         redoStack.removeAll()
+        registerWithUndoManager { $0.undo() }
         return applied.warnings
     }
 
@@ -38,6 +43,7 @@ public final class ProjectStore {
         guard let step = undoStack.popLast() else { return false }
         commit(replay(step.inverse), command: step.inverse, origin: .user)
         redoStack.append(step.command)
+        registerWithUndoManager { $0.redo() }
         return true
     }
 
@@ -47,7 +53,14 @@ public final class ProjectStore {
         let applied = replay(command)
         commit(applied, command: command, origin: .user)
         undoStack.append(Step(command: command, inverse: applied.inverse))
+        registerWithUndoManager { $0.undo() }
         return true
+    }
+
+    private func registerWithUndoManager(_ action: @escaping @MainActor (ProjectStore) -> Void) {
+        undoManager?.registerUndo(withTarget: self) { store in
+            MainActor.assumeIsolated { action(store) }
+        }
     }
 
     /// History commands were valid on exactly this graph, so a failure here is a bug, not user input.

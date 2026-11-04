@@ -26,6 +26,17 @@ public enum ValueCheck: Equatable, Sendable {
 }
 
 extension ParamDomain {
+    /// The option whose id or any name (in any language) equals `text`, ignoring case and diacritics.
+    public func choiceID(for text: String) -> String? {
+        guard case let .choice(options) = self else { return nil }
+        let wanted = TextNormalizer.words(text).joined(separator: " ")
+        guard !wanted.isEmpty else { return nil }
+        return options.first { option in
+            ([option.id] + option.names.values.flatMap { $0 })
+                .contains { TextNormalizer.words($0).joined(separator: " ") == wanted }
+        }?.id
+    }
+
     public func check(_ value: ParamValue) -> ValueCheck {
         switch (self, value) {
         case let (.number(_, _, hard, typical), .number(v)):
