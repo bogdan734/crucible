@@ -104,7 +104,7 @@
 | S4 Двигатель: цикл и стенд | собрать мотор, кривые, p-V | Отто; паспорта ±10/15 % | 9 |
 | S5 Газообмен, наддув, детонация | фазы, трубы, турбо, стук | Сод, Гельмгольц | 9 |
 | S6 Машина | разгон, тормоза, круг | замеры ±10 % | 7 |
-| S7 Точность аэро | стеночная модель, уточнение сетки | Ahmed ±8 %, DrivAerML | 8 |
+| S7 Точность аэро | стеночная модель, столкновения без «шахматки», уточнение сетки 2:1 | Ahmed ±8 %, канал Re_τ 2000, DrivAerML | 8 |
 | S8 Жидкости и тепло | вода, масла, волны, радиатор | плотина, de Vahl Davis | 9 |
 | S9 Химлаборатория | пламя, равновесие, вещества, молекулы | GRI-Mech 3.0, IAPWS | 7 |
 | S10 Прочность | напряжения, запас прочности | консоль, Кирш | 7 |
@@ -142,65 +142,17 @@
 - Несжимаемые эталоны идут при скорости в решётке 0,02–0,03: сопротивление растёт с Махом. Труба берёт u = Мах · c_s в пределах 0,02–0,08; режимы задаются бюджетом ячеек (взгляд 4 млн … эталон 250 млн).
 - Неявное отражение Esoteric-Pull возвращает популяцию через два шага, а не через один. Для установившихся течений это не важно; S2b заменяет его проходом по связям.
 
-## S2a. Детали с нуля (7)
+## S2a. Детали с нуля — готово 04.11
 
-Цель (владелец, 04.11): любую деталь, корпус или его часть спроектировать с нуля руками в окне или словами в чате; генераторы и пресеты — только старт. Ворота: формы совпадают с аналитикой (≤ 1e-5 м), правка числа не перекомпилирует шейдер, скриншоты «дорого» (своя деталь с нуля, крыло, кузов).
+Владелец, 04.11: любую деталь, корпус или его часть спроектировать с нуля руками в окне или словами в чате; генераторы и пресеты — только старт. Ворота пройдены: примитивы, вырезы, сглаживание, зеркало, массив, эскизы — до 1e-5 м против аналитики; правка числа не трогает исходник шейдера; скриншоты. Что важно дальше:
+- Узел формы — компонент графа, дерево через `parent`. Вклад в родителя задаёт сам узел: `mode` (добавить / вырезать / пересечь) и `blend`; порядок детей не важен: ((∪ добавленных) − (∪ вырезанных)) ∩ (∩ пересечений). У любого узла `x y z`, `rx ry rz`, `scale`, `mirror`, `shell`, `round`, `arrayCount`, `arraySpacing`. Тело для трубы — узел верхнего уровня.
+- Формула с единицами в любом числе (`Formula`), свои параметры (`CustomParameter`), команды `.setFormula`, `.addParameter`, `.removeParameter`, `.move`; граф перепроверяет формулы после каждой команды, файл — при открытии.
+- `ShapeCompiler.compile` → `ShapeProgram`: MSL `scene(p, P)`, числа только в буфере `P`. Генераторы: NACA 4 и 5 знаков, тело Ахмеда (без стоек — их положений не нашёл), кузов (около 20 параметров), колесо с пятном контакта; пресет — одна команда.
+- Сетки STL, OBJ, PLY, USD → SDF-объём на CPU (точно в полосе 3 ячеек), хранятся по хешу в `assets/`. Библиотека `.cruciblepart`: формулы на внешние имена при сохранении становятся числами; ⌘D идёт тем же путём.
 
-**Статус: готово 04.11** (все 7 задач; вместе с S2b 207 тестов). Ворота пройдены: примитивы, вырезы, сглаживание, зеркало, массив, эскизы — до 1e-5 м против аналитики; правка числа не трогает исходник шейдера. Отличия от контрактов:
-- T2a.1: область имён у `Formula.evaluate` бросает `FormulaError`; ошибки `syntax(at:)` и `arguments` переводятся в окне по-русски; файл проверяет формулы при открытии.
-- T2a.2: добавлены `ParamValue.points` и `.text`, `ShapeFrame`, `Profile`; у программы `leaves` и `missingMeshes`, у тела `kind`.
-- T2a.3: края сглаживаются по ближайшему подходу луча; шины красятся резиной.
-- T2a.5: стоек у тела Ахмеда нет — их положения в доступных источниках не нашёл; профиль кузова сглажен сплайном; у колеса площадка контакта.
-- T2a.6: поле расстояний сетки строится на CPU (точно в полосе 3 ячеек), сетки хранятся по хешу содержимого и сохраняются в `assets/` проекта.
-- T2a.7: формулы, которые читали что-то вне детали, при сохранении становятся числами; «Дублировать» (⌘D) идёт тем же путём.
+## S2b. Живая труба на любых формах — готово 04.11, ворота точности не пройдены
 
-Устройство. Узел формы — обычный компонент графа, дерево идёт через `parent`. Свой вклад в родителя узел задаёт сам: `mode` (добавить / вырезать / пересечь) и `blend` (радиус сглаживания). Порядок детей не важен: ((∪ добавленных) − (∪ вырезанных)) ∩ (∩ пересечений). Собственная форма узла — первое «добавить»; у `group` своей формы нет. У любого узла: `x y z`, `rx ry rz`, `scale`, `mirror` (нет / x / y / z, в осях родителя), `shell`, `round`, `arrayCount`, `arraySpacing`. Тело для трубы — узел верхнего уровня.
-
-**T2a.1 Формулы, свои параметры, перенос.** `Sources/CrucibleCore/Formula/{Formula,FormulaParser,FormulaError}.swift`; правки `Component`, `Command`, `ModelGraph`, `ModelGraph+Apply`, `UnitCatalog` (deg, rad, %).
-- `struct Formula: Codable, Sendable, Hashable { let text: String; func evaluate(_ scope: (String) -> Quantity?) throws(FormulaError) -> Quantity }`: числа с единицами (`0,5 м`, `20 deg`), имена `key` и `id.key`, `+ − * / ^`, скобки, sin cos tan asin acos atan sqrt abs min max.
-- `struct CustomParameter: Codable, Sendable, Equatable { key: ParamKey; name: String; unit: UnitSymbol; value: Double }`; `Component.formulas: [ParamKey: Formula]`, `Component.custom: [CustomParameter]` (в JSON — только непустые).
-- `Command`: `.setFormula(ComponentID, ParamKey, Formula?)`, `.addParameter(ComponentID, CustomParameter)`, `.removeParameter(ComponentID, ParamKey)`, `.move(ComponentID, parent: ComponentID?)`. `.set` снимает формулу, обратная команда её возвращает.
-- Имя ищется у себя, потом у предков; `id.key` — напрямую. После каждой команды граф перепроверяет все формулы: цикл, неизвестное имя, не та размерность → `ModelError.formula(ComponentID, ParamKey, FormulaError)`.
-- `FormulaTests`: `unitsAndPrecedence` («2 * 0,5 м + 10 см» → 1,1 м) · `degreesAreRadians` · `dimensionMismatchThrows` · `unknownNameThrows`. `ModelGraphTests`: `formulaFollowsParent` · `cycleRejected` · `removingReferencedParameterRejected` · `moveInverseRestores` · `moveIntoOwnSubtreeRejected` · `customParameterRoundTrip`.
-
-**T2a.2 Узлы формы и кодоген.** Новая цель `CrucibleGeometry` (Core, GPU): `Sources/CrucibleGeometry/{ShapeKinds,ShapeCompiler,ShapeProgram,ShapeMSL,ShapeSampler,AABB}.swift`; `AABB` переезжает из Flow.
-- Виды: `group`; `sphere`, `box`, `cylinder`, `cone`, `torus`, `capsule`, `ellipsoid`; `extrude`, `revolve`, `loft` по эскизу. Эскиз — `ParamValue.points([SIMD2<Double>])`, область `.profile(minPoints:)`, до 256 точек, сглаживание сплайном.
-- `enum ShapeCompiler { static func compile(_ g: ModelGraph, bodies: [ComponentID], registry: ComponentRegistry) throws(ShapeError) -> ShapeProgram }`; `struct ShapeProgram: Sendable { source: String; parameters: [Float]; bodies: [ShapeBody]; nodes: [ComponentID] }`; `struct ShapeBody: Sendable { id: ComponentID; bounds: AABB }`.
-- MSL: `float2 scene(float3 p, constant float* P)` → (расстояние, номер тела); `float node_distance(uint node, float3 p, constant float* P)`. Числа живут только в буфере `P`: правка числа даёт тот же исходник и попадает в кэш пайплайнов.
-- `final class ShapeSampler { init(context: GPUContext, program: ShapeProgram) throws; func distances(_ p: [SIMD3<Float>]) -> [Float] }`.
-- `ShapeCompilerTests`: `primitivesMatchAnalytic` (< 1e-5 м) · `cutAndIntersect` · `blendFillsCorner` · `transformRotateScale` · `mirrorMakesTwin` · `arrayRepeats` · `shellAndRound` · `extrudeRevolveLoftFollowProfile` · `numberEditKeepsSource` · `boundsContainSurface`.
-
-**T2a.3 Формы во вьюпорте.** `Sources/CrucibleUI/Viewport/{ShapeRenderer,ShapeRenderMSL}.swift`; правки `ViewportRenderer`, `ViewportScene`.
-- Марш лучей по SDF: мягкие тени, AO, студийный свет, глубина в общий буфер (пол, срез и линии тока ложатся правильно), подсветка выбранного узла, выбор кликом.
-- `final class ShapeRenderer { init(context: GPUContext, pixelFormat: MTLPixelFormat) throws; func update(_ p: ShapeProgram) throws; func encode(_ e: any MTLRenderCommandEncoder, camera: OrbitCamera, size: SIMD2<Float>, selected: ComponentID?); func pick(_ pixel: SIMD2<Float>, camera: OrbitCamera, size: SIMD2<Float>) -> ComponentID? }`.
-- `ShapeRenderTests`: `sphereSilhouetteMatchesProjection` (±1 px) · `pickReturnsNode` · `selectionTintsOnlySelected` · `numberEditDoesNotRecompile`.
-
-**T2a.4 Моделирование в окне.** `Sources/CrucibleUI/Modeling/{AddShapeMenu,MoveGizmo,ProfileEditor,ProfileEditorModel}.swift`; правки `InspectorModel`, `ComponentTree`, `MainWindow`.
-- Меню «Добавить» по группам; перетаскивание в дереве → `.move`; стрелки сдвига во вьюпорте (тянешь по оси → `set`, одна отмена на жест); редактор эскиза (точки, вставка, удаление, сглаживание, симметрия); «=» в поле числа — формула; раздел «Свои параметры» с «+».
-- Тесты: `InspectorModelTests/formulaCommitBinds` («= chord * 0,12») · `customParameterRow`; `ProfileEditorModelTests/dragCommitsOneCommand` · `insertBetween` · `symmetricMirrorsPoints`; `MoveGizmoTests/dragAlongXChangesOnlyX` · `gestureUndoesInOneStep`.
-
-**T2a.5 Генераторы и пресеты.** `Sources/CrucibleGeometry/Generators/{NACA,AhmedBody,CarBody,Wheel}.swift`, `Sources/CrucibleGeometry/Presets.swift`.
-- Крыло NACA 4 и 5 знаков (Abbott, von Doenhoff 1959): хорда, размах, сужение, стреловидность, крутка, поперечное V, острая задняя кромка.
-- Тело Ахмеда (`Validation/refs/ahmed1984.json`): угол скоса, длина скоса по поверхности 222 мм, стойки по флагу.
-- Кузов, около 20 параметров: хэтч, фастбэк, седан, колёсные арки. Колесо: диаметр, ширина, скругление шины.
-- Пресеты — наборы параметров в коде с источником; вставка пресета — одна команда.
-- `GeneratorTests`: `naca0012MaxThickness` (0,12 c при x ≈ 0,3 c) · `naca2412CamberAt40Percent` · `naca23012MeanLine` · `ahmedBaseHeightAt25` (194,2 мм) · `carStylesDifferOnlyBehindRoof` · `wheelsTouchRoad`.
-
-**T2a.6 Импорт сеток.** `Sources/CrucibleGeometry/Mesh/{TriangleMesh,MeshImport,SDFVolume}.swift`; `ProjectPackage` получает папку `assets/`.
-- STL, OBJ, USDZ через ModelIO; отчёт о замкнутости (открытые и неманифолдные рёбра); SDF-объём на GPU: расстояние в узкой полосе, знак — чётностью лучей по x; узел `mesh` читает объём.
-- `struct TriangleMesh { vertices: [SIMD3<Float>]; triangles: [SIMD3<UInt32>]; func report() -> MeshReport }`; `enum MeshImport { static func load(_ url: URL) throws(MeshError) -> TriangleMesh }`; `SDFVolume.build(_ m: TriangleMesh, cell: Float, context: GPUContext) throws -> SDFVolume`.
-- `MeshTests`: `cubeIsClosed` · `openMeshReported` · `meshedSphereMatchesAnalytic` (< 1 ячейки) · `packageKeepsAsset`.
-
-**T2a.7 Своя библиотека.** `Sources/CrucibleCore/Library/{PartFile,PartLibrary}.swift`, `Sources/CrucibleUI/Modeling/LibraryPanel.swift`.
-- Сохранить поддерево как `.cruciblepart` в `~/Library/Application Support/Crucible/Parts`; вставить с новыми id и переписанными ссылками в формулах; рядом — встроенные пресеты.
-- `struct PartLibrary { init(folder: URL); func save(_ root: ComponentID, of g: ModelGraph, name: String) throws -> URL; func list() throws -> [PartFile]; func insertion(_ p: PartFile, under parent: ComponentID?, into g: ModelGraph) -> Command }`.
-- `PartLibraryTests`: `saveInsertRoundTrip` (форма та же, id новые) · `formulasRemapped` (`wing1.chord` → `wing2.chord`) · `insertUndoesInOneStep`.
-
-## S2b. Живая труба на любых формах (7)
-
-Цель: продуть любую деталь из S2a: точные стенки, вокселы на GPU, кузов с колёсами на дороге-ленте, живой Cd при правке, история и сравнение. Ворота: тело Ахмеда 25° и 35° против Ahmed 1984 во всех режимах (погрешность записана, цель ±15 % на fine); NACA 0012 Cl(α 2–8°) против Ladson 1988 ±10 %; перевокселизация 10 млн ячеек ≤ 50 мс; скриншоты.
-
-**Статус 04.11: всё сделано, ворота точности не пройдены — сбылся риск R1, дальше S7.** Пройдено:
+Сбылся риск R1, дальше S7. Пройдено:
 - точные стенки улучшили эталоны: цилиндр Re 20 cD +0,4 % (было +2,5 %), сфера Re 50 +2,4 % (было +4,6 %), сфера Re 200 +4,6 % (было +12 %, набор `accuracy` зелёный);
 - перевокселизация 10,24 млн ячеек — 10–15 мс;
 - поток виден по ходу любого прогона, «Живой поток» переживает правку без перезапуска; история и сравнение A/B работают.
@@ -215,42 +167,13 @@
 | Ахмед 35°, Cd look / work | 0,96 / 0,75 | 0,26 | +269 % / +188 % |
 | куб, Cd look (сверка) | 1,12 | 1,05 (Hoerner) | +6,5 % |
 
-Fine и reference для Ахмеда не гонялись: часы счёта, а разрыв такого размера на них не закроется. Причина: пограничный слой не разрешён. Тело с острыми кромками (куб) сходится, а у тела Ахмеда поток отрывается сразу за скруглённым носом; подъёмная сила NACA на 128 ячейках хорды скачет на ±0,6.
+Fine и reference для Ахмеда не гонялись: часы счёта, а разрыв такого размера на них не закроется. Причина — пограничный слой не разрешён: тело с острыми кромками (куб) сходится, а у тела Ахмеда поток отрывается сразу за скруглённым носом; подъёмная сила NACA на 128 ячейках хорды скачет на ±0,6.
 
-Отличия от контрактов:
-- T2b.1: проход по стенкам идёт по ячейкам; массу, которую добавляют поправки движущихся стенок, он забирает обратно с их же связей. Силы считаются от покоящейся жидкости — иначе касающиеся тела ловили опорное давление 1/3 (кузов с колёсами давал Cz −21).
-- T2b.2: щели (≤ 2 жидких соседа из 18) заделываются на GPU в три прохода.
-- T2b.3: в трубе SRT, а не TRT: при постоянном Λ у TRT вторая частота стремится к нулю при τ → ½ (Ахмед 35° на work дал NaN). Силы усредняются по двум соседним шагам. Вращение колёс — флаг трубы, выключен: на грубой сетке силы с ним недостоверны.
-
-**T2b.1 Стенки по связям.** Правки `LBMKernels`, `LBMSolver`, `FlowTypes`.
-- Связь — (жидкая ячейка, направление в стенку, q, тело), 8 Б, порядок по ячейке и направлению. После каждого шага проход по связям пишет отражённую популяцию в слот, который ячейка прочтёт на следующем шаге: Bouzidi, Firdaouss, Lallemand 2001 (q < ½ — с соседом позади, q ≥ ½ — локально), движущаяся стенка — поправка Ладда, при q ≥ ½ делённая на 2q. Силы — обмен импульсом по связям с поправкой Wen et al. 2014.
-- Путь `setCells(motions:_:)` строит связи с q = ½. Флаг `MOVING_NEIGHBOR` и ядро сил по твёрдым ячейкам уходят.
-- `struct WallLink: Sendable { cell: UInt32; direction: UInt8; body: UInt8; q: Float16 }`; `LBMSolver.linkCount: Int`.
-- `WallLinkTests`: `halfwayLinksKeepPoiseuille` · `linkPassIdempotent` · `curvedWallBeatsStaircase` (цилиндр DFG Re 20 при D = 12: ошибка cD меньше, чем у ступенек) · `movingWallCouette` · `forcesDeterministic`. Наборы quick и full не хуже.
-
-**T2b.2 Вокселы на GPU.** `Sources/CrucibleFlow/GPU/{Voxelizer,VoxelKernels}.swift`.
-- Из `ShapeProgram`: флаги и номера тел; связи с q бисекцией по SDF (8 шагов); детерминированный порядок (счёт по блокам → префиксная сумма → запись); ячейки, ставшие жидкими, заполняются равновесием (ρ = 1, u = 0).
-- `final class Voxelizer { init(context: GPUContext, program: ShapeProgram) throws; func voxelize(_ s: LBMSolver, layout: TunnelLayout) throws -> VoxelStats }`; `struct TunnelLayout: Sendable { origin: SIMD3<Double>; dx: Double; road: RoadMode }`; `enum RoadMode { none, fixed, moving }`.
-- `VoxelizerTests`: `sphereMatchesClosure` (те же флаги) · `qMatchesAnalyticSphere` (< 1e-3) · `linkOrderStable` · `revoxelizeTenMillionUnder50ms` · `refilledCellsFinite`.
-
-**T2b.3 Труба на любых формах.** Правки `TunnelSimulation`, `FlowKinds` (вид `primitive` уходит, у трубы параметр `road`).
-- Каждый узел верхнего уровня под трубой — тело; колёса крутятся ω = U/r при движущейся дороге; метрики по телам и сумма; лобовая площадь по проекции вокселов.
-- `TunnelTests`: `shapeGraphRuns` · `wheelsSpinWithMovingRoad` · `fixedRoadGrowsBoundaryLayer` · `bodyForcesSumToTotal`.
-
-**T2b.4 Ворота: NACA 0012 и тело Ахмеда.** `Validation/refs/{ladson1988_naca0012,ahmed1984}.json`; случаи в `FlowCases`, набор `shapes` в `crucible validate` (долгий, в `scripts/check` не входит).
-- NACA 0012: квази-2D (размах 4 ячейки, периодика), Cl при α = 0, 2, 4, 6, 8° против Ladson (80 grit, Re 6 млн).
-- Тело Ахмеда 25° и 35° при 60 м/с: Cd кузова без стоек во всех режимах; таблица погрешностей — в этот файл.
-
-**T2b.5 Живая труба и поток по ходу прогона.** `Sources/CrucibleFlow/Tunnel/LiveTunnel.swift` (`actor`), `Sources/CrucibleUI/LiveFlowModel.swift`; правки `TunnelSimulation`, `FlowRunModel`.
-- Владелец, 04.11: продувку видно в реальном времени, а не только итог. Любой прогон (взгляд … эталон) отдаёт снимок поля примерно два раза в секунду: срез, линии тока и Cd(t) меняются на глазах.
-- Режим look идёт постоянно; правка формы → перевокселизация и дозаполнение без перезапуска; Cd скользящим окном с пометкой «устанавливается / установилось»; переключатель «Живой поток».
-- `LiveTunnelTests`: `editKeepsRunning` · `cdSettlesOnSphere` · `stopReleasesGPU`; `TunnelTests/runStreamsFrames` (кадры приходят до конца прогона, последний совпадает с итогом).
-
-**T2b.6 История и A/B.** `Sources/CrucibleCore/Run/{RunRecord,RunHistory}.swift`; `Sources/CrucibleUI/History/{HistoryPanel,CompareModel,CompareView}.swift`; `ProjectPackage` пишет `runs/<id>.json`.
-- Прогон хранит результат, отпечаток и копию модели, подпись; два прогона → таблица A, B, Δ, список изменённых параметров, кривые Cd(t) вместе.
-- Тесты: `RunHistoryTests/roundTripInPackage` · `CompareModelTests/listsChangedParameters` · `deltaSign`.
-
-**T2b.7 Конец среза.** Ворота, скриншоты (своя деталь с нуля, крыло в потоке, тело Ахмеда, кузов на ленте), статус здесь, память, отчёт.
+Что важно дальше:
+- Связь стенки — (ячейка, направление, тело, q), 8 Б, порядок по ячейке и направлению. После каждого шага проход по ячейкам со связями пишет отражённые популяции в слоты следующего шага: Bouzidi, Firdaouss, Lallemand 2001; движущаяся стенка — поправка Ладда, добавленную массу проход снимает со связей движущихся стенок. Силы — обмен импульсом от покоящейся жидкости с поправкой Wen et al. 2014, усреднение по двум соседним шагам.
+- Вокселы на GPU из `ShapeProgram`: флаги, щели (≤ 2 жидких соседа из 18) заделываются, связи с q бисекцией по SDF; дорога — тело 15.
+- Труба SRT + LES: TRT при постоянном Λ и τ → ½ дал NaN. Вращение колёс — флаг трубы, выключен: на грубой сетке силы с ним недостоверны.
+- `LiveTunnel` (actor) перевокселизирует без перезапуска; кадры поля два раза в секунду; история в `runs/`, сравнение A/B.
 
 ## S3. Чат-помощник v1 (≈8)
 
@@ -308,16 +231,49 @@ Fine и reference для Ахмеда не гонялись: часы счёта
 
 ## S7. Точность аэро (≈8)
 
-- Стеночная модель для LBM; кумулянты D3Q27 или регуляризованные столкновения: «шахматка» в свободном потоке при τ → ½ видна и на SRT + LES.
-- Закрыть ворота S2b: тело Ахмеда (сейчас Cd ×2,6–3,7), NACA 0012 при 2–4° (−63…−86 %); fine и reference записать.
-- Колёса на ленте: силы с вращением и касанием недостоверны (S2b) — проверить на сетке ≤ 1 см со стеночной моделью, потом включить по умолчанию.
-- Блочное уточнение сетки 2:1; плоскость симметрии и скольжение.
-- Неотражающий выход вместо губки; устойчивость TRT при τ → 0,5 без LES; набор `accuracy` (сфера Re 200 на D = 32) должен стать зелёным.
-- Выборка геометрий DrivAerML — после «да» на скачивание.
-- Ворота:
-  - тело Ахмеда ±8 % на fine;
-  - DrivAerML: средняя ошибка Cd ≤ 8 %, ранги вариантов ρ ≥ 0,8;
-  - reference ≤ 30 мин.
+Цель: Cd кузова и Cl крыла с честной погрешностью. Для этого нужны стеночная модель, столкновения без «шахматки» и уточнение сетки 2:1 у тела. Разбор источников — `docs/research/2026-11-04-prior-art.md`, §9. Ворота:
+- тело Ахмеда 25° и 35° ±8 % на fine;
+- NACA 0012, Cl при 2–8° ±10 %;
+- канал Re_τ 2000: U_b ±5 % к Dean;
+- reference ≤ 30 мин;
+- DrivAerML — после «да» на скачивание: средняя ошибка Cd ≤ 8 %, ранги ρ ≥ 0,8.
+
+**T7.1 Регуляризованные столкновения.** Правки `LBMKernels`, `FlowTypes`.
+- `Collision.regularized`: f* = f_eq + (1 − ω)·f_neq⁽²⁾, f_neq⁽²⁾ = 9/2·w_i·Q_i : Π_neq (Latt, Chopard 2006). Смагоринский берётся по тому же Π, сила — как у SRT.
+- После такого столкновения сумма осевых популяций равна равновесной, поэтому «шахматка» плотности (π, π, π) гаснет втрое за шаг при любом τ (вывод свой). Труба переходит на `.regularized`.
+- `CollisionTests`: `regularizedKeepsPoiseuille` (< 0,1 %) · `regularizedDampsCheckerboard` (≥ 1000× за 10 шагов, у SRT — нет) · `regularizedTaylorGreen` (не хуже SRT). Наборы quick и full не хуже; сфера Re 200 — записать.
+
+**T7.2 Нормаль и расстояние у стенки.** Правки `VoxelKernels`, `Voxelizer`, `LBMSolver`.
+- На каждую ячейку со связями — `SIMD4<Float>`: нормаль в жидкость (градиент SDF, у дороги ±z) и расстояние y до стенки в ячейках. y = Σ w·q·|e·n| / Σ w по связям с e·n < 0.
+- `setLinks(buffer:count:starts:cells:bodies:walls:)`; путь `setCells(motions:distance:_:)` считает то же на CPU.
+- `VoxelizerTests`: `sphereNormalsMatchAnalytic` (< 2°) · `sphereWallDistanceMatches` (< 0,02 ячейки) · `roadNormalsVertical`.
+
+**T7.3 Стеночная модель.** Правки `LBMKernels` (`wall_links`), `FlowTypes`.
+- `FlowSettings.wallModel: Bool`. Проход по стенкам считает скорость ячейки и её касательную к стенке u_t, по ней — u_τ по закону Сполдинга (κ 0,41, B 5,2; Ньютон) и τ_w = ρ·u_τ².
+- Стенка «скользит» со скоростью u_s = u_t − g·y, где (ν + C_s²·g)·g = τ_w/ρ: это тот же Смагоринский, что в ячейке. u_s ∈ [0, u_t] идёт в поправку Ладда всех связей ячейки, добавленная масса снимается с них поровну.
+- `WallModelTests`: `resolvedWallStaysNoSlip` (Куэтт при y⁺ < 3 — как без модели, ±0,5 %) · `shearMatchesSpalding` (сдвиг над пластиной: сила на стенке = τ_w·S ±3 %) · `inclinedPlateSameStress` (та же пластина под 30°, ±5 %) · `massConserved`.
+
+**T7.4 Эталон: турбулентный канал.** `Sources/CrucibleFlow/Validation/WallCases.swift`, `Validation/refs/dean1978.json`; набор `walls` (долгий).
+- Канал 2πδ × πδ × 2δ, δ = 32 ячейки, Re_τ 2000. Гонит сила, старт — лог-профиль с возмущениями.
+- U_b против Dean 1978 (C_f = 0,073·Re_b^−¼) ±5 %; средний профиль при y⁺ 100–600 — к лог-закону ±7 %.
+
+**T7.5 Труба на новой физике.** Правки `TunnelRig`, `TunnelSimulation` (версия `s7-wall-1`), `ShapeCases`.
+- Труба: `.regularized` и `wallModel` на телах и дороге; у NACA 0012 хорда 256 ячеек.
+- Прогнать Ахмед 25° и 35° (look, work, fine) и NACA на всех углах; таблица — в статус.
+
+**T7.6 Уточнение сетки 2:1.** `Sources/CrucibleFlow/GPU/{RefinedSolver,RefinementKernels}.swift`; правки `TunnelSizing`, `TunnelRig`.
+- Вложенные коробки, у каждой свой `LBMSolver`: dx и dt вдвое меньше, τ − ½ вдвое больше (акустическое масштабирование). Мелкая сетка делает два шага на один крупный.
+- Стык: мелкая берёт ρ, u, Π у крупной (интерполяция в пространстве и на полшага по времени), крупная — у мелкой. Популяции собираются регуляризацией с пересчётом f_neq на τ (Dupuis, Chopard 2003; Lagrava et al. 2012).
+- `struct LevelBox: Sendable { min: SIMD3<Int>; size: SIMD3<Int> }` (в ячейках уровня выше); `final class RefinedSolver { init(context:base:levels:storage:settings:budget:) throws; func step(_:); func forces() -> [UInt8: Force]; func snapshot(level:stride:) -> FieldSnapshot }`.
+- В трубе 2–3 уровня: самая мелкая коробка — тело плюс 0,15 L вокруг и 1 L следа; режим задаёт шаг у тела.
+- `RefinementTests`: `uniformStreamCrossesInterface` (≤ 1e-5) · `poiseuilleAcrossLevels` (< 0,5 %) · `massDriftSmall` (< 1e-6 за 1000 шагов) · `cylinderMatchesAllFine` (cD ±1 %).
+
+**T7.7 Ворота S7.**
+- Прогнать тело Ахмеда 25° и 35° (fine, reference), NACA и канал; reference ≤ 30 мин.
+- Колёса на ленте — с моделью стенки при ячейке ≤ 1 см; включить по умолчанию, если силы устойчивы.
+- Статус, скриншоты, отчёт.
+
+**T7.8 DrivAerML.** После «да» владельца; размер и источник — в вопросе. Выборка геометрий, Cd против HRLES из набора, ворота — выше.
 
 ## S8. Жидкости и тепло (≈9)
 
@@ -439,6 +395,7 @@ Fine и reference для Ахмеда не гонялись: часы счёта
 | R9 | FP16 портит точность | расхождение с FP32 больше допуска | reference в FP32 (вдвое больше памяти) |
 | R10 | сверхзвуковой решатель (S15) — самая трудная новая часть | ударные волны размазаны или звенят | ограничители потока, отдельные тесты Римана; пока работаем на формулах S14 |
 | R11 | Bouzidi поверх Esoteric-Pull — своя схема, готовой статьи не нашёл | Пуазейль или цилиндр хуже, чем со ступеньками | связи с q = ½ дают обычное отражение; разбор по слотам в `LBMKernels` |
+| R12 | стык уровней сетки поверх Esoteric-Pull — тоже своя схема | `uniformStreamCrossesInterface` или `massDriftSmall` красные | сборка популяций на стыке регуляризацией; в крайнем случае стык через отдельный двухбуферный слой |
 
 ## Решения владельца
 
