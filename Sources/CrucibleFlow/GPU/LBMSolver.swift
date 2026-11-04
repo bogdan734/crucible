@@ -36,6 +36,7 @@ public final class LBMSolver: @unchecked Sendable {
     private let snapshotter: any MTLComputePipelineState
     private let wallPass: any MTLComputePipelineState
     private let linkForces: any MTLComputePipelineState
+    private let refiller: any MTLComputePipelineState
     private let populations: any MTLBuffer
     let flags: any MTLBuffer
     let bodyIDs: any MTLBuffer
@@ -66,6 +67,7 @@ public final class LBMSolver: @unchecked Sendable {
         snapshotter = try context.pipeline("snapshot", source: source)
         wallPass = try context.pipeline("wall_links", source: source)
         linkForces = try context.pipeline("link_forces", source: source)
+        refiller = try context.pipeline("refill", source: source)
 
         let device = context.device
         func buffer(_ length: Int, _ options: MTLResourceOptions) throws -> any MTLBuffer {
@@ -141,11 +143,28 @@ public final class LBMSolver: @unchecked Sendable {
 
     /// Links in the order the force sums use: by cell, then by direction.
     func setLinks(_ found: [WallLink]) {
-        linkCount = found.count
-        bodiesWithLinks = Set(found.map(\.body)).filter { $0 != 0 }.sorted()
-        links = found.isEmpty
+        let buffer = found.isEmpty
             ? nil
             : context.device.makeBuffer(bytes: found, length: found.count * MemoryLayout<WallLink>.stride, options: .storageModeShared)
+        setLinks(buffer: buffer, count: found.count, bodies: Set(found.map(\.body)).sorted())
+    }
+
+    /// Links already on the GPU; `bodies` are the ones `forces()` reports, body 0 never.
+    func setLinks(buffer: (any MTLBuffer)?, count: Int, bodies: [UInt8]) {
+        links = buffer
+        linkCount = count
+        bodiesWithLinks = bodies.filter { $0 != 0 }
+    }
+
+    /// The links in use, for checks.
+    func wallLinks() -> [WallLink] {
+        guard let links, linkCount > 0 else { return [] }
+        return Array(UnsafeBufferPointer(start: links.contents().bindMemory(to: WallLink.self, capacity: linkCount), count: linkCount))
+    }
+
+    /// Cells marked as uncovered walls start at rest, as if they had come out of the last step in equilibrium.
+    func refill() {
+        run(refiller, parity: (timeStep + 1) % 2) { encoder in dispatchCells(encoder, pipeline: refiller, size: grid) }
     }
 
     /// Fraction of the link from `from` along `c` where `distance` changes sign, by bisection; halfway if it does not.

@@ -1,0 +1,137 @@
+/// Metal source that turns a shape program into lattice cells and wall links; appended to `ShapeProgram.source`.
+///
+/// Links are written in cell order and, within a cell, in direction order, whatever the GPU's scheduling:
+/// one pass counts the links of each block of 256 cells, the CPU adds the block counts up, a second pass writes
+/// each cell's links at its block's offset plus the links of the cells before it in the block.
+enum VoxelKernels {
+    static let blockSize = 256
+    /// Body number of the floor and ceiling of a tunnel with a road.
+    static let roadBody: UInt8 = 15
+
+    static let source = """
+
+        struct VoxelParams {
+            uint nx;
+            uint ny;
+            uint nz;
+            uint road;
+            /// xyz: centre of cell (0, 0, 0) in metres; w: cell size.
+            float4 origin;
+        };
+
+        struct VoxelLink { uint cell; uchar direction; uchar body; half q; };
+
+        constant int VX[19] = { 0, 1,-1, 0, 0, 0, 0, 1,-1, 1,-1, 0, 0, 1,-1, 1,-1, 0, 0 };
+        constant int VY[19] = { 0, 0, 0, 1,-1, 0, 0, 1,-1, 0, 0, 1,-1,-1, 1, 0, 0, 1,-1 };
+        constant int VZ[19] = { 0, 0, 0, 0, 0, 1,-1, 0, 0, 1,-1, 1,-1, 0, 0,-1, 1,-1, 1 };
+
+        inline uint3 voxel_coordinates(uint n, constant VoxelParams& v) {
+            return uint3(n % v.nx, (n / v.nx) % v.ny, n / (v.nx * v.ny));
+        }
+
+        /// The neighbour of cell g along direction d, wrapping around like the solver.
+        inline uint voxel_neighbor(uint3 g, uint d, constant VoxelParams& v) {
+            const uint x = uint((int(g.x) + VX[d] + int(v.nx)) % int(v.nx));
+            const uint y = uint((int(g.y) + VY[d] + int(v.ny)) % int(v.ny));
+            const uint z = uint((int(g.z) + VZ[d] + int(v.nz)) % int(v.nz));
+            return x + v.nx * (y + v.ny * z);
+        }
+
+        inline float3 voxel_position(uint3 g, constant VoxelParams& v) { return v.origin.xyz + float3(g) * v.origin.w; }
+
+        /// Inflow at x = 0, outflow at the last x, road (body 15) on the first and last z when there is one, then the
+        /// shapes: a cell centre inside body b becomes a wall of body b + 1. A wall that turns into fluid is marked 32.
+        kernel void voxel_flags(device uchar* flags [[buffer(0)]], device uchar* body [[buffer(1)]],
+                                constant VoxelParams& v [[buffer(2)]], const device float* P [[buffer(3)]],
+                                uint3 g [[thread_position_in_grid]]) {
+            if (g.x >= v.nx || g.y >= v.ny || g.z >= v.nz) return;
+            const uint n = g.x + v.nx * (g.y + v.ny * g.z);
+            uint type = 0u;
+            uint id = 0u;
+            if (g.x == 0u) {
+                type = 2u;
+            } else if (g.x + 1u == v.nx) {
+                type = 3u;
+            } else if (v.road != 0u && (g.z == 0u || g.z + 1u == v.nz)) {
+                type = 1u;
+                id = 15u;
+            } else {
+                const float2 s = scene(voxel_position(g, v), P);
+                if (s.x <= 0.0f) {
+                    type = 1u;
+                    id = uint(s.y) + 1u;
+                }
+            }
+            const bool wasWall = (flags[n] & 3u) == 1u;
+            flags[n] = uchar(type | (wasWall && type != 1u ? 32u : 0u));
+            body[n] = uchar(id);
+        }
+
+        inline uint links_at(uint n, const device uchar* flags, constant VoxelParams& v) {
+            if ((flags[n] & 3u) != 0u) return 0u;
+            const uint3 g = voxel_coordinates(n, v);
+            uint count = 0u;
+            for (uint d = 1u; d < 19u; d++) {
+                if ((flags[voxel_neighbor(g, d, v)] & 3u) == 1u) count++;
+            }
+            return count;
+        }
+
+        kernel void link_count(const device uchar* flags [[buffer(0)]], constant VoxelParams& v [[buffer(2)]],
+                               device uint* blocks [[buffer(4)]], uint n [[thread_position_in_grid]],
+                               uint local [[thread_index_in_threadgroup]], uint group [[threadgroup_position_in_grid]],
+                               uint lane [[thread_index_in_simdgroup]], uint simd [[simdgroup_index_in_threadgroup]]) {
+            threadgroup uint sums[8];
+            const uint count = n < v.nx * v.ny * v.nz ? links_at(n, flags, v) : 0u;
+            const uint total = simd_sum(count);
+            if (lane == 0u) sums[simd] = total;
+            threadgroup_barrier(mem_flags::mem_threadgroup);
+            if (local == 0u) {
+                uint block = 0u;
+                for (uint k = 0u; k < 8u; k++) block += sums[k];
+                blocks[group] = block;
+            }
+        }
+
+        /// Where the wall cuts the link from cell g along d, as a fraction of the link, by bisection on the shapes.
+        /// The road lies halfway. If the shapes disagree with the cells there (a sliver thinner than the bisection
+        /// can see), the wall is put halfway too.
+        inline float link_fraction(uint3 g, uint d, uint wallBody, constant VoxelParams& v, const device float* P) {
+            if (wallBody == 15u) return 0.5f;
+            const float3 start = voxel_position(g, v);
+            const float3 step = float3(float(VX[d]), float(VY[d]), float(VZ[d])) * v.origin.w;
+            if (scene(start, P).x <= 0.0f || scene(start + step, P).x > 0.0f) return 0.5f;
+            float low = 0.0f;
+            float high = 1.0f;
+            for (int i = 0; i < 14; i++) {
+                const float middle = 0.5f * (low + high);
+                if (scene(start + step * middle, P).x > 0.0f) low = middle; else high = middle;
+            }
+            return clamp(0.5f * (low + high), 1e-3f, 1.0f);
+        }
+
+        kernel void link_write(const device uchar* flags [[buffer(0)]], const device uchar* body [[buffer(1)]],
+                               constant VoxelParams& v [[buffer(2)]], const device float* P [[buffer(3)]],
+                               const device uint* offsets [[buffer(4)]], device VoxelLink* links [[buffer(5)]],
+                               uint n [[thread_position_in_grid]], uint group [[threadgroup_position_in_grid]],
+                               uint lane [[thread_index_in_simdgroup]], uint simd [[simdgroup_index_in_threadgroup]]) {
+            threadgroup uint sums[8];
+            const bool inside = n < v.nx * v.ny * v.nz;
+            const uint count = inside ? links_at(n, flags, v) : 0u;
+            const uint before = simd_prefix_exclusive_sum(count);
+            const uint total = simd_sum(count);
+            if (lane == 0u) sums[simd] = total;
+            threadgroup_barrier(mem_flags::mem_threadgroup);
+            if (count == 0u) return;
+            uint at = offsets[group] + before;
+            for (uint k = 0u; k < simd; k++) at += sums[k];
+            const uint3 g = voxel_coordinates(n, v);
+            for (uint d = 1u; d < 19u; d++) {
+                const uint m = voxel_neighbor(g, d, v);
+                if ((flags[m] & 3u) != 1u) continue;
+                links[at] = VoxelLink{n, uchar(d), body[m], half(link_fraction(g, d, body[m], v, P))};
+                at++;
+            }
+        }
+        """
+}

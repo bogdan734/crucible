@@ -30,6 +30,7 @@ enum LBMKernels {
         #define TYPE_SOLID 1u
         #define TYPE_INFLOW 2u
         #define TYPE_OUTFLOW 3u
+        #define UNCOVERED 32u
         #define FORCE_GROUP 128u
         #define MAX_BODIES 16u
 
@@ -287,6 +288,20 @@ enum LBMKernels {
             float fh[19];
             equilibrium(rho, u, fh);
             store_all(f, n, j, true, ulong(p.cells), fh);
+        }
+
+        /// Cells that were walls and are fluid now: equilibrium at rest, written as the output of step `p.parity`.
+        kernel void refill(device fstore* f [[buffer(0)]], device uchar* flags [[buffer(1)]], constant Params& p [[buffer(3)]],
+                           uint3 g [[thread_position_in_grid]]) {
+            if (g.x >= p.nx || g.y >= p.ny || g.z >= p.nz) return;
+            const uint n = g.x + p.nx * (g.y + p.ny * g.z);
+            if ((flags[n] & UNCOVERED) == 0u) return;
+            flags[n] = uchar(flags[n] & ~UNCOVERED);
+            uint j[19];
+            neighbors(g, p, j);
+            float feq[19];
+            equilibrium(1.0f, float3(0.0f), feq);
+            store_all(f, n, j, p.parity != 0u, ulong(p.cells), feq);
         }
 
         kernel void snapshot(const device fstore* f [[buffer(0)]], const device uchar* flags [[buffer(1)]],
