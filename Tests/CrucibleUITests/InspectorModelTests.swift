@@ -22,7 +22,9 @@ import Testing
         #expect(try row(model, "tunnel", "speed").valueText == "108 км/ч")
         #expect(try row(model, "tunnel", "temperature").valueText == "15 °C")
         #expect(try row(model, "tunnel", "pressure").valueText == "101,3 кПа")
-        #expect(try row(model, "body1", "shape").valueText == "Сфера")
+        #expect(try row(model, "body1", "mode").valueText == "Добавить")
+        #expect(try row(model, "body1", "radius").valueText == "0,5 м")
+        #expect(try row(model, "body1", "rx").valueText == "0°")
     }
 
     @Test func textFieldGetsTheNumberWithoutItsUnit() throws {
@@ -30,8 +32,8 @@ import Testing
         #expect(try row(model, "tunnel", "speed").editText == "108")
         #expect(try row(model, "tunnel", "temperature").editText == "15")
         #expect(try row(model, "tunnel", "pressure").editText == "101,3")
-        #expect(try row(model, "body1", "sizeX").editText == "1")
-        #expect(try row(model, "body1", "shape").editText == "Сфера")
+        #expect(try row(model, "body1", "radius").editText == "0,5")
+        #expect(try row(model, "body1", "mode").editText == "Добавить")
         #expect(try row(model, "tunnel", "speed").title == "Скорость потока")
     }
 
@@ -39,10 +41,10 @@ import Testing
         let speed = try row(model(), "tunnel", "speed")
         #expect(speed.control == .text(unit: "км/ч"))
         #expect(speed.hint == "обычно 36–252 км/ч")
-        let shape = try row(model(), "body1", "shape")
-        #expect(shape.control == .choice([
-            .init(id: "sphere", title: "Сфера"), .init(id: "cylinder", title: "Цилиндр"), .init(id: "box", title: "Коробка"),
-        ], selected: "sphere"))
+        let mode = try row(model(), "body1", "mode")
+        #expect(mode.control == .choice([
+            .init(id: "add", title: "Добавить"), .init(id: "cut", title: "Вырезать"), .init(id: "intersect", title: "Пересечь"),
+        ], selected: "add"))
     }
 
     @Test func commitParsesUnits() throws {
@@ -70,19 +72,20 @@ import Testing
 
     @Test func choiceByAlias() throws {
         let model = model()
-        let shape = try row(model, "body1", "shape")
-        #expect(model.commit("цилиндр", row: shape) == .applied(warnings: []))
-        #expect(stored(model, "body1", "shape") == .choice("cylinder"))
-        #expect(model.commit("Куб", row: shape) == .applied(warnings: []))
-        #expect(stored(model, "body1", "shape") == .choice("box"))
-        #expect(model.commit("пирамида", row: shape) == .rejected("Допустимые варианты: сфера, цилиндр, коробка"))
-        #expect(model.set(.choice("sphere"), row: shape) == .applied(warnings: []))
+        let mode = try row(model, "body1", "mode")
+        #expect(model.commit("вырезать", row: mode) == .applied(warnings: []))
+        #expect(stored(model, "body1", "mode") == .choice("cut"))
+        #expect(model.commit("Пересечение", row: mode) == .applied(warnings: []))
+        #expect(stored(model, "body1", "mode") == .choice("intersect"))
+        #expect(model.commit("пирамида", row: mode) == .rejected("Допустимые варианты: добавить, вырезать, пересечь"))
+        #expect(model.set(.choice("add"), row: mode) == .applied(warnings: []))
     }
 
     @Test func levelFiltersRows() {
         let model = model()
-        #expect(model.rows(for: "body1", level: .novice).map(\.key.raw) == ["shape", "sizeX", "sizeY", "sizeZ"])
-        #expect(model.rows(for: "body1", level: .expert).map(\.key.raw) == ["shape", "sizeX", "sizeY", "sizeZ", "x", "y", "z"])
+        let novice = ["radius", "mode", "blend", "x", "y", "z", "rx", "ry", "rz", "mirror"]
+        #expect(model.rows(for: "body1", level: .novice).map(\.key.raw) == novice)
+        #expect(model.rows(for: "body1", level: .expert).count == novice.count + 5)
         #expect(model.rows(for: "ghost", level: .expert).isEmpty)
     }
 

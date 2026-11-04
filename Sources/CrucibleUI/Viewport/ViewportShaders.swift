@@ -10,8 +10,6 @@ enum ViewportShaders {
             float ambient;
         };
 
-        struct MeshVertex { float3 position; float3 normal; };
-        struct Instance { float4x4 model; float4x4 normalMatrix; float4 color; };
         struct LineVertex { float3 position; float4 color; };
 
         struct Varying {
@@ -19,25 +17,6 @@ enum ViewportShaders {
             float3 normal;
             float4 color;
         };
-
-        vertex Varying mesh_vertex(uint vertexID [[vertex_id]], uint instanceID [[instance_id]],
-                                   const device MeshVertex* vertices [[buffer(0)]],
-                                   const device Instance* instances [[buffer(1)]],
-                                   constant Scene& scene [[buffer(2)]]) {
-            MeshVertex v = vertices[vertexID];
-            Instance instance = instances[instanceID];
-            Varying out;
-            out.position = scene.viewProjection * (instance.model * float4(v.position, 1.0));
-            out.normal = normalize((instance.normalMatrix * float4(v.normal, 0.0)).xyz);
-            out.color = instance.color;
-            return out;
-        }
-
-        fragment float4 mesh_fragment(Varying in [[stage_in]], constant Scene& scene [[buffer(0)]]) {
-            float diffuse = max(dot(normalize(in.normal), scene.lightDirection), 0.0);
-            float light = scene.ambient + (1.0 - scene.ambient) * diffuse;
-            return float4(in.color.rgb * light, in.color.a);
-        }
 
         vertex Varying line_vertex(uint vertexID [[vertex_id]],
                                    const device LineVertex* vertices [[buffer(0)]],

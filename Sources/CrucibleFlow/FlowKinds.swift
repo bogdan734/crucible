@@ -1,7 +1,7 @@
 import CrucibleCore
 import CrucibleGeometry
 
-/// Component kinds of the wind tunnel. S0 defines only what can be edited and drawn; the solver arrives in S1.
+/// Component kinds of the wind tunnel; the bodies in it are shape nodes (`ShapeKinds`).
 public enum FlowKinds {
     public static let windTunnel = ComponentSpec(
         kind: "wind_tunnel",
@@ -37,53 +37,21 @@ public enum FlowKinds {
                     .en: ["air pressure", "ambient pressure", "pressure"],
                 ],
                 doc: [.ru: "Давление воздуха на высоте трубы: на уровне моря около 101 кПа."], group: "Воздух"),
-        ])
-
-    public static let primitive = ComponentSpec(
-        kind: "primitive",
-        names: [.ru: "Тело", .uk: "Тіло", .en: "Body"],
-        parameters: [
             ParameterSpec(
-                key: "shape",
+                key: "road",
                 domain: .choice([
-                    ChoiceOption(id: "sphere", names: [.ru: ["сфера", "шар"], .uk: ["сфера", "куля"], .en: ["sphere", "ball"]]),
-                    ChoiceOption(id: "cylinder", names: [.ru: ["цилиндр"], .uk: ["циліндр"], .en: ["cylinder"]]),
-                    ChoiceOption(
-                        id: "box",
-                        names: [.ru: ["коробка", "параллелепипед", "куб"], .uk: ["коробка", "куб"], .en: ["box", "cube"]]),
+                    ChoiceOption(id: "moving", names: [.ru: ["бегущая дорога", "лента"], .uk: ["рухома дорога", "стрічка"], .en: ["moving road", "belt"]]),
+                    ChoiceOption(id: "fixed", names: [.ru: ["неподвижный пол", "плита"], .uk: ["нерухома підлога"], .en: ["fixed floor", "ground plate"]]),
+                    ChoiceOption(id: "none", names: [.ru: ["без пола", "свободный поток"], .uk: ["без підлоги"], .en: ["no floor", "free stream"]]),
                 ]),
-                defaultValue: .choice("sphere"),
-                names: [.ru: ["форма", "тип формы"], .uk: ["форма", "тип форми"], .en: ["shape", "type"]],
-                group: "Форма"),
-            size("sizeX", ru: "длина", uk: "довжина", en: "length", axis: "x"),
-            size("sizeY", ru: "ширина", uk: "ширина", en: "width", axis: "y"),
-            size("sizeZ", ru: "высота", uk: "висота", en: "height", axis: "z"),
-            position("x", axis: "x", defaultValue: 0),
-            position("y", axis: "y", defaultValue: 0),
-            position("z", axis: "z", defaultValue: 0.5),
+                defaultValue: .choice("moving"),
+                names: [.ru: ["пол", "дорога", "земля"], .uk: ["підлога", "дорога"], .en: ["floor", "road", "ground"]],
+                doc: [.ru: "Пол на высоте 0: лента, движущаяся с воздухом, как дорога под машиной; неподвижная плита, как в трубе с моделью на стойках; или поток без пола."],
+                group: "Поток"),
         ])
-
-    private static func size(_ key: ParamKey, ru: String, uk: String, en: String, axis: String) -> ParameterSpec {
-        ParameterSpec(
-            key: key,
-            domain: .number(dimension: .length, display: "m", hard: 0.001...100, typical: 0.05...10),
-            defaultValue: .number(1),
-            names: [.ru: [ru, "размер по \(axis)"], .uk: [uk, "розмір за \(axis)"], .en: [en, "size \(axis)"]],
-            group: "Размеры")
-    }
-
-    private static func position(_ key: ParamKey, axis: String, defaultValue: Double) -> ParameterSpec {
-        ParameterSpec(
-            key: key,
-            domain: .number(dimension: .length, display: "m", hard: -100...100, typical: -20...20),
-            defaultValue: .number(defaultValue),
-            names: [.ru: ["положение \(axis)", "позиция \(axis)"], .uk: ["положення \(axis)", "позиція \(axis)"], .en: ["position \(axis)"]],
-            group: "Положение", level: .engineer)
-    }
 
     public static func register(in registry: inout ComponentRegistry) throws(SchemaError) {
         try registry.register(windTunnel)
-        try registry.register(primitive)
         try ShapeKinds.register(in: &registry)
     }
 
@@ -94,11 +62,11 @@ public enum FlowKinds {
         return registry
     }()
 
-    /// A tunnel with one sphere in it: what a new project starts from.
+    /// A tunnel with a ball half a metre above the road: what a new project starts from.
     public static func starterGraph() -> ModelGraph {
         let commands: [Command] = [
             .add(Component(id: "tunnel", kind: "wind_tunnel", name: "Труба")),
-            .add(Component(id: "body1", kind: "primitive", name: "Тело 1", parent: "tunnel")),
+            .add(Component(id: "body1", kind: "sphere", name: "Шар", parent: "tunnel", values: ["z": .number(0.75)])),
         ]
         var graph = ModelGraph()
         for command in commands {

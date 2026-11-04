@@ -23,7 +23,17 @@ enum ComponentTree {
     private static func symbol(for kind: String) -> String {
         switch kind {
         case "wind_tunnel": "wind"
-        case "primitive": "cube"
+        case "group": "square.stack.3d.up"
+        case "sphere": "circle"
+        case "box": "cube"
+        case "cylinder": "cylinder"
+        case "cone": "cone"
+        case "torus": "circle.circle"
+        case "capsule": "capsule"
+        case "ellipsoid": "oval"
+        case "extrude": "square.on.square.dashed"
+        case "revolve": "arrow.trianglehead.2.clockwise.rotate.90"
+        case "loft": "square.3.layers.3d"
         default: "square.dashed"
         }
     }

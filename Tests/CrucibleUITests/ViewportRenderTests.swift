@@ -42,10 +42,9 @@ import Testing
     @Test func drawsTheFloorGridAndEveryShape() throws {
         let renderer = try renderer()
         var graph = FlowKinds.starterGraph()
-        for (id, shape, x) in [("body2", "cylinder", 2.0), ("body3", "box", -2.0)] {
+        for (id, kind, x) in [("body2", "cylinder", 2.0), ("body3", "box", -2.0)] {
             let body = Component(
-                id: ComponentID(id), kind: "primitive", name: id, parent: "tunnel",
-                values: ["shape": .choice(shape), "x": .number(x)])
+                id: ComponentID(id), kind: kind, name: id, parent: "tunnel", values: ["x": .number(x), "z": .number(0.75)])
             graph = try graph.applying(.add(body), registry: FlowKinds.registry).graph
         }
         renderer.scene = ViewportScene(graph: graph, registry: FlowKinds.registry, selection: nil)

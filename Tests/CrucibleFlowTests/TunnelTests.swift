@@ -11,9 +11,9 @@ import Testing
     @Test func carSizedBodyOnTheGround() throws {
         let car = AABB(min: [0, -0.9, 0], max: [4.5, 0.9, 1.5])
         let setup = try TunnelSizing.setup(
-            body: car, speed: 30, kinematicViscosity: 1.5e-5, soundSpeed: 340, cells: 30_000_000, budget: budget)
+            body: car, speed: 30, kinematicViscosity: 1.5e-5, soundSpeed: 340, cells: 30_000_000, budget: budget, road: .moving)
         let dx = setup.units.dx
-        #expect(setup.ground)
+        #expect(setup.road == .moving && abs(setup.origin.z + dx / 2) < 1e-12)
         #expect(1.8 * 1.5 / (Double(setup.grid.ny * setup.grid.nz) * dx * dx) <= TunnelSizing.maxBlockage)
         #expect(car.min.x - setup.origin.x >= 3 * 1.8 - 1e-9)
         #expect(setup.origin.x + Double(setup.grid.nx - 1) * dx - car.max.x >= 6 * 1.8 - dx)
@@ -26,7 +26,7 @@ import Testing
         #expect(throws: BudgetError.self) {
             _ = try TunnelSizing.setup(
                 body: sphere, speed: 30, kinematicViscosity: 1.5e-5, soundSpeed: 340, cells: 4_000_000,
-                budget: GPUBudget(capBytes: 1_000_000))
+                budget: GPUBudget(capBytes: 1_000_000), road: .none)
         }
     }
 
@@ -46,6 +46,56 @@ import Testing
         #expect(outcome.result.series["cd"]?.isEmpty == false)
         #expect((outcome.result.metrics["frontalArea"]?.value ?? 0) > 0.5)
         #expect(outcome.field.rho.contains { $0 > 0 })
+    }
+
+    /// A box and a cylinder side by side in a tunnel.
+    private func pair(road: String) throws -> ModelGraph {
+        var graph = ModelGraph()
+        let commands: [Command] = [
+            .add(Component(id: "tunnel", kind: "wind_tunnel", name: "T", values: ["road": .choice(road)])),
+            .add(Component(id: "block", kind: "box", name: "B", parent: "tunnel", values: ["y": .number(-0.6), "z": .number(0.6)])),
+            .add(Component(id: "post", kind: "cylinder", name: "C", parent: "tunnel", values: ["y": .number(0.6), "z": .number(0.6)])),
+        ]
+        for command in commands { graph = try graph.applying(command, registry: FlowKinds.registry).graph }
+        return graph
+    }
+
+    @Test func shapeGraphRunsAndBodyForcesSumToTotal() async throws {
+        let simulation = TunnelSimulation(context: try GPUContext(), cells: [.look: 200_000])
+        let result = try await simulation.outcome(try pair(road: "moving"), target: "tunnel", fidelity: .look) { _ in }.result
+        let total = try #require(result.metrics["drag"]?.value)
+        let block = try #require(result.metrics["drag:block"]?.value)
+        let post = try #require(result.metrics["drag:post"]?.value)
+        #expect(total > 0 && block > 0 && post > 0)
+        #expect(abs(block + post - total) <= 1e-9 * abs(total))
+        let areas = (result.metrics["frontalArea:block"]?.value ?? 0) + (result.metrics["frontalArea:post"]?.value ?? 0)
+        #expect(abs(areas - (result.metrics["frontalArea"]?.value ?? 0)) < 1e-9)
+    }
+
+    @Test func fixedRoadSlowsTheAirNearTheFloor() async throws {
+        let simulation = TunnelSimulation(context: try GPUContext(), cells: [.look: 200_000])
+        func floorSpeed(_ road: String) async throws -> Float {
+            let outcome = try await simulation.outcome(try pair(road: road), target: "tunnel", fidelity: .look) { _ in }
+            let field = outcome.field
+            let g = field.grid
+            let row = (0..<g.nx).map { field.u[field.index($0, g.ny / 2, 1)].x }
+            return row[g.nx / 8]
+        }
+        let moving = try await floorSpeed("moving")
+        let fixed = try await floorSpeed("fixed")
+        #expect(fixed < 0.8 * moving, "fixed floor \(fixed), moving road \(moving)")
+    }
+
+    @Test func tooManyBodiesThrow() async throws {
+        var graph = try pair(road: "none")
+        for k in 0..<TunnelSimulation.maxBodies {
+            let ball = Component(id: ComponentID("ball\(k)"), kind: "sphere", name: "b", parent: "tunnel", values: ["x": .number(Double(3 * k))])
+            graph = try graph.applying(.add(ball), registry: FlowKinds.registry).graph
+        }
+        let simulation = TunnelSimulation(context: try GPUContext(), cells: [.look: 10_000])
+        await #expect(throws: TunnelError.tooManyBodies(TunnelSimulation.maxBodies + 2)) {
+            _ = try await simulation.run(graph, target: "tunnel", fidelity: .look) { _ in }
+        }
     }
 
     @Test func onlyTunnelsCanBeRun() async throws {

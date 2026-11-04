@@ -42,9 +42,9 @@ public struct MainWindow: View {
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItemGroup {
             Menu("Добавить", systemImage: "plus") {
-                Button("Шар") { addBody(shape: "sphere") }
-                Button("Цилиндр") { addBody(shape: "cylinder") }
-                Button("Коробка") { addBody(shape: "box") }
+                Button("Шар") { addShape("sphere", name: "Шар") }
+                Button("Брусок") { addShape("box", name: "Брусок") }
+                Button("Цилиндр") { addShape("cylinder", name: "Цилиндр") }
             }
             Button("Удалить", systemImage: "trash", action: removeSelection)
                 .disabled(selection == nil)
@@ -91,15 +91,14 @@ public struct MainWindow: View {
         flow.run(graph: store.graph, tunnel: tunnel, fidelity: fidelity)
     }
 
-    private func addBody(shape: String) {
-        let id = store.graph.freshID(prefix: "body")
-        let body = Component(
-            id: id, kind: "primitive", name: "Тело \(id.raw.dropFirst(4))", parent: tunnel, values: ["shape": .choice(shape)])
+    private func addShape(_ kind: String, name: String) {
+        let id = store.graph.freshID(prefix: kind)
+        let shape = Component(id: id, kind: kind, name: name, parent: tunnel, values: ["z": .number(0.75)])
         do {
-            try store.apply(.add(body), origin: .user)
+            try store.apply(.add(shape), origin: .user)
             selection = id
         } catch {
-            assertionFailure("adding a body failed: \(error)")
+            assertionFailure("adding a shape failed: \(error)")
         }
     }
 

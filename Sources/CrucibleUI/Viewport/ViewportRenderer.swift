@@ -15,19 +15,13 @@ struct RenderedImage: Sendable {
     }
 }
 
-/// Draws the floor grid, the axes and the bodies of a `ViewportScene` with an `OrbitCamera`.
+/// Draws the shapes of a `ViewportScene`, the floor grid, the axes and the flow with an `OrbitCamera`.
 @MainActor
 final class ViewportRenderer: NSObject, MTKViewDelegate {
     private struct SceneUniforms {
         var viewProjection: simd_float4x4
         var lightDirection: SIMD3<Float>
         var ambient: Float
-    }
-
-    private struct Instance {
-        var model: simd_float4x4
-        var normalMatrix: simd_float4x4
-        var color: SIMD4<Float>
     }
 
     private struct LineVertex {
@@ -40,18 +34,10 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
         var uv: SIMD2<Float>
     }
 
-    private struct GPUMesh {
-        let vertices: any MTLBuffer
-        let indices: any MTLBuffer
-        let indexCount: Int
-    }
-
     private let context: GPUContext
-    private let meshPipeline: any MTLRenderPipelineState
     private let linePipeline: any MTLRenderPipelineState
     private let slicePipeline: any MTLRenderPipelineState
     private let depthState: any MTLDepthStencilState
-    private let meshes: [ViewportScene.Shape: GPUMesh]
     private let lines: any MTLBuffer
     private let lineCount: Int
 
@@ -97,7 +83,6 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
             descriptor.rasterSampleCount = Self.sampleCount
             return try device.makeRenderPipelineState(descriptor: descriptor)
         }
-        meshPipeline = try pipeline("mesh_vertex", "mesh_fragment")
         linePipeline = try pipeline("line_vertex", "line_fragment")
         slicePipeline = try pipeline("slice_vertex", "slice_fragment")
 
@@ -109,21 +94,6 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
         depth.isDepthWriteEnabled = true
         guard let depthState = device.makeDepthStencilState(descriptor: depth) else { throw GPUError.noDevice }
         self.depthState = depthState
-
-        func upload(_ mesh: Mesh) throws -> GPUMesh {
-            guard
-                let vertices = device.makeBuffer(
-                    bytes: mesh.vertices, length: mesh.vertices.count * MemoryLayout<MeshVertex>.stride, options: .storageModeShared),
-                let indices = device.makeBuffer(
-                    bytes: mesh.indices, length: mesh.indices.count * MemoryLayout<UInt32>.stride, options: .storageModeShared)
-            else { throw GPUError.noDevice }
-            return GPUMesh(vertices: vertices, indices: indices, indexCount: mesh.indices.count)
-        }
-        meshes = [
-            .sphere: try upload(MeshBuilder.sphere()),
-            .cylinder: try upload(MeshBuilder.cylinder()),
-            .box: try upload(MeshBuilder.box()),
-        ]
 
         let floor = Self.floorLines()
         guard let lineBuffer = device.makeBuffer(
@@ -225,22 +195,6 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
             encoder.drawPrimitives(type: .line, vertexStart: 0, vertexCount: streamlineCount)
         }
 
-        encoder.setRenderPipelineState(meshPipeline)
-        encoder.setCullMode(.none)
-        encoder.setVertexBytes(&uniforms, length: uniformsLength, index: 2)
-        encoder.setFragmentBytes(&uniforms, length: uniformsLength, index: 0)
-        for (shape, mesh) in meshes {
-            let instances = scene.bodies.filter { $0.shape == shape }.map(Self.instance)
-            guard !instances.isEmpty,
-                let buffer = context.device.makeBuffer(
-                    bytes: instances, length: instances.count * MemoryLayout<Instance>.stride, options: .storageModeShared)
-            else { continue }
-            encoder.setVertexBuffer(mesh.vertices, offset: 0, index: 0)
-            encoder.setVertexBuffer(buffer, offset: 0, index: 1)
-            encoder.drawIndexedPrimitives(
-                type: .triangle, indexCount: mesh.indexCount, indexType: .uint32, indexBuffer: mesh.indices,
-                indexBufferOffset: 0, instanceCount: instances.count)
-        }
         encoder.endEncoding()
     }
 
@@ -281,20 +235,6 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
         streamlineVertices = segments.isEmpty
             ? nil
             : device.makeBuffer(bytes: segments, length: segments.count * MemoryLayout<LineVertex>.stride, options: .storageModeShared)
-    }
-
-    private static func instance(_ body: ViewportScene.Body) -> Instance {
-        var model = matrix_identity_float4x4
-        model.columns.0.x = body.size.x
-        model.columns.1.y = body.size.y
-        model.columns.2.z = body.size.z
-        model.columns.3 = SIMD4(body.center, 1)
-        var normal = matrix_identity_float4x4
-        normal.columns.0.x = 1 / body.size.x
-        normal.columns.1.y = 1 / body.size.y
-        normal.columns.2.z = 1 / body.size.z
-        let color: SIMD4<Float> = body.isSelected ? [1.0, 0.72, 0.28, 1] : [0.42, 0.62, 0.90, 1]
-        return Instance(model: model, normalMatrix: normal, color: color)
     }
 
     /// A 20 m floor grid with a stronger line every 5 m, and the X, Y and Z axes in red, green and blue.

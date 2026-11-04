@@ -10,10 +10,11 @@ public enum TunnelError: Error, Equatable, Sendable {
     case tooManyBodies(Int)
 }
 
-/// Air flow around the bodies inside a wind-tunnel component: drag, lift and side force with their uncertainty.
+/// Air flow around the shapes inside a wind-tunnel component: drag, lift and side force with their uncertainty,
+/// for all bodies together and drag for each. Each shape node right under the tunnel is one body.
 public struct TunnelSimulation: Simulation {
     public static let kind = "tunnel"
-    public let version = "s1-lbm-1"
+    public let version = "s2-shapes-1"
 
     public struct Outcome: Sendable {
         public let result: RunResult
@@ -21,6 +22,9 @@ public struct TunnelSimulation: Simulation {
         /// Velocity and density on every `stride`-th cell at the end of the run.
         public let field: FieldSnapshot
     }
+
+    /// Bodies the lattice can tell apart besides the road.
+    public static let maxBodies = Int(VoxelKernels.roadBody) - 1
 
     private let context: GPUContext
     private let cells: [Fidelity: Int]
@@ -41,103 +45,106 @@ public struct TunnelSimulation: Simulation {
     ) async throws -> Outcome {
         let registry = FlowKinds.registry
         guard graph.components[target]?.kind == "wind_tunnel" else { throw TunnelError.notATunnel(target) }
-        func number(_ id: ComponentID, _ key: ParamKey) -> Double {
-            guard case .number(let value) = graph.value(of: id, key: key, registry: registry) else { return .nan }
+        func number(_ key: ParamKey) -> Double {
+            guard case .number(let value) = graph.value(of: target, key: key, registry: registry) else {
+                preconditionFailure("the tunnel has no number \(key.raw)")
+            }
             return value
         }
-        let speed = number(target, "speed")
-        let air = Air(temperature: number(target, "temperature"), pressure: number(target, "pressure"))
+        guard case .choice(let roadID) = graph.value(of: target, key: "road", registry: registry),
+            let road = RoadMode(rawValue: roadID)
+        else { preconditionFailure("the tunnel has no road mode") }
+        let speed = number("speed")
+        let air = Air(temperature: number("temperature"), pressure: number("pressure"))
 
-        let bodies = graph.components.values.filter { $0.kind == "primitive" && isInside($0.id, target, graph) }
-            .sorted { $0.id < $1.id }
-            .map { body -> BodyShape in
-                let shape: String
-                if case .choice(let id) = graph.value(of: body.id, key: "shape", registry: registry) { shape = id } else { shape = "box" }
-                return BodyShape(
-                    shape: shape, center: [number(body.id, "x"), number(body.id, "y"), number(body.id, "z")],
-                    half: [number(body.id, "sizeX"), number(body.id, "sizeY"), number(body.id, "sizeZ")] / 2)
-            }
+        let bodies = ShapeCompiler.shapes(under: target, in: graph)
         guard !bodies.isEmpty else { throw TunnelError.noBodies }
-        guard bodies.count <= Self.groundBody - 1 else { throw TunnelError.tooManyBodies(bodies.count) }
-        let bounds = bodies.dropFirst().reduce(bodies[0].bounds) { $0.union($1.bounds) }
+        guard bodies.count <= Self.maxBodies else { throw TunnelError.tooManyBodies(bodies.count) }
+        let program = try ShapeCompiler.compile(graph, bodies: bodies, registry: registry)
 
         var budget = context.defaultBudget()
         let setup = try TunnelSizing.setup(
-            body: bounds, speed: speed, kinematicViscosity: air.kinematicViscosity, soundSpeed: air.soundSpeed,
-            cells: cells[fidelity] ?? TunnelSizing.defaultCells[fidelity]!, budget: budget)
+            body: program.bounds, speed: speed, kinematicViscosity: air.kinematicViscosity, soundSpeed: air.soundSpeed,
+            cells: cells[fidelity] ?? TunnelSizing.defaultCells[fidelity]!, budget: budget, road: road)
         let grid = setup.grid
         let u = setup.units.uLattice
         let settings = FlowSettings(
             tau: setup.units.tau, collision: .trt, smagorinsky: 0.17, inflow: .uniform([u, 0, 0]),
             sponge: Swift.max(4, grid.nx / 12))
         let solver = try LBMSolver(context: context, grid: grid, storage: .fp16s, settings: settings, budget: &budget)
-
-        var shadow = Set<Int>()
-        let road = UInt8(Self.groundBody)
-        try solver.setCells(motions: setup.ground ? [road: BodyMotion(velocity: [u, 0, 0])] : [:]) { cell in
-            if cell.x == 0 { return (.inflow, 0) }
-            if cell.x == grid.nx - 1 { return (.outflow, 0) }
-            if setup.ground, cell.z == 0 || cell.z == grid.nz - 1 { return (.solid, road) }
-            let position = setup.position(cell)
-            for (index, body) in bodies.enumerated() where body.contains(position) {
-                shadow.insert(cell.y + grid.ny * cell.z)
-                return (.solid, UInt8(index + 1))
-            }
-            return (.fluid, 0)
-        }
+        try solver.setMotions(road == .moving ? [VoxelKernels.roadBody: BodyMotion(velocity: [u, 0, 0])] : [:])
+        try Voxelizer(context: context, program: program).voxelize(solver, layout: setup.layout)
         solver.initialize()
+        let shadows = Self.shadows(solver, bodies: bodies.count)
 
         let transient = Int(2 * Double(grid.nx) / u)
         let window = Int(Double(grid.nx) / u)
         let sampleEvery = Swift.max(1, window / 100)
         let total = transient + window
-        var samples: [SIMD3<Double>] = []
+        var samples: [[SIMD3<Double>]] = []
         var series: [SIMD2<Double>] = []
-        let area = Double(shadow.count)
-        let scale = 1 / (0.5 * u * u * area)
+        let scale = 1 / (0.5 * u * u * Double(shadows.all))
         while solver.timeStep < total {
             try Task.checkCancellation()
             solver.step(Swift.min(sampleEvery, total - solver.timeStep))
-            var force = SIMD3<Double>.zero
-            for (id, value) in solver.forces() where id != road { force += value.force }
-            series.append([Double(solver.timeStep) * setup.units.dt, force.x * scale])
-            if solver.timeStep > transient { samples.append(force) }
+            let forces = solver.forces()
+            let perBody = bodies.indices.map { forces[UInt8($0 + 1)]?.force ?? .zero }
+            series.append([Double(solver.timeStep) * setup.units.dt, perBody.reduce(.zero, +).x * scale])
+            if solver.timeStep > transient { samples.append(perBody) }
             progress(Double(solver.timeStep) / Double(total))
         }
 
-        let mean = samples.reduce(.zero, +) / Double(samples.count)
-        let half = samples.count / 2
-        let early = samples.prefix(half).reduce(.zero, +) / Double(Swift.max(half, 1))
-        let late = samples.suffix(samples.count - half).reduce(.zero, +) / Double(Swift.max(samples.count - half, 1))
-        let spread = simd_abs(late - early)
         let newtons = { (lattice: Double) in setup.units.newtons(lattice, density: air.density) }
-        let metrics: [String: Measured] = [
-            "cd": Measured(mean.x * scale, "1", uncertainty: spread.x * scale),
-            "cl": Measured(mean.z * scale, "1", uncertainty: spread.z * scale),
-            "cs": Measured(mean.y * scale, "1", uncertainty: spread.y * scale),
-            "drag": Measured(newtons(mean.x), "N", uncertainty: newtons(spread.x)),
-            "lift": Measured(newtons(mean.z), "N", uncertainty: newtons(spread.z)),
-            "frontalArea": Measured(area * setup.units.dx * setup.units.dx, "m2"),
-            "reynolds": Measured(speed * bounds.size.x / air.kinematicViscosity, "1"),
+        func averaged(_ pick: ([SIMD3<Double>]) -> SIMD3<Double>) -> (mean: SIMD3<Double>, spread: SIMD3<Double>) {
+            let values = samples.map(pick)
+            let half = values.count / 2
+            let early = values.prefix(half).reduce(.zero, +) / Double(Swift.max(half, 1))
+            let late = values.suffix(values.count - half).reduce(.zero, +) / Double(Swift.max(values.count - half, 1))
+            return (values.reduce(.zero, +) / Double(values.count), simd_abs(late - early))
+        }
+        let sum = averaged { $0.reduce(.zero, +) }
+        var metrics: [String: Measured] = [
+            "cd": Measured(sum.mean.x * scale, "1", uncertainty: sum.spread.x * scale),
+            "cl": Measured(sum.mean.z * scale, "1", uncertainty: sum.spread.z * scale),
+            "cs": Measured(sum.mean.y * scale, "1", uncertainty: sum.spread.y * scale),
+            "drag": Measured(newtons(sum.mean.x), "N", uncertainty: newtons(sum.spread.x)),
+            "lift": Measured(newtons(sum.mean.z), "N", uncertainty: newtons(sum.spread.z)),
+            "frontalArea": Measured(Double(shadows.all) * setup.units.dx * setup.units.dx, "m2"),
+            "reynolds": Measured(speed * program.bounds.size.x / air.kinematicViscosity, "1"),
             "cellSize": Measured(setup.units.dx, "m"),
             "cells": Measured(Double(grid.cells), "1"),
             "throughput": Measured(solver.throughput, "1"),
         ]
+        for (index, id) in bodies.enumerated() {
+            let body = averaged { $0[index] }
+            metrics["drag:\(id.raw)"] = Measured(newtons(body.mean.x), "N", uncertainty: newtons(body.spread.x))
+            metrics["frontalArea:\(id.raw)"] = Measured(Double(shadows.each[index]) * setup.units.dx * setup.units.dx, "m2")
+        }
         let result = RunResult(kind: Self.kind, fidelity: fidelity, metrics: metrics, series: ["cd": series])
         let stride = Swift.max(1, Int(cbrt(Double(grid.cells) / 2_000_000).rounded(.up)))
         return Outcome(result: result, setup: setup, field: solver.snapshot(stride: stride))
     }
 
-    /// Floor and ceiling of a tunnel with a ground: a road that moves with the air.
-    static let groundBody = 15
-
-    private func isInside(_ id: ComponentID, _ tunnel: ComponentID, _ graph: ModelGraph) -> Bool {
-        var current = graph.components[id]?.parent
-        while let parent = current {
-            if parent == tunnel { return true }
-            current = graph.components[parent]?.parent
+    /// Cells each body and all bodies together cover, seen along the flow.
+    private static func shadows(_ solver: LBMSolver, bodies: Int) -> (each: [Int], all: Int) {
+        let grid = solver.grid
+        let types = solver.flags.contents().bindMemory(to: UInt8.self, capacity: grid.cells)
+        let ids = solver.bodyIDs.contents().bindMemory(to: UInt8.self, capacity: grid.cells)
+        var each = [Int](repeating: 0, count: bodies)
+        var all = 0
+        for z in 0..<grid.nz {
+            for y in 0..<grid.ny {
+                var seen = Set<UInt8>()
+                for x in 0..<grid.nx {
+                    let n = x + grid.nx * (y + grid.ny * z)
+                    let id = ids[n]
+                    if types[n] & 3 == CellType.solid.rawValue, id >= 1, Int(id) <= bodies { seen.insert(id) }
+                }
+                for id in seen { each[Int(id) - 1] += 1 }
+                if !seen.isEmpty { all += 1 }
+            }
         }
-        return false
+        return (each, all)
     }
 }
 
@@ -152,22 +159,4 @@ struct Air {
     var dynamicViscosity: Double { 1.716e-5 * pow(temperature / 273.15, 1.5) * (273.15 + 110.4) / (temperature + 110.4) }
     var kinematicViscosity: Double { dynamicViscosity / density }
     var soundSpeed: Double { (1.4 * Self.gasConstant * temperature).squareRoot() }
-}
-
-/// A primitive body as the wind tunnel sees it; S2 replaces this with SDF shapes.
-struct BodyShape: Sendable {
-    let shape: String
-    let center: SIMD3<Double>
-    let half: SIMD3<Double>
-
-    var bounds: AABB { AABB(min: center - half, max: center + half) }
-
-    func contains(_ p: SIMD3<Double>) -> Bool {
-        let q = (p - center) / half
-        switch shape {
-        case "sphere": return simd_length_squared(q) <= 1
-        case "cylinder": return q.x * q.x + q.y * q.y <= 1 && abs(q.z) <= 1
-        default: return abs(q.x) <= 1 && abs(q.y) <= 1 && abs(q.z) <= 1
-        }
-    }
 }

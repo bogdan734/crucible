@@ -52,44 +52,15 @@ import simd
     }
 }
 
-@Suite struct MeshBuilderTests {
-    private func check(_ mesh: Mesh, extent: SIMD3<Float>) {
-        #expect(mesh.indices.count.isMultiple(of: 3))
-        #expect(mesh.indices.allSatisfy { Int($0) < mesh.vertices.count })
-        #expect(mesh.vertices.allSatisfy { abs(simd_length($0.normal) - 1) < 1e-5 })
-        let top = mesh.vertices.reduce(SIMD3<Float>.zero) { simd_max($0, simd_abs($1.position)) }
-        #expect(simd_distance(top, extent) < 1e-4)
-    }
-
-    @Test func sphereIsRadiusHalf() {
-        let mesh = MeshBuilder.sphere()
-        check(mesh, extent: [0.5, 0.5, 0.5])
-        #expect(mesh.vertices.allSatisfy { abs(simd_length($0.position) - 0.5) < 1e-5 })
-    }
-
-    @Test func cylinderHasCaps() {
-        let mesh = MeshBuilder.cylinder()
-        check(mesh, extent: [0.5, 0.5, 0.5])
-        #expect(mesh.vertices.contains { $0.normal == [0, 0, 1] } && mesh.vertices.contains { $0.normal == [0, 0, -1] })
-    }
-
-    @Test func boxHasSixFaces() {
-        let mesh = MeshBuilder.box()
-        check(mesh, extent: [0.5, 0.5, 0.5])
-        #expect(mesh.vertices.count == 24 && mesh.indices.count == 36)
-    }
-}
-
 @Suite struct ViewportSceneTests {
-    @Test func readsBodiesFromTheModel() {
+    @Test func readsShapesFromTheModel() {
         let scene = ViewportScene(graph: FlowKinds.starterGraph(), registry: FlowKinds.registry, selection: nil)
-        #expect(scene.bodies == [
-            .init(id: "body1", shape: .sphere, center: [0, 0, 0.5], size: [1, 1, 1], isSelected: false)
-        ])
+        #expect(scene.shapes?.bodies.map(\.id) == ["body1"])
+        #expect(scene.selection == nil)
     }
 
     @Test func marksTheSelection() {
         let scene = ViewportScene(graph: FlowKinds.starterGraph(), registry: FlowKinds.registry, selection: "body1")
-        #expect(scene.bodies.map(\.isSelected) == [true])
+        #expect(scene.selection == "body1")
     }
 }
