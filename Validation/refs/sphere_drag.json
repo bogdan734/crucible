@@ -1,0 +1,10 @@
+{
+  "name": "Drag of a sphere in steady flow, standard drag curve",
+  "source": "Clift, Grace, Weber: Bubbles, Drops and Particles, Academic Press 1978, Table 5.2 (standard drag curve correlations); Schiller, Naumann 1933 as given there",
+  "urls": [],
+  "kind": "correlations as quoted in the literature; not re-checked against the printed table",
+  "accessed": "2026-11-04",
+  "clift": { "formula": "cD = 24 / Re * (1 + 0.1935 * Re^0.6305)", "validFromRe": 20, "validToRe": 260 },
+  "schillerNaumann": { "formula": "cD = 24 / Re * (1 + 0.15 * Re^0.687)", "validBelowRe": 800, "note": "about 2 % below the standard curve at Re 50" },
+  "used": "the gate compares with the Clift form, which follows the standard curve more closely between Re 20 and 260"
+}

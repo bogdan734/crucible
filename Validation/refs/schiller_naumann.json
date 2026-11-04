@@ -1,9 +1,0 @@
-{
-  "name": "Drag of a sphere, standard correlation",
-  "source": "Schiller, Naumann 1933; as given in Clift, Grace, Weber: Bubbles, Drops and Particles, Academic Press 1978",
-  "urls": [],
-  "kind": "correlation, about 5 % from measurements for Re < 800",
-  "accessed": "2026-11-04",
-  "formula": "cD = 24 / Re * (1 + 0.15 * Re^0.687)",
-  "validBelowRe": 800
-}

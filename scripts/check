@@ -9,4 +9,10 @@ swift test
 tmp="$(mktemp -d)"
 swift run --skip-build crucible new "$tmp/check.crucible" >/dev/null
 test -f "$tmp/check.crucible/model.json" && test -f "$tmp/check.crucible/journal.jsonl"
+# The flow solver still matches the quick benchmarks.
+if ! swift run --skip-build crucible validate --suite quick >"$tmp/validate.txt"; then
+  cat "$tmp/validate.txt"
+  rm -rf "$tmp"
+  exit 1
+fi
 rm -rf "$tmp"

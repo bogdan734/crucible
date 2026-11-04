@@ -1,0 +1,78 @@
+import CrucibleGPU
+import Foundation
+
+/// One number checked against its reference.
+public struct ValidationResult: Sendable {
+    public enum Rule: Sendable {
+        /// |value / reference - 1| ≤ tolerance.
+        case relative(Double)
+        /// |value - reference| ≤ tolerance.
+        case absolute(Double)
+        /// value ≥ reference.
+        case atLeast
+    }
+
+    public let name: String
+    public let value: Double
+    public let reference: Double
+    public let rule: Rule
+
+    public init(_ name: String, value: Double, reference: Double, rule: Rule) {
+        self.name = name
+        self.value = value
+        self.reference = reference
+        self.rule = rule
+    }
+
+    public var passed: Bool {
+        guard value.isFinite else { return false }
+        switch rule {
+        case .relative(let tolerance): return abs(value / reference - 1) <= tolerance
+        case .absolute(let tolerance): return abs(value - reference) <= tolerance
+        case .atLeast: return value >= reference
+        }
+    }
+}
+
+public struct ValidationContext: Sendable {
+    public let gpu: GPUContext
+    /// Folder with the reference JSON files.
+    public let references: URL
+
+    public init(gpu: GPUContext, references: URL) {
+        self.gpu = gpu
+        self.references = references
+    }
+
+    func reference(_ file: String) throws -> [String: Any] {
+        let data = try Data(contentsOf: references.appendingPathComponent(file))
+        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw LBMError.gpu("\(file) is not a JSON object")
+        }
+        return object
+    }
+
+    func solver(_ grid: GridSize, _ storage: Storage, _ settings: FlowSettings) throws -> LBMSolver {
+        var budget = gpu.defaultBudget()
+        return try LBMSolver(context: gpu, grid: grid, storage: storage, settings: settings, budget: &budget)
+    }
+}
+
+public struct ValidationCase: Sendable {
+    public let name: String
+    public let run: @Sendable (ValidationContext) throws -> [ValidationResult]
+}
+
+public enum ValidationSuite: String, CaseIterable, Sendable {
+    /// `accuracy` holds the cases that are known to miss today; S7 has to turn them green.
+    case quick, full, perf, accuracy
+
+    public var cases: [ValidationCase] {
+        switch self {
+        case .quick: [FlowCases.poiseuille, FlowCases.couette, FlowCases.cavityRe100, FlowCases.cylinderRe20]
+        case .full: [FlowCases.cylinderRe100, FlowCases.sphere(reynolds: 50), FlowCases.taylorGreen]
+        case .perf: [FlowCases.throughput(size: 128), FlowCases.throughput(size: 256)]
+        case .accuracy: [FlowCases.sphere(reynolds: 200)]
+        }
+    }
+}

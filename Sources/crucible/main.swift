@@ -1,13 +1,24 @@
 import CrucibleCore
 import CrucibleFlow
+import CrucibleGPU
 import Foundation
 
-let usage = "usage: crucible version | crucible new <path.crucible>\n"
+let usage = """
+    usage: crucible version
+           crucible new <path.crucible>
+           crucible validate --suite quick|full|perf|accuracy [--refs <folder>]
+
+    """
 let arguments = Array(CommandLine.arguments.dropFirst())
 
 func fail(_ message: String, code: Int32) -> Never {
     FileHandle.standardError.write(Data((message + "\n").utf8))
     exit(code)
+}
+
+func option(_ name: String) -> String? {
+    guard let index = arguments.firstIndex(of: name), index + 1 < arguments.count else { return nil }
+    return arguments[index + 1]
 }
 
 switch arguments.first {
@@ -22,6 +33,15 @@ case "new" where arguments.count == 2:
         fail("cannot write \(url.path): \(error)", code: 1)
     }
     print(url.path)
+case "validate":
+    guard let name = option("--suite"), let suite = ValidationSuite(rawValue: name) else { fail(usage, code: 2) }
+    let references = URL(fileURLWithPath: option("--refs") ?? "Validation/refs")
+    do {
+        let context = ValidationContext(gpu: try GPUContext(), references: references)
+        if !runValidation(suite, context) { exit(1) }
+    } catch {
+        fail("validation could not start: \(error)", code: 1)
+    }
 default:
     fail(usage, code: 2)
 }

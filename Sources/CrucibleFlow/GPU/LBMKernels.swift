@@ -1,5 +1,8 @@
 /// Metal source of the D3Q19 solver, compiled at run time with the variant chosen by `#define`s.
 ///
+/// Inflow cells are velocity inlets (density from the first interior cell), outflow cells are pressure outlets
+/// (density 1, velocity from the last interior cell); both read the previous step from a small double-buffered lane.
+///
 /// Streaming is Esoteric-Pull (Lehmann 2022): one population buffer, updated in place; on even steps a cell reads its
 /// own slot `i+1` and the neighbour's slot `i`, on odd steps the other way round, and writes back to the slots it read.
 /// Solid cells are skipped, so populations that enter them come back two steps later: bounce-back without extra work.
@@ -197,7 +200,7 @@ enum LBMKernels {
 
         kernel void stream_collide(device fstore* f [[buffer(0)]], const device uchar* flags [[buffer(1)]],
                                    const device uchar* body [[buffer(2)]], constant Params& p [[buffer(3)]],
-                                   constant Body* bodies [[buffer(4)]], device float4* outlet [[buffer(5)]],
+                                   constant Body* bodies [[buffer(4)]], device float4* lanes [[buffer(5)]],
                                    uint3 g [[thread_position_in_grid]]) {
             if (g.x >= p.nx || g.y >= p.ny || g.z >= p.nz) return;
             const uint n = g.x + p.nx * (g.y + p.ny * g.z);
@@ -212,24 +215,31 @@ enum LBMKernels {
             load_all(f, n, j, odd, N, fh);
             if (flag & MOVING_NEIGHBOR) apply_moving_walls(fh, j, flags, body, bodies, p);
 
+            // Boundary lanes, double-buffered by parity: [parity][0 = next to inflow, 1 = next to outflow][y + ny z].
             const uint plane = p.ny * p.nz;
             const uint slot = g.y + p.ny * g.z;
+            const uint written = (odd ? 1u : 0u) * 2u * plane;
+            const uint previous = (odd ? 0u : 1u) * 2u * plane;
             if (type == TYPE_INFLOW) {
+                // Velocity inlet: the velocity is given, the density follows the first interior cell.
+                const float rhoIn = lanes[previous + slot].w;
         #ifdef PARABOLIC
                 const float h = float(p.ny) - 2.0f;
                 const float y = float(g.y) - 0.5f;
-                equilibrium(1.0f, float3(4.0f * p.inflow.w * y * (h - y) / (h * h), 0.0f, 0.0f), fh);
+                equilibrium(rhoIn, float3(4.0f * p.inflow.w * y * (h - y) / (h * h), 0.0f, 0.0f), fh);
         #else
-                equilibrium(1.0f, p.inflow.xyz, fh);
+                equilibrium(rhoIn, p.inflow.xyz, fh);
         #endif
             } else if (type == TYPE_OUTFLOW) {
-                equilibrium(1.0f, outlet[(odd ? 0u : 1u) * plane + slot].xyz, fh);
+                // Pressure outlet: density 1, the velocity follows the last interior cell.
+                equilibrium(1.0f, lanes[previous + plane + slot].xyz, fh);
             } else {
                 float rho;
                 float3 momentum;
                 moments(fh, rho, momentum);
                 const float3 u = velocity(rho, momentum, p);
-                if (g.x + 2u == p.nx) outlet[(odd ? 1u : 0u) * plane + slot] = float4(u, rho);
+                if (g.x == 1u) lanes[written + slot] = float4(u, rho);
+                if (g.x + 2u == p.nx) lanes[written + plane + slot] = float4(u, rho);
                 collide(fh, rho, u, p);
             }
             store_all(f, n, j, odd, N, fh);

@@ -39,7 +39,8 @@ public final class LBMSolver: @unchecked Sendable {
     private let flags: any MTLBuffer
     private let bodyIDs: any MTLBuffer
     private let bodies: any MTLBuffer
-    private let outlet: any MTLBuffer
+    /// Boundary lanes: [parity][next to inflow, next to outflow][y + ny z] as (u, rho).
+    private let lanes: any MTLBuffer
     private var surface: (any MTLBuffer)?
     private var surfaceCount = 0
     private var bodiesWithSurface: [UInt8] = []
@@ -74,7 +75,7 @@ public final class LBMSolver: @unchecked Sendable {
         flags = try buffer(grid.cells, .storageModeShared)
         bodyIDs = try buffer(grid.cells, .storageModeShared)
         bodies = try buffer(LBMKernels.maxBodies * MemoryLayout<KernelBody>.stride, .storageModeShared)
-        outlet = try buffer(2 * grid.ny * grid.nz * MemoryLayout<SIMD4<Float>>.stride, .storageModeShared)
+        lanes = try buffer(4 * grid.ny * grid.nz * MemoryLayout<SIMD4<Float>>.stride, .storageModeShared)
         memset(flags.contents(), 0, flags.length)
         memset(bodyIDs.contents(), 0, bodyIDs.length)
         memset(bodies.contents(), 0, bodies.length)
@@ -143,8 +144,8 @@ public final class LBMSolver: @unchecked Sendable {
     public func initialize(field: [SIMD4<Float>]? = nil) {
         precondition(field == nil || field?.count == grid.cells, "one (rho, ux, uy, uz) per cell")
         let start = SIMD4<Float>(initialVelocity, 1)
-        let lanes = outlet.contents().bindMemory(to: SIMD4<Float>.self, capacity: 2 * grid.ny * grid.nz)
-        for k in 0..<(2 * grid.ny * grid.nz) { lanes[k] = start }
+        let lane = lanes.contents().bindMemory(to: SIMD4<Float>.self, capacity: 4 * grid.ny * grid.nz)
+        for k in 0..<(4 * grid.ny * grid.nz) { lane[k] = start }
 
         let values = field ?? [SIMD4<Float>(1, 0, 0, 0)]
         let fieldBuffer = context.device.makeBuffer(
@@ -262,7 +263,7 @@ public final class LBMSolver: @unchecked Sendable {
         encoder.setBuffer(flags, offset: 0, index: 1)
         encoder.setBuffer(bodyIDs, offset: 0, index: 2)
         encoder.setBuffer(bodies, offset: 0, index: 4)
-        encoder.setBuffer(outlet, offset: 0, index: 5)
+        encoder.setBuffer(lanes, offset: 0, index: 5)
     }
 
     /// One dispatch in its own command buffer, waited for.
