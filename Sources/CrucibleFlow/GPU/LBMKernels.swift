@@ -224,11 +224,31 @@ enum LBMKernels {
             // f = f_eq + (1 - omega) 9/2 w_i Q_i : Pi + s_i / 2, Q_i = c_i c_i - I/3: only the part of the
             // non-equilibrium that carries stress survives the collision. This is Guo's forcing written around
             // f - f_eq + s / 2, whose mass and momentum are zero, so the projection loses neither.
+            // Recursively (Malaspinas 2015), the third-order moments D3Q19 carries are kept too: rebuilt from the
+            // stress, a_abc = u_a Pi_bc + u_b Pi_ac + u_c Pi_ab, and rho u_a u_b u_c in the equilibrium. On D3Q19
+            // H_xxx and H_xyz vanish and the rest come as pairs H_aab +- H_bcc, orthogonal with norms 2/27 and 2/9
+            // (so 1 / (2 c_s^6) = 13.5 and 1 / (6 c_s^6) = 4.5). With the stress alone the nose of the Ahmed body
+            // blew up at work fidelity once the walls slid.
             const float trace = (pxx + pyy + pzz) / 3.0f;
+            const float rho = 1.0f + rho1;
+            // Pairs (xxy, yzz), (xzz, xyy), (yyz, xxz): sums and differences of the two coefficients.
+            const float axxy = 2.0f * u.x * pxy + u.y * pxx, ayzz = u.y * pzz + 2.0f * u.z * pyz;
+            const float axzz = u.x * pzz + 2.0f * u.z * pxz, axyy = u.x * pyy + 2.0f * u.y * pxy;
+            const float ayyz = 2.0f * u.y * pyz + u.z * pyy, axxz = 2.0f * u.x * pxz + u.z * pxx;
+            const float3 plus = float3(axxy + ayzz, axzz + axyy, ayyz + axxz);
+            const float3 minus = float3(axxy - ayzz, axzz - axyy, ayyz - axxz);
+            const float3 eplus = rho * float3(u.y * (u.x * u.x + u.z * u.z), u.x * (u.z * u.z + u.y * u.y), u.z * (u.y * u.y + u.x * u.x));
+            const float3 eminus = rho * float3(u.y * (u.x * u.x - u.z * u.z), u.x * (u.z * u.z - u.y * u.y), u.z * (u.y * u.y - u.x * u.x));
             for (uint i = 0u; i < 19u; i++) {
-                const float qpi = CX[i] * CX[i] * pxx + CY[i] * CY[i] * pyy + CZ[i] * CZ[i] * pzz
-                    + 2.0f * (CX[i] * CY[i] * pxy + CX[i] * CZ[i] * pxz + CY[i] * CZ[i] * pyz) - trace;
-                fh[i] = feq[i] + (1.0f - omega) * 4.5f * W[i] * qpi + 0.5f * s[i];
+                const float cx = CX[i], cy = CY[i], cz = CZ[i];
+                const float qpi = cx * cx * pxx + cy * cy * pyy + cz * cz * pzz
+                    + 2.0f * (cx * cy * pxy + cx * cz * pxz + cy * cz * pyz) - trace;
+                const float3 hplus = float3(cy * (cx * cx + cz * cz), cx * (cz * cz + cy * cy), cz * (cy * cy + cx * cx))
+                    - float3(cy, cx, cz) * (2.0f / 3.0f);
+                const float3 hminus = float3(cy * (cx * cx - cz * cz), cx * (cz * cz - cy * cy), cz * (cy * cy - cx * cx));
+                const float third = 13.5f * dot(hplus, plus) + 4.5f * dot(hminus, minus);
+                const float thirdEquilibrium = 13.5f * dot(hplus, eplus) + 4.5f * dot(hminus, eminus);
+                fh[i] = feq[i] + W[i] * thirdEquilibrium + (1.0f - omega) * W[i] * (4.5f * qpi + third) + 0.5f * s[i];
             }
         #elif defined(TRT)
             const float omegaMinus = 1.0f / (0.5f + 0.1875f / (1.0f / omega - 0.5f));

@@ -132,12 +132,34 @@ public struct ReferenceLBM {
                 pi += (f[i] - eq[i] + source[i] / 2) * simd_double3x3(rows: [c * c.x, c * c.y, c * c.z])
             }
             let trace = (pi[0, 0] + pi[1, 1] + pi[2, 2]) / 3
+            // Third order as in the kernel: a_abc = u_a Pi_bc + u_b Pi_ac + u_c Pi_ab, pairs H_aab +- H_bcc.
+            func a(_ i: Int, _ j: Int, _ k: Int) -> Double { u[i] * pi[j, k] + u[j] * pi[i, k] + u[k] * pi[i, j] }
+            func e(_ i: Int, _ j: Int, _ k: Int) -> Double { rho * u[i] * u[j] * u[k] }
+            let pairs: [((Int, Int, Int), (Int, Int, Int))] = [((0, 0, 1), (1, 2, 2)), ((0, 2, 2), (0, 1, 1)), ((1, 1, 2), (0, 0, 2))]
             return (0..<19).map { i in
                 let c = SIMD3<Double>(D3Q19.c[i])
                 let qpi = (pi * c).dot(c) - trace
-                return eq[i] + (1 - omega) * 4.5 * D3Q19.w[i] * qpi + source[i] / 2
+                var third = 0.0
+                var thirdEquilibrium = 0.0
+                for (p, q) in pairs {
+                    let hp = Self.hermite3(c, p) + Self.hermite3(c, q)
+                    let hm = Self.hermite3(c, p) - Self.hermite3(c, q)
+                    third += 13.5 * hp * (a(p.0, p.1, p.2) + a(q.0, q.1, q.2)) + 4.5 * hm * (a(p.0, p.1, p.2) - a(q.0, q.1, q.2))
+                    thirdEquilibrium += 13.5 * hp * (e(p.0, p.1, p.2) + e(q.0, q.1, q.2)) + 4.5 * hm * (e(p.0, p.1, p.2) - e(q.0, q.1, q.2))
+                }
+                let w = D3Q19.w[i]
+                return eq[i] + w * thirdEquilibrium + (1 - omega) * w * (4.5 * qpi + third) + source[i] / 2
             }
         }
+    }
+}
+
+extension ReferenceLBM {
+    /// H_abc = c_a c_b c_c - c_s^2 (c_a d_bc + c_b d_ac + c_c d_ab), c_s^2 = 1/3.
+    fileprivate static func hermite3(_ c: SIMD3<Double>, _ index: (Int, Int, Int)) -> Double {
+        let (a, b, g) = index
+        func delta(_ i: Int, _ j: Int) -> Double { i == j ? 1 : 0 }
+        return c[a] * c[b] * c[g] - (c[a] * delta(b, g) + c[b] * delta(a, g) + c[g] * delta(a, b)) / 3
     }
 }
 
