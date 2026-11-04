@@ -22,6 +22,7 @@ final class TunnelRig: @unchecked Sendable {
         let temperature: Double
         let pressure: Double
         let road: RoadMode
+        let spinWheels: Bool
     }
 
     let setup: TunnelSetup
@@ -54,7 +55,7 @@ final class TunnelRig: @unchecked Sendable {
         self.bodies = bodies
         sizedFor = program.bounds
         shadows = ([], 0)
-        try solver.setMotions(TunnelSimulation.motions(bodies: bodies, graph: graph, setup: setup))
+        try solver.setMotions(TunnelSimulation.motions(bodies: bodies, graph: graph, setup: setup, spinWheels: conditions.spinWheels))
         try Voxelizer(context: context, program: program).voxelize(solver, layout: setup.layout)
         solver.initialize()
         shadows = Self.shadows(solver, bodies: bodies.count)
@@ -68,7 +69,7 @@ final class TunnelRig: @unchecked Sendable {
         let room = sizedFor.expanded(by: 0.25 * simd_length(sizedFor.size))
         guard room.contains(program.bounds.min), room.contains(program.bounds.max) else { return false }
         self.bodies = bodies
-        try solver.setMotions(TunnelSimulation.motions(bodies: bodies, graph: graph, setup: setup))
+        try solver.setMotions(TunnelSimulation.motions(bodies: bodies, graph: graph, setup: setup, spinWheels: conditions.spinWheels))
         try Voxelizer(context: context, program: program).voxelize(solver, layout: setup.layout)
         shadows = Self.shadows(solver, bodies: bodies.count)
         return true
@@ -107,9 +108,11 @@ final class TunnelRig: @unchecked Sendable {
             return value
         }
         guard case .choice(let roadID) = graph.value(of: tunnel, key: "road", registry: registry),
-            let road = RoadMode(rawValue: roadID)
+            let road = RoadMode(rawValue: roadID),
+            case .flag(let spin) = graph.value(of: tunnel, key: "spinWheels", registry: registry)
         else { preconditionFailure("the tunnel has no road mode") }
-        return Conditions(speed: number("speed"), temperature: number("temperature"), pressure: number("pressure"), road: road)
+        return Conditions(
+            speed: number("speed"), temperature: number("temperature"), pressure: number("pressure"), road: road, spinWheels: spin)
     }
 
     private static func shapes(_ graph: ModelGraph, _ tunnel: ComponentID) throws -> ([ComponentID], ShapeProgram) {

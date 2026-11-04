@@ -110,11 +110,12 @@ public struct TunnelSimulation: Simulation {
 
     /// The road moves with the air; on a moving road each wheel turns about its axle so its contact patch keeps
     /// pace with the road. Lattice units: velocities in cells per step, centres in cells.
-    static func motions(bodies: [ComponentID], graph: ModelGraph, setup: TunnelSetup) -> [UInt8: BodyMotion] {
+    static func motions(bodies: [ComponentID], graph: ModelGraph, setup: TunnelSetup, spinWheels: Bool) -> [UInt8: BodyMotion] {
         guard setup.road == .moving else { return [:] }
         let registry = FlowKinds.registry
         let u = setup.units.uLattice
         var motions: [UInt8: BodyMotion] = [VoxelKernels.roadBody: BodyMotion(velocity: [u, 0, 0])]
+        guard spinWheels else { return motions }
         for (index, id) in bodies.enumerated() where graph.components[id]?.kind == "wheel" {
             let frame = ShapeFrame.parent(of: id, in: graph, registry: registry)
                 .composed(with: ShapeFrame.local(of: id, in: graph, registry: registry))

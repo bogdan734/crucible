@@ -75,7 +75,7 @@ import simd
         let wheels = graph.components.values.filter { $0.kind == "wheel" }.map(\.id).sorted()
         #expect(wheels.count == 4 && root == "car_body1")
         var program = try ShapeCompiler.compile(graph, bodies: wheels, registry: registry)
-        #expect(program.bodies.allSatisfy { abs($0.bounds.min.z) < 1e-9 }, "every wheel stands on the road")
+        #expect(program.bodies.allSatisfy { abs($0.bounds.min.z + 0.01) < 1e-9 }, "every tyre stands on the road, its patch 1 cm into it")
         #expect(Set(program.bodies.map { ($0.bounds.center.x * 1000).rounded() }) == [850, 3500])
         graph = try graph.applying(.set(root, "wheelbase", .number(2.8)), registry: registry).graph
         program = try ShapeCompiler.compile(graph, bodies: wheels, registry: registry)

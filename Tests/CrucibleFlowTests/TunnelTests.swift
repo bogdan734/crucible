@@ -97,7 +97,7 @@ import simd
         let setup = try TunnelSizing.setup(
             body: program.bounds, speed: 30, kinematicViscosity: 1.5e-5, soundSpeed: 340, cells: 1_000_000, budget: budget,
             road: .moving)
-        let motions = TunnelSimulation.motions(bodies: bodies, graph: graph, setup: setup)
+        let motions = TunnelSimulation.motions(bodies: bodies, graph: graph, setup: setup, spinWheels: true)
         let u = setup.units.uLattice
         let radiusCells = 0.32 / setup.units.dx
         let wheelMotions = bodies.indices.filter { graph.components[bodies[$0]]?.kind == "wheel" }.compactMap { motions[UInt8($0 + 1)] }
@@ -110,7 +110,8 @@ import simd
         #expect(motions[15]?.velocity == [u, 0, 0])
         let fixed = try TunnelSizing.setup(
             body: program.bounds, speed: 30, kinematicViscosity: 1.5e-5, soundSpeed: 340, cells: 1_000_000, budget: budget, road: .fixed)
-        #expect(TunnelSimulation.motions(bodies: bodies, graph: graph, setup: fixed).isEmpty)
+        #expect(TunnelSimulation.motions(bodies: bodies, graph: graph, setup: fixed, spinWheels: true).isEmpty)
+        #expect(TunnelSimulation.motions(bodies: bodies, graph: graph, setup: setup, spinWheels: false).keys.sorted() == [15])
     }
 
     @Test func tooManyBodiesThrow() async throws {

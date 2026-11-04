@@ -25,6 +25,8 @@ public struct TunnelLayout: Sendable, Equatable {
 
 public struct VoxelStats: Sendable, Equatable {
     public let links: Int
+    /// Fluid cells shut in between walls that became walls.
+    public let sealed: Int
     public let seconds: Double
 }
 
@@ -43,6 +45,8 @@ public final class Voxelizer: @unchecked Sendable {
     private let context: GPUContext
     private let program: ShapeProgram
     private let flagsKernel: any MTLComputePipelineState
+    private let findSlivers: any MTLComputePipelineState
+    private let sealSlivers: any MTLComputePipelineState
     private let countKernel: any MTLComputePipelineState
     private let writeKernel: any MTLComputePipelineState
     private let parameters: any MTLBuffer
@@ -55,6 +59,8 @@ public final class Voxelizer: @unchecked Sendable {
         self.program = program
         let source = program.source + VoxelKernels.source
         flagsKernel = try context.pipeline("voxel_flags", source: source)
+        findSlivers = try context.pipeline("find_slivers", source: source)
+        sealSlivers = try context.pipeline("seal_slivers", source: source)
         countKernel = try context.pipeline("link_count", source: source)
         writeKernel = try context.pipeline("link_write", source: source)
         let values = program.parameters.isEmpty ? [Float(0)] : program.parameters
@@ -72,9 +78,11 @@ public final class Voxelizer: @unchecked Sendable {
             nx: UInt32(grid.nx), ny: UInt32(grid.ny), nz: UInt32(grid.nz), road: layout.road == .none ? 0 : 1,
             origin: SIMD4(SIMD3<Float>(layout.origin), Float(layout.dx)))
         let blocks = (grid.cells + VoxelKernels.blockSize - 1) / VoxelKernels.blockSize
-        guard let counts = context.device.makeBuffer(length: blocks * 4, options: .storageModeShared) else {
-            preconditionFailure("cannot allocate link counts")
-        }
+        guard let counts = context.device.makeBuffer(length: 2 * blocks * 4, options: .storageModeShared),
+            let slivers = context.device.makeBuffer(length: grid.cells, options: .storageModePrivate),
+            let sealedCount = context.device.makeBuffer(length: 4, options: .storageModeShared)
+        else { preconditionFailure("cannot allocate voxel buffers") }
+        memset(sealedCount.contents(), 0, 4)
         encode { encoder in
             encoder.setComputePipelineState(flagsKernel)
             encoder.setBuffer(solver.flags, offset: 0, index: 0)
@@ -84,21 +92,36 @@ public final class Voxelizer: @unchecked Sendable {
             encoder.dispatchThreads(
                 MTLSize(width: grid.nx, height: grid.ny, depth: grid.nz),
                 threadsPerThreadgroup: MTLSize(width: min(32, grid.nx), height: min(4, grid.ny), depth: 1))
+            // Sealing a sliver can make its neighbour one; three rounds catch the slivers of real shapes.
+            encoder.setBuffer(slivers, offset: 0, index: 4)
+            encoder.setBuffer(sealedCount, offset: 0, index: 5)
+            for _ in 0..<3 {
+                encoder.setComputePipelineState(findSlivers)
+                dispatchCellsFlat(encoder, grid.cells)
+                encoder.setComputePipelineState(sealSlivers)
+                dispatchCellsFlat(encoder, grid.cells)
+            }
             encoder.setComputePipelineState(countKernel)
             encoder.setBuffer(counts, offset: 0, index: 4)
             dispatchBlocks(encoder, blocks)
         }
+        let sealed = Int(sealedCount.contents().load(as: UInt32.self))
 
-        let blockCounts = counts.contents().bindMemory(to: UInt32.self, capacity: blocks)
-        var offsets = [UInt32](repeating: 0, count: blocks)
+        let blockCounts = counts.contents().bindMemory(to: UInt32.self, capacity: 2 * blocks)
+        var offsets = [UInt32](repeating: 0, count: 2 * blocks)
         var total = 0
+        var walled = 0
         for block in 0..<blocks {
-            offsets[block] = UInt32(total)
-            total += Int(blockCounts[block])
+            offsets[2 * block] = UInt32(total)
+            offsets[2 * block + 1] = UInt32(walled)
+            total += Int(blockCounts[2 * block])
+            walled += Int(blockCounts[2 * block + 1])
         }
-        guard let offsetBuffer = context.device.makeBuffer(bytes: offsets, length: blocks * 4, options: .storageModeShared),
-            let links = context.device.makeBuffer(length: max(total, 1) * MemoryLayout<WallLink>.stride, options: .storageModeShared)
+        guard let offsetBuffer = context.device.makeBuffer(bytes: offsets, length: 2 * blocks * 4, options: .storageModeShared),
+            let links = context.device.makeBuffer(length: max(total, 1) * MemoryLayout<WallLink>.stride, options: .storageModeShared),
+            let starts = context.device.makeBuffer(length: (walled + 1) * 4, options: .storageModeShared)
         else { preconditionFailure("cannot allocate wall links") }
+        starts.contents().bindMemory(to: UInt32.self, capacity: walled + 1)[walled] = UInt32(total)
         encode { encoder in
             encoder.setComputePipelineState(writeKernel)
             encoder.setBuffer(solver.flags, offset: 0, index: 0)
@@ -107,14 +130,20 @@ public final class Voxelizer: @unchecked Sendable {
             encoder.setBuffer(parameters, offset: 0, index: 3)
             encoder.setBuffer(offsetBuffer, offset: 0, index: 4)
             encoder.setBuffer(links, offset: 0, index: 5)
+            encoder.setBuffer(starts, offset: 0, index: 6)
             dispatchBlocks(encoder, blocks)
         }
 
         let bodies = program.bodies.indices.map { UInt8($0 + 1) } + (layout.road == .none ? [] : [VoxelKernels.roadBody])
-        solver.setLinks(buffer: total > 0 ? links : nil, count: total, bodies: bodies)
+        solver.setLinks(buffer: total > 0 ? links : nil, count: total, starts: starts, cells: walled, bodies: bodies)
         solver.refill()
         solver.applyWalls()
-        return VoxelStats(links: total, seconds: Date().timeIntervalSince(started))
+        return VoxelStats(links: total, sealed: sealed, seconds: Date().timeIntervalSince(started))
+    }
+
+    private func dispatchCellsFlat(_ encoder: any MTLComputeCommandEncoder, _ cells: Int) {
+        encoder.dispatchThreads(
+            MTLSize(width: cells, height: 1, depth: 1), threadsPerThreadgroup: MTLSize(width: 256, height: 1, depth: 1))
     }
 
     private func dispatchBlocks(_ encoder: any MTLComputeCommandEncoder, _ blocks: Int) {

@@ -104,9 +104,10 @@ enum Generators {
 
     private static func wheel(_ v: ShapeValues) -> OwnShape {
         let (radius, half) = (v.double("radius"), v.double("width") / 2)
+        let patch = v.double("contactPatch")
         return OwnShape(
-            expression: "sd_wheel(q, T + 18)", numbers: [radius, half, v.double("shoulder")].map(Float.init),
-            bounds: AABB(min: [-radius, -half, -radius], max: [radius, half, radius]))
+            expression: "sd_wheel(q, T + 18)", numbers: [radius, half, v.double("shoulder"), patch].map(Float.init),
+            bounds: AABB(min: [-radius, -half, -radius - (patch > 0 ? 0.01 : 0)], max: [radius, half, radius]))
     }
 
     static let source = """
@@ -159,11 +160,20 @@ enum Generators {
             return d;
         }
 
-        /// A tyre: a cylinder along y with rounded shoulders. A: radius, half width, shoulder radius.
+        /// A tyre: a cylinder along y with rounded shoulders, and under it a contact patch: a slab from 1 cm below the
+        /// bottom of the tyre up to the patch height, as long as the tyre is at that height. A: radius, half width,
+        /// shoulder radius, patch height.
         inline float sd_wheel(float3 p, const device float* A) {
             const float e = min(A[2], min(A[0], A[1]));
             const float2 d = float2(length(p.xz) - A[0] + e, abs(p.y) - A[1] + e);
-            return min(max(d.x, d.y), 0.0f) + length(max(d, 0.0f)) - e;
+            float tyre = min(max(d.x, d.y), 0.0f) + length(max(d, 0.0f)) - e;
+            if (A[3] > 0.0f) {
+                const float h = A[3];
+                const float halfLength = sqrt(max(A[0] * A[0] - (A[0] - h) * (A[0] - h), 0.0f));
+                const float3 centre = float3(0.0f, 0.0f, -A[0] + 0.5f * (h - 0.01f));
+                tyre = min(tyre, sd_box(p - centre, float3(halfLength, A[1] - e, 0.5f * (h + 0.01f))));
+            }
+            return tyre;
         }
 
         """

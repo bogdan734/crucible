@@ -48,6 +48,11 @@ public enum FlowKinds {
                 names: [.ru: ["пол", "дорога", "земля"], .uk: ["підлога", "дорога"], .en: ["floor", "road", "ground"]],
                 doc: [.ru: "Пол на высоте 0: лента, движущаяся с воздухом, как дорога под машиной; неподвижная плита, как в трубе с моделью на стойках; или поток без пола."],
                 group: "Поток"),
+            ParameterSpec(
+                key: "spinWheels", domain: .flag, defaultValue: .flag(false),
+                names: [.ru: ["вращать колёса"], .uk: ["обертати колеса"], .en: ["spin wheels"]],
+                doc: [.ru: "Колёса крутятся с бегущей дорогой. Не проверено: на сетке грубее сантиметра силы на колёсах и кузове с ними недостоверны (задача S7)."],
+                group: "Поток", level: .engineer),
         ])
 
     public static func register(in registry: inout ComponentRegistry) throws(SchemaError) {

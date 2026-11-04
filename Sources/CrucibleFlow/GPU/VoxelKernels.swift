@@ -67,6 +67,42 @@ enum VoxelKernels {
             body[n] = uchar(id);
         }
 
+        /// A fluid cell with at most two fluid neighbours of eighteen is a sliver shut in between walls, where two bodies
+        /// touch or a body meets the road. A moving wall pumps momentum into it with almost nowhere for it to go (a
+        /// wheel spinning in its arch blew up at look fidelity), so it becomes a wall of its first wall neighbour.
+        /// Decisions go to `slivers` (body + 1) and are applied by `seal_slivers`, so the result does not depend on
+        /// the order the GPU runs cells in.
+        kernel void find_slivers(const device uchar* flags [[buffer(0)]], const device uchar* body [[buffer(1)]],
+                                 constant VoxelParams& v [[buffer(2)]], device uchar* slivers [[buffer(4)]],
+                                 uint n [[thread_position_in_grid]]) {
+            if (n >= v.nx * v.ny * v.nz) return;
+            slivers[n] = 0u;
+            if ((flags[n] & 3u) != 0u) return;
+            const uint3 g = voxel_coordinates(n, v);
+            uint open = 0u;
+            uint wall = 255u;
+            for (uint d = 1u; d < 19u; d++) {
+                const int x = int(g.x) + VX[d];
+                if (x < 0 || x >= int(v.nx)) continue;
+                const uint m = voxel_neighbor(g, d, v);
+                if ((flags[m] & 3u) == 1u) {
+                    if (wall == 255u) wall = body[m];
+                } else {
+                    open++;
+                }
+            }
+            if (open <= 2u && wall != 255u) slivers[n] = uchar(wall + 1u);
+        }
+
+        kernel void seal_slivers(device uchar* flags [[buffer(0)]], device uchar* body [[buffer(1)]],
+                                 constant VoxelParams& v [[buffer(2)]], const device uchar* slivers [[buffer(4)]],
+                                 device atomic_uint* sealed [[buffer(5)]], uint n [[thread_position_in_grid]]) {
+            if (n >= v.nx * v.ny * v.nz || slivers[n] == 0u) return;
+            flags[n] = uchar((flags[n] & ~3u) | 1u);
+            body[n] = uchar(slivers[n] - 1u);
+            atomic_fetch_add_explicit(sealed, 1u, memory_order_relaxed);
+        }
+
         inline uint links_at(uint n, const device uchar* flags, constant VoxelParams& v) {
             if ((flags[n] & 3u) != 0u) return 0u;
             const uint3 g = voxel_coordinates(n, v);
@@ -77,19 +113,30 @@ enum VoxelKernels {
             return count;
         }
 
+        /// Per block of 256 cells: how many links (`blocks[2 group]`) and how many cells with links (`blocks[2 group + 1]`).
         kernel void link_count(const device uchar* flags [[buffer(0)]], constant VoxelParams& v [[buffer(2)]],
                                device uint* blocks [[buffer(4)]], uint n [[thread_position_in_grid]],
                                uint local [[thread_index_in_threadgroup]], uint group [[threadgroup_position_in_grid]],
                                uint lane [[thread_index_in_simdgroup]], uint simd [[simdgroup_index_in_threadgroup]]) {
             threadgroup uint sums[8];
+            threadgroup uint cells[8];
             const uint count = n < v.nx * v.ny * v.nz ? links_at(n, flags, v) : 0u;
             const uint total = simd_sum(count);
-            if (lane == 0u) sums[simd] = total;
+            const uint walled = simd_sum(count > 0u ? 1u : 0u);
+            if (lane == 0u) {
+                sums[simd] = total;
+                cells[simd] = walled;
+            }
             threadgroup_barrier(mem_flags::mem_threadgroup);
             if (local == 0u) {
                 uint block = 0u;
-                for (uint k = 0u; k < 8u; k++) block += sums[k];
-                blocks[group] = block;
+                uint blockCells = 0u;
+                for (uint k = 0u; k < 8u; k++) {
+                    block += sums[k];
+                    blockCells += cells[k];
+                }
+                blocks[2u * group] = block;
+                blocks[2u * group + 1u] = blockCells;
             }
         }
 
@@ -110,21 +157,36 @@ enum VoxelKernels {
             return clamp(0.5f * (low + high), 1e-3f, 1.0f);
         }
 
+        /// Writes each cell's links from its block's link offset (`offsets[2 group]`), and where its links start among
+        /// the cells with links (`offsets[2 group + 1]`), into `starts`.
         kernel void link_write(const device uchar* flags [[buffer(0)]], const device uchar* body [[buffer(1)]],
                                constant VoxelParams& v [[buffer(2)]], const device float* P [[buffer(3)]],
                                const device uint* offsets [[buffer(4)]], device VoxelLink* links [[buffer(5)]],
+                               device uint* starts [[buffer(6)]],
                                uint n [[thread_position_in_grid]], uint group [[threadgroup_position_in_grid]],
                                uint lane [[thread_index_in_simdgroup]], uint simd [[simdgroup_index_in_threadgroup]]) {
             threadgroup uint sums[8];
+            threadgroup uint cells[8];
             const bool inside = n < v.nx * v.ny * v.nz;
             const uint count = inside ? links_at(n, flags, v) : 0u;
+            const uint walled = count > 0u ? 1u : 0u;
             const uint before = simd_prefix_exclusive_sum(count);
+            const uint rank = simd_prefix_exclusive_sum(walled);
             const uint total = simd_sum(count);
-            if (lane == 0u) sums[simd] = total;
+            const uint totalCells = simd_sum(walled);
+            if (lane == 0u) {
+                sums[simd] = total;
+                cells[simd] = totalCells;
+            }
             threadgroup_barrier(mem_flags::mem_threadgroup);
             if (count == 0u) return;
-            uint at = offsets[group] + before;
-            for (uint k = 0u; k < simd; k++) at += sums[k];
+            uint at = offsets[2u * group] + before;
+            uint index = offsets[2u * group + 1u] + rank;
+            for (uint k = 0u; k < simd; k++) {
+                at += sums[k];
+                index += cells[k];
+            }
+            starts[index] = at;
             const uint3 g = voxel_coordinates(n, v);
             for (uint d = 1u; d < 19u; d++) {
                 const uint m = voxel_neighbor(g, d, v);

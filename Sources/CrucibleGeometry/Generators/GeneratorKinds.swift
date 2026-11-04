@@ -98,6 +98,12 @@ extension ShapeKinds {
             length("radius", 0.32, ru: ["радиус"], uk: ["радіус"], en: ["radius"]),
             length("width", 0.22, ru: ["ширина шины"], uk: ["ширина шини"], en: ["tyre width"]),
             length("shoulder", 0.05, ru: ["скругление шины"], uk: ["заокруглення шини"], en: ["shoulder radius"]),
+            ParameterSpec(
+                key: "contactPatch", domain: .number(dimension: .length, display: "mm", hard: 0...0.2, typical: 0...0.05),
+                defaultValue: .number(0.015),
+                names: [.ru: ["высота пятна контакта"], .uk: ["висота плями контакту"], .en: ["contact patch height"]],
+                doc: [.ru: "Площадка под шиной до этой высоты: закрывает клин между шиной и дорогой, где вращающаяся стенка иначе загоняет воздух в никуда; 0 — без площадки."],
+                group: "Размеры", level: .engineer),
         ])
 
     static let generators = [nacaWing, ahmedBody, carBody, wheel]

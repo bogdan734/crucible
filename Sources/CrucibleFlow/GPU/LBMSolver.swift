@@ -46,6 +46,9 @@ public final class LBMSolver: @unchecked Sendable {
     private var links: (any MTLBuffer)?
     /// Wall links in use; the walls of every solid cell next to fluid.
     public private(set) var linkCount = 0
+    /// Where each wall-adjacent cell's links start, and one past the last link.
+    private var starts: (any MTLBuffer)?
+    private var wallCells = 0
     private var bodiesWithLinks: [UInt8] = []
 
     public static func bytesPerCell(_ storage: Storage) -> Int { 19 * storage.bytesPerPopulation + 2 }
@@ -146,13 +149,22 @@ public final class LBMSolver: @unchecked Sendable {
         let buffer = found.isEmpty
             ? nil
             : context.device.makeBuffer(bytes: found, length: found.count * MemoryLayout<WallLink>.stride, options: .storageModeShared)
-        setLinks(buffer: buffer, count: found.count, bodies: Set(found.map(\.body)).sorted())
+        var firsts: [UInt32] = []
+        for k in found.indices where k == 0 || found[k].cell != found[k - 1].cell { firsts.append(UInt32(k)) }
+        firsts.append(UInt32(found.count))
+        setLinks(
+            buffer: buffer, count: found.count,
+            starts: context.device.makeBuffer(bytes: firsts, length: firsts.count * 4, options: .storageModeShared),
+            cells: firsts.count - 1, bodies: Set(found.map(\.body)).sorted())
     }
 
-    /// Links already on the GPU; `bodies` are the ones `forces()` reports, body 0 never.
-    func setLinks(buffer: (any MTLBuffer)?, count: Int, bodies: [UInt8]) {
+    /// Links already on the GPU, in cell order, with where each cell's links start (and one past the last);
+    /// `bodies` are the ones `forces()` reports, body 0 never.
+    func setLinks(buffer: (any MTLBuffer)?, count: Int, starts: (any MTLBuffer)?, cells: Int, bodies: [UInt8]) {
         links = buffer
         linkCount = count
+        self.starts = starts
+        wallCells = cells
         bodiesWithLinks = bodies.filter { $0 != 0 }
     }
 
@@ -207,12 +219,13 @@ public final class LBMSolver: @unchecked Sendable {
     }
 
     private func encodeWallPass(_ encoder: any MTLComputeCommandEncoder) {
-        var count = UInt32(linkCount)
+        var count = UInt32(wallCells)
         encoder.setBuffer(links, offset: 0, index: 6)
-        encoder.setBytes(&count, length: 4, index: 7)
+        encoder.setBuffer(starts, offset: 0, index: 7)
+        encoder.setBytes(&count, length: 4, index: 8)
         encoder.dispatchThreads(
-            MTLSize(width: linkCount, height: 1, depth: 1),
-            threadsPerThreadgroup: MTLSize(width: min(linkCount, 128), height: 1, depth: 1))
+            MTLSize(width: wallCells, height: 1, depth: 1),
+            threadsPerThreadgroup: MTLSize(width: min(wallCells, 128), height: 1, depth: 1))
     }
 
     public func step(_ count: Int = 1) {
