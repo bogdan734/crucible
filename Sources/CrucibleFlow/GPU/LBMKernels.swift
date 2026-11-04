@@ -8,6 +8,9 @@
 /// Solid cells are skipped. Walls are handled by a pass over wall links after each step: it writes the population
 /// a fluid cell will receive from the wall into the slot that cell reads next, interpolated by Bouzidi, Firdaouss and
 /// Lallemand (2001) from where the wall cuts the link. Left alone, Esoteric-Pull would return it two steps late.
+///
+/// Populations are stored and computed as f - w, density as rho - 1 (Lehmann's DDF shifting): the numbers stay
+/// small, so FP32 rounding no longer adds up to a drift of mass where the flow changes.
 enum LBMKernels {
     static let forceGroupSize = 128
     static let maxBodies = 16
@@ -69,19 +72,15 @@ enum LBMKernels {
         #ifdef FP16S
         typedef half fstore;
         inline float load_f(const device fstore* f, uint slot, uint cell, ulong N) {
-            return float(f[ulong(slot) * N + cell]) * 3.0517578125e-5f + W[slot];
+            return float(f[ulong(slot) * N + cell]) * 3.0517578125e-5f;
         }
         inline void store_f(device fstore* f, uint slot, uint cell, ulong N, float v) {
-            f[ulong(slot) * N + cell] = half((v - W[slot]) * 32768.0f);
+            f[ulong(slot) * N + cell] = half(v * 32768.0f);
         }
         #else
         typedef float fstore;
-        inline float load_f(const device fstore* f, uint slot, uint cell, ulong N) {
-            return f[ulong(slot) * N + cell] + W[slot];
-        }
-        inline void store_f(device fstore* f, uint slot, uint cell, ulong N, float v) {
-            f[ulong(slot) * N + cell] = v - W[slot];
-        }
+        inline float load_f(const device fstore* f, uint slot, uint cell, ulong N) { return f[ulong(slot) * N + cell]; }
+        inline void store_f(device fstore* f, uint slot, uint cell, ulong N, float v) { f[ulong(slot) * N + cell] = v; }
         #endif
 
         inline void neighbors(uint3 g, constant Params& p, thread uint* j) {
@@ -151,19 +150,21 @@ enum LBMKernels {
             return b.velocity.xyz + cross(b.angular.xyz, wall - b.center.xyz);
         }
 
-        inline void equilibrium(float rho, float3 u, thread float* feq) {
+        /// Equilibrium minus w, from rho - 1.
+        inline void equilibrium(float rho1, float3 u, thread float* feq) {
             const float uu = 1.5f * dot(u, u);
             for (uint i = 0u; i < 19u; i++) {
                 const float cu = 3.0f * (CX[i] * u.x + CY[i] * u.y + CZ[i] * u.z);
-                feq[i] = W[i] * rho * (1.0f + cu + 0.5f * cu * cu - uu);
+                feq[i] = W[i] * (rho1 + (1.0f + rho1) * (cu + 0.5f * cu * cu - uu));
             }
         }
 
-        inline void moments(thread const float* fh, thread float& rho, thread float3& momentum) {
-            rho = 0.0f;
+        /// rho - 1 and momentum of shifted populations (the weights carry density 1 and no momentum).
+        inline void moments(thread const float* fh, thread float& rho1, thread float3& momentum) {
+            rho1 = 0.0f;
             momentum = float3(0.0f);
             for (uint i = 0u; i < 19u; i++) {
-                rho += fh[i];
+                rho1 += fh[i];
                 momentum += fh[i] * float3(CX[i], CY[i], CZ[i]);
             }
         }
@@ -187,9 +188,9 @@ enum LBMKernels {
             return 1.0f / (tau + (0.8f - tau) * s * s);
         }
 
-        inline void collide(thread float* fh, float rho, float3 u, float omega, constant Params& p) {
+        inline void collide(thread float* fh, float rho1, float3 u, float omega, constant Params& p) {
             float feq[19];
-            equilibrium(rho, u, feq);
+            equilibrium(rho1, u, feq);
         #if defined(LES) || defined(REGULARIZED)
             // Second moment of the non-equilibrium part, with half the force's share (u F + F u) / 2 as in Guo's
             // velocity: without it the regularized collision drops (1 - omega) F / 2 of momentum every step.
@@ -208,7 +209,7 @@ enum LBMKernels {
         #ifdef LES
             const float q = pxx * pxx + pyy * pyy + pzz * pzz + 2.0f * (pxy * pxy + pxz * pxz + pyz * pyz);
             const float tau0 = 1.0f / omega;
-            omega = 2.0f / (tau0 + sqrt(tau0 * tau0 + p.smagorinsky * sqrt(q) / rho));
+            omega = 2.0f / (tau0 + sqrt(tau0 * tau0 + p.smagorinsky * sqrt(q) / (1.0f + rho1)));
         #endif
             float s[19];
             for (uint i = 0u; i < 19u; i++) {
@@ -277,21 +278,21 @@ enum LBMKernels {
         #ifdef PARABOLIC
                 const float h = float(p.ny) - 2.0f;
                 const float y = float(g.y) - 0.5f;
-                equilibrium(rhoIn, float3(4.0f * p.inflow.w * y * (h - y) / (h * h), 0.0f, 0.0f), fh);
+                equilibrium(rhoIn - 1.0f, float3(4.0f * p.inflow.w * y * (h - y) / (h * h), 0.0f, 0.0f), fh);
         #else
-                equilibrium(rhoIn, p.inflow.xyz, fh);
+                equilibrium(rhoIn - 1.0f, p.inflow.xyz, fh);
         #endif
             } else if (type == TYPE_OUTFLOW) {
                 // Pressure outlet: density 1, the velocity follows the last interior cell.
-                equilibrium(1.0f, lanes[previous + plane + slot].xyz, fh);
+                equilibrium(0.0f, lanes[previous + plane + slot].xyz, fh);
             } else {
-                float rho;
+                float rho1;
                 float3 momentum;
-                moments(fh, rho, momentum);
-                const float3 u = velocity(rho, momentum, p);
-                if (g.x == 1u) lanes[written + slot] = float4(u, rho);
-                if (g.x + 2u == p.nx) lanes[written + plane + slot] = float4(u, rho);
-                collide(fh, rho, u, base_omega(g.x, p), p);
+                moments(fh, rho1, momentum);
+                const float3 u = velocity(1.0f + rho1, momentum, p);
+                if (g.x == 1u) lanes[written + slot] = float4(u, 1.0f + rho1);
+                if (g.x + 2u == p.nx) lanes[written + plane + slot] = float4(u, 1.0f + rho1);
+                collide(fh, rho1, u, base_omega(g.x, p), p);
             }
             store_all(f, n, j, odd, N, fh);
         }
@@ -311,7 +312,7 @@ enum LBMKernels {
             uint j[19];
             neighbors(g, p, j);
             float fh[19];
-            equilibrium(rho, u, fh);
+            equilibrium(rho - 1.0f, u, fh);
             store_all(f, n, j, true, ulong(p.cells), fh);
         }
 
@@ -325,7 +326,7 @@ enum LBMKernels {
             uint j[19];
             neighbors(g, p, j);
             float feq[19];
-            equilibrium(1.0f, float3(0.0f), feq);
+            equilibrium(0.0f, float3(0.0f), feq);
             store_all(f, n, j, p.parity != 0u, ulong(p.cells), feq);
         }
 
@@ -348,10 +349,10 @@ enum LBMKernels {
             neighbors(c, p, j);
             float fh[19];
             load_all(f, n, j, p.parity != 0u, ulong(p.cells), fh);
-            float rho;
+            float rho1;
             float3 momentum;
-            moments(fh, rho, momentum);
-            out[index] = float4(velocity(rho, momentum, p), rho);
+            moments(fh, rho1, momentum);
+            out[index] = float4(velocity(1.0f + rho1, momentum, p), 1.0f + rho1);
         }
 
         #ifdef WALL_MODEL
@@ -385,7 +386,7 @@ enum LBMKernels {
         inline float3 wall_slip(const device fstore* f, uint n, thread const uint* j, bool odd, ulong N, float4 wall,
                                 const device WallLink* links, uint first, uint last, constant Body* bodies,
                                 float omegaCell, constant Params& p) {
-            float rho = 0.0f;
+            float rho = 1.0f;
             float3 momentum = float3(0.0f);
             for (uint e = 0u; e < 19u; e++) {
                 const float fe = load_slot(f, slot_out(n, j, e, !odd), N);
@@ -519,9 +520,10 @@ enum LBMKernels {
                 const float back = load_slot(f, slot_in(link.cell, j, OPPOSITE[d], odd), N);
                 const float3 e = float3(CX[d], CY[d], CZ[d]);
                 const float3 uw = link_wall_velocity(link, bodies, p);
-                // Against the fluid at rest (2 w per link): on a closed body that part sums to zero, but where
-                // bodies touch, faces with no fluid would leave the whole reference pressure 1/3 unbalanced.
-                force = e * (out + back - 2.0f * W[d]) - uw * (out - back);
+                // Against the fluid at rest, which the shifted populations already are: on a closed body the
+                // rest part sums to zero, but where bodies touch, faces with no fluid would leave the whole reference
+                // pressure 1/3 unbalanced.
+                force = e * (out + back) - uw * (out - back);
                 torque = cross(float3(c) + float(link.q) * e - bodies[id].center.xyz, force);
             }
             forces[l] = float4(force, float(id));

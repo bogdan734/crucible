@@ -62,6 +62,22 @@ func makeSolver(_ grid: GridSize, _ storage: Storage = .fp32, _ settings: FlowSe
         #expect(difference.rho < 2e-3 && difference.u < 2e-3, "\(difference)")
     }
 
+    /// A plug flow starting over two walls in FP32: with populations held as f - w the mass moves by rounding only
+    /// (before, rounding of the equilibrium near 1/3 and 1/18 added up to 5.6e-5 in 2000 steps).
+    @Test func massKeptOverWalls() throws {
+        let grid = GridSize(nx: 16, ny: 18, nz: 8)
+        let solver = try makeSolver(grid, .fp32, FlowSettings(tau: 0.500_01, collision: .trt))
+        try solver.setCells { p in p.y == 0 || p.y == grid.ny - 1 ? (.solid, 1) : (.fluid, 0) }
+        solver.initialize(field: Array(repeating: SIMD4(1, 0.05, 0, 0), count: grid.cells))
+        func mass() -> Double {
+            let snapshot = solver.snapshot()
+            return snapshot.rho.filter { $0 > 0 }.map(Double.init).reduce(0, +)
+        }
+        let before = mass()
+        solver.step(2000)
+        #expect(abs(mass() / before - 1) < 1e-6, "mass drifts by \(mass() / before - 1)")
+    }
+
     @Test func bytesPerCellAndBudget() throws {
         #expect(LBMSolver.bytesPerCell(.fp16s) == 40)
         #expect(LBMSolver.bytesPerCell(.fp32) == 78)
