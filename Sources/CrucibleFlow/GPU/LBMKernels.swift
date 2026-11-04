@@ -404,12 +404,13 @@ enum LBMKernels {
         inline float3 wall_slip(const device fstore* f, uint n, thread const uint* j, bool odd, ulong N, float4 wall,
                                 const device WallLink* links, uint first, uint last, constant Body* bodies,
                                 float omegaCell, constant Params& p) {
+            float fe[19];
             float rho = 1.0f;
             float3 momentum = float3(0.0f);
             for (uint e = 0u; e < 19u; e++) {
-                const float fe = load_slot(f, slot_out(n, j, e, !odd), N);
-                rho += fe;
-                momentum += fe * float3(CX[e], CY[e], CZ[e]);
+                fe[e] = load_slot(f, slot_out(n, j, e, !odd), N);
+                rho += fe[e];
+                momentum += fe[e] * float3(CX[e], CY[e], CZ[e]);
             }
         #ifdef FORCE
             // After the collision the force has added all of F; the velocity of the step counts half of it.
@@ -428,13 +429,26 @@ enum LBMKernels {
             const float y = wall.w;
             const float utau = speed / spalding_uplus(y * speed / p.nu);
             const float stress = utau * utau;
-            const float nuCell = (1.0f / omegaCell - 0.5f) / 3.0f;
         #ifdef LES
-            // p.smagorinsky is 18 sqrt(2) C_s^2.
-            const float cs2 = p.smagorinsky / 25.455844f;
-            const float gradient = 2.0f * stress / (nuCell + sqrt(nuCell * nuCell + 4.0f * cs2 * stress));
+            // The viscosity the cell collided with this step, turbulence model included: after the collision the
+            // stress is (1 - 1/tau) of the one Smagorinsky saw, and tau solves Smagorinsky's quadratic, so
+            // (tau - tau0)(1 - tau) = C |Pi*| / (4 rho). With the gradient of a steady shear instead, the cell's
+            // resolved turbulence carried extra stress and the channel ran 36 % slow.
+            float feq[19];
+            equilibrium(rho - 1.0f, momentum / rho, feq);
+            float pxx = 0.0f, pyy = 0.0f, pzz = 0.0f, pxy = 0.0f, pxz = 0.0f, pyz = 0.0f;
+            for (uint e = 1u; e < 19u; e++) {
+                const float d = fe[e] - feq[e];
+                pxx += CX[e] * CX[e] * d; pyy += CY[e] * CY[e] * d; pzz += CZ[e] * CZ[e] * d;
+                pxy += CX[e] * CY[e] * d; pxz += CX[e] * CZ[e] * d; pyz += CY[e] * CZ[e] * d;
+            }
+            const float after = sqrt(pxx * pxx + pyy * pyy + pzz * pzz + 2.0f * (pxy * pxy + pxz * pxz + pyz * pyz));
+            const float tau0 = 1.0f / omegaCell;
+            const float k = p.smagorinsky * after / (4.0f * rho);
+            const float tau = 0.5f * (1.0f + tau0 - sqrt(max((1.0f - tau0) * (1.0f - tau0) - 4.0f * k, 0.0f)));
+            const float gradient = stress / ((tau - 0.5f) / 3.0f);
         #else
-            const float gradient = stress / nuCell;
+            const float gradient = stress / ((1.0f / omegaCell - 0.5f) / 3.0f);
         #endif
             // Cells a whole cell or more from the wall reach it through one to three slanted links only (at the
             // rounded corners of a body); sliding there pushed the air along the difference of those links with
