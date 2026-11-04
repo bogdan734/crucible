@@ -6,6 +6,8 @@ let package = Package(
     platforms: [.macOS(.v26)],
     targets: [
         .target(name: "CrucibleCore"),
+        .target(name: "CrucibleGPU"),
         .testTarget(name: "CrucibleCoreTests", dependencies: ["CrucibleCore"]),
+        .testTarget(name: "CrucibleGPUTests", dependencies: ["CrucibleGPU"]),
     ]
 )
