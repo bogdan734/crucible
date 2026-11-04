@@ -211,9 +211,10 @@
 - NACA 0012: квази-2D (размах 4 ячейки, периодика), Cl при α = 0, 2, 4, 6, 8° против Ladson (80 grit, Re 6 млн).
 - Тело Ахмеда 25° и 35° при 60 м/с: Cd кузова без стоек во всех режимах; таблица погрешностей — в этот файл.
 
-**T2b.5 Живая труба.** `Sources/CrucibleFlow/Tunnel/LiveTunnel.swift` (`actor`), `Sources/CrucibleUI/LiveFlowModel.swift`.
+**T2b.5 Живая труба и поток по ходу прогона.** `Sources/CrucibleFlow/Tunnel/LiveTunnel.swift` (`actor`), `Sources/CrucibleUI/LiveFlowModel.swift`; правки `TunnelSimulation`, `FlowRunModel`.
+- Владелец, 04.11: продувку видно в реальном времени, а не только итог. Любой прогон (взгляд … эталон) отдаёт снимок поля примерно два раза в секунду: срез, линии тока и Cd(t) меняются на глазах.
 - Режим look идёт постоянно; правка формы → перевокселизация и дозаполнение без перезапуска; Cd скользящим окном с пометкой «устанавливается / установилось»; переключатель «Живой поток».
-- `LiveTunnelTests`: `editKeepsRunning` · `cdSettlesOnSphere` · `stopReleasesGPU`.
+- `LiveTunnelTests`: `editKeepsRunning` · `cdSettlesOnSphere` · `stopReleasesGPU`; `TunnelTests/runStreamsFrames` (кадры приходят до конца прогона, последний совпадает с итогом).
 
 **T2b.6 История и A/B.** `Sources/CrucibleCore/Run/{RunRecord,RunHistory}.swift`; `Sources/CrucibleUI/History/{HistoryPanel,CompareModel,CompareView}.swift`; `ProjectPackage` пишет `runs/<id>.json`.
 - Прогон хранит результат, отпечаток и копию модели, подпись; два прогона → таблица A, B, Δ, список изменённых параметров, кривые Cd(t) вместе.
