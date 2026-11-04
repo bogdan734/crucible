@@ -5,3 +5,8 @@ set -eu
 cd "$(dirname "$0")/.."
 swift build
 swift test
+# The CLI writes a project the app can open.
+tmp="$(mktemp -d)"
+swift run --skip-build crucible new "$tmp/check.crucible" >/dev/null
+test -f "$tmp/check.crucible/model.json" && test -f "$tmp/check.crucible/journal.jsonl"
+rm -rf "$tmp"

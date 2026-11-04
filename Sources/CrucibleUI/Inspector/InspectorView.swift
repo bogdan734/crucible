@@ -54,22 +54,22 @@ private struct ParameterRowView: View {
         .padding(.vertical, 2)
         .background(isHighlighted ? Color.accentColor.opacity(0.18) : .clear, in: .rect(cornerRadius: 6))
         .help(row.doc ?? "")
-        .onAppear { text = row.valueText }
-        .onChange(of: row.valueText) { text = row.valueText }
+        .onAppear { text = row.editText }
+        .onChange(of: row.editText) { text = row.editText }
     }
 
     @ViewBuilder private var control: some View {
         switch row.control {
         case .text(let unit):
-            LabeledContent(row.title) {
-                HStack(spacing: 4) {
-                    TextField(row.title, text: $text)
-                        .textFieldStyle(.roundedBorder)
-                        .multilineTextAlignment(.trailing)
-                        .frame(width: 110)
-                        .onSubmit { report(model.commit(text, row: row)) }
-                    if !unit.isEmpty { Text(unit).foregroundStyle(.secondary).frame(minWidth: 34, alignment: .leading) }
-                }
+            HStack(spacing: 6) {
+                Text(row.title).frame(maxWidth: .infinity, alignment: .leading)
+                TextField("", text: $text)
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 88)
+                    .onSubmit { report(model.commit(text, row: row)) }
+                Text(unit).foregroundStyle(.secondary).frame(width: 40, alignment: .leading)
             }
         case .choice(let options, let selected):
             Picker(row.title, selection: Binding(get: { selected }, set: { report(model.set(.choice($0), row: row)) })) {
@@ -88,7 +88,7 @@ private struct ParameterRowView: View {
         case .rejected(let reason):
             message = reason
             messageIsError = true
-            text = row.valueText
+            text = row.editText
         }
     }
 }

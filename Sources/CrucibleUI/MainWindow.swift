@@ -29,6 +29,7 @@ public struct MainWindow: View {
             CommandPaletteView(model: PaletteModel(store: store), selection: selection, onPick: pick)
         }
         .onChange(of: undoManager, initial: true) { store.undoManager = undoManager }
+        .onAppear { selection = selection ?? ComponentTree.nodes(graph: store.graph).first?.id }
         .onDeleteCommand(perform: removeSelection)
         .frame(minWidth: 960, minHeight: 600)
     }

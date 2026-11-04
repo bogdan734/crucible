@@ -22,7 +22,10 @@ public final class InspectorModel {
         public let title: String
         public let group: String
         public let level: Level
+        /// The value with its unit, for reading.
         public let valueText: String
+        /// The value without its unit, for the text field.
+        public let editText: String
         public let control: Control
         public let hint: String?
         public let doc: String?
@@ -52,6 +55,7 @@ public final class InspectorModel {
             return Row(
                 component: id, key: parameter.key, title: presenter.title(of: parameter), group: parameter.group,
                 level: parameter.level, valueText: presenter.text(value, in: parameter.domain),
+                editText: presenter.editText(value, in: parameter.domain),
                 control: control(for: parameter.domain, value: value), hint: hint(for: parameter.domain),
                 doc: parameter.doc[lang] ?? parameter.doc[.ru])
         }

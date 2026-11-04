@@ -115,6 +115,15 @@
 
 Цель: пустое, но настоящее приложение. Ворота: `scripts/check` зелёный; `.app` создаёт, сохраняет и открывает проект; правка «2 бар» в инспекторе проходит и отменяется.
 
+**Статус: готово 04.11.** 101 тест, `scripts/check` зелёный, `scripts/bundle` собирает `.build/Crucible.app`; приложение открывает проект, рисует сцену на Metal и показывает инспектор (снимок окна есть). Не проверено руками в самом приложении: ввод в поле и ⌘S (у меня нет доступа к управлению окном); логику держат `InspectorModelTests`, `ProjectStoreTests`, `ProjectPackageTests`. Отличия от контрактов ниже:
+- T0.2: `StringID` — общий протокол `ParamKey` и `ComponentID` (JSON-строка и ключ объекта); `ParamDomain.check` → `ValueCheck`, `choiceID(for:)`; реестр проверяет и единицу показа.
+- T0.3: добавлены `ModelGraph.value(of:key:registry:)`, `freshID(prefix:)`, `converting(_:toKind:registry:)`; `add` и `replace` заполняют значения по умолчанию; `replace` держит id и родителя (`replacementMismatch`); `Warning { component, key, typical }`.
+- T0.4: `ProjectStore.undoManager` связывает хранилище с отменой окна; отмену вызывает менеджер, не `undo()`.
+- T0.6: транслитерация отложена до первой реальной нужды.
+- T0.7: `GPUContext.library(source:)` открыт; `defaultBudget(cap:headroom:)`.
+- T0.8: `ProjectDocument` лежит в `CrucibleUI` и создаётся с любого потока (SwiftUI зовёт `newDocument` с фоновой очереди и падал на `assumeIsolated`), `store` строится лениво на главном потоке; `InspectorModel.Row` получил `editText`, `Control.choice(_, selected:)`; `ViewportRenderer.snapshot` рисует вне экрана для тестов и будущего экспорта кадра.
+- T0.9: CLI умеет `version` и `new <путь>`; запуск без документа показывает системную панель «Открыть».
+
 **T0.1 Каркас и единицы.** `Package.swift`, `scripts/check` (`swift build && swift test`), `.gitignore`, `README.md`, `Sources/CrucibleCore/Units/{Dimension,Quantity,UnitCatalog,UnitParser,UnitFormatter}.swift`. 
 - `struct Dimension: Hashable, Codable, Sendable`: 7 показателей СИ, `*`, `/`, константы `.length`, `.pressure`, `.power`, `.angularVelocity`, …
 - `struct Quantity: Hashable, Codable, Sendable { var si: Double; var dimension: Dimension }`; `struct UnitSymbol: Hashable, Codable, Sendable { let id: String }`

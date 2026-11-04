@@ -10,7 +10,7 @@ let package = Package(
         .target(name: "CrucibleFlow", dependencies: ["CrucibleCore"]),
         .target(name: "CrucibleUI", dependencies: ["CrucibleCore", "CrucibleGPU", "CrucibleFlow"]),
         .executableTarget(name: "CrucibleApp", dependencies: ["CrucibleUI", "CrucibleFlow", "CrucibleCore"]),
-        .executableTarget(name: "crucible", dependencies: ["CrucibleCore"]),
+        .executableTarget(name: "crucible", dependencies: ["CrucibleCore", "CrucibleFlow"]),
         .testTarget(name: "CrucibleCoreTests", dependencies: ["CrucibleCore"]),
         .testTarget(name: "CrucibleGPUTests", dependencies: ["CrucibleGPU"]),
         .testTarget(name: "CrucibleUITests", dependencies: ["CrucibleUI", "CrucibleFlow", "CrucibleCore"]),

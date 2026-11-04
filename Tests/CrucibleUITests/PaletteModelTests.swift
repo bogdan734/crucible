@@ -12,7 +12,7 @@ import Testing
     @Test func findsAParameterByItsRussianName() {
         let first = palette().results(for: "скорость", selection: nil).first
         #expect(first?.component == "tunnel" && first?.key == "speed")
-        #expect(first?.title == "скорость потока" && first?.subtitle == "Труба" && first?.valueText == "108 км/ч")
+        #expect(first?.title == "Скорость потока" && first?.subtitle == "Труба" && first?.valueText == "108 км/ч")
     }
 
     @Test func prefersTheSelectedComponent() {

@@ -7,14 +7,21 @@ struct ParameterPresenter: Sendable {
     var formatter: UnitFormatter { UnitFormatter(lang: lang) }
 
     func title(of parameter: ParameterSpec) -> String {
-        parameter.names[lang]?.first ?? parameter.names[.en]?.first ?? parameter.key.raw
+        capitalized(parameter.names[lang]?.first ?? parameter.names[.en]?.first ?? parameter.key.raw)
     }
 
     func title(of spec: ComponentSpec) -> String { spec.names[lang] ?? spec.names[.en] ?? spec.kind }
 
     func title(of option: ChoiceOption) -> String {
-        let name = option.names[lang]?.first ?? option.names[.en]?.first ?? option.id
-        return name.prefix(1).uppercased() + name.dropFirst()
+        capitalized(option.names[lang]?.first ?? option.names[.en]?.first ?? option.id)
+    }
+
+    private func capitalized(_ text: String) -> String { text.prefix(1).uppercased() + text.dropFirst() }
+
+    /// What goes into the text field: the number without its unit, which is shown next to the field.
+    func editText(_ value: ParamValue, in domain: ParamDomain) -> String {
+        guard case let (.number(v), .number(dimension, display, _, _)) = (value, domain) else { return text(value, in: domain) }
+        return formatter.value(Quantity(si: v, dimension: dimension), in: display, digits: 4)
     }
 
     func text(_ value: ParamValue, in domain: ParamDomain) -> String {

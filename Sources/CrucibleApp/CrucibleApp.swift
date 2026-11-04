@@ -4,8 +4,9 @@ import SwiftUI
 @main
 struct CrucibleApp: App {
     var body: some Scene {
-        DocumentGroup(newDocument: { MainActor.assumeIsolated { ProjectDocument() } }) { file in
+        DocumentGroup(newDocument: { ProjectDocument() }) { file in
             MainWindow(store: file.document.store)
         }
+        .defaultSize(width: 1360, height: 840)
     }
 }

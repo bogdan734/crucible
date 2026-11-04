@@ -25,6 +25,16 @@ import Testing
         #expect(try row(model, "body1", "shape").valueText == "Сфера")
     }
 
+    @Test func textFieldGetsTheNumberWithoutItsUnit() throws {
+        let model = model()
+        #expect(try row(model, "tunnel", "speed").editText == "108")
+        #expect(try row(model, "tunnel", "temperature").editText == "15")
+        #expect(try row(model, "tunnel", "pressure").editText == "101,3")
+        #expect(try row(model, "body1", "sizeX").editText == "1")
+        #expect(try row(model, "body1", "shape").editText == "Сфера")
+        #expect(try row(model, "tunnel", "speed").title == "Скорость потока")
+    }
+
     @Test func rowCarriesControlAndHint() throws {
         let speed = try row(model(), "tunnel", "speed")
         #expect(speed.control == .text(unit: "км/ч"))
