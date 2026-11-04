@@ -1,4 +1,5 @@
 import CrucibleCore
+import CrucibleGeometry
 
 /// What the viewport draws, read from the model.
 public struct ViewportScene: Equatable, Sendable {
@@ -15,8 +16,15 @@ public struct ViewportScene: Equatable, Sendable {
     }
 
     public let bodies: [Body]
+    /// Every shape body of the model, compiled for ray marching.
+    public let shapes: ShapeProgram?
+    public let selection: ComponentID?
 
-    public init(bodies: [Body] = []) { self.bodies = bodies }
+    public init(bodies: [Body] = [], shapes: ShapeProgram? = nil, selection: ComponentID? = nil) {
+        self.bodies = bodies
+        self.shapes = shapes
+        self.selection = selection
+    }
 
     public init(graph: ModelGraph, registry: ComponentRegistry, selection: ComponentID?) {
         func number(_ id: ComponentID, _ key: ParamKey) -> Float? {
@@ -33,5 +41,11 @@ public struct ViewportScene: Equatable, Sendable {
             else { return nil }
             return Body(id: component.id, shape: shape, center: [x, y, z], size: [sx, sy, sz], isSelected: component.id == selection)
         }
+        do {
+            shapes = try ShapeCompiler.compile(graph, bodies: ShapeCompiler.roots(in: graph), registry: registry)
+        } catch {
+            preconditionFailure("shapes of a valid model failed to compile: \(error)")
+        }
+        self.selection = selection
     }
 }

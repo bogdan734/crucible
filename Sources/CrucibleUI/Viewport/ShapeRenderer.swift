@@ -1,0 +1,143 @@
+import CrucibleCore
+import CrucibleGPU
+import CrucibleGeometry
+import MetalKit
+import simd
+
+/// Draws the shapes of a `ShapeProgram` by marching rays through their distance field, and finds the node under a
+/// pixel. A new program with the same source only uploads its numbers; the pipelines stay.
+@MainActor
+final class ShapeRenderer {
+    private struct Uniforms {
+        var viewProjection: simd_float4x4
+        var inverseViewProjection: simd_float4x4
+        var camera: SIMD4<Float>
+        var light: SIMD4<Float>
+        var boundsMin: SIMD4<Float>
+        var boundsMax: SIMD4<Float>
+        var view: SIMD4<Float>
+        var selected: Int32
+        var pad0: Int32 = 0
+        var pad1: Int32 = 0
+        var pad2: Int32 = 0
+    }
+
+    private struct PickRay {
+        var origin: SIMD4<Float>
+        var direction: SIMD4<Float>
+        var boundsMin: SIMD4<Float>
+        var boundsMax: SIMD4<Float>
+        var leafCount: UInt32
+        var pad0: UInt32 = 0
+        var pad1: UInt32 = 0
+        var pad2: UInt32 = 0
+    }
+
+    /// Towards the key light: high, from the front left.
+    static let lightDirection = simd_normalize(SIMD3<Float>(0.45, -0.55, 0.75))
+
+    private let context: GPUContext
+    private let colorFormat: MTLPixelFormat
+    private let depthFormat: MTLPixelFormat
+    private let sampleCount: Int
+    private(set) var program: ShapeProgram?
+    private var source: String?
+    private var drawPipeline: (any MTLRenderPipelineState)?
+    private var pickPipeline: (any MTLComputePipelineState)?
+    private var parameters: (any MTLBuffer)?
+    private var leaves: (any MTLBuffer)?
+
+    init(context: GPUContext, colorFormat: MTLPixelFormat, depthFormat: MTLPixelFormat, sampleCount: Int) {
+        self.context = context
+        self.colorFormat = colorFormat
+        self.depthFormat = depthFormat
+        self.sampleCount = sampleCount
+    }
+
+    func update(_ program: ShapeProgram?) throws {
+        guard let program, !program.bodies.isEmpty else {
+            self.program = nil
+            return
+        }
+        if program.source != source {
+            let full = program.source + ShapeRenderMSL.source
+            let library = try context.library(source: full)
+            let descriptor = MTLRenderPipelineDescriptor()
+            descriptor.vertexFunction = library.makeFunction(name: "shape_vertex")
+            descriptor.fragmentFunction = library.makeFunction(name: "shape_fragment")
+            let color = descriptor.colorAttachments[0]!
+            color.pixelFormat = colorFormat
+            color.isBlendingEnabled = true
+            color.sourceRGBBlendFactor = .sourceAlpha
+            color.destinationRGBBlendFactor = .oneMinusSourceAlpha
+            color.sourceAlphaBlendFactor = .one
+            color.destinationAlphaBlendFactor = .oneMinusSourceAlpha
+            descriptor.depthAttachmentPixelFormat = depthFormat
+            descriptor.rasterSampleCount = sampleCount
+            drawPipeline = try context.device.makeRenderPipelineState(descriptor: descriptor)
+            pickPipeline = try context.pipeline("pick_shape", source: full)
+            source = program.source
+        }
+        parameters = try buffer(program.parameters.isEmpty ? [0] : program.parameters)
+        leaves = try buffer(program.leaves.isEmpty ? [0] : program.leaves.map(UInt32.init))
+        self.program = program
+    }
+
+    /// `size` is the target in pixels.
+    func encode(_ encoder: any MTLRenderCommandEncoder, camera: OrbitCamera, size: SIMD2<Float>, selected: ComponentID?) {
+        guard let program, let drawPipeline, let parameters else { return }
+        let viewProjection = camera.projection(aspect: size.x / Swift.max(size.y, 1)) * camera.viewMatrix()
+        let bounds = Self.marchBounds(program)
+        let pixelAngle = 2 * tan(camera.fieldOfView / 2) / Swift.max(size.y, 1)
+        var uniforms = Uniforms(
+            viewProjection: viewProjection, inverseViewProjection: viewProjection.inverse, camera: SIMD4(camera.position, 1),
+            light: SIMD4(Self.lightDirection, 0), boundsMin: SIMD4(bounds.min, 0), boundsMax: SIMD4(bounds.max, 0),
+            view: [pixelAngle, 0, 0, 0], selected: selected.flatMap { program.nodes.firstIndex(of: $0) }.map(Int32.init) ?? -1)
+        encoder.setRenderPipelineState(drawPipeline)
+        encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
+        encoder.setFragmentBuffer(parameters, offset: 0, index: 1)
+        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+    }
+
+    /// The node under a point of the view given in normalized device coordinates (−1…1, y up); nil over empty space.
+    func pick(ndc: SIMD2<Float>, camera: OrbitCamera, aspect: Float) -> ComponentID? {
+        guard let program, let pickPipeline, let parameters, let leaves else { return nil }
+        let inverse = (camera.projection(aspect: aspect) * camera.viewMatrix()).inverse
+        let near = inverse * SIMD4<Float>(ndc.x, ndc.y, 0, 1)
+        let far = inverse * SIMD4<Float>(ndc.x, ndc.y, 1, 1)
+        let direction = simd_normalize(SIMD3(far.x, far.y, far.z) / far.w - SIMD3(near.x, near.y, near.z) / near.w)
+        let bounds = Self.marchBounds(program)
+        var ray = PickRay(
+            origin: SIMD4(camera.position, 1), direction: SIMD4(direction, 0), boundsMin: SIMD4(bounds.min, 0),
+            boundsMax: SIMD4(bounds.max, 0), leafCount: UInt32(program.leaves.count))
+        guard let output = context.device.makeBuffer(length: 16, options: .storageModeShared),
+            let commands = context.queue.makeCommandBuffer(), let encoder = commands.makeComputeCommandEncoder()
+        else { return nil }
+        encoder.setComputePipelineState(pickPipeline)
+        encoder.setBytes(&ray, length: MemoryLayout<PickRay>.stride, index: 0)
+        encoder.setBuffer(parameters, offset: 0, index: 1)
+        encoder.setBuffer(leaves, offset: 0, index: 2)
+        encoder.setBuffer(output, offset: 0, index: 3)
+        encoder.dispatchThreads(MTLSize(width: 1, height: 1, depth: 1), threadsPerThreadgroup: MTLSize(width: 1, height: 1, depth: 1))
+        encoder.endEncoding()
+        commands.commit()
+        commands.waitUntilCompleted()
+        let hit = output.contents().load(as: SIMD4<Float>.self)
+        guard hit.x > 0.5, hit.z >= 0 else { return nil }
+        return program.nodes[Int(hit.z)]
+    }
+
+    /// The box rays march through: the shapes' bounds with a margin for rounding of floats.
+    private static func marchBounds(_ program: ShapeProgram) -> (min: SIMD3<Float>, max: SIMD3<Float>) {
+        let bounds = program.bounds
+        let box = bounds.expanded(by: 0.01 * Swift.max(simd_length(bounds.size), 1e-3))
+        return (SIMD3<Float>(box.min), SIMD3<Float>(box.max))
+    }
+
+    private func buffer<T>(_ values: [T]) throws -> any MTLBuffer {
+        guard let buffer = context.device.makeBuffer(
+            bytes: values, length: values.count * MemoryLayout<T>.stride, options: .storageModeShared)
+        else { throw GPUError.compilation("cannot allocate a shape buffer") }
+        return buffer
+    }
+}

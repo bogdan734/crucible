@@ -1,4 +1,5 @@
 import AppKit
+import CrucibleCore
 import CrucibleGPU
 import MetalKit
 import SwiftUI
@@ -7,10 +8,13 @@ import SwiftUI
 public struct ViewportView: NSViewRepresentable {
     public let scene: ViewportScene
     public let overlay: FlowOverlay?
+    /// A click picks the shape node under the pointer, or nil over empty space.
+    public let onSelect: (ComponentID?) -> Void
 
-    public init(scene: ViewportScene, overlay: FlowOverlay? = nil) {
+    public init(scene: ViewportScene, overlay: FlowOverlay? = nil, onSelect: @escaping (ComponentID?) -> Void = { _ in }) {
         self.scene = scene
         self.overlay = overlay
+        self.onSelect = onSelect
     }
 
     public func makeCoordinator() -> Coordinator { Coordinator() }
@@ -33,17 +37,26 @@ public struct ViewportView: NSViewRepresentable {
             renderer?.camera.zoom(factor: factor)
             view?.needsDisplay = true
         }
+        let coordinator = context.coordinator
+        view.onClick = { [weak renderer, weak view] ndc in
+            guard let renderer, let view else { return }
+            let size = view.bounds.size
+            coordinator.onSelect(renderer.pick(ndc: ndc, aspect: Float(size.width / max(size.height, 1))))
+        }
+        coordinator.onSelect = onSelect
         return view
     }
 
     public func updateNSView(_ view: MTKView, context: Context) {
         context.coordinator.renderer?.scene = scene
         context.coordinator.renderer?.overlay = overlay
+        context.coordinator.onSelect = onSelect
         view.needsDisplay = true
     }
 
     @MainActor public final class Coordinator {
         fileprivate var renderer: ViewportRenderer?
+        fileprivate var onSelect: (ComponentID?) -> Void = { _ in }
     }
 }
 
@@ -53,10 +66,23 @@ final class ViewportMTKView: MTKView {
     /// Pointer movement as a fraction of the view height.
     var onPan: (@MainActor (Float, Float) -> Void)?
     var onZoom: (@MainActor (Float) -> Void)?
+    /// A press and release without dragging, at normalized device coordinates.
+    var onClick: (@MainActor (SIMD2<Float>) -> Void)?
+
+    private var dragged: Float = 0
 
     override var acceptsFirstResponder: Bool { true }
 
+    override func mouseDown(with event: NSEvent) { dragged = 0 }
+
+    override func mouseUp(with event: NSEvent) {
+        guard dragged < 3, bounds.width > 0, bounds.height > 0 else { return }
+        let point = convert(event.locationInWindow, from: nil)
+        onClick?([Float(2 * point.x / bounds.width - 1), Float(2 * point.y / bounds.height - 1)])
+    }
+
     override func mouseDragged(with event: NSEvent) {
+        dragged += abs(Float(event.deltaX)) + abs(Float(event.deltaY))
         onOrbit?(Float(event.deltaX), Float(event.deltaY))
     }
 

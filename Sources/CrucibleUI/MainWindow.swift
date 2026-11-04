@@ -20,7 +20,9 @@ public struct MainWindow: View {
             ComponentTreeView(nodes: ComponentTree.nodes(graph: store.graph), selection: $selection)
                 .navigationSplitViewColumnWidth(min: 180, ideal: 220, max: 320)
         } detail: {
-            ViewportView(scene: ViewportScene(graph: store.graph, registry: store.registry, selection: selection), overlay: flow.overlay)
+            ViewportView(
+                scene: ViewportScene(graph: store.graph, registry: store.registry, selection: selection), overlay: flow.overlay,
+                onSelect: { selection = $0 })
                 .overlay(alignment: .topLeading) { FlowHUD(flow: flow) }
                 .inspector(isPresented: .constant(true)) {
                     InspectorView(model: InspectorModel(store: store), component: selection, level: level, highlight: highlight)

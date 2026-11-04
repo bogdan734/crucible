@@ -1,3 +1,4 @@
+import CrucibleCore
 import CrucibleGPU
 import MetalKit
 import simd
@@ -59,8 +60,13 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
     private static let sampleCount = 4
     private static let clearColor = MTLClearColor(red: 0.055, green: 0.063, blue: 0.078, alpha: 1)
 
-    var scene = ViewportScene()
+    var scene = ViewportScene() {
+        didSet {
+            do { try shapes.update(scene.shapes) } catch { assertionFailure("the shape shader failed: \(error)") }
+        }
+    }
     var camera = OrbitCamera.initial
+    private let shapes: ShapeRenderer
     /// Flow results drawn with the bodies; GPU copies are rebuilt only when a new overlay arrives.
     var overlay: FlowOverlay? {
         didSet { if overlay?.id != oldValue?.id { uploadOverlay() } }
@@ -95,6 +101,9 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
         linePipeline = try pipeline("line_vertex", "line_fragment")
         slicePipeline = try pipeline("slice_vertex", "slice_fragment")
 
+        shapes = ShapeRenderer(
+            context: context, colorFormat: Self.colorFormat, depthFormat: Self.depthFormat, sampleCount: Self.sampleCount)
+
         let depth = MTLDepthStencilDescriptor()
         depth.depthCompareFunction = .lessEqual
         depth.isDepthWriteEnabled = true
@@ -126,6 +135,9 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
         view.delegate = self
     }
 
+    /// The shape node under a point of a view of the given aspect, in normalized device coordinates.
+    func pick(ndc: SIMD2<Float>, aspect: Float) -> ComponentID? { shapes.pick(ndc: ndc, camera: camera, aspect: aspect) }
+
     nonisolated func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
         MainActor.assumeIsolated { view.needsDisplay = true }
     }
@@ -139,7 +151,7 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
             let commands = context.queue.makeCommandBuffer(),
             let encoder = commands.makeRenderCommandEncoder(descriptor: descriptor)
         else { return }
-        drawScene(into: encoder, aspect: Float(view.drawableSize.width / max(view.drawableSize.height, 1)))
+        drawScene(into: encoder, size: [Float(view.drawableSize.width), Float(view.drawableSize.height)])
         commands.present(drawable)
         commands.commit()
     }
@@ -174,7 +186,7 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
         pass.depthAttachment.clearDepth = 1
         pass.depthAttachment.storeAction = .dontCare
         guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return nil }
-        drawScene(into: encoder, aspect: Float(width) / Float(height))
+        drawScene(into: encoder, size: [Float(width), Float(height)])
         commands.commit()
         commands.waitUntilCompleted()
 
@@ -184,13 +196,16 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
     }
 
     /// Draws everything and ends the encoder.
-    private func drawScene(into encoder: any MTLRenderCommandEncoder, aspect: Float) {
+    private func drawScene(into encoder: any MTLRenderCommandEncoder, size: SIMD2<Float>) {
+        let aspect = size.x / max(size.y, 1)
         var uniforms = SceneUniforms(
             viewProjection: camera.projection(aspect: aspect) * camera.viewMatrix(),
             lightDirection: simd_normalize(SIMD3<Float>(0.4, -0.5, 0.8)), ambient: 0.35)
         let uniformsLength = MemoryLayout<SceneUniforms>.stride
 
         encoder.setDepthStencilState(depthState)
+        // Shapes first: they write depth, so the grid and the flow are hidden where they should be.
+        shapes.encode(encoder, camera: camera, size: size, selected: scene.selection)
         encoder.setRenderPipelineState(linePipeline)
         encoder.setVertexBuffer(lines, offset: 0, index: 0)
         encoder.setVertexBytes(&uniforms, length: uniformsLength, index: 1)

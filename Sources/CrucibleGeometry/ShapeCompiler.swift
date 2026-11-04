@@ -29,6 +29,15 @@ public enum ShapeCompiler {
             bodies: shapeBodies, nodes: builder.nodes, leaves: builder.leaves)
     }
 
+    /// Shape nodes that are not inside another shape: each one is a body of the scene. Sorted by id.
+    public static func roots(in graph: ModelGraph) -> [ComponentID] {
+        graph.components.values.filter { component in
+            guard ShapeKinds.isShape(component.kind) else { return false }
+            guard let parent = component.parent, let parentKind = graph.components[parent]?.kind else { return true }
+            return !ShapeKinds.isShape(parentKind)
+        }.map(\.id).sorted()
+    }
+
     /// Shape nodes right under `parent` (nil: at the top of the model), sorted by id.
     public static func shapes(under parent: ComponentID?, in graph: ModelGraph) -> [ComponentID] {
         graph.components.values.filter { $0.parent == parent && ShapeKinds.isShape($0.kind) }.map(\.id).sorted()
