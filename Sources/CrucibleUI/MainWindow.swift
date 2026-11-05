@@ -74,6 +74,12 @@ public struct MainWindow: View {
                 },
                 onClose: { showsLibrary = false })
         }
+        // A closed window must not leave its flow running: the app stays alive without windows, and the live tunnel
+        // went on stepping on the GPU at full speed with nothing to show it to.
+        .onDisappear {
+            flow.cancel()
+            live.stop()
+        }
         .onChange(of: undoManager, initial: true) { store.undoManager = undoManager }
         .onChange(of: store.graph) { _, graph in
             if live.isOn, let tunnel { live.follow(graph: graph, tunnel: tunnel) }
