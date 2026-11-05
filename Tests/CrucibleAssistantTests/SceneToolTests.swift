@@ -150,4 +150,59 @@ import Testing
         let answer = await scene(tools)
         #expect(answer["error"]?.string?.contains("not available") == true)
     }
+
+    // MARK: section
+
+    private func section(_ tools: ToolBox, _ arguments: JSONValue) async -> JSONValue {
+        await tools.call(ToolCall(id: "call", name: "section", arguments: arguments), turn: UUID()).result
+    }
+
+    private func lines(_ answer: JSONValue) -> [String] {
+        guard case .array(let rows)? = answer["rows"] else { return [] }
+        return rows.compactMap(\.string)
+    }
+
+    @Test func sectionDrawsTheModelWithItsFloor() async throws {
+        let tools = try project([Self.shape("block", values: ["z": .number(0.5), "sizeX": .number(1), "sizeY": .number(1), "sizeZ": .number(1)])])
+        let answer = await section(tools, ["plane": "side", "columns": 40])
+        let rows = lines(answer)
+        #expect(rows.contains { $0.contains("A") } && rows.contains { $0.allSatisfy { $0 == "=" } }, "\(answer)")
+        #expect(answer["legend"]?["A"] == "block")
+        #expect(answer["axes"]?.string?.contains("x runs to the right") == true && answer["at"]?.string?.contains("y = 0") == true)
+        #expect(answer["window"]?["x"] != nil && answer["window"]?["z"] != nil && answer["note"] == nil)
+        // With no floor in the tunnel the line is not drawn.
+        let free = await section(try project(road: "none", [Self.shape("block", values: ["z": .number(0.5)])]), ["plane": "side"])
+        #expect(!lines(free).contains { $0.contains("=") })
+    }
+
+    @Test func sectionZoomsOnOnePart() async throws {
+        let tools = try project([
+            Self.shape("plate", values: ["z": .number(0.5), "sizeX": .number(2), "sizeY": .number(2), "sizeZ": .number(0.2)]),
+            Self.shape("bolt", "cylinder", parent: "plate", values: ["radius": .number(0.01), "length": .number(0.1)]),
+        ])
+        let answer = await section(tools, ["plane": "top", "component": "bolt"])
+        #expect(answer["legend"]?["A"] == "bolt" && answer["note"] == nil, "\(answer)")
+        guard case .array(let window)? = answer["window"]?["x"], let low = window[0].number, let high = window[1].number else {
+            Issue.record("no window")
+            return
+        }
+        #expect(high - low < 0.05)
+    }
+
+    @Test func sectionSaysWhereTheModelIsWhenItCutsNothing() async throws {
+        let tools = try project([Self.shape("block", values: ["z": .number(0.5)])])
+        let answer = await section(tools, ["plane": "side", "at": 10])
+        let note = try #require(answer["note"]?.string)
+        #expect(note.contains("cuts nothing") && note.contains("y from"), "\(note)")
+        #expect(answer["legend"] == [:])
+    }
+
+    @Test func sectionRefusesWhatItCannotDraw() async throws {
+        let tools = try project([Self.shape("block")])
+        #expect(await section(tools, ["plane": "diagonal"])["error"]?.string?.contains("side, top or front") == true)
+        #expect(await section(tools, [:])["error"] != nil)
+        #expect(await section(tools, ["plane": "side", "component": "nope"])["error"] != nil)
+        let bare = try project()
+        #expect(await section(bare, ["plane": "side"])["error"]?.string?.contains("nothing to draw") == true)
+    }
 }

@@ -4,7 +4,7 @@ import Foundation
 
 /// Tools that let the model see what it built: where each part really stands in the world, and what is wrong with it.
 extension ToolBox {
-    static var sceneTools: [Tool] { [sceneTool] }
+    static var sceneTools: [Tool] { [sceneTool, sectionTool] }
 
     /// The frame every position in the tools' answers is in; the system prompt says the same.
     static let worldFrame = "x = along the flow, y = across, z = up; metres; the floor is the plane z = 0"
@@ -27,6 +27,83 @@ extension ToolBox {
             throw Failure("could not measure the model: \(error)")
         }
         return SceneReport(graph: graph, registry: registry, extents: extents, cell: box.cell).json
+    }
+
+    /// The road of the first tunnel: moving, fixed or none; nil when the project has no tunnel.
+    static func road(in graph: ModelGraph, registry: ComponentRegistry) -> String? {
+        guard let tunnel = ShapePlacement.tunnel(in: graph), case .choice(let road)? = graph.value(of: tunnel, key: "road", registry: registry)
+        else { return nil }
+        return road
+    }
+
+    private static let sectionTool = Tool(
+        spec: ToolSpec(
+            name: "section",
+            description: "Cut the model with a plane and draw what the cut meets in characters, to see shapes, holes and how "
+                + "parts sit on each other. Planes: side (x to the right, z up, cut at a y), top (x to the right, y up the page, "
+                + "cut at a z), front (y to the right, z up, cut at an x). A letter is a part (see legend), '.' is air, '=' is the "
+                + "floor. Give component to zoom in on one part, however small.",
+            parameters: schema(
+                ["component": "zoom in on this part and what is added to it"], required: ["plane"],
+                extra: [
+                    "plane": ["type": "string", "enum": ["side", "top", "front"], "description": "side, top or front"],
+                    "at": ["type": "number", "description": "where the plane stands, metres; by default through the middle of the model"],
+                    "columns": ["type": "integer", "description": "width of the picture in characters, 20 to 120; 80 by default"],
+                ]))
+    ) { box, arguments, _ in
+        guard let probe = box.scene else { throw Failure("measuring is not available here") }
+        guard let plane = arguments["plane"]?.string.flatMap(SectionPlane.init(rawValue:)) else { throw Failure("plane is side, top or front") }
+        let only = try arguments["component"]?.string.map { _ in try box.component(arguments).id }
+        let (at, columns) = (arguments["at"]?.number, arguments["columns"]?.number.map { Int($0) } ?? 80)
+        let (graph, registry) = (box.store.graph, box.store.registry)
+        let floor = road(in: graph, registry: registry) != "none"
+        let picture: SectionPicture
+        do {
+            picture = try await Task.detached {
+                try probe.section(plane, at: at, columns: columns, only: only, floor: floor, in: graph, registry: registry)
+            }.value
+        } catch SectionError.nothingToDraw {
+            throw Failure("nothing to draw: the model has no solid" + (only.map { " in \($0.raw)" } ?? " yet"))
+        } catch {
+            throw Failure("could not cut the model: \(error)")
+        }
+        return SectionReport(picture: picture, plane: plane).json
+    }
+}
+
+/// What the `section` tool answers.
+private struct SectionReport {
+    let picture: SectionPicture
+    let plane: SectionPlane
+
+    var json: JSONValue {
+        let names = plane.axisNames
+        func range(_ range: ClosedRange<Double>) -> JSONValue { [.number(Digits.metres(range.lowerBound)), .number(Digits.metres(range.upperBound))] }
+        var answer: [String: JSONValue] = [
+            "plane": .string(plane.rawValue), "at": .string("\(names.normal) = \(Digits.metres(picture.at)) m"),
+            "axes": .string("\(names.across) runs to the right, \(names.up) up the page"),
+            "window": .object([names.across: range(picture.horizontal), names.up: range(picture.vertical)]),
+            "metresPerColumn": .number(Digits.metres(picture.metresPerColumn)), "metresPerRow": .number(Digits.metres(picture.metresPerRow)),
+            "rows": .array(picture.rows.map { .string($0) }),
+            "legend": .object(Dictionary(uniqueKeysWithValues: picture.legend.map { (String($0.symbol), .string($0.id.raw)) })),
+        ]
+        if picture.legend.isEmpty {
+            let reach = picture.reach
+            answer["note"] = .string(
+                "the plane cuts nothing at \(names.normal) = \(Digits.metres(picture.at)) m; the model spans \(names.normal) from "
+                    + "\(Digits.metres(reach.lowerBound)) to \(Digits.metres(reach.upperBound)) m")
+        }
+        return .object(answer)
+    }
+}
+
+/// Numbers as the model reads them: the measurement is no better than ten micrometres and four significant digits,
+/// and a model reads fewer tokens.
+private enum Digits {
+    static func metres(_ value: Double) -> Double { significant((value * 1e5).rounded() / 1e5) }
+
+    static func significant(_ value: Double) -> Double {
+        value == 0 ? 0 : Double(String(format: "%.4g", value)) ?? value
     }
 }
 
@@ -59,7 +136,7 @@ private struct SceneReport {
             "problems": .array(problems(in: order).map(row)),
         ]
         if let body = bodyBounds, let cell {
-            let edges = Fidelity.allCases.compactMap { fidelity in cell(body, fidelity).map { (fidelity.rawValue, JSONValue.number(Self.metres($0))) } }
+            let edges = Fidelity.allCases.compactMap { fidelity in cell(body, fidelity).map { (fidelity.rawValue, JSONValue.number(Digits.metres($0))) } }
             if !edges.isEmpty { answer["cell"] = .object(Dictionary(uniqueKeysWithValues: edges)) }
         }
         return .object(answer)
@@ -78,7 +155,7 @@ private struct SceneReport {
             row["min"] = Self.vector(extent.bounds.min)
             row["max"] = Self.vector(extent.bounds.max)
             row["size"] = Self.vector(extent.bounds.size)
-            row["volume"] = .number(Self.significant(extent.volume))
+            row["volume"] = .number(Digits.significant(extent.volume))
         }
         if extent.approximate { row["approximate"] = true }
         return .object(row)
@@ -93,11 +170,7 @@ private struct SceneReport {
 
     // MARK: The model's own words
 
-    private var road: String? {
-        guard let tunnel = ShapePlacement.tunnel(in: graph), case .choice(let road)? = graph.value(of: tunnel, key: "road", registry: registry)
-        else { return nil }
-        return road
-    }
+    private var road: String? { ToolBox.road(in: graph, registry: registry) }
 
     private var floor: String {
         switch road {
@@ -167,7 +240,7 @@ private struct SceneReport {
             if !thin.isEmpty {
                 found.append(Problem(
                     code: "thinnerThanCell", parts: thin,
-                    message: "\(Self.list(thin)) \(thin.count == 1 ? "is" : "are") thinner than one cell of the look run (\(Self.significant(edge * 1000)) mm): the flow sees it as nothing or as a block; thicken it or run a finer fidelity"))
+                    message: "\(Self.list(thin)) \(thin.count == 1 ? "is" : "are") thinner than one cell of the look run (\(Digits.significant(edge * 1000)) mm): the flow sees it as nothing or as a block; thicken it or run a finer fidelity"))
             }
         }
         return found
@@ -175,17 +248,10 @@ private struct SceneReport {
 
     // MARK: Numbers
 
-    /// Metres to ten micrometres, four significant digits: the measurement is no better, and a model reads fewer tokens.
-    static func metres(_ value: Double) -> Double { significant((value * 1e5).rounded() / 1e5) }
-
-    static func significant(_ value: Double) -> Double {
-        value == 0 ? 0 : Double(String(format: "%.4g", value)) ?? value
-    }
-
-    private static func number(_ metres: Double) -> String { String(Self.metres(metres)) }
+    private static func number(_ metres: Double) -> String { String(Digits.metres(metres)) }
 
     private static func vector(_ point: SIMD3<Double>) -> JSONValue {
-        .array([.number(metres(point.x)), .number(metres(point.y)), .number(metres(point.z))])
+        .array([.number(Digits.metres(point.x)), .number(Digits.metres(point.y)), .number(Digits.metres(point.z))])
     }
 
     private static func box(_ box: AABB) -> String {

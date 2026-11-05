@@ -25,7 +25,7 @@ public final class SceneProbe: @unchecked Sendable {
     static let zoomPasses = 3
     static let volumeGrid = 40
 
-    private let context: GPUContext
+    let context: GPUContext
 
     public init(context: GPUContext) { self.context = context }
 
