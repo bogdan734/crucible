@@ -176,6 +176,9 @@ import Testing
         let outcome = await build(tools, [["id": "slab", "kind": "box", "values": ["height": "30 cm", "Length": "2 m", "width": "1 m"]]])
         #expect(outcome.result["error"] == nil, "\(outcome.result)")
         #expect(close(number(store, "slab", "sizeZ"), 0.3) && close(number(store, "slab", "sizeX"), 2) && close(number(store, "slab", "sizeY"), 1))
+        // A prism is as high as the outline is pushed.
+        let prism = await build(tools, [["id": "prism", "kind": "extrude", "values": ["height": "7 mm"]]])
+        #expect(prism.result["error"] == nil && close(number(store, "prism", "depth"), 0.007), "\(prism.result)")
     }
 
     @Test func aMemberThatIsNoPartMemberIsRefused() async throws {
