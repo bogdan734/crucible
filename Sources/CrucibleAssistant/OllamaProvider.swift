@@ -41,7 +41,7 @@ public struct OllamaProvider: LLMProvider {
     public static func installed(at address: URL = defaultAddress) async -> [String] {
         var request = URLRequest(url: address.appending(path: "api/tags"))
         request.timeoutInterval = 2
-        guard let (data, _) = try? await URLSession.shared.data(for: request),
+        guard let (data, _) = try? await WebSession.shared.data(for: request),
             case .array(let models)? = (try? JSONDecoder().decode(JSONValue.self, from: data))?["models"]
         else { return [] }
         return models.compactMap { $0["name"]?.string }.sorted()
@@ -79,7 +79,7 @@ public struct OllamaProvider: LLMProvider {
 
     private static func session(_ request: URLRequest) async throws -> (URLSession.AsyncBytes, URLResponse) {
         do {
-            return try await URLSession.shared.bytes(for: request)
+            return try await WebSession.shared.bytes(for: request)
         } catch let error as URLError where error.code == .cannotConnectToHost || error.code == .cannotFindHost {
             throw Failure.notRunning
         }

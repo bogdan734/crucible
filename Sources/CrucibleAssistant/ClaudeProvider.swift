@@ -65,7 +65,7 @@ public struct ClaudeProvider: LLMProvider {
         return AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    let (bytes, response) = try await URLSession.shared.bytes(for: try request.get())
+                    let (bytes, response) = try await WebSession.shared.bytes(for: try request.get())
                     guard let http = response as? HTTPURLResponse else { throw Failure.stream("no HTTP response") }
                     guard http.statusCode == 200 else {
                         var data = Data()
