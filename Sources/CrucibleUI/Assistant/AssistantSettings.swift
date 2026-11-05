@@ -67,7 +67,8 @@ public struct AssistantSettings: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 480)
+        // A grouped form does not size its window to its content: without a height the key's button sat on the edge.
+        .frame(width: 480, height: 520)
         .task { installed = await OllamaProvider.installed() }
     }
 
