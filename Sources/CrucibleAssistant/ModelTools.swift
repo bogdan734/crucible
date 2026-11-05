@@ -156,7 +156,9 @@ extension ToolBox {
         guard let preset = box.presets.first(where: { $0.id == id }) else {
             throw Failure("no preset \(id); presets: \(box.presets.map(\.id).joined(separator: ", "))")
         }
-        let parent = arguments["parent"]?.string.map { ComponentID($0) }
+        // Without a parent a preset goes where the window's menu puts it, into the tunnel; at the top of the project
+        // nothing would blow over it, and the models that left the parent out said it was in the tunnel.
+        let parent = try arguments["parent"]?.string.map { _ in try box.component(arguments, "parent").id } ?? ShapePlacement.tunnel(in: box.store.graph)
         let (command, root) = preset.make(parent, box.store.graph)
         try box.apply(command, turn: turn, component: root)
         return ["root": .string(root.raw), "source": .string(preset.source)]

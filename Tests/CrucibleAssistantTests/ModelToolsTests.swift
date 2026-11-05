@@ -112,6 +112,20 @@ import Testing
         #expect(explained.result["error"] == nil && explained.result["allowed"]?.string?.isEmpty == false)
     }
 
+    /// A preset with no parent goes into the tunnel, as the window's menu does; a wrong parent is an error to read.
+    @Test func presetGoesIntoTheTunnelByDefault() async throws {
+        var registry = ShapeKinds.registry
+        try registry.register(ComponentSpec(kind: "wind_tunnel", names: [.en: "Tunnel"]))
+        let store = ProjectStore(registry: registry)
+        try store.apply(.add(Component(id: "tunnel", kind: "wind_tunnel", name: "T")), origin: .user)
+        let tools = ToolBox(store: store, presets: ShapePresets.all, library: nil, runner: nil)
+        let loaded = await call(tools, "load_preset", ["preset": "naca2412"])
+        let root = ComponentID(try #require(loaded.result["root"]?.string))
+        #expect(store.graph.components[root]?.parent == "tunnel")
+        let wrong = await call(tools, "load_preset", ["preset": "naca2412", "parent": "nowhere"])
+        #expect(wrong.result["error"]?.string?.contains("nowhere") == true)
+    }
+
     @Test func presetAndReplace() async throws {
         let (store, tools) = try project()
         let loaded = await call(tools, "load_preset", ["preset": "ahmed25"])
