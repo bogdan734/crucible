@@ -30,12 +30,13 @@ public final class ChatModel {
     private let runner: ToolBox.Runner?
     private let library: PartLibrary?
     /// The provider to send with now, or nil when it is not set up (no key).
-    private let makeProvider: @MainActor () -> (any LLMProvider)?
+    private let makeProvider: @Sendable () -> (any LLMProvider)?
+    private var preparing = false
     private var presenter: ParameterPresenter { ParameterPresenter(lang: .ru) }
 
     public init(
         store: ProjectStore, runner: ToolBox.Runner?, library: PartLibrary?,
-        makeProvider: @escaping @MainActor () -> (any LLMProvider)?
+        makeProvider: @escaping @Sendable () -> (any LLMProvider)?
     ) {
         self.store = store
         self.runner = runner
@@ -68,8 +69,13 @@ public final class ChatModel {
 
     public func send() async {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !busy else { return }
-        guard let provider = makeProvider() else {
+        guard !text.isEmpty, !busy, !preparing else { return }
+        // Reading the key can make macOS ask the person for access, and the call waits for the answer: away from the main
+        // thread, so that the window does not look frozen while the question is open.
+        preparing = true
+        let provider = await Task.detached(priority: .userInitiated) { [makeProvider] in makeProvider() }.value
+        preparing = false
+        guard let provider else {
             error = "Нужен ключ Claude API: Crucible → Настройки"
             return
         }
@@ -115,7 +121,7 @@ public final class ChatModel {
 
     /// The provider the settings name now: Claude with the key from the keychain, or the chosen local model; nil when
     /// Claude is chosen and there is no key.
-    public static func fromSettings() -> (any LLMProvider)? {
+    public nonisolated static func fromSettings() -> (any LLMProvider)? {
         let defaults = UserDefaults.standard
         if AssistantProvider(rawValue: defaults.string(forKey: AssistantSettings.providerKey) ?? "") == .ollama {
             let model = defaults.string(forKey: AssistantSettings.ollamaModelKey) ?? ""
