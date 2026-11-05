@@ -65,14 +65,21 @@ public final class SceneProbe: @unchecked Sendable {
         return try ShapeSampler(context: context, program: program).distances(ofNode: index, points)
     }
 
-    /// Cubic metres of everything solid in the scene, on a grid of 64 cells a side in the bodies' box.
-    public func volume(in graph: ModelGraph, registry: ComponentRegistry) throws -> Double {
+    /// Cubic metres of everything solid in the scene: one point at a place of its own in each of about `cells` cubic cells
+    /// laid over the bodies' box. A part thinner than a cell is not rounded to whole cells that way, and the same scene
+    /// always gives the same number.
+    public func volume(in graph: ModelGraph, registry: ComponentRegistry, cells: Int = 1 << 21) throws -> Double {
         let program = try ShapeCompiler.compile(graph, bodies: ShapeCompiler.roots(in: graph), registry: registry)
         guard !program.bodies.isEmpty, !program.bounds.isEmpty else { return 0 }
-        let sampler = try ShapeSampler(context: context, program: program)
         let box = program.bounds
-        let solid = sampler.distances(Self.grid(of: box, cells: 64)).filter { $0 <= 0 }.count
-        return Double(solid) / Double(64 * 64 * 64) * box.size.x * box.size.y * box.size.z
+        let whole = box.size.x * box.size.y * box.size.z
+        guard whole > 0 else { return 0 }
+        let edge = cbrt(whole / Double(cells))
+        let counts = SIMD3<Int>(
+            max(1, Int((box.size.x / edge).rounded())), max(1, Int((box.size.y / edge).rounded())), max(1, Int((box.size.z / edge).rounded())))
+        let sampler = try ShapeSampler(context: context, program: program)
+        let solid = sampler.distances(Self.grid(of: box, counts: counts, scatter: true)).filter { $0 <= 0 }.count
+        return Double(solid) / Double(counts.x * counts.y * counts.z) * whole
     }
 
     // MARK: Measuring one node
@@ -105,25 +112,38 @@ public final class SceneProbe: @unchecked Sendable {
             if face.high { bounds.max[face.axis] = extreme } else { bounds.min[face.axis] = extreme }
         }
         guard reached > 0 else { return Measured(id: id, bounds: .empty, volume: 0, approximate: false) }
-        let inside = sampler.distances(ofNode: index, Self.grid(of: bounds, cells: Self.volumeGrid)).filter { $0 <= 0 }.count
+        let inside = sampler.distances(ofNode: index, Self.grid(of: bounds, counts: SIMD3(repeating: Self.volumeGrid))).filter { $0 <= 0 }.count
         let cells = Self.volumeGrid * Self.volumeGrid * Self.volumeGrid
         let volume = Double(inside) / Double(cells) * bounds.size.x * bounds.size.y * bounds.size.z
         return Measured(id: id, bounds: bounds, volume: volume, approximate: reached < 6)
     }
 
-    /// The centres of `cells` × `cells` × `cells` equal cells of the box.
-    private static func grid(of box: AABB, cells: Int) -> [SIMD3<Float>] {
-        let step = box.size / Double(cells)
+    /// A point in each of `counts` equal cells of the box: its centre, or with `scatter` a place of its own, the same on every run.
+    private static func grid(of box: AABB, counts: SIMD3<Int>, scatter: Bool = false) -> [SIMD3<Float>] {
+        let step = box.size / SIMD3<Double>(counts)
         var points: [SIMD3<Float>] = []
-        points.reserveCapacity(cells * cells * cells)
-        for k in 0..<cells {
-            for j in 0..<cells {
-                for i in 0..<cells {
-                    points.append(SIMD3<Float>(box.min + (SIMD3<Double>(Double(i), Double(j), Double(k)) + 0.5) * step))
+        points.reserveCapacity(counts.x * counts.y * counts.z)
+        for k in 0..<counts.z {
+            for j in 0..<counts.y {
+                for i in 0..<counts.x {
+                    let inside = scatter ? SIMD3(unit(i, j, k, 0), unit(i, j, k, 1), unit(i, j, k, 2)) : SIMD3(repeating: 0.5)
+                    points.append(SIMD3<Float>(box.min + (SIMD3<Double>(Double(i), Double(j), Double(k)) + inside) * step))
                 }
             }
         }
         return points
+    }
+
+    /// A number in [0, 1) that depends only on the cell and the axis (a 64-bit mixing function).
+    private static func unit(_ i: Int, _ j: Int, _ k: Int, _ axis: Int) -> Double {
+        var h = UInt64(truncatingIfNeeded: i) &* 0x9E37_79B9_7F4A_7C15 ^ UInt64(truncatingIfNeeded: j) &* 0xC2B2_AE3D_27D4_EB4F
+        h ^= UInt64(truncatingIfNeeded: k) &* 0x1656_67B1_9E37_79F9 ^ UInt64(axis) &* 0x27D4_EB2F_1656_67C5
+        h ^= h >> 33
+        h = h &* 0xFF51_AFD7_ED55_8CCD
+        h ^= h >> 33
+        h = h &* 0xC4CE_B9FE_1A85_EC53
+        h ^= h >> 33
+        return Double(h >> 11) / Double(1 << 53)
     }
 
     /// One side of a part's box: the rays that look for the part's surface from outside, and the best one so far.

@@ -54,6 +54,22 @@ import simd
         #expect(abs(part.volume - 4 / 3 * .pi * 0.125) <= 0.03 * 4 / 3 * .pi * 0.125, "\(part.volume)")
     }
 
+    @Test func theSceneVolumeOfThinPartsIsWithinTwoPercent() throws {
+        // A top 3 cm thick on four legs 5 cm square: thinner than the cells of a coarse grid over the whole table.
+        var commands = [node("top", "box", ["z": .number(0.735), "sizeX": .number(1.2), "sizeY": .number(0.6), "sizeZ": .number(0.03)])]
+        for (index, corner) in [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)].enumerated() {
+            commands.append(
+                node(
+                    ComponentID("leg\(index)"), "box", parent: "top",
+                    ["x": .number(0.575 * corner.0), "y": .number(0.275 * corner.1), "z": .number(-0.375), "sizeX": .number(0.05), "sizeY": .number(0.05),
+                     "sizeZ": .number(0.72)]))
+        }
+        let wanted = 1.2 * 0.6 * 0.03 + 4 * 0.05 * 0.05 * 0.72
+        let found = try probe.volume(in: graph(commands), registry: registry)
+        #expect(abs(found - wanted) <= 0.02 * wanted, "\(found) against \(wanted)")
+        #expect(try probe.volume(in: graph(commands), registry: registry) == found, "the same scene gives the same number")
+    }
+
     @Test func cutShrinksTheExtent() throws {
         let scene = try graph([
             node("block", "box", ["sizeX": .number(1), "sizeY": .number(1), "sizeZ": .number(1)]),
