@@ -38,6 +38,10 @@ public final class ToolBox {
     /// The owner's parts; nil where there is none, as in some tests.
     let library: PartLibrary?
     let runner: Runner?
+    /// Measures the shapes in the world; nil where there is no GPU at hand, as in some tests.
+    let scene: SceneProbe?
+    /// The edge of one cell of the flow grid in metres for a body with this box at this fidelity; nil when unknown.
+    let cell: (@MainActor (AABB, Fidelity) -> Double?)?
     /// The language of names and values in what the tools answer.
     let lang: Lang
     private var tools: [Tool] = []
@@ -46,13 +50,18 @@ public final class ToolBox {
     /// Edits of the call under way.
     private var made: [Edit] = []
 
-    public init(store: ProjectStore, presets: [ShapePreset], library: PartLibrary?, runner: Runner?, lang: Lang = .ru) {
+    public init(
+        store: ProjectStore, presets: [ShapePreset], library: PartLibrary?, runner: Runner?,
+        scene: SceneProbe? = nil, cell: (@MainActor (AABB, Fidelity) -> Double?)? = nil, lang: Lang = .ru
+    ) {
         self.store = store
         self.presets = presets
         self.library = library
         self.runner = runner
+        self.scene = scene
+        self.cell = cell
         self.lang = lang
-        tools = Self.modelTools + Self.shapeTools + Self.runTools
+        tools = Self.modelTools + Self.shapeTools + Self.sceneTools + Self.runTools
     }
 
     public var specs: [ToolSpec] {
