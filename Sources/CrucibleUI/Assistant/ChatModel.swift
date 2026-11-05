@@ -100,9 +100,10 @@ public final class ChatModel {
         }
     }
 
-    /// `Длина: 1 м → 2 м` for a parameter, `Добавлено: Колесо` for a component.
+    /// `Длина: 1 м → 2 м` for a parameter, `Добавлено: Колесо` for a component, the call's own note for a big change.
     public func label(of chip: EditChip) -> String {
         let edit = chip.edit
+        if let note = edit.note { return note }
         let component = store.graph.components[edit.component]
         let name = component?.name ?? edit.component.raw
         if let key = edit.key, let component, let parameter = store.graph.parameter(key, of: component, registry: store.registry) {

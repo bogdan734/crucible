@@ -14,8 +14,8 @@ public struct EditChip: Identifiable, Sendable, Equatable {
 /// A chat with one project: the person writes, the model answers and calls tools, the tools change the model.
 @MainActor @Observable
 public final class AssistantSession {
-    /// Tool rounds per message at most; a model that keeps calling tools is stopped there.
-    public static let maxRounds = 8
+    /// Tool rounds per message that a chat allows: making a model takes a build, a look and a few corrections.
+    public static let defaultRounds = 24
 
     public private(set) var conversation: Conversation
     public private(set) var chips: [EditChip] = []
@@ -24,12 +24,15 @@ public final class AssistantSession {
     public private(set) var notice: String?
     public var provider: any LLMProvider
     public let tools: ToolBox
+    /// Tool rounds per message at most; a model that keeps calling tools is stopped there.
+    public let maxRounds: Int
     /// The project tree the model last saw.
     private var shownTree: String
 
-    public init(provider: any LLMProvider, tools: ToolBox) {
+    public init(provider: any LLMProvider, tools: ToolBox, maxRounds: Int = AssistantSession.defaultRounds) {
         self.provider = provider
         self.tools = tools
+        self.maxRounds = maxRounds
         conversation = Conversation(system: Prompt.system(for: tools.store))
         shownTree = Prompt.tree(of: tools.store)
     }
@@ -42,7 +45,7 @@ public final class AssistantSession {
         defer { busy = false }
         let turn = UUID()
         conversation.messages.append(ChatMessage(role: .user, text: text))
-        for _ in 0..<Self.maxRounds {
+        for _ in 0..<maxRounds {
             // A changed project goes in as a note, never into the system prompt: Claude's thinking blocks are bound
             // to the exact history before them, so the conversation is only ever appended to.
             let tree = Prompt.tree(of: tools.store)
@@ -71,7 +74,7 @@ public final class AssistantSession {
                 chips += outcome.edits.map { EditChip(edit: $0, at: conversation.messages.count) }
             }
         }
-        notice = "Остановился: \(Self.maxRounds) шагов с инструментами подряд."
+        notice = "Остановился: \(maxRounds) шагов с инструментами подряд."
     }
 
     /// Takes back the chip's change for the person; the assistant's own `undo` skips it afterwards.

@@ -7,6 +7,9 @@ import Foundation
 /// The S3 gate: commands to the chat in three languages, each judged only by the project it leaves behind.
 @MainActor
 enum AssistantEval {
+    /// Tool rounds per case: the numbers on record were measured at eight, and a model that needs more is a finding.
+    static let rounds = 8
+
     struct Case: Decodable {
         let id: String
         let lang: String
@@ -96,7 +99,7 @@ enum AssistantEval {
             return record
         }
         let session = AssistantSession(
-            provider: provider, tools: ToolBox(store: store, presets: ShapePresets.all, library: nil, runner: runner))
+            provider: provider, tools: ToolBox(store: store, presets: ShapePresets.all, library: nil, runner: runner), maxRounds: Self.rounds)
         var found: [String] = []
         for text in item.say {
             do {

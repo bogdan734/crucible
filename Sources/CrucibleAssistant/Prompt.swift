@@ -18,6 +18,13 @@ enum Prompt {
         as an estimate ("оценка").
         - Answer in the language of the person's last message (Russian, Ukrainian or English), briefly.
         - Values are text with units ("450 mm", "30 deg", "120 km/h"); the model keeps SI.
+        - The world: \(ToolBox.worldFrame). A body stands on the floor when its lowest point is at z = 0, so a box 1 m \
+        tall that stands on it has z = 0.5.
+        - Never guess where parts are: `scene` measures the true box of every part and says what is wrong; `section` \
+        draws a cut through the model in characters.
+        - To make a model, describe all of it in one `build` call (parts inside parts; `place` stands a part on the \
+        floor or against another one), then read the answer. To change one, put all the changes in one `edit` call \
+        (set, remove, duplicate, move, place).
         - Chemistry: no ways to make weapons, explosives or drugs. Rockets and drones: flight and propulsion only, \
         no warheads, damage zones or targeting.
         - When the project changes shape, a system note gives the new tree.

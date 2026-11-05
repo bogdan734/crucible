@@ -6,11 +6,11 @@ import Testing
 @testable import CrucibleAssistant
 
 @MainActor @Suite struct AssistantSessionTests {
-    private func session(_ turns: [[AssistantEvent]]) throws -> (ProjectStore, AssistantSession) {
+    private func session(_ turns: [[AssistantEvent]], maxRounds: Int = AssistantSession.defaultRounds) throws -> (ProjectStore, AssistantSession) {
         let store = ProjectStore(registry: ShapeKinds.registry)
         try store.apply(.add(Component(id: "body", kind: "box", name: "Кузов")), origin: .user)
         let tools = ToolBox(store: store, presets: ShapePresets.all, library: nil, runner: nil)
-        return (store, AssistantSession(provider: ScriptedProvider(turns: turns), tools: tools))
+        return (store, AssistantSession(provider: ScriptedProvider(turns: turns), tools: tools, maxRounds: maxRounds))
     }
 
     private static func call(_ name: String, _ arguments: JSONValue, id: String = "c1") -> AssistantEvent {
@@ -50,12 +50,19 @@ import Testing
         #expect(session.conversation.messages.last { $0.role == .tool }?.text.contains("error") == true)
     }
 
-    @Test func stopsAfterEightRounds() async throws {
-        let looping = Array(repeating: [Self.call("find_parameters", ["query": "длина"])], count: 20)
-        let (_, session) = try session(looping)
-        try await session.send("Найди длину")
-        #expect(session.conversation.messages.count { !$0.calls.isEmpty } == AssistantSession.maxRounds)
-        #expect(session.conversation.messages.last?.role == .tool && session.notice != nil && !session.busy)
+    /// The chat lets a model work through a build; the evaluation holds it to fewer steps. Each session has its own limit.
+    @Test func roundLimitIsPerSession() async throws {
+        let looping = Array(repeating: [Self.call("find_parameters", ["query": "длина"])], count: 40)
+        let (store, short) = try session(looping, maxRounds: 3)
+        try await short.send("Найди длину")
+        #expect(short.conversation.messages.count { !$0.calls.isEmpty } == 3)
+        #expect(short.conversation.messages.last?.role == .tool && short.notice?.contains("3") == true && !short.busy)
+
+        let tools = ToolBox(store: store, presets: [], library: nil, runner: nil)
+        let usual = AssistantSession(provider: ScriptedProvider(turns: looping), tools: tools)
+        try await usual.send("Найди длину")
+        #expect(AssistantSession.defaultRounds == 24 && usual.maxRounds == 24)
+        #expect(usual.conversation.messages.count { !$0.calls.isEmpty } == 24)
     }
 
     /// A new component reaches the model as a note after the tool's result; the system prompt stays as it was.

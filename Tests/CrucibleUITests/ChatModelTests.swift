@@ -37,6 +37,20 @@ import Testing
         #expect(undone.undone)
     }
 
+    /// One call that changes many things is one chip, and it says how many.
+    @Test func bigChipsSayHowMuchTheyChanged() async throws {
+        let build = AssistantEvent.call(ToolCall(id: "b1", name: "build", arguments: ["parts": [["kind": "box"], ["kind": "sphere"]]]))
+        let edit = AssistantEvent.call(
+            ToolCall(id: "e1", name: "edit", arguments: ["ops": [["op": "set", "part": "body", "values": ["sizeX": "2 m"]], ["op": "remove", "part": "box1"]]]))
+        let (_, chat) = try chat(ScriptedProvider(turns: [[build], [edit], [.text("Готово.")]]))
+        chat.draft = "Собери"
+        await chat.send()
+        let chips = chat.rows.compactMap { row -> EditChip? in
+            if case .chip(let chip) = row { chip } else { nil }
+        }
+        #expect(chips.map { chat.label(of: $0) } == ["Собрано деталей: 2", "Правок: 2"], "\(chat.error ?? "") \(chat.rows)")
+    }
+
     @Test func withoutAKeyItAsksForOne() async throws {
         let (_, chat) = try chat(nil)
         chat.draft = "Привет"
