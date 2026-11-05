@@ -27,6 +27,12 @@ if ! swift run --skip-build crucible assistant-eval --provider scripted --file V
   rm -rf "$tmp"
   exit 1
 fi
+# The build requests (parts from scratch) can be done with the tools, and the shapes they leave are the ones asked for.
+if ! swift run --skip-build crucible assistant-eval --provider scripted --file Validation/assistant/build.json >"$tmp/build.txt"; then
+  cat "$tmp/build.txt"
+  rm -rf "$tmp"
+  exit 1
+fi
 # The app icon draws and packs into an .icns.
 swift scripts/make-icon.swift "$tmp/AppIcon.iconset"
 iconutil -c icns "$tmp/AppIcon.iconset" -o "$tmp/AppIcon.icns"

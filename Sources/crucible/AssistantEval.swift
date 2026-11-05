@@ -7,7 +7,8 @@ import Foundation
 /// The S3 gate: commands to the chat in three languages, each judged only by the project it leaves behind.
 @MainActor
 enum AssistantEval {
-    /// Tool rounds per case: the numbers on record were measured at eight, and a model that needs more is a finding.
+    /// Tool rounds per case unless `--rounds` says otherwise: the numbers on record were measured at eight, and a model
+    /// that needs more is a finding.
     static let rounds = 8
 
     struct Case: Decodable {
@@ -32,11 +33,13 @@ enum AssistantEval {
     /// node run the cases on a local model, free of charge; the node always gets the tools as Hermes text.
     static func run(
         _ file: URL, provider name: String, split: String?, model: String?, style: OllamaProvider.ToolStyle, only: String?, trace: Bool,
-        constrain: Bool
+        constrain: Bool, rounds: Int
     ) async throws -> Bool {
         let cases = try JSONDecoder().decode(Cases.self, from: Data(contentsOf: file)).cases.filter { (split == nil || $0.split == split) && (only == nil || $0.id == only) }
         var tally: [String: (passed: Int, total: Int)] = [:]
         let meter = UsageMeter()
+        // The chat in the window measures what it builds; so does the one under test. Without a GPU it cannot.
+        let probe = try? SceneProbe()
         for item in cases {
             let provider: any LLMProvider
             switch name {
@@ -46,7 +49,7 @@ enum AssistantEval {
             default: provider = try claude(model, meter: meter)
             }
             let started = Date()
-            let problems = try await problems(of: item, provider: provider, trace: trace)
+            let problems = try await problems(of: item, provider: provider, trace: trace, rounds: rounds, probe: probe)
             print(
                 "\(item.id) \(item.split) " + (problems.isEmpty ? "ok" : "FAIL: " + problems.joined(separator: "; "))
                     + String(format: " (%.0f s)", Date().timeIntervalSince(started)))
@@ -88,7 +91,7 @@ enum AssistantEval {
     }
 
     /// What is wrong with the project after the case's messages; empty when it passed.
-    private static func problems(of item: Case, provider: any LLMProvider, trace: Bool) async throws -> [String] {
+    private static func problems(of item: Case, provider: any LLMProvider, trace: Bool, rounds: Int, probe: SceneProbe?) async throws -> [String] {
         let (graph, runs) = try project(item.start)
         let store = ProjectStore(registry: FlowKinds.registry, graph: graph, runs: runs)
         let runner: ToolBox.Runner = { target, fidelity in
@@ -99,7 +102,8 @@ enum AssistantEval {
             return record
         }
         let session = AssistantSession(
-            provider: provider, tools: ToolBox(store: store, presets: ShapePresets.all, library: nil, runner: runner), maxRounds: Self.rounds)
+            provider: provider, tools: ToolBox(store: store, presets: ShapePresets.all, library: nil, runner: runner, scene: probe),
+            maxRounds: rounds)
         var found: [String] = []
         for text in item.say {
             do {
@@ -110,7 +114,10 @@ enum AssistantEval {
             }
         }
         if found.isEmpty {
-            found = item.expect.flatMap { check($0, store: store, start: graph, startRuns: runs.count, conversation: session.conversation) }
+            let caliper = try item.expect.contains(where: Caliper.measures) ? Caliper(probe: probe, store: store, start: graph) : nil
+            found = try item.expect.flatMap {
+                try caliper?.problems(of: $0) ?? check($0, store: store, start: graph, startRuns: runs.count, conversation: session.conversation)
+            }
         }
         if trace, !found.isEmpty { print(transcript(session.conversation)) }
         return found

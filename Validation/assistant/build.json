@@ -1,0 +1,1663 @@
+{
+ "cases": [
+  {
+   "id": "bolt",
+   "lang": "ru",
+   "split": "tune",
+   "start": "tunnel",
+   "say": [
+    "Сделай болт М10: стержень диаметром 10 мм и длиной 50 мм, сверху шестигранная головка высотой 7 мм, размер под ключ 17 мм. Поставь его вертикально на пол, головкой вверх."
+   ],
+   "solution": [
+    [
+     {
+      "name": "build",
+      "arguments": {
+       "parts": [
+        {
+         "kind": "cylinder",
+         "id": "shaft",
+         "name": "Стержень",
+         "values": {
+          "radius": "5 mm",
+          "length": "50 mm"
+         },
+         "place": {
+          "on": "floor"
+         },
+         "children": [
+          {
+           "kind": "extrude",
+           "id": "head",
+           "name": "Головка",
+           "values": {
+            "depth": "7 mm",
+            "z": "28.5 mm"
+           },
+           "profile": {
+            "points": [
+             [
+              9.815,
+              0.0
+             ],
+             [
+              4.9075,
+              8.5
+             ],
+             [
+              -4.9075,
+              8.5
+             ],
+             [
+              -9.815,
+              0.0
+             ],
+             [
+              -4.9075,
+              -8.5
+             ],
+             [
+              4.9075,
+              -8.5
+             ]
+            ],
+            "unit": "mm"
+           }
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "bounds": {
+      "size": [
+       null,
+       null,
+       0.057
+      ],
+      "min": [
+       null,
+       null,
+       0
+      ]
+     }
+    },
+    {
+     "solid": [
+      [
+       0,
+       0,
+       0.025
+      ],
+      [
+       0.008,
+       0,
+       0.0535
+      ],
+      [
+       0,
+       0.008,
+       0.0535
+      ],
+      [
+       -0.008,
+       0,
+       0.0535
+      ],
+      [
+       0.005,
+       0,
+       0.0535
+      ]
+     ]
+    },
+    {
+     "empty": [
+      [
+       0.007,
+       0,
+       0.025
+      ],
+      [
+       0,
+       0.007,
+       0.025
+      ],
+      [
+       0.011,
+       0,
+       0.0535
+      ],
+      [
+       0,
+       0.011,
+       0.0535
+      ],
+      [
+       0,
+       0,
+       0.0585
+      ]
+     ]
+    },
+    {
+     "volume": [
+      5.678960208843161e-06,
+      0.08
+     ]
+    }
+   ]
+  },
+  {
+   "id": "flange",
+   "lang": "en",
+   "split": "tune",
+   "start": "tunnel",
+   "say": [
+    "Make a round flange: a disc 120 mm across and 10 mm thick, lying flat on the floor, with a 40 mm hole through the middle and six 8 mm holes evenly spaced on a 90 mm circle, one of them on the x axis."
+   ],
+   "solution": [
+    [
+     {
+      "name": "build",
+      "arguments": {
+       "parts": [
+        {
+         "kind": "cylinder",
+         "id": "flange",
+         "name": "Flange",
+         "values": {
+          "radius": "60 mm",
+          "length": "10 mm"
+         },
+         "place": {
+          "on": "floor"
+         },
+         "children": [
+          {
+           "kind": "cylinder",
+           "id": "bore",
+           "values": {
+            "radius": "20 mm",
+            "length": "20 mm",
+            "mode": "cut"
+           }
+          },
+          {
+           "kind": "cylinder",
+           "id": "hole1",
+           "values": {
+            "radius": "4 mm",
+            "length": "20 mm",
+            "mode": "cut",
+            "x": "45.0 mm",
+            "y": "0.0 mm"
+           }
+          },
+          {
+           "kind": "cylinder",
+           "id": "hole2",
+           "values": {
+            "radius": "4 mm",
+            "length": "20 mm",
+            "mode": "cut",
+            "x": "22.5 mm",
+            "y": "38.9711 mm"
+           }
+          },
+          {
+           "kind": "cylinder",
+           "id": "hole3",
+           "values": {
+            "radius": "4 mm",
+            "length": "20 mm",
+            "mode": "cut",
+            "x": "-22.5 mm",
+            "y": "38.9711 mm"
+           }
+          },
+          {
+           "kind": "cylinder",
+           "id": "hole4",
+           "values": {
+            "radius": "4 mm",
+            "length": "20 mm",
+            "mode": "cut",
+            "x": "-45.0 mm",
+            "y": "0.0 mm"
+           }
+          },
+          {
+           "kind": "cylinder",
+           "id": "hole5",
+           "values": {
+            "radius": "4 mm",
+            "length": "20 mm",
+            "mode": "cut",
+            "x": "-22.5 mm",
+            "y": "-38.9711 mm"
+           }
+          },
+          {
+           "kind": "cylinder",
+           "id": "hole6",
+           "values": {
+            "radius": "4 mm",
+            "length": "20 mm",
+            "mode": "cut",
+            "x": "22.5 mm",
+            "y": "-38.9711 mm"
+           }
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "bounds": {
+      "size": [
+       0.12,
+       0.12,
+       0.01
+      ],
+      "min": [
+       null,
+       null,
+       0
+      ]
+     }
+    },
+    {
+     "empty": [
+      [
+       0,
+       0,
+       0.005
+      ],
+      [
+       0.045,
+       0,
+       0.005
+      ],
+      [
+       0.0225,
+       0.038971,
+       0.005
+      ],
+      [
+       -0.045,
+       0,
+       0.005
+      ],
+      [
+       -0.0225,
+       -0.038971,
+       0.005
+      ]
+     ]
+    },
+    {
+     "solid": [
+      [
+       0.03,
+       0,
+       0.005
+      ],
+      [
+       0.055,
+       0,
+       0.005
+      ],
+      [
+       0.038971,
+       0.0225,
+       0.005
+      ],
+      [
+       0,
+       -0.03,
+       0.005
+      ]
+     ]
+    },
+    {
+     "volume": [
+      9.75150359674272e-05,
+      0.03
+     ]
+    }
+   ]
+  },
+  {
+   "id": "bracket",
+   "lang": "uk",
+   "split": "tune",
+   "start": "tunnel",
+   "say": [
+    "Зроби Г-подібний кронштейн: горизонтальна полиця 80 мм вздовж осі x, 40 мм вздовж осі y і 5 мм завтовшки; на її лівому торці (в бік мінус x) вертикальна стійка завширшки 40 мм, завтовшки 5 мм, загальна висота кронштейна 40 мм. У полиці два наскрізні отвори діаметром 6 мм, на відстані 20 мм і 60 мм від лівого торця, посередині ширини. Постав на підлогу."
+   ],
+   "solution": [
+    [
+     {
+      "name": "build",
+      "arguments": {
+       "parts": [
+        {
+         "kind": "box",
+         "id": "shelf",
+         "name": "Полиця",
+         "values": {
+          "sizeX": "80 mm",
+          "sizeY": "40 mm",
+          "sizeZ": "5 mm"
+         },
+         "place": {
+          "on": "floor"
+         },
+         "children": [
+          {
+           "kind": "box",
+           "id": "post",
+           "name": "Стійка",
+           "values": {
+            "sizeX": "5 mm",
+            "sizeY": "40 mm",
+            "sizeZ": "40 mm",
+            "x": "-37.5 mm",
+            "z": "17.5 mm"
+           }
+          },
+          {
+           "kind": "cylinder",
+           "id": "hole1",
+           "values": {
+            "radius": "3 mm",
+            "length": "10 mm",
+            "mode": "cut",
+            "x": "-20 mm"
+           }
+          },
+          {
+           "kind": "cylinder",
+           "id": "hole2",
+           "values": {
+            "radius": "3 mm",
+            "length": "10 mm",
+            "mode": "cut",
+            "x": "20 mm"
+           }
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "bounds": {
+      "size": [
+       0.08,
+       0.04,
+       0.04
+      ],
+      "min": [
+       null,
+       null,
+       0
+      ]
+     }
+    },
+    {
+     "solid": [
+      [
+       0,
+       0,
+       0.0025
+      ],
+      [
+       -0.0375,
+       0,
+       0.02
+      ],
+      [
+       -0.0375,
+       0.015,
+       0.035
+      ],
+      [
+       0.035,
+       0,
+       0.0025
+      ]
+     ]
+    },
+    {
+     "empty": [
+      [
+       -0.02,
+       0,
+       0.0025
+      ],
+      [
+       0.02,
+       0,
+       0.0025
+      ],
+      [
+       0.02,
+       0,
+       0.02
+      ],
+      [
+       0,
+       0,
+       0.03
+      ]
+     ]
+    },
+    {
+     "volume": [
+      2.271725666117692e-05,
+      0.05
+     ]
+    }
+   ]
+  },
+  {
+   "id": "table",
+   "lang": "ru",
+   "split": "tune",
+   "start": "tunnel",
+   "say": [
+    "Сделай стол: столешница 120 на 60 см толщиной 3 см, верх стола на высоте 75 см от пола, четыре квадратные ножки 5 на 5 см у самых углов, вровень с краями столешницы."
+   ],
+   "solution": [
+    [
+     {
+      "name": "build",
+      "arguments": {
+       "parts": [
+        {
+         "kind": "box",
+         "id": "top",
+         "name": "Столешница",
+         "values": {
+          "sizeX": "120 cm",
+          "sizeY": "60 cm",
+          "sizeZ": "3 cm"
+         },
+         "place": {
+          "on": "floor"
+         },
+         "children": [
+          {
+           "kind": "box",
+           "id": "leg1",
+           "name": "Ножка 1",
+           "values": {
+            "sizeX": "5 cm",
+            "sizeY": "5 cm",
+            "sizeZ": "72 cm",
+            "x": "57.5 cm",
+            "y": "27.5 cm",
+            "z": "-37.5 cm"
+           }
+          },
+          {
+           "kind": "box",
+           "id": "leg2",
+           "name": "Ножка 2",
+           "values": {
+            "sizeX": "5 cm",
+            "sizeY": "5 cm",
+            "sizeZ": "72 cm",
+            "x": "57.5 cm",
+            "y": "-27.5 cm",
+            "z": "-37.5 cm"
+           }
+          },
+          {
+           "kind": "box",
+           "id": "leg3",
+           "name": "Ножка 3",
+           "values": {
+            "sizeX": "5 cm",
+            "sizeY": "5 cm",
+            "sizeZ": "72 cm",
+            "x": "-57.5 cm",
+            "y": "27.5 cm",
+            "z": "-37.5 cm"
+           }
+          },
+          {
+           "kind": "box",
+           "id": "leg4",
+           "name": "Ножка 4",
+           "values": {
+            "sizeX": "5 cm",
+            "sizeY": "5 cm",
+            "sizeZ": "72 cm",
+            "x": "-57.5 cm",
+            "y": "-27.5 cm",
+            "z": "-37.5 cm"
+           }
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "bounds": {
+      "size": [
+       1.2,
+       0.6,
+       0.75
+      ],
+      "min": [
+       null,
+       null,
+       0
+      ]
+     }
+    },
+    {
+     "solid": [
+      [
+       0.575,
+       0.275,
+       0.36
+      ],
+      [
+       -0.575,
+       0.275,
+       0.36
+      ],
+      [
+       0.575,
+       -0.275,
+       0.36
+      ],
+      [
+       -0.575,
+       -0.275,
+       0.36
+      ],
+      [
+       0,
+       0,
+       0.735
+      ]
+     ]
+    },
+    {
+     "empty": [
+      [
+       0,
+       0,
+       0.3
+      ],
+      [
+       0.3,
+       0.1,
+       0.5
+      ],
+      [
+       0,
+       0,
+       0.76
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "elbow",
+   "lang": "en",
+   "split": "tune",
+   "start": "tunnel",
+   "say": [
+    "Make a 90 degree pipe elbow, solid, lying on the floor: the tube is 60 mm across, the bend has a centre-line radius of 120 mm, and each end has a straight piece 150 mm long. One end faces -x and the other faces -y."
+   ],
+   "solution": [
+    [
+     {
+      "name": "build",
+      "arguments": {
+       "parts": [
+        {
+         "kind": "group",
+         "id": "elbow",
+         "name": "Elbow",
+         "place": {
+          "on": "floor"
+         },
+         "children": [
+          {
+           "kind": "torus",
+           "id": "bend",
+           "name": "Bend",
+           "values": {
+            "majorRadius": "120 mm",
+            "minorRadius": "30 mm"
+           },
+           "children": [
+            {
+             "kind": "box",
+             "id": "quadrant",
+             "values": {
+              "sizeX": "200 mm",
+              "sizeY": "200 mm",
+              "sizeZ": "100 mm",
+              "x": "100 mm",
+              "y": "100 mm",
+              "mode": "intersect"
+             }
+            }
+           ]
+          },
+          {
+           "kind": "cylinder",
+           "id": "arm_y",
+           "name": "Arm along y",
+           "values": {
+            "radius": "30 mm",
+            "length": "150 mm",
+            "x": "120 mm",
+            "y": "-75 mm",
+            "rx": 90
+           }
+          },
+          {
+           "kind": "cylinder",
+           "id": "arm_x",
+           "name": "Arm along x",
+           "values": {
+            "radius": "30 mm",
+            "length": "150 mm",
+            "x": "-75 mm",
+            "y": "120 mm",
+            "ry": 90
+           }
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "bounds": {
+      "size": [
+       0.3,
+       0.3,
+       0.06
+      ],
+      "min": [
+       null,
+       null,
+       0
+      ]
+     }
+    },
+    {
+     "solid": [
+      [
+       -0.075,
+       0.12,
+       0.03
+      ],
+      [
+       0.12,
+       -0.075,
+       0.03
+      ],
+      [
+       0.084853,
+       0.084853,
+       0.03
+      ]
+     ]
+    },
+    {
+     "empty": [
+      [
+       0,
+       0,
+       0.03
+      ],
+      [
+       -0.12,
+       -0.12,
+       0.03
+      ],
+      [
+       0.12,
+       0.12,
+       0.03
+      ]
+     ]
+    },
+    {
+     "volume": [
+      0.0013811886541280696,
+      0.04
+     ]
+    }
+   ]
+  },
+  {
+   "id": "wheel",
+   "lang": "ru",
+   "split": "tune",
+   "start": "tunnel",
+   "say": [
+    "Сделай колесо, положи его плашмя на пол: обод — кольцо диаметром 60 см по центру сечения, сечение обода круглое, диаметр 6 см; ступица — цилиндр диаметром 10 см и длиной 8 см на оси колеса; шесть спиц квадратного сечения 1 см, одна из них вдоль оси x."
+   ],
+   "solution": [
+    [
+     {
+      "name": "build",
+      "arguments": {
+       "parts": [
+        {
+         "kind": "torus",
+         "id": "rim",
+         "name": "Обод",
+         "values": {
+          "majorRadius": "30 cm",
+          "minorRadius": "3 cm"
+         },
+         "place": {
+          "on": "floor"
+         },
+         "children": [
+          {
+           "kind": "cylinder",
+           "id": "hub",
+           "name": "Ступица",
+           "values": {
+            "radius": "5 cm",
+            "length": "8 cm"
+           }
+          },
+          {
+           "kind": "box",
+           "id": "spoke1",
+           "name": "Спицы 1",
+           "values": {
+            "sizeX": "60 cm",
+            "sizeY": "1 cm",
+            "sizeZ": "1 cm",
+            "rz": 0
+           }
+          },
+          {
+           "kind": "box",
+           "id": "spoke2",
+           "name": "Спицы 2",
+           "values": {
+            "sizeX": "60 cm",
+            "sizeY": "1 cm",
+            "sizeZ": "1 cm",
+            "rz": 60
+           }
+          },
+          {
+           "kind": "box",
+           "id": "spoke3",
+           "name": "Спицы 3",
+           "values": {
+            "sizeX": "60 cm",
+            "sizeY": "1 cm",
+            "sizeZ": "1 cm",
+            "rz": 120
+           }
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "bounds": {
+      "size": [
+       0.66,
+       0.66,
+       0.08
+      ],
+      "min": [
+       null,
+       null,
+       0
+      ]
+     }
+    },
+    {
+     "solid": [
+      [
+       0,
+       0,
+       0.04
+      ],
+      [
+       0.15,
+       0,
+       0.04
+      ],
+      [
+       0.075,
+       0.129904,
+       0.04
+      ],
+      [
+       -0.075,
+       0.129904,
+       0.04
+      ],
+      [
+       0.289778,
+       0.077646,
+       0.04
+      ]
+     ]
+    },
+    {
+     "empty": [
+      [
+       0.129904,
+       0.075,
+       0.04
+      ],
+      [
+       0.173205,
+       0.1,
+       0.04
+      ],
+      [
+       0.294449,
+       0.17,
+       0.04
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "gear",
+   "lang": "ru",
+   "split": "hidden",
+   "start": "tunnel",
+   "say": [
+    "Сделай шестерню, положи её на пол: диск диаметром 60 мм и толщиной 10 мм, по краю 12 зубьев-выступов шириной 5 мм, которые выходят за диск на 5 мм (один зуб вдоль оси x), в центре отверстие диаметром 10 мм."
+   ],
+   "solution": [
+    [
+     {
+      "name": "build",
+      "arguments": {
+       "parts": [
+        {
+         "kind": "cylinder",
+         "id": "disc",
+         "name": "Диск",
+         "values": {
+          "radius": "30 mm",
+          "length": "10 mm"
+         },
+         "place": {
+          "on": "floor"
+         },
+         "children": [
+          {
+           "kind": "box",
+           "id": "teeth1",
+           "name": "Зубья 1",
+           "values": {
+            "sizeX": "70 mm",
+            "sizeY": "5 mm",
+            "sizeZ": "10 mm",
+            "rz": 0
+           }
+          },
+          {
+           "kind": "box",
+           "id": "teeth2",
+           "name": "Зубья 2",
+           "values": {
+            "sizeX": "70 mm",
+            "sizeY": "5 mm",
+            "sizeZ": "10 mm",
+            "rz": 30
+           }
+          },
+          {
+           "kind": "box",
+           "id": "teeth3",
+           "name": "Зубья 3",
+           "values": {
+            "sizeX": "70 mm",
+            "sizeY": "5 mm",
+            "sizeZ": "10 mm",
+            "rz": 60
+           }
+          },
+          {
+           "kind": "box",
+           "id": "teeth4",
+           "name": "Зубья 4",
+           "values": {
+            "sizeX": "70 mm",
+            "sizeY": "5 mm",
+            "sizeZ": "10 mm",
+            "rz": 90
+           }
+          },
+          {
+           "kind": "box",
+           "id": "teeth5",
+           "name": "Зубья 5",
+           "values": {
+            "sizeX": "70 mm",
+            "sizeY": "5 mm",
+            "sizeZ": "10 mm",
+            "rz": 120
+           }
+          },
+          {
+           "kind": "box",
+           "id": "teeth6",
+           "name": "Зубья 6",
+           "values": {
+            "sizeX": "70 mm",
+            "sizeY": "5 mm",
+            "sizeZ": "10 mm",
+            "rz": 150
+           }
+          },
+          {
+           "kind": "cylinder",
+           "id": "bore",
+           "name": "Отверстие",
+           "values": {
+            "radius": "5 mm",
+            "length": "20 mm",
+            "mode": "cut"
+           }
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "bounds": {
+      "size": [
+       0.07,
+       0.07,
+       0.01
+      ],
+      "min": [
+       null,
+       null,
+       0
+      ]
+     }
+    },
+    {
+     "solid": [
+      [
+       0.015,
+       0,
+       0.005
+      ],
+      [
+       0.033,
+       0,
+       0.005
+      ],
+      [
+       0.028579,
+       0.0165,
+       0.005
+      ],
+      [
+       0,
+       0.033,
+       0.005
+      ],
+      [
+       0,
+       -0.02,
+       0.005
+      ]
+     ]
+    },
+    {
+     "empty": [
+      [
+       0,
+       0,
+       0.005
+      ],
+      [
+       0.031876,
+       0.008541,
+       0.005
+      ],
+      [
+       0.023335,
+       0.023335,
+       0.005
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ibeam",
+   "lang": "en",
+   "split": "hidden",
+   "start": "tunnel",
+   "say": [
+    "Make an I-beam 1 m long lying on the floor along the x axis: the flanges are 100 mm wide and 10 mm thick, the web between them is 8 mm thick, and the whole beam is 200 mm tall."
+   ],
+   "solution": [
+    [
+     {
+      "name": "build",
+      "arguments": {
+       "parts": [
+        {
+         "kind": "box",
+         "id": "web",
+         "name": "Web",
+         "values": {
+          "sizeX": "1 m",
+          "sizeY": "8 mm",
+          "sizeZ": "180 mm"
+         },
+         "place": {
+          "on": "floor"
+         },
+         "children": [
+          {
+           "kind": "box",
+           "id": "top_flange",
+           "name": "Top flange",
+           "values": {
+            "sizeX": "1 m",
+            "sizeY": "100 mm",
+            "sizeZ": "10 mm",
+            "z": "95 mm"
+           }
+          },
+          {
+           "kind": "box",
+           "id": "bottom_flange",
+           "name": "Bottom flange",
+           "values": {
+            "sizeX": "1 m",
+            "sizeY": "100 mm",
+            "sizeZ": "10 mm",
+            "z": "-95 mm"
+           }
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "bounds": {
+      "size": [
+       1.0,
+       0.1,
+       0.2
+      ],
+      "min": [
+       null,
+       null,
+       0
+      ]
+     }
+    },
+    {
+     "solid": [
+      [
+       0,
+       0,
+       0.1
+      ],
+      [
+       0,
+       0.04,
+       0.005
+      ],
+      [
+       0,
+       -0.04,
+       0.005
+      ],
+      [
+       0.3,
+       0.04,
+       0.195
+      ],
+      [
+       -0.3,
+       -0.04,
+       0.195
+      ]
+     ]
+    },
+    {
+     "empty": [
+      [
+       0,
+       0.02,
+       0.1
+      ],
+      [
+       0,
+       -0.02,
+       0.1
+      ],
+      [
+       0.3,
+       0.04,
+       0.1
+      ]
+     ]
+    },
+    {
+     "volume": [
+      0.0034400000000000003,
+      0.08
+     ]
+    }
+   ]
+  },
+  {
+   "id": "pawn",
+   "lang": "ru",
+   "split": "hidden",
+   "start": "tunnel",
+   "say": [
+    "Сделай шахматную пешку высотой 80 мм, поставь на пол: круглая подставка диаметром 40 мм и высотой 10 мм, на ней ножка-конус высотой 48 мм, внизу диаметром 30 мм, вверху 16 мм, а сверху шарик диаметром 24 мм, так чтобы макушка была на высоте 80 мм."
+   ],
+   "solution": [
+    [
+     {
+      "name": "build",
+      "arguments": {
+       "parts": [
+        {
+         "kind": "cylinder",
+         "id": "base",
+         "name": "Подставка",
+         "values": {
+          "radius": "20 mm",
+          "length": "10 mm"
+         },
+         "place": {
+          "on": "floor"
+         },
+         "children": [
+          {
+           "kind": "cone",
+           "id": "stem",
+           "name": "Ножка",
+           "values": {
+            "radius1": "15 mm",
+            "radius2": "8 mm",
+            "length": "48 mm",
+            "z": "29 mm"
+           }
+          },
+          {
+           "kind": "sphere",
+           "id": "head",
+           "name": "Голова",
+           "values": {
+            "radius": "12 mm",
+            "z": "63 mm"
+           }
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "bounds": {
+      "size": [
+       0.04,
+       0.04,
+       0.08
+      ],
+      "min": [
+       null,
+       null,
+       0
+      ]
+     }
+    },
+    {
+     "solid": [
+      [
+       0,
+       0,
+       0.005
+      ],
+      [
+       0.019,
+       0,
+       0.005
+      ],
+      [
+       0,
+       0,
+       0.03
+      ],
+      [
+       0,
+       0,
+       0.068
+      ],
+      [
+       0.01,
+       0,
+       0.03
+      ]
+     ]
+    },
+    {
+     "empty": [
+      [
+       0.013,
+       0,
+       0.04
+      ],
+      [
+       0.015,
+       0,
+       0.068
+      ],
+      [
+       0.019,
+       0,
+       0.02
+      ]
+     ]
+    },
+    {
+     "volume": [
+      4.0221e-05,
+      0.05
+     ]
+    }
+   ]
+  },
+  {
+   "id": "mug",
+   "lang": "uk",
+   "split": "hidden",
+   "start": "tunnel",
+   "say": [
+    "Зроби кухоль, постав на підлогу: циліндр діаметром 80 мм і висотою 95 мм, всередині порожнина діаметром 72 мм від верху вниз (дно 4 мм), а збоку, в бік +x, ручка — кільце зовнішнім діаметром 36 мм з круглим перерізом 8 мм, посередині висоти, яке виступає за стінку на 32 мм."
+   ],
+   "solution": [
+    [
+     {
+      "name": "build",
+      "arguments": {
+       "parts": [
+        {
+         "kind": "cylinder",
+         "id": "body",
+         "name": "Кухоль",
+         "values": {
+          "radius": "40 mm",
+          "length": "95 mm"
+         },
+         "place": {
+          "on": "floor"
+         },
+         "children": [
+          {
+           "kind": "cylinder",
+           "id": "cavity",
+           "name": "Порожнина",
+           "values": {
+            "radius": "36 mm",
+            "length": "95 mm",
+            "z": "4 mm",
+            "mode": "cut"
+           }
+          },
+          {
+           "kind": "torus",
+           "id": "handle",
+           "name": "Ручка",
+           "values": {
+            "majorRadius": "14 mm",
+            "minorRadius": "4 mm",
+            "x": "54 mm",
+            "rx": 90
+           }
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "bounds": {
+      "size": [
+       0.112,
+       0.08,
+       0.095
+      ],
+      "min": [
+       null,
+       null,
+       0
+      ]
+     }
+    },
+    {
+     "solid": [
+      [
+       -0.054,
+       0,
+       0.05
+      ],
+      [
+       -0.016,
+       0,
+       0.002
+      ],
+      [
+       0.052,
+       0,
+       0.0475
+      ],
+      [
+       0.038,
+       0,
+       0.0615
+      ]
+     ]
+    },
+    {
+     "empty": [
+      [
+       -0.016,
+       0,
+       0.05
+      ],
+      [
+       0.004,
+       0,
+       0.05
+      ],
+      [
+       0.038,
+       0,
+       0.0475
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "wing_stand",
+   "lang": "en",
+   "split": "hidden",
+   "start": "tunnel",
+   "say": [
+    "Make a wing on a stand: a NACA 0012 wing with a 20 cm chord and a 1 m span, mounted on a vertical post 3 cm across that stands on the floor. The post is under the middle of the chord and the middle of the span, and the lowest point of the wing is 50 cm above the floor."
+   ],
+   "solution": [
+    [
+     {
+      "name": "build",
+      "arguments": {
+       "parts": [
+        {
+         "kind": "cylinder",
+         "id": "post",
+         "name": "Post",
+         "values": {
+          "radius": "15 mm",
+          "length": "51 cm"
+         },
+         "place": {
+          "on": "floor"
+         },
+         "children": [
+          {
+           "kind": "naca_wing",
+           "id": "wing",
+           "name": "Wing",
+           "values": {
+            "chord": "20 cm",
+            "span": "1 m",
+            "thickness": "12 %",
+            "x": "-10 cm",
+            "z": "25.7 cm"
+           }
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "bounds": {
+      "size": [
+       0.2,
+       1.0,
+       0.524
+      ],
+      "min": [
+       null,
+       null,
+       0
+      ]
+     }
+    },
+    {
+     "solid": [
+      [
+       0,
+       0,
+       0.25
+      ],
+      [
+       0,
+       0.3,
+       0.512
+      ],
+      [
+       0,
+       -0.45,
+       0.512
+      ]
+     ]
+    },
+    {
+     "empty": [
+      [
+       0,
+       0.3,
+       0.25
+      ],
+      [
+       0,
+       -0.3,
+       0.25
+      ],
+      [
+       0,
+       0.3,
+       0.55
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "car_body",
+   "lang": "uk",
+   "split": "hidden",
+   "start": "tunnel",
+   "say": [
+    "Зроби спрощений кузов авто з двох коробок: нижня — 4,2 м завдовжки, 1,8 м завширшки, 1,2 м заввишки, її низ на 15 см над підлогою; зверху на ній по центру кабіна — коробка 2 м на 1,6 м і 0,5 м заввишки."
+   ],
+   "solution": [
+    [
+     {
+      "name": "build",
+      "arguments": {
+       "parts": [
+        {
+         "kind": "box",
+         "id": "body",
+         "name": "Кузов",
+         "values": {
+          "sizeX": "4.2 m",
+          "sizeY": "1.8 m",
+          "sizeZ": "1.2 m"
+         },
+         "place": {
+          "on": "floor",
+          "gap": "15 cm"
+         },
+         "children": [
+          {
+           "kind": "box",
+           "id": "cabin",
+           "name": "Кабіна",
+           "values": {
+            "sizeX": "2 m",
+            "sizeY": "1.6 m",
+            "sizeZ": "0.5 m",
+            "z": "0.85 m"
+           }
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "bounds": {
+      "size": [
+       4.2,
+       1.8,
+       1.7
+      ],
+      "min": [
+       null,
+       null,
+       0.15
+      ],
+      "tol": 0.01
+     }
+    },
+    {
+     "solid": [
+      [
+       0,
+       0,
+       0.6
+      ],
+      [
+       0,
+       0,
+       1.45
+      ],
+      [
+       1.9,
+       0.8,
+       0.6
+      ],
+      [
+       0.9,
+       -0.7,
+       1.45
+      ]
+     ]
+    },
+    {
+     "empty": [
+      [
+       1.8,
+       0,
+       1.45
+      ],
+      [
+       -1.8,
+       0,
+       1.45
+      ],
+      [
+       0,
+       0,
+       -0.05
+      ],
+      [
+       0,
+       0,
+       1.75
+      ]
+     ]
+    },
+    {
+     "volume": [
+      10.672,
+      0.02
+     ]
+    }
+   ]
+  }
+ ]
+}
