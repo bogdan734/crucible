@@ -11,7 +11,7 @@ let usage = """
     usage: crucible version
            crucible new <path.crucible>
            crucible validate --suite quick|full|perf|accuracy|shapes|walls|ahmed-fine [--refs <folder>]
-           crucible assistant-eval [--provider scripted|claude|ollama|local] [--split tune|hidden] [--model <id>] [--tools native|hermes] [--only <case id>] [--trace] [--constrain] [--rounds <n>] [--file <json>]
+           crucible assistant-eval [--provider scripted|claude|ollama|local] [--split tune|hidden] [--model <id>] [--tools native|hermes] [--only <case id>] [--trace] [--constrain] [--rounds <n>] [--keep <folder>] [--file <json>]
 
     """
 let arguments = Array(CommandLine.arguments.dropFirst())
@@ -54,7 +54,7 @@ case "assistant-eval":
     guard let style = ["native": OllamaProvider.ToolStyle.native, "hermes": .hermes][option("--tools") ?? "native"] else { fail(usage, code: 2) }
     guard let rounds = option("--rounds").map({ Int($0) }) ?? AssistantEval.rounds, rounds > 0 else { fail(usage, code: 2) }
     do {
-        if try await !AssistantEval.run(file, provider: provider, split: option("--split"), model: option("--model"), style: style, only: option("--only"), trace: arguments.contains("--trace"), constrain: arguments.contains("--constrain"), rounds: rounds) { exit(1) }
+        if try await !AssistantEval.run(file, provider: provider, split: option("--split"), model: option("--model"), style: style, only: option("--only"), trace: arguments.contains("--trace"), constrain: arguments.contains("--constrain"), rounds: rounds, keep: option("--keep").map { URL(fileURLWithPath: $0) }) { exit(1) }
     } catch {
         fail("assistant-eval: \(error)", code: 1)
     }

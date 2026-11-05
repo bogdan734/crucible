@@ -33,7 +33,7 @@ enum AssistantEval {
     /// node run the cases on a local model, free of charge; the node always gets the tools as Hermes text.
     static func run(
         _ file: URL, provider name: String, split: String?, model: String?, style: OllamaProvider.ToolStyle, only: String?, trace: Bool,
-        constrain: Bool, rounds: Int
+        constrain: Bool, rounds: Int, keep: URL?
     ) async throws -> Bool {
         let cases = try JSONDecoder().decode(Cases.self, from: Data(contentsOf: file)).cases.filter { (split == nil || $0.split == split) && (only == nil || $0.id == only) }
         var tally: [String: (passed: Int, total: Int)] = [:]
@@ -49,12 +49,13 @@ enum AssistantEval {
             default: provider = try claude(model, meter: meter)
             }
             let started = Date()
-            let problems = try await problems(of: item, provider: provider, trace: trace, rounds: rounds, probe: probe)
+            let result = try await outcome(of: item, provider: provider, trace: trace, rounds: rounds, probe: probe, keep: keep)
+            let seconds = Date().timeIntervalSince(started)
             print(
-                "\(item.id) \(item.split) " + (problems.isEmpty ? "ok" : "FAIL: " + problems.joined(separator: "; "))
-                    + String(format: " (%.0f s)", Date().timeIntervalSince(started)))
+                "\(item.id) \(item.split) " + (result.problems.isEmpty ? "ok" : "FAIL: " + result.problems.joined(separator: "; "))
+                    + String(format: " (%.0f s, %d calls, %d errors)", seconds, result.calls, result.errors))
             let (passed, total) = tally[item.split] ?? (0, 0)
-            tally[item.split] = (passed + (problems.isEmpty ? 1 : 0), total + 1)
+            tally[item.split] = (passed + (result.problems.isEmpty ? 1 : 0), total + 1)
         }
         for (split, count) in tally.sorted(by: { $0.key < $1.key }) {
             print(String(format: "%@: %d of %d (%.0f %%)", split, count.passed, count.total, 100 * Double(count.passed) / Double(count.total)))
@@ -90,8 +91,17 @@ enum AssistantEval {
         }
     }
 
-    /// What is wrong with the project after the case's messages; empty when it passed.
-    private static func problems(of item: Case, provider: any LLMProvider, trace: Bool, rounds: Int, probe: SceneProbe?) async throws -> [String] {
+    /// What a case came to: what is wrong with the project after the case's messages (empty when it passed), and how much
+    /// friction it took, since a case that passes after four rejected calls is a finding too.
+    private struct Outcome {
+        let problems: [String]
+        let calls: Int
+        let errors: Int
+    }
+
+    private static func outcome(
+        of item: Case, provider: any LLMProvider, trace: Bool, rounds: Int, probe: SceneProbe?, keep: URL?
+    ) async throws -> Outcome {
         let (graph, runs) = try project(item.start)
         let store = ProjectStore(registry: FlowKinds.registry, graph: graph, runs: runs)
         let runner: ToolBox.Runner = { target, fidelity in
@@ -119,8 +129,24 @@ enum AssistantEval {
                 try caliper?.problems(of: $0) ?? check($0, store: store, start: graph, startRuns: runs.count, conversation: session.conversation)
             }
         }
-        if trace, !found.isEmpty { print(transcript(session.conversation)) }
-        return found
+        let rejected = session.conversation.messages.filter { $0.role == .tool && $0.text.hasPrefix("{\"error\"") }
+        if trace, !found.isEmpty {
+            print(transcript(session.conversation))
+        } else if trace {
+            // A passed case still shows what the tools turned down, since that is where the friction is.
+            rejected.forEach { print("    rejected: \($0.text.prefix(240))") }
+        }
+        if let keep {
+            // The project the case left, to open in the app and look at.
+            try FileManager.default.createDirectory(at: keep, withIntermediateDirectories: true)
+            let package = keep.appendingPathComponent("\(item.id).crucible")
+            try? FileManager.default.removeItem(at: package)
+            try ProjectPackage.write(store.graph, []).write(to: package, options: [], originalContentsURL: nil)
+        }
+        let messages = session.conversation.messages
+        return Outcome(
+            problems: found, calls: messages.reduce(0) { $0 + $1.calls.count },
+            errors: rejected.count)
     }
 
     /// The conversation of a failed case, one line per message, for `--trace`.
