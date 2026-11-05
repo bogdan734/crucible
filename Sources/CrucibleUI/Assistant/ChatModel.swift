@@ -1,5 +1,6 @@
 import CrucibleAssistant
 import CrucibleCore
+import CrucibleFlow
 import CrucibleGeometry
 import Foundation
 import Observation
@@ -79,8 +80,7 @@ public final class ChatModel {
             error = "Нужен ключ Claude API: Crucible → Настройки"
             return
         }
-        let session = session ?? AssistantSession(
-            provider: provider, tools: ToolBox(store: store, presets: ShapePresets.all, library: library, runner: runner))
+        let session = session ?? newSession(provider: provider)
         session.provider = provider
         self.session = session
         draft = ""
@@ -90,6 +90,24 @@ public final class ChatModel {
         } catch {
             self.error = Self.describe(error)
         }
+    }
+
+    /// The tools measure with a probe of their own on the GPU; where there is none they say so and the rest works.
+    private func newSession(provider: any LLMProvider) -> AssistantSession {
+        let tools = ToolBox(
+            store: store, presets: ShapePresets.all, library: library, runner: runner, scene: try? SceneProbe(),
+            cell: { [weak self] body, fidelity in self?.cellSize(of: body, at: fidelity) })
+        return AssistantSession(provider: provider, tools: tools)
+    }
+
+    /// The edge of one flow-grid cell in metres around a body with this box, as a run at this fidelity will have it;
+    /// nil when the project has no tunnel.
+    public func cellSize(of body: AABB, at fidelity: Fidelity) -> Double? {
+        let graph = store.graph
+        guard let tunnel = ShapePlacement.tunnel(in: graph), case .choice(let name)? = graph.value(of: tunnel, key: "road", registry: store.registry),
+            let road = RoadMode(rawValue: name), let cells = TunnelSizing.defaultCells[fidelity]
+        else { return nil }
+        return TunnelSizing.cellSize(body: body, cells: cells, road: road)
     }
 
     public func undo(_ chip: EditChip) {

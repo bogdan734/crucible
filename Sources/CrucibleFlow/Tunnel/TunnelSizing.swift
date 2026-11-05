@@ -28,23 +28,33 @@ public enum TunnelSizing {
     /// Free-stream blockage of the body's bounding box stays at or below this.
     public static let maxBlockage = 0.05
 
-    /// Upstream at least 0.7 body lengths and 3 cross sizes, downstream 1.4 lengths and 6 cross sizes.
-    /// With a floor the domain starts at the floor and reaches 1.5 body heights above the body.
-    /// Lattice speed follows the physical Mach number, kept between 0.02 and 0.08.
-    public static func setup(
-        body: AABB, speed: Double, kinematicViscosity: Double, soundSpeed: Double, cells: Int, budget: GPUBudget,
-        road: RoadMode, storage: Storage = .fp16s
-    ) throws -> TunnelSetup {
+    /// The air around a body: how far it reaches upstream of it and its length, width and height. Upstream at least
+    /// 0.7 body lengths and 3 cross sizes, downstream 1.4 lengths and 6 cross sizes. With a floor the domain starts at
+    /// the floor and reaches 1.5 body heights above the body.
+    private static func domain(of body: AABB, road: RoadMode) -> (upstream: Double, length: Double, width: Double, height: Double) {
         let size = body.size
         let cross = Swift.max(size.y, size.z)
         let upstream = Swift.max(0.7 * size.x, 3 * cross)
         let downstream = Swift.max(1.4 * size.x, 6 * cross)
         let widen = (1 / maxBlockage).squareRoot()
+        let height = road != .none ? Swift.max(widen * size.z, body.max.z + 1.5 * size.z) : widen * size.z
+        return (upstream, upstream + size.x + downstream, widen * size.y, height)
+    }
+
+    /// The edge of one cell in metres when the domain of a body with this box holds `cells` cells.
+    public static func cellSize(body: AABB, cells: Int, road: RoadMode) -> Double {
+        let air = domain(of: body, road: road)
+        return cbrt(air.length * air.width * air.height / Double(cells))
+    }
+
+    /// Lattice speed follows the physical Mach number, kept between 0.02 and 0.08.
+    public static func setup(
+        body: AABB, speed: Double, kinematicViscosity: Double, soundSpeed: Double, cells: Int, budget: GPUBudget,
+        road: RoadMode, storage: Storage = .fp16s
+    ) throws -> TunnelSetup {
+        let (upstream, length, width, height) = domain(of: body, road: road)
         let ground = road != .none
-        let length = upstream + size.x + downstream
-        let width = widen * size.y
-        let height = ground ? Swift.max(widen * size.z, body.max.z + 1.5 * size.z) : widen * size.z
-        let dx = cbrt(length * width * height / Double(cells))
+        let dx = cellSize(body: body, cells: cells, road: road)
         let grid = GridSize(
             nx: Int((length / dx).rounded(.up)), ny: Int((width / dx).rounded(.up)), nz: Int((height / dx).rounded(.up)))
         let needed = grid.cells * LBMSolver.bytesPerCell(storage)

@@ -1,6 +1,7 @@
 import AppKit
 import CrucibleAssistant
 import CrucibleCore
+import CrucibleFlow
 import CrucibleGeometry
 import Foundation
 import SwiftUI
@@ -49,6 +50,29 @@ import Testing
             if case .chip(let chip) = row { chip } else { nil }
         }
         #expect(chips.map { chat.label(of: $0) } == ["Собрано деталей: 2", "Правок: 2"], "\(chat.error ?? "") \(chat.rows)")
+    }
+
+    /// The chat in the window can measure: a part asked to stand on the floor does, and the cell size of the run is known.
+    @Test func theWindowsChatCanMeasureAndPlace() async throws {
+        let store = ProjectStore(registry: FlowKinds.registry)
+        try store.apply(.add(Component(id: "tunnel", kind: "wind_tunnel", name: "Труба")), origin: .user)
+        let build = AssistantEvent.call(
+            ToolCall(id: "b1", name: "build", arguments: ["parts": [["id": "slab", "kind": "box", "place": ["on": "floor"]]]]))
+        let scene = AssistantEvent.call(ToolCall(id: "s1", name: "scene", arguments: [:]))
+        let chat = ChatModel(store: store, runner: nil, library: nil, makeProvider: { ScriptedProvider(turns: [[build], [scene], [.text("Готово.")]]) })
+        chat.draft = "Собери плиту на полу"
+        await chat.send()
+        #expect(chat.error == nil)
+        guard case .number(let z)? = store.graph.value(of: "slab", key: "z", registry: store.registry),
+            case .number(let height)? = store.graph.value(of: "slab", key: "sizeZ", registry: store.registry)
+        else {
+            Issue.record("no slab")
+            return
+        }
+        #expect(abs(z - height / 2) < 1e-3, "z \(z), height \(height)")
+        let sizes = Fidelity.allCases.compactMap { chat.cellSize(of: AABB(min: [0, -0.5, 0], max: [2, 0.5, 1]), at: $0) }
+        #expect(sizes.count == 4 && sizes == sizes.sorted(by: >), "\(sizes)")
+        #expect(sizes.allSatisfy { $0 > 0.001 && $0 < 0.1 })
     }
 
     @Test func withoutAKeyItAsksForOne() async throws {

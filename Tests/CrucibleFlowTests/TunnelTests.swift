@@ -23,6 +23,17 @@ import simd
         #expect(abs(setup.units.uLattice - 30 / 340 / 3.0.squareRoot()) < 1e-12)
     }
 
+    /// The chat tells a model how big a cell is before any run: the same number the run will use.
+    @Test func cellSizeIsTheCellOfTheSetup() throws {
+        let car = AABB(min: [0, -0.9, 0], max: [4.5, 0.9, 1.5])
+        for road in RoadMode.allCases {
+            let setup = try TunnelSizing.setup(
+                body: car, speed: 30, kinematicViscosity: 1.5e-5, soundSpeed: 340, cells: 4_000_000, budget: budget, road: road)
+            #expect(setup.units.dx == TunnelSizing.cellSize(body: car, cells: 4_000_000, road: road), "\(road)")
+        }
+        #expect(TunnelSizing.cellSize(body: car, cells: 4_000_000, road: .moving) > TunnelSizing.cellSize(body: car, cells: 30_000_000, road: .moving))
+    }
+
     @Test func overBudgetThrows() {
         let sphere = AABB(min: [-0.5, -0.5, 1], max: [0.5, 0.5, 2])
         #expect(throws: BudgetError.self) {
