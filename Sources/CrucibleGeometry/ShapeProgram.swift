@@ -25,6 +25,9 @@ public struct ShapeProgram: Sendable, Equatable {
     public let bodies: [ShapeBody]
     /// Every node by the index `node_distance` takes, parents before children.
     public let nodes: [ComponentID]
+    /// The box around each node's solid in world metres, by the same index as `nodes`. It ignores cuts and holds
+    /// everything the node could fill, so it is wider than the solid wherever a cut or a turn leaves room.
+    public let nodeBounds: [AABB]
     /// Nodes without shape children: what a click picks.
     public let leaves: [Int]
     /// Mesh nodes whose file is not loaded; they are empty in the program.

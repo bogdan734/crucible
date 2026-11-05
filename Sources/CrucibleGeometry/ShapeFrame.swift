@@ -18,6 +18,9 @@ public struct ShapeFrame: Sendable, Equatable {
 
     public func apply(_ p: SIMD3<Double>) -> SIMD3<Double> { rotation * (scale * p) + translation }
 
+    /// The box around `box` after this frame maps it.
+    public func apply(to box: AABB) -> AABB { box.mapped { apply($0) } }
+
     /// This frame after `inner`: first `inner`, then this one.
     public func composed(with inner: ShapeFrame) -> ShapeFrame {
         ShapeFrame(rotation: rotation * inner.rotation, translation: apply(inner.translation), scale: scale * inner.scale)

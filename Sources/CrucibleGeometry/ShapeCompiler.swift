@@ -24,9 +24,12 @@ public enum ShapeCompiler {
             calls += "    { const float d = n\(node.index)(p, P); if (d < r.x) r = float2(d, \(index).0f); }\n"
         }
         let scene = "float2 scene(float3 p, const device float* P) {\n    float2 r = float2(1e9f, -1.0f);\n\(calls)    return r;\n}\n\n"
+        let nodeBounds = builder.nodes.indices.map { index in
+            ShapeFrame.parent(of: builder.nodes[index], in: graph, registry: registry).apply(to: builder.bounds[index])
+        }
         return ShapeProgram(
             source: ShapeMSL.library + Generators.source + builder.code + scene + builder.nodeDistance(), parameters: builder.parameters,
-            bodies: shapeBodies, nodes: builder.nodes, leaves: builder.leaves, missingMeshes: builder.missing)
+            bodies: shapeBodies, nodes: builder.nodes, nodeBounds: nodeBounds, leaves: builder.leaves, missingMeshes: builder.missing)
     }
 
     /// Shape nodes that are not inside another shape: each one is a body of the scene. Sorted by id.
@@ -52,6 +55,8 @@ private struct Builder {
     let registry: ComponentRegistry
     var parameters: [Float] = []
     var nodes: [ComponentID] = []
+    /// Each node's box in its parent's frame, by node index.
+    var bounds: [AABB] = []
     var leaves: [Int] = []
     var missing: [ComponentID] = []
     var code = ""
@@ -75,6 +80,7 @@ private struct Builder {
         let component = graph.components[id]!
         let index = nodes.count
         nodes.append(id)
+        bounds.append(.empty)
         chains.append(ancestors)
         let base = parameters.count
         bases.append(base)
@@ -128,7 +134,8 @@ private struct Builder {
 
 
             """
-        return Emitted(index: index, base: base, bounds: parentBounds(of: id, local: local, transform: transform))
+        bounds[index] = parentBounds(of: id, local: local, transform: transform)
+        return Emitted(index: index, base: base, bounds: bounds[index])
     }
 
     /// The world distance of any node: walk into each ancestor's frame, then scale back.
