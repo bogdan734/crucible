@@ -68,6 +68,10 @@ public struct ClaudeProvider: LLMProvider {
             "model": .string(model), "max_tokens": 64000, "stream": true, "system": .string(conversation.system),
             // Effort is set: on Claude Opus 5.5 its default is medium, and tool work in a chat needs no more.
             "thinking": ["type": "adaptive"], "output_config": ["effort": "medium"],
+            // Tools and system prompt run to thousands of tokens and every round of every message resends them, and
+            // the history only grows at its end: the marker puts the breakpoint after the newest block, so each round
+            // reads what the last one wrote (a read costs 0.05x of input on Opus 5.5, a write 1.25x).
+            "cache_control": ["type": "ephemeral"],
             "tools": .array(tools.map { tool in
                 [
                     "name": .string(tool.name), "description": .string(tool.description), "input_schema": tool.parameters,

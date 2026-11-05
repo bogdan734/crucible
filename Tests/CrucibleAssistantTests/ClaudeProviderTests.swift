@@ -24,7 +24,7 @@ import Testing
         let body = ClaudeProvider(key: "k").body(conversation, tools: [set])
         #expect(body["model"] == "claude-opus-5-5" && body["stream"] == true && body["max_tokens"] == 64000)
         #expect(body["system"] == "S" && body["thinking"]?["type"] == "adaptive" && body["output_config"]?["effort"] == "medium")
-        #expect(body["fallbacks"] == "default")
+        #expect(body["fallbacks"] == "default" && body["cache_control"] == ["type": "ephemeral"])
         guard case .array(let tools)? = body["tools"], case .array(let messages)? = body["messages"] else {
             Issue.record("no tools or messages in \(body)")
             return
