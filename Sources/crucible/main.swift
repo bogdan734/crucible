@@ -7,7 +7,7 @@ let usage = """
     usage: crucible version
            crucible new <path.crucible>
            crucible validate --suite quick|full|perf|accuracy|shapes|walls|ahmed-fine [--refs <folder>]
-           crucible assistant-eval [--provider scripted|claude] [--split tune|hidden] [--model <id>] [--file <json>]
+           crucible assistant-eval [--provider scripted|claude|ollama] [--split tune|hidden] [--model <id>] [--file <json>]
 
     """
 let arguments = Array(CommandLine.arguments.dropFirst())
@@ -45,7 +45,7 @@ case "validate":
     }
 case "assistant-eval":
     let provider = option("--provider") ?? "scripted"
-    guard ["scripted", "claude"].contains(provider) else { fail(usage, code: 2) }
+    guard ["scripted", "claude", "ollama"].contains(provider) else { fail(usage, code: 2) }
     let file = URL(fileURLWithPath: option("--file") ?? "Validation/assistant/commands.json")
     do {
         if try await !AssistantEval.run(file, provider: provider, split: option("--split"), model: option("--model")) { exit(1) }

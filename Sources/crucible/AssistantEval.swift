@@ -25,14 +25,23 @@ enum AssistantEval {
     private struct Cases: Decodable { let cases: [Case] }
 
     /// Prints a line per case and the share passed per split. The scripted provider plays each case's solution, so
-    /// there every case must pass; a model passes the gate with 90 % of the hidden cases or more.
+    /// there every case must pass; a model passes the gate with 90 % of the hidden cases or more. Ollama runs the
+    /// cases on a local model, free of charge.
     static func run(_ file: URL, provider name: String, split: String?, model: String?) async throws -> Bool {
         let cases = try JSONDecoder().decode(Cases.self, from: Data(contentsOf: file)).cases.filter { split == nil || $0.split == split }
         var tally: [String: (passed: Int, total: Int)] = [:]
         for item in cases {
-            let provider: any LLMProvider = name == "scripted" ? scripted(item) : try claude(model)
+            let provider: any LLMProvider
+            switch name {
+            case "scripted": provider = scripted(item)
+            case "ollama": provider = OllamaProvider(model: model ?? OllamaProvider.defaultModel)
+            default: provider = try claude(model)
+            }
+            let started = Date()
             let problems = try await problems(of: item, provider: provider)
-            print("\(item.id) \(item.split) " + (problems.isEmpty ? "ok" : "FAIL: " + problems.joined(separator: "; ")))
+            print(
+                "\(item.id) \(item.split) " + (problems.isEmpty ? "ok" : "FAIL: " + problems.joined(separator: "; "))
+                    + String(format: " (%.0f s)", Date().timeIntervalSince(started)))
             let (passed, total) = tally[item.split] ?? (0, 0)
             tally[item.split] = (passed + (problems.isEmpty ? 1 : 0), total + 1)
         }

@@ -4,9 +4,27 @@ import SwiftUI
 /// The chat beside the 3D view: the conversation, each change with a button to take it back, and the input.
 struct ChatPanel: View {
     @Bindable var model: ChatModel
+    @AppStorage(AssistantSettings.providerKey) private var provider = AssistantProvider.claude
+    @AppStorage(AssistantSettings.ollamaModelKey) private var ollamaModel = OllamaProvider.defaultModel
 
     var body: some View {
         VStack(spacing: 0) {
+            HStack {
+                Menu {
+                    Button("Claude API · платно") { provider = .claude }
+                    Button("Ollama \(ollamaModel) · локально, бесплатно") { provider = .ollama }
+                } label: {
+                    Label(
+                        provider == .claude ? "Claude · платно" : "Ollama · локально",
+                        systemImage: provider == .claude ? "cloud" : "desktopcomputer")
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help("Кто отвечает; разговор остаётся при переключении")
+                Spacer()
+            }
+            .font(.caption)
+            .padding(.horizontal, 12).padding(.top, 4)
             ScrollViewReader { proxy in
                 ScrollView {
                     ChatTranscript(model: model).padding(12)

@@ -82,7 +82,7 @@ public struct MainWindow: View {
             selection = selection ?? ComponentTree.nodes(graph: store.graph).first?.id
             chat = chat ?? ChatModel(
                 store: store, runner: assistantRunner, library: PartLibrary(folder: PartLibrary.standardFolder),
-                makeProvider: ChatModel.claudeFromSettings)
+                makeProvider: ChatModel.fromSettings)
         }
         .onDeleteCommand(perform: removeSelection)
         .frame(minWidth: 960, minHeight: 600)

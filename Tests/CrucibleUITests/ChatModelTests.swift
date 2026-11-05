@@ -44,6 +44,22 @@ import Testing
         #expect(chat.error?.contains("ключ") == true && chat.rows.isEmpty && chat.draft == "Привет")
     }
 
+    /// The settings choose who answers; the user defaults are put back as they were.
+    @Test func providerFollowsSettings() {
+        let defaults = UserDefaults.standard
+        let keys = [AssistantSettings.providerKey, AssistantSettings.ollamaModelKey]
+        let before = keys.map { defaults.object(forKey: $0) }
+        defer { for (key, value) in zip(keys, before) { defaults.set(value, forKey: key) } }
+        defaults.set("ollama", forKey: AssistantSettings.providerKey)
+        defaults.set("qwen2.5:14b", forKey: AssistantSettings.ollamaModelKey)
+        let local = ChatModel.fromSettings() as? OllamaProvider
+        #expect(local?.model == "qwen2.5:14b")
+        defaults.set("", forKey: AssistantSettings.ollamaModelKey)
+        #expect((ChatModel.fromSettings() as? OllamaProvider)?.model == OllamaProvider.defaultModel)
+        defaults.set("claude", forKey: AssistantSettings.providerKey)
+        #expect(ChatModel.fromSettings() is OllamaProvider == false)
+    }
+
     /// The conversation after one exchange, drawn off screen; kept as PNG when CRUCIBLE_SNAPSHOT_DIR is set.
     @Test func transcriptDraws() async throws {
         let (_, chat) = try chat(ScriptedProvider(turns: [[.text("Ставлю длину 2 м."), Self.setLength], [.text("Готово: **2 м**.")]]))

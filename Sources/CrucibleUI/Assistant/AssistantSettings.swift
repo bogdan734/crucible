@@ -1,11 +1,23 @@
 import CrucibleAssistant
 import SwiftUI
 
-/// Settings of the chat: Claude's model and API key; the key stays in the macOS keychain.
-public struct AssistantSettings: View {
-    public static let modelKey = "assistantModel"
+/// Where the chat's answers come from: Claude over the API (paid) or a model on this Mac under Ollama (free).
+public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
+    case claude, ollama
+    public var id: String { rawValue }
+}
 
+/// Settings of the chat: the provider, Claude's model and API key (the key stays in the macOS keychain), and the
+/// local model.
+public struct AssistantSettings: View {
+    public static let providerKey = "assistantProvider"
+    public static let modelKey = "assistantModel"
+    public static let ollamaModelKey = "assistantOllamaModel"
+
+    @AppStorage(Self.providerKey) private var provider = AssistantProvider.claude
     @AppStorage(Self.modelKey) private var model = ClaudeProvider.defaultModel
+    @AppStorage(Self.ollamaModelKey) private var ollamaModel = OllamaProvider.defaultModel
+    @State private var installed: [String] = []
     @State private var key = ""
     @State private var saved = Keychain.read(Keychain.anthropic) != nil
     @State private var problem: String?
@@ -15,7 +27,27 @@ public struct AssistantSettings: View {
     public var body: some View {
         Form {
             Section("Помощник в чате") {
-                LabeledContent("Провайдер", value: "Claude API")
+                Picker("Отвечает", selection: $provider) {
+                    Text("Claude API (платно)").tag(AssistantProvider.claude)
+                    Text("Ollama на этом Mac (бесплатно)").tag(AssistantProvider.ollama)
+                }
+                Text("Переключать можно по ходу разговора: он остаётся, отвечает уже другая модель.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Ollama") {
+                if installed.isEmpty {
+                    TextField("Модель", text: $ollamaModel, prompt: Text(OllamaProvider.defaultModel))
+                    Text("Ollama не отвечает: запустите приложение Ollama и скачайте модель с поддержкой инструментов, например `ollama pull qwen2.5`.")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Picker("Модель", selection: $ollamaModel) {
+                        ForEach(installed, id: \.self) { Text($0).tag($0) }
+                    }
+                }
+                Text("Вызывать инструменты умеют не все модели; насколько хорошо — показывает `crucible assistant-eval --provider ollama --model …`.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Claude") {
                 TextField("Модель", text: $model, prompt: Text(ClaudeProvider.defaultModel))
                 SecureField(
                     "Ключ API", text: $key,
@@ -36,6 +68,7 @@ public struct AssistantSettings: View {
         }
         .formStyle(.grouped)
         .frame(width: 480)
+        .task { installed = await OllamaProvider.installed() }
     }
 
     private func save() {

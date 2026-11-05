@@ -113,10 +113,16 @@ public final class ChatModel {
         }
     }
 
-    /// Claude from the settings: the key in the keychain and the chosen model.
-    public static func claudeFromSettings() -> (any LLMProvider)? {
+    /// The provider the settings name now: Claude with the key from the keychain, or the chosen local model; nil when
+    /// Claude is chosen and there is no key.
+    public static func fromSettings() -> (any LLMProvider)? {
+        let defaults = UserDefaults.standard
+        if AssistantProvider(rawValue: defaults.string(forKey: AssistantSettings.providerKey) ?? "") == .ollama {
+            let model = defaults.string(forKey: AssistantSettings.ollamaModelKey) ?? ""
+            return OllamaProvider(model: model.isEmpty ? OllamaProvider.defaultModel : model)
+        }
         guard let key = Keychain.read(Keychain.anthropic), !key.isEmpty else { return nil }
-        let model = UserDefaults.standard.string(forKey: AssistantSettings.modelKey) ?? ClaudeProvider.defaultModel
+        let model = defaults.string(forKey: AssistantSettings.modelKey) ?? ""
         return ClaudeProvider(model: model.isEmpty ? ClaudeProvider.defaultModel : model, key: key)
     }
 
@@ -129,7 +135,11 @@ public final class ChatModel {
         case ClaudeProvider.Failure.refused(let category): "Claude отказался отвечать" + (category.map { " (\($0))" } ?? "")
         case ClaudeProvider.Failure.cutOff: "Ответ обрезан на полуслове, попробуйте ещё раз"
         case ClaudeProvider.Failure.stream(let message): "Поток оборвался: \(message)"
-        case let error as URLError: "Нет связи с Claude: \(error.localizedDescription)"
+        case OllamaProvider.Failure.notRunning: "Ollama не запущен: откройте приложение Ollama"
+        case OllamaProvider.Failure.http(let status, let message): "Ollama ответил \(status): \(message)"
+        case OllamaProvider.Failure.cutOff: "Ответ обрезан на полуслове, попробуйте ещё раз"
+        case OllamaProvider.Failure.stream(let message): "Ollama оборвал ответ: \(message)"
+        case let error as URLError: "Нет связи: \(error.localizedDescription)"
         default: "\(error)"
         }
     }
