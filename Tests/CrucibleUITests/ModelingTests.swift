@@ -95,15 +95,3 @@ import simd
         #expect(gizmo.unitsPerMetre == 0.5)
     }
 }
-
-@Suite struct ShapeCatalogTests {
-    @Test func addsIntoTheSelectedShapeOrTheTunnel() throws {
-        let graph = FlowKinds.starterGraph()
-        let (inside, insideID) = ShapeCatalog.addition(kind: "cylinder", selection: "body1", graph: graph)
-        guard case .add(let hole) = inside else { throw CancellationError() }
-        #expect(insideID == "cylinder1" && hole.parent == "body1" && hole.values["z"] == nil)
-        let (top, _) = ShapeCatalog.addition(kind: "box", selection: nil, graph: graph)
-        guard case .add(let block) = top else { throw CancellationError() }
-        #expect(block.parent == "tunnel" && block.values["z"] == .number(0.75) && block.name == "Брусок 1")
-    }
-}

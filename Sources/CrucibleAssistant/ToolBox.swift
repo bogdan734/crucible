@@ -34,6 +34,8 @@ public final class ToolBox {
 
     public let store: ProjectStore
     let presets: [ShapePreset]
+    /// The owner's parts; nil where there is none, as in some tests.
+    let library: PartLibrary?
     /// The language of names and values in what the tools answer.
     let lang: Lang
     private var tools: [Tool] = []
@@ -42,11 +44,12 @@ public final class ToolBox {
     /// Edits of the call under way.
     private var made: [Edit] = []
 
-    public init(store: ProjectStore, presets: [ShapePreset], lang: Lang = .ru) {
+    public init(store: ProjectStore, presets: [ShapePreset], library: PartLibrary?, lang: Lang = .ru) {
         self.store = store
         self.presets = presets
+        self.library = library
         self.lang = lang
-        tools = Self.modelTools
+        tools = Self.modelTools + Self.shapeTools
     }
 
     public var specs: [ToolSpec] { tools.map(\.spec) }
@@ -182,8 +185,23 @@ public final class ToolBox {
         case let .outOfRange(component, key, allowed):
             let parameter = store.graph.components[component].flatMap { store.graph.parameter(key, of: $0, registry: store.registry) }
             return "\(key.raw) must be within " + (parameter.map { range(allowed, of: $0) } ?? "\(allowed)")
+        case let .formula(_, key, problem):
+            return "the formula of \(key.raw) " + describe(problem)
         default:
             return "\(error)"
+        }
+    }
+
+    private func describe(_ error: FormulaError) -> String {
+        switch error {
+        case .syntax(let rest): rest.isEmpty ? "ends too early" : "cannot be read near \(rest)"
+        case .arguments(let function): "gives \(function) the wrong number of arguments"
+        case .unknownName(let name): "names \(name), which is no parameter here"
+        case .unknownFunction(let name): "calls \(name), which is no function"
+        case .notANumber(let name): "uses \(name), which is not a number"
+        case .dimensionMismatch: "comes out in the wrong unit"
+        case .notFinite: "divides by zero or takes a root of a negative number"
+        case .cycle(let names): "goes round in a circle: \(names.joined(separator: " -> "))"
         }
     }
 }

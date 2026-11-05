@@ -101,8 +101,15 @@ extension ToolBox {
         }
         let parent = arguments["parent"]?.string.map { ComponentID($0) }
         if let parent, box.store.graph.components[parent] == nil { throw Failure("no component \(parent.raw)") }
-        let id = box.store.graph.freshID(prefix: kind)
-        var component = Component(id: id, kind: kind, name: arguments["name"]?.string ?? box.name(of: spec), parent: parent)
+        // A shape lands where the window would put it: inside a shape, else in the tunnel above the road.
+        var component: Component
+        if ShapeKinds.isShape(kind), case .add(let placed) = ShapePlacement.addition(kind: kind, into: parent, graph: box.store.graph).command {
+            component = placed
+        } else {
+            component = Component(id: box.store.graph.freshID(prefix: kind), kind: kind, name: box.name(of: spec), parent: parent)
+        }
+        let id = component.id
+        if let name = arguments["name"]?.string { component.name = name }
         if case .object(let values)? = arguments["values"] {
             for (key, text) in values {
                 let parameter = try box.parameter(key, of: component)

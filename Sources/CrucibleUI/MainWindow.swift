@@ -155,7 +155,7 @@ public struct MainWindow: View {
     }
 
     private func addShape(_ kind: String) {
-        let (command, id) = ShapeCatalog.addition(kind: kind, selection: selection, graph: store.graph)
+        let (command, id) = ShapePlacement.addition(kind: kind, into: selection, graph: store.graph)
         perform(command)
         selection = id
     }
@@ -169,7 +169,7 @@ public struct MainWindow: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             let hash = try MeshStore.shared.add(data: try Data(contentsOf: url), name: url.lastPathComponent)
-            let (command, id) = ShapeCatalog.meshAddition(hash: hash, fileName: url.lastPathComponent, selection: selection, graph: store.graph)
+            let (command, id) = ShapePlacement.meshAddition(hash: hash, fileName: url.lastPathComponent, into: selection, graph: store.graph)
             perform(command)
             selection = id
             if let report = MeshStore.shared.report(hash), !report.isClosed {

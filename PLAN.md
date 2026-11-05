@@ -208,8 +208,9 @@ Fine и reference для Ахмеда не гонялись: часы счёта
 - `ModelToolsTests`: `setParameterParsesUnits` (450 cm → 4,5 м, origin assistant) · `findParametersFindsByName` · `addComponentUnderParent` · `badValueReturnsError` · `undoRevertsLast` · `getComponentAndExplain` · `presetAndReplace`. `ParamDomainTests.valueFromTypedText`.
 
 **T3.3 Сборка с нуля словами.** `Sources/CrucibleAssistant/ShapeTools.swift`.
-- `add_shape`, `set_formula`, `add_parameter`, `move_component`, `edit_profile`, `import_mesh`, `save_part`, `insert_part` — тонко поверх команд S2a.
-- `ShapeToolsTests`: по тесту на инструмент, сверка по графу; «крыло с хордой по формуле» целиком.
+- `set_formula`, `add_parameter`, `move_component`, `edit_profile`, `import_mesh`, `save_part`, `insert_part` — тонко поверх команд S2a; `ToolBox(store:presets:library:lang:)`.
+- `add_shape` слит с `add_component`: «вырезать» — это значение `mode`, а форма без родителя встаёт, как из меню окна. Меньше инструментов — меньше места в контексте маленькой модели. Место новой детали — общий с окном `ShapePlacement` (перенесён из UI в `CrucibleGeometry`).
+- `ShapeToolsTests`: `shapesGoInsideShapes` · `wingWithChordByFormula` (размах = хорда × свой параметр) · `moveComponentChangesParent` · `editProfileSetsTheSketch` · `importMeshAddsANode` · `saveAndInsertPart`. `ShapePlacementTests` (из UI).
 
 **T3.4 Прогоны.** `Sources/CrucibleAssistant/RunTools.swift`.
 - `run(target, fidelity)` через `RunService`, запись в `store.record`; `get_run(id | last)` — метрики с единицами и погрешностью; `compare_runs(a, b)` — разницы.
