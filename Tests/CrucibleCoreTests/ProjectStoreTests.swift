@@ -98,4 +98,21 @@ import Testing
         let warnings = try store.apply(.set("engine", "compressionRatio", .number(15)), origin: .user)
         #expect(warnings.map(\.key) == ["compressionRatio"])
     }
+
+    /// A document keeps a copy of the model for its saves: every kind of change tells it, with the whole state.
+    @Test func onChangeReportsEveryChange() throws {
+        let store = try storeWithEngine()
+        var seen: [(graph: ModelGraph, journal: Int, runs: Int)] = []
+        store.onChange = { graph, journal, runs in seen.append((graph, journal.count, runs.count)) }
+        try store.apply(.set("engine", "cylinders", .integer(6)), origin: .user)
+        store.undo()
+        let run = RunRecord(label: "r", target: "engine", result: RunResult(kind: "k", fidelity: .look, metrics: [:], series: [:]), model: store.graph)
+        store.record(run)
+        store.rename(run: run.id, to: "s")
+        store.forget(run.id)
+        #expect(seen.count == 5)
+        #expect(seen.map(\.runs) == [0, 0, 1, 1, 0])
+        #expect(seen.map(\.journal) == [2, 3, 3, 3, 3])
+        #expect(seen.last?.graph == store.graph)
+    }
 }

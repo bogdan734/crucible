@@ -4,6 +4,7 @@ import CrucibleGeometry
 import Foundation
 import SwiftUI
 import UniformTypeIdentifiers
+import os
 
 extension UTType {
     public static let crucibleProject = UTType(exportedAs: "local.jabko.crucible.project", conformingTo: .package)
@@ -13,6 +14,10 @@ extension UTType {
 ///
 /// SwiftUI creates documents on background queues, also when it opens a file, so this class holds only plain
 /// values until the main actor asks for `store`, which is built on first use.
+///
+/// A save runs on a background queue while the main thread waits for it (when the app quits or a window closes), so the
+/// snapshot must never ask the main thread for anything: it did, and the app hung for good. The document keeps a copy of
+/// what a save needs, which the store refreshes on the main thread after each change.
 public final class ProjectDocument: ReferenceFileDocument, @unchecked Sendable {
     public struct Snapshot: Sendable {
         public let graph: ModelGraph
@@ -23,10 +28,12 @@ public final class ProjectDocument: ReferenceFileDocument, @unchecked Sendable {
     public static var readableContentTypes: [UTType] { [.crucibleProject] }
 
     private let initial: Snapshot
+    private let current: OSAllocatedUnfairLock<Snapshot>
     @MainActor private var cachedStore: ProjectStore?
 
     public init() {
         initial = Snapshot(graph: FlowKinds.starterGraph(), journal: [], runs: [])
+        current = OSAllocatedUnfairLock(initialState: initial)
     }
 
     public required init(configuration: ReadConfiguration) throws {
@@ -38,17 +45,22 @@ public final class ProjectDocument: ReferenceFileDocument, @unchecked Sendable {
             throw DocumentError.corrupt("formula: \(error)")
         }
         initial = Snapshot(graph: contents.graph, journal: contents.journal, runs: contents.runs)
+        current = OSAllocatedUnfairLock(initialState: initial)
     }
 
     @MainActor public var store: ProjectStore {
         if let cachedStore { return cachedStore }
         let store = ProjectStore(registry: FlowKinds.registry, graph: initial.graph, journal: initial.journal, runs: initial.runs)
+        let current = current
+        store.onChange = { graph, journal, runs in
+            current.withLock { $0 = Snapshot(graph: graph, journal: journal, runs: runs) }
+        }
         cachedStore = store
         return store
     }
 
     public func snapshot(contentType: UTType) throws -> Snapshot {
-        onMainActor { Snapshot(graph: self.store.graph, journal: self.store.journal, runs: self.store.runs) }
+        current.withLock { $0 }
     }
 
     public func fileWrapper(snapshot: Snapshot, configuration: WriteConfiguration) throws -> FileWrapper {
@@ -63,10 +75,5 @@ public final class ProjectDocument: ReferenceFileDocument, @unchecked Sendable {
             files["\(hash).\((file.name as NSString).pathExtension.lowercased())"] = file.data
         }
         return files
-    }
-
-    private func onMainActor<T: Sendable>(_ body: @MainActor () -> T) -> T {
-        if Thread.isMainThread { return MainActor.assumeIsolated(body) }
-        return DispatchQueue.main.sync { MainActor.assumeIsolated(body) }
     }
 }

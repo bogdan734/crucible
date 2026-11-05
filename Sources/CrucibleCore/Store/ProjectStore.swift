@@ -10,6 +10,10 @@ public final class ProjectStore {
     public private(set) var runs: [RunRecord]
     public let registry: ComponentRegistry
 
+    /// Called after every change of the model, its journal or the kept runs, with all three. A document keeps a copy of them
+    /// for its saves, which run on other threads and must not have to ask the main one.
+    public var onChange: (@MainActor (ModelGraph, [JournalEntry], [RunRecord]) -> Void)?
+
     private struct Step {
         let command: Command
         let inverse: Command
@@ -34,6 +38,7 @@ public final class ProjectStore {
     /// Keeps a finished run. Undo forgets it again, which also tells the window there is something to save.
     public func record(_ run: RunRecord) {
         runs.append(run)
+        changed()
         undoManager?.registerUndo(withTarget: self) { store in
             MainActor.assumeIsolated { store.forget(run.id) }
         }
@@ -42,6 +47,7 @@ public final class ProjectStore {
     public func forget(_ id: RunRecord.ID) {
         guard let index = runs.firstIndex(where: { $0.id == id }) else { return }
         let run = runs.remove(at: index)
+        changed()
         undoManager?.registerUndo(withTarget: self) { store in
             MainActor.assumeIsolated { store.record(run) }
         }
@@ -50,6 +56,7 @@ public final class ProjectStore {
     public func rename(run id: RunRecord.ID, to label: String) {
         guard let index = runs.firstIndex(where: { $0.id == id }) else { return }
         runs[index].label = label
+        changed()
     }
 
     @discardableResult
@@ -96,8 +103,11 @@ public final class ProjectStore {
         }
     }
 
+    private func changed() { onChange?(graph, journal, runs) }
+
     private func commit(_ applied: Applied, command: Command, origin: Origin) {
         graph = applied.graph
         journal.append(JournalEntry(origin: origin, command: command))
+        changed()
     }
 }
