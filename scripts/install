@@ -1,0 +1,14 @@
+#!/bin/sh
+# Builds the app and puts it in ~/Applications, where Launchpad and Spotlight find it and from where it can be dragged
+# to the Dock.
+set -eu
+cd "$(dirname "$0")/.."
+if pgrep -f 'Crucible.app/Contents/MacOS' >/dev/null; then
+  echo "Crucible is running: quit it first (Cmd-Q), so that no open project is lost." >&2
+  exit 1
+fi
+scripts/bundle
+mkdir -p "$HOME/Applications"
+rm -rf "$HOME/Applications/Crucible.app"
+ditto .build/Crucible.app "$HOME/Applications/Crucible.app"
+echo "$HOME/Applications/Crucible.app"

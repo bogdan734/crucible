@@ -21,4 +21,8 @@ if ! swift run --skip-build crucible assistant-eval --provider scripted >"$tmp/a
   rm -rf "$tmp"
   exit 1
 fi
+# The app icon draws and packs into an .icns.
+swift scripts/make-icon.swift "$tmp/AppIcon.iconset"
+iconutil -c icns "$tmp/AppIcon.iconset" -o "$tmp/AppIcon.icns"
+test -s "$tmp/AppIcon.icns"
 rm -rf "$tmp"
