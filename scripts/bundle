@@ -1,8 +1,8 @@
 #!/bin/sh
-# Builds .build/Crucible.app from the release build, with its icon, signed ad hoc. An ad hoc signature changes with every
-# build, and the keychain lets an app read what it saved (the API key) only while its signature stays the same, so after a
-# new build macOS asks once more for access (answer "Always Allow"). CRUCIBLE_SIGN_IDENTITY=<certificate name or hash>
-# signs with a certificate instead, which keeps the signature the same across builds.
+# Builds .build/Crucible.app from the release build, with its icon. The keychain lets an app read what it saved (the API
+# key) only while its signature stays the same, and an ad hoc signature changes with every build, so macOS would ask
+# again after each one. A certificate keeps the signature: name it (or its hash) in CRUCIBLE_SIGN_IDENTITY or in the
+# file .sign-identity, which git ignores; with neither the app is signed ad hoc.
 set -eu
 cd "$(dirname "$0")/.."
 swift build -c release --product CrucibleApp
@@ -16,5 +16,6 @@ icons=.build/AppIcon.iconset
 rm -rf "$icons"
 swift scripts/make-icon.swift "$icons"
 iconutil -c icns "$icons" -o "$app/Contents/Resources/AppIcon.icns"
-codesign --force --sign "${CRUCIBLE_SIGN_IDENTITY:--}" "$app"
-echo "$app (signed with ${CRUCIBLE_SIGN_IDENTITY:-ad hoc})"
+identity="${CRUCIBLE_SIGN_IDENTITY:-$(cat .sign-identity 2>/dev/null || true)}"
+codesign --force --sign "${identity:--}" "$app"
+echo "$app (signed with ${identity:-nothing: ad hoc})"
