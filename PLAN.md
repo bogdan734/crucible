@@ -175,26 +175,62 @@ Fine и reference для Ахмеда не гонялись: часы счёта
 - Труба SRT + LES: TRT при постоянном Λ и τ → ½ дал NaN. Вращение колёс — флаг трубы, выключен: на грубой сетке силы с ним недостоверны.
 - `LiveTunnel` (actor) перевокселизирует без перезапуска; кадры поля два раза в секунду; история в `runs/`, сравнение A/B.
 
-## S3. Чат-помощник v1 (≈8)
+## S3. Чат-помощник v1 (≈8) — начат 05.11
 
-- `protocol LLMProvider: Sendable { func respond(_ c: Conversation, tools: [ToolSpec]) -> AsyncThrowingStream<AssistantEvent, Error> }`.
-- Провайдеры:
-  - Apple Foundation Models: бесплатно, на устройстве;
-  - Claude API: ключ в Связке ключей;
-  - сценарный: для тестов.
+Цель: чат правит модель словами, запускает трубу, объясняет. Провайдер переключается (решение 04.11): Apple Foundation Models на устройстве, Claude API (ключ в Связке ключей), сценарный для тестов. Свою модель не учим (владелец 05.11).
 
-  Переключатель в настройках (решение 04.11). MLX — позже, если влезет в 3 ГБ.
-- Инструменты строятся из схемы: `find_parameters`, `get_component`, `set_parameter` (значение текстом с единицами), `add_component`, `replace_component`, `load_preset`, `run`, `get_run`, `compare_runs`, `explain`, `undo`.
-- Сборка с нуля словами (S2a): `add_shape`, `set_formula`, `add_parameter`, `move_component`, `edit_profile`, `import_mesh`, `save_part`, `insert_part`. В наборе проверки 10 команд «сделай деталь» (крыло, кронштейн с отверстиями, кузов), сверка по графу.
-- Правки идут только через `ProjectStore.apply(origin: .assistant)`. В чате правка видна чипом «параметр: было → стало [Отменить]».
-- Промпт: числа только из прогонов или с пометкой «оценка»; язык собеседника; химический запрет.
-- Пробник: работает ли Foundation Models из .app и какой у неё контекст.
-- По желанию — MCP-мост на официальном Swift SDK: те же инструменты для Claude Desktop или Code по подписке, без API-ключа.
-- Ворота:
-  - 60 команд (30 ru, 15 uk, 15 en): 30 для настройки, 30 скрытых;
-  - на скрытых ≥ 90 % верных правок у Claude, сверка по графу;
-  - у Apple FM результат записывается;
-  - прогон Claude — только после «да», он платный.
+Устройство: модуль `CrucibleAssistant` (зависит от `CrucibleCore`, `CrucibleGeometry`) — разговор, провайдеры, инструменты, сессия. Труба приходит как `RunService` с зарегистрированными симуляциями, поэтому модуль не зависит от `CrucibleFlow`. Окно — в `CrucibleUI/Assistant`.
+
+Правила для всех задач:
+- правки только через `ProjectStore.apply(_, origin: .assistant(turn:))`;
+- ошибка инструмента — ответ `{"error": "…"}` модели, а не исключение, чтобы она могла поправиться;
+- промпт: числа только из прогонов или с пометкой «оценка»; отвечать на языке собеседника; химический запрет; правки — только инструментами.
+
+Отвергнуто:
+- своя модель — не сейчас, слово владельца;
+- MLX — позже, если влезет в 3 ГБ;
+- MCP-мост — по желанию, после ворот.
+
+**T3.1 Разговор и провайдер.** `Sources/CrucibleAssistant/{JSONValue,Conversation,LLMProvider,ScriptedProvider}.swift`; цели `CrucibleAssistant`, `CrucibleAssistantTests`.
+- `enum JSONValue: Codable, Sendable, Equatable { null, bool, number(Double), string, array, object([String: JSONValue]) }`, `subscript(_ key: String) -> JSONValue?`, `string`, `number`.
+- `struct ToolSpec { name; description; parameters: JSONValue }` (JSON Schema) · `struct ToolCall: Codable { id; name; arguments: JSONValue }`.
+- `struct ChatMessage: Codable, Identifiable { id: UUID; role: ChatRole (.user, .assistant, .tool); text; calls: [ToolCall]; callID: String? }` · `struct Conversation: Codable { system: String; messages: [ChatMessage] }`.
+- `enum AssistantEvent: Sendable, Equatable { text(String), call(ToolCall) }`; конец потока — конец хода.
+- `protocol LLMProvider: Sendable { var name: String { get }; func respond(_ c: Conversation, tools: [ToolSpec]) -> AsyncThrowingStream<AssistantEvent, any Error> }`.
+- `struct ScriptedProvider: LLMProvider { init(turns: [[AssistantEvent]]) }`: ход n — n-й список.
+- `ScriptedProviderTests`: `repliesTurnByTurn` · `jsonValueRoundTrips`.
+
+**T3.2 Инструменты над моделью.** `Sources/CrucibleAssistant/{ToolBox,ModelTools}.swift`.
+- `@MainActor final class ToolBox { init(store:presets:library:runs:); var specs: [ToolSpec]; func call(_ c: ToolCall, turn: UUID) async -> ToolOutcome }`.
+- `struct ToolOutcome: Equatable { result: JSONValue; edits: [Edit] }` · `struct Edit: Equatable { component: ComponentID; key: ParamKey?; before: String?; after: String?; inverse: Command }`.
+- Инструменты: `find_parameters` (по `ParameterIndex`), `get_component`, `set_parameter` (текст с единицами через `UnitParser`), `add_component`, `replace_component`, `load_preset`, `explain` (документация и источник), `undo`.
+- `ModelToolsTests`: `setParameterParsesUnits` (120 km/h → 33,33 м/с, origin assistant) · `findParametersFindsByName` · `addComponentUnderParent` · `badValueReturnsError` · `undoRevertsLast`.
+
+**T3.3 Сборка с нуля словами.** `Sources/CrucibleAssistant/ShapeTools.swift`.
+- `add_shape`, `set_formula`, `add_parameter`, `move_component`, `edit_profile`, `import_mesh`, `save_part`, `insert_part` — тонко поверх команд S2a.
+- `ShapeToolsTests`: по тесту на инструмент, сверка по графу; «крыло с хордой по формуле» целиком.
+
+**T3.4 Прогоны.** `Sources/CrucibleAssistant/RunTools.swift`.
+- `run(target, fidelity)` через `RunService`, запись в `store.record`; `get_run(id | last)` — метрики с единицами и погрешностью; `compare_runs(a, b)` — разницы.
+- `RunToolsTests` на подставной `Simulation`: `runRecordsResult` · `compareGivesDeltas`.
+
+**T3.5 Сессия.** `Sources/CrucibleAssistant/{AssistantSession,Prompt}.swift`.
+- `@MainActor @Observable final class AssistantSession { init(provider:tools:); conversation; chips: [EditChip]; busy; func send(_ text: String) async throws; func undo(_ chip: EditChip) throws }`. Не больше 8 раундов инструментов на сообщение.
+- `struct EditChip: Identifiable { id; label; before; after; inverse: Command }`; отмена применяет `inverse` с origin `.user`.
+- `AssistantSessionTests` (сценарный): `toolCallEditsWithAssistantOrigin` · `chipUndoRestoresValue` · `stopsAfterEightRounds` · `toolErrorReachesModel`.
+
+**T3.6 Провайдеры.** `Sources/CrucibleAssistant/{ClaudeProvider,AppleProvider,Keychain}.swift`.
+- Claude: Messages API, поток, инструменты; модель по умолчанию — по справке claude-api, в настройке меняется; ключ в Связке ключей (`Crucible` / `anthropic`).
+- Apple: сначала пробник — работает ли Foundation Models из .app и какой контекст; инструменты из `ToolSpec`.
+- `ClaudeProviderTests`: `requestBodyMatchesAPI` (без сети) · `parsesStreamedToolUse` (записанный поток).
+
+**T3.7 Окно чата.** `Sources/CrucibleUI/Assistant/{ChatPanel,ChatModel,AssistantSettings}.swift`.
+- Панель чата, чипы «параметр: было → стало [Отменить]», выбор провайдера и ввод ключа в настройках.
+- `ChatModelTests` на сценарном провайдере; снимок окна.
+
+**T3.8 Ворота.** `Validation/assistant/commands.json`, `crucible assistant-eval --provider scripted|apple|claude`.
+- 60 команд: 30 ru, 15 uk, 15 en; 30 для настройки, 30 скрытых. У каждой — стартовый проект и ожидаемая разница графа. В наборе 10 команд «сделай деталь».
+- Ворота: на скрытых ≥ 90 % верных правок у Claude. У Apple результат записывается. Прогон Claude — только после «да», он платный.
 
 ## S4. Двигатель: цикл и стенд (≈9)
 
