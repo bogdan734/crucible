@@ -30,10 +30,14 @@ public struct TunnelSimulation: Simulation {
 
     private let context: GPUContext
     private let cells: [Fidelity: Int]
+    private let gpuShare: Double
 
-    public init(context: GPUContext, cells: [Fidelity: Int] = TunnelSizing.defaultCells) {
+    /// `gpuShare` is the part of the GPU the run may take: below 1 it rests between stretches of stepping (the flow
+    /// and its numbers stay the same, the run takes longer), and the rest of the Mac does not stutter.
+    public init(context: GPUContext, cells: [Fidelity: Int] = TunnelSizing.defaultCells, gpuShare: Double = 1) {
         self.context = context
         self.cells = cells
+        self.gpuShare = gpuShare
     }
 
     public func run(
@@ -63,6 +67,7 @@ public struct TunnelSimulation: Simulation {
         var lastFrame = Date()
         while solver.timeStep < total {
             try Task.checkCancellation()
+            let started = Date()
             solver.step(Swift.min(sampleEvery, total - solver.timeStep))
             let perBody = rig.forces()
             series.append([Double(solver.timeStep) * setup.units.dt, perBody.reduce(.zero, +).x * scale])
@@ -72,6 +77,9 @@ public struct TunnelSimulation: Simulation {
             if let frames, Date().timeIntervalSince(lastFrame) >= frameInterval {
                 lastFrame = Date()
                 frames(rig.frame(series: series, progress: done))
+            }
+            if gpuShare < 1 {
+                try await Task.sleep(for: .seconds(GPUPacing.rest(afterBusy: Date().timeIntervalSince(started), share: gpuShare)))
             }
         }
 

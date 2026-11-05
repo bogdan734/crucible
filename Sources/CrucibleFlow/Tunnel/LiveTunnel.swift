@@ -57,14 +57,13 @@ public actor LiveTunnel {
                 send(rig.frame(series: series, progress: nil), status(window: 60))
             }
             // Stepping back to back kept the GPU at 100 %, and the rest of the Mac, which draws on it too, stuttered.
-            try await Task.sleep(for: .seconds(Self.pause(afterBusy: Date().timeIntervalSince(started))))
+            try await Task.sleep(for: .seconds(GPUPacing.rest(afterBusy: Date().timeIntervalSince(started), share: Self.gpuShare)))
         }
     }
 
-    /// The pause after a stretch of stepping that took `busy` seconds: as long as the stepping, so the flow takes half of
-    /// the GPU at most (without pauses it took all of it, and measured with the window open it added 49 points to the
-    /// GPU's load of 40 %, which the other apps felt).
-    static func pause(afterBusy busy: Double) -> Double { busy }
+    /// The live flow takes half of the GPU at most: without pauses it took all of it, and measured with the window open it
+    /// added 49 points to the GPU's load of 40 %, which the other apps felt.
+    static let gpuShare = 0.5
 
     /// Cd over the last `window` samples (one flow-through) and whether its halves agree.
     private func status(window: Int) -> Status {

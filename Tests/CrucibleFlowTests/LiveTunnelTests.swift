@@ -73,10 +73,4 @@ import Testing
         _ = await run.result
         #expect(await live.isHoldingFlow == false)
     }
-
-    /// After each stretch of stepping the GPU rests as long, so the flow never takes more than half of it.
-    @Test func pauseLeavesTheGPUHalfOfItsTime() {
-        #expect(LiveTunnel.pause(afterBusy: 0.09) == 0.09)
-        #expect(LiveTunnel.pause(afterBusy: 0) == 0)
-    }
 }

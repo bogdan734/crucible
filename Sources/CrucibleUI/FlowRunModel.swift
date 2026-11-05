@@ -21,6 +21,8 @@ public final class FlowRunModel {
     /// Cd against time while the run goes on.
     public private(set) var series: [SIMD2<Double>] = []
     private var work: Task<TunnelSimulation.Outcome, any Error>?
+    /// A run takes two thirds of the GPU at most, so that the rest of the Mac stays smooth; it lasts half as long again.
+    public nonisolated static let gpuShare = 2.0 / 3
 
     public init() {}
 
@@ -40,7 +42,7 @@ public final class FlowRunModel {
         state = .running(progress: 0)
         series = []
         let work = Task.detached(priority: .userInitiated) { [weak self] in
-            let simulation = TunnelSimulation(context: try GPUContext(), cells: cells)
+            let simulation = TunnelSimulation(context: try GPUContext(), cells: cells, gpuShare: Self.gpuShare)
             return try await simulation.outcome(
                 graph, target: tunnel, fidelity: fidelity,
                 progress: { progress in Task { @MainActor in self?.report(progress) } },

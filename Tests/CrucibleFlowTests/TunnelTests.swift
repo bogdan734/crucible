@@ -50,6 +50,18 @@ import simd
         #expect(outcome.field.rho.contains { $0 > 0 })
     }
 
+    /// Resting between stretches of stepping changes how long a run takes and nothing else: the same steps give the same
+    /// numbers.
+    @Test func pacedRunGivesTheSameDrag() async throws {
+        func drag(_ share: Double) async throws -> Double {
+            let simulation = TunnelSimulation(context: try GPUContext(), cells: [.look: 100_000], gpuShare: share)
+            let outcome = try await simulation.outcome(FlowKinds.starterGraph(), target: "tunnel", fidelity: .look) { _ in }
+            return try #require(outcome.result.metrics["cd"]).value
+        }
+        let (full, paced) = (try await drag(1), try await drag(0.5))
+        #expect(abs(full - paced) <= 1e-9 * abs(full), "cd \(full) at full speed, \(paced) paced")
+    }
+
     /// A box and a cylinder side by side in a tunnel.
     private func pair(road: String) throws -> ModelGraph {
         var graph = ModelGraph()
