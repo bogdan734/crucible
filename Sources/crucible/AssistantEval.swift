@@ -27,18 +27,20 @@ enum AssistantEval {
     /// Prints a line per case and the share passed per split. The scripted provider plays each case's solution, so
     /// there every case must pass; a model passes the gate with 90 % of the hidden cases or more. Ollama runs the
     /// cases on a local model, free of charge.
-    static func run(_ file: URL, provider name: String, split: String?, model: String?) async throws -> Bool {
+    static func run(
+        _ file: URL, provider name: String, split: String?, model: String?, style: OllamaProvider.ToolStyle, trace: Bool
+    ) async throws -> Bool {
         let cases = try JSONDecoder().decode(Cases.self, from: Data(contentsOf: file)).cases.filter { split == nil || $0.split == split }
         var tally: [String: (passed: Int, total: Int)] = [:]
         for item in cases {
             let provider: any LLMProvider
             switch name {
             case "scripted": provider = scripted(item)
-            case "ollama": provider = OllamaProvider(model: model ?? OllamaProvider.defaultModel)
+            case "ollama": provider = OllamaProvider(model: model ?? OllamaProvider.defaultModel, style: style)
             default: provider = try claude(model)
             }
             let started = Date()
-            let problems = try await problems(of: item, provider: provider)
+            let problems = try await problems(of: item, provider: provider, trace: trace)
             print(
                 "\(item.id) \(item.split) " + (problems.isEmpty ? "ok" : "FAIL: " + problems.joined(separator: "; "))
                     + String(format: " (%.0f s)", Date().timeIntervalSince(started)))
@@ -79,7 +81,7 @@ enum AssistantEval {
     }
 
     /// What is wrong with the project after the case's messages; empty when it passed.
-    private static func problems(of item: Case, provider: any LLMProvider) async throws -> [String] {
+    private static func problems(of item: Case, provider: any LLMProvider, trace: Bool) async throws -> [String] {
         let (graph, runs) = try project(item.start)
         let store = ProjectStore(registry: FlowKinds.registry, graph: graph, runs: runs)
         let runner: ToolBox.Runner = { target, fidelity in
@@ -91,14 +93,37 @@ enum AssistantEval {
         }
         let session = AssistantSession(
             provider: provider, tools: ToolBox(store: store, presets: ShapePresets.all, library: nil, runner: runner))
+        var found: [String] = []
         for text in item.say {
             do {
                 try await session.send(text)
             } catch {
-                return ["\(error)"]
+                found = ["\(error)"]
+                break
             }
         }
-        return item.expect.flatMap { check($0, store: store, start: graph, startRuns: runs.count, conversation: session.conversation) }
+        if found.isEmpty {
+            found = item.expect.flatMap { check($0, store: store, start: graph, startRuns: runs.count, conversation: session.conversation) }
+        }
+        if trace, !found.isEmpty { print(transcript(session.conversation)) }
+        return found
+    }
+
+    /// The conversation of a failed case, one line per message, for `--trace`.
+    private static func transcript(_ conversation: Conversation) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        func compact(_ value: JSONValue) -> String { (try? encoder.encode(value)).map { String(decoding: $0, as: UTF8.self) } ?? "?" }
+        return conversation.messages.map { message in
+            switch message.role {
+            case .user: "    user: \(message.text)"
+            case .system: "    note: (project tree)"
+            case .tool: "    result: \(message.text.prefix(300))"
+            case .assistant:
+                (["    model: \(message.text.prefix(400))"] + message.calls.map { "    call \($0.name) \(compact($0.arguments).prefix(300))" })
+                    .joined(separator: "\n")
+            }
+        }.joined(separator: "\n")
     }
 
     private static func check(

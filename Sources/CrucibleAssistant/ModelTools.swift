@@ -24,8 +24,16 @@ extension ToolBox {
             parameters: schema(["query": "words naming the parameter, e.g. 'wheel radius'"], required: ["query"]))
     ) { box, arguments, _ in
         let query = try box.string(arguments, "query")
-        let hits = ParameterIndex(registry: box.store.registry, graph: box.store.graph).search(query, limit: 8)
-        return ["hits": .array(hits.compactMap { hit -> JSONValue? in
+        let found = ParameterIndex(registry: box.store.registry, graph: box.store.graph).search(query, limit: 8)
+        var hits = found.map { (component: $0.component, key: $0.key) }
+        var note: JSONValue = .null
+        // Words that name a component and no parameter of it ("block", "тоннель"): the parameters of that component
+        // are the answer. Models that got an empty list asked again and again with longer and longer queries.
+        if hits.isEmpty, let component = box.component(named: query) {
+            hits = (box.store.registry.spec(component.kind)?.parameters ?? []).prefix(12).map { (component.id, $0.key) }
+            note = .string("no parameter matches the words; these are the parameters of \(component.id.raw), which they name")
+        }
+        var answer: [String: JSONValue] = ["hits": .array(hits.compactMap { hit -> JSONValue? in
             guard let component = box.store.graph.components[hit.component],
                 let parameter = box.store.graph.parameter(hit.key, of: component, registry: box.store.registry),
                 let value = box.store.graph.value(of: hit.component, key: hit.key, registry: box.store.registry)
@@ -36,6 +44,8 @@ extension ToolBox {
                 "value": .string(box.text(value, of: parameter)),
             ]
         })]
+        if note != .null { answer["note"] = note }
+        return .object(answer)
     }
 
     private static let getComponent = Tool(

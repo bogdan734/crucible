@@ -31,11 +31,11 @@ enum Prompt {
     static func tree(of store: ProjectStore) -> String {
         let graph = store.graph
         guard !graph.components.isEmpty else { return "The project is empty." }
-        var lines = ["The project (id, kind, name; indented under its parent):"]
+        var lines = ["The project, one line per component, indented under its parent (the tools take the id):"]
         func visit(_ parent: ComponentID?, depth: Int) {
             for component in graph.components.values.filter({ $0.parent == parent }).sorted(by: { $0.id < $1.id }) {
                 guard lines.count <= listed else { return }
-                lines.append(String(repeating: "  ", count: depth) + "\(component.id.raw) (\(component.kind)) \"\(component.name)\"")
+                lines.append(String(repeating: "  ", count: depth) + "id=\(component.id.raw) kind=\(component.kind) name=\"\(component.name)\"")
                 visit(component.id, depth: depth + 1)
             }
         }

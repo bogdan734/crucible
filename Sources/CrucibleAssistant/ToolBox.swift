@@ -117,6 +117,20 @@ public final class ToolBox {
         return component
     }
 
+    /// The component whose id, name or kind name holds every word of `query`, a word being matched by its first letters
+    /// so that «бруска» finds «Брусок»; nil when none does or several do.
+    func component(named query: String) -> Component? {
+        func fold(_ text: String) -> String { text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil) }
+        let words = fold(query).split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { $0.count >= 3 }
+        guard !words.isEmpty else { return nil }
+        let matches = store.graph.components.values.filter { component in
+            let names = store.registry.spec(component.kind).map { Array($0.names.values) } ?? []
+            let haystack = fold(([component.id.raw, component.name, component.kind] + names).joined(separator: " "))
+            return words.allSatisfy { haystack.contains($0.prefix(max(4, $0.count - 2))) }
+        }
+        return matches.count == 1 ? matches[0] : nil
+    }
+
     func parameter(_ key: String, of component: Component) throws -> ParameterSpec {
         guard let parameter = store.graph.parameter(ParamKey(key), of: component, registry: store.registry) else {
             throw Failure("\(component.id.raw) has no parameter \(key); it has: \(keys(of: component))")

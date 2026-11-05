@@ -43,6 +43,20 @@ import Testing
         #expect(hits.first?["value"]?.string?.isEmpty == false)
     }
 
+    /// Words that name a component and no parameter: its parameters are the answer, not an empty list.
+    @Test func findParametersByComponentNameListsItsParameters() async throws {
+        let (_, tools) = try project()
+        let outcome = await call(tools, "find_parameters", ["query": "кузова"])
+        guard case .array(let hits)? = outcome.result["hits"] else {
+            Issue.record("no hits in \(outcome.result)")
+            return
+        }
+        #expect(hits.count > 5 && hits.allSatisfy { $0["component"] == "body" } && hits.contains { $0["key"] == "sizeX" })
+        #expect(outcome.result["note"]?.string?.contains("body") == true)
+        let nothing = await call(tools, "find_parameters", ["query": "квантовая запутанность"])
+        #expect(nothing.result["hits"] == [] && nothing.result["note"] == nil)
+    }
+
     @Test func addComponentUnderParent() async throws {
         let (store, tools) = try project()
         let outcome = await call(
