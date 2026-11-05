@@ -101,6 +101,7 @@
 | S2a Детали с нуля | любая форма руками или словами: эскизы, вырезы, сглаживание, свои параметры и формулы, библиотека | SDF против аналитики; скриншоты | 7 |
 | S2b Живая труба на любых формах | точные стенки, вокселы на GPU, крылья, кузова, колёса, живой Cd, A/B | Ahmed, NACA 0012 | 7 |
 | S3 Чат v1 | правки словами, запуск, объяснения | ≥ 90 % на скрытом наборе | 8 |
+| S3c Строитель | чат сам собирает модель с нуля и правит любую деталь: видит мир (границы, разрез), строит пакетом, чинит по диагнозам | сборочный набор по геометрии: Sonnet ≥ 70 %, Haiku ≥ 50 % на скрытых | 10 |
 | S4 Двигатель: цикл и стенд | собрать мотор, кривые, p-V | Отто; паспорта ±10/15 % | 9 |
 | S5 Газообмен, наддув, детонация | фазы, трубы, турбо, стук | Сод, Гельмгольц | 9 |
 | S6 Машина | разгон, тормоза, круг | замеры ±10 % | 7 |
@@ -216,6 +217,29 @@ Fine и reference для Ахмеда не гонялись: часы счёта
 - T3b.3 Расчётный лист. `Sources/CrucibleAssistant/Worksheet.swift`: `func worksheet(for:tree:using:) async throws -> String`; лист ложится заметкой `role: system` до исполнителя. Тесты: `worksheetPrecedesTheExecutor`, `simpleKindsGetNoWorksheet`. Замер на сложном наборе: Haiku один, Opus один, Haiku с листом Opus.
 - T3b.4 Окно. Пункт «Авто (гибрид)» в меню чата и настройках, модель на каждый уровень, политика Opus, метка модели и цена хода. Тесты: `ChatModelTests.autoModeBuildsTheLadder`, `ChatModelTests.oneKeychainItemServesEveryClaudeTier`.
 - T3b.5 Ворота (числа — мои предложения). Сложный набор: «Авто» не хуже Opus минус одна команда при цене ≤ 35 % от «всегда Opus». Старые 60: ≥ 59 из 60 при цене ≤ 1,3 × Haiku. Локальный уровень берёт только виды, что прошли на tune.
+
+## S3c. Строитель: чат собирает модель с нуля и правит любую деталь (≈10) — записано 05.11, начато
+
+Владелец, 05.11: чат должен сам создавать модели с нуля по запросу, всё понимать и править любую деталь, даже самую мелкую. Бриф: [docs/research/2026-11-05-chat-builder.md](docs/research/2026-11-05-chat-builder.md). Живой провал, с которого началось: «сделай нос до пола» — Haiku поставил `y = 0`, не зная, что вверх — это z, а пол — z = 0.
+
+Архитектура: к 18 инструментам S3 добавляются четыре, и ни один не обходит `Command`.
+- Глаза: `scene` (мир числами: оси, пол, тугие границы и объём каждого узла, диагнозы) и `section` (разрез символами, работает у любого провайдера).
+- Руки: `build` (дерево деталей одним вызовом, одна отмена) и `edit` (список операций: `set`, `formula`, `rename`, `remove`, `duplicate`, `place`; одна отмена). Положения считает код (`place`), а не модель.
+- Знание: в системный промпт — карта пространства (оси, начало узлов, режимы) и порядок «перечень деталей → `build` → `section` и `scene` → `edit`».
+- Отвергнуто: скрипт вместо правок (ломает `Command`, отмену, инспектор); инструмент на операцию (28+ инструментов, малым моделям не вынести); картинки вместо разреза (зрение есть не у всех, добавить после замера).
+- `CrucibleAssistant` получает зависимость от `CrucibleGPU` (замеры идут на GPU, вне главного потока).
+
+Задачи (проверка каждой — `swift test --filter <Suite>`, в конце `scripts/check`; числа ворот — мои предложения):
+- T3c.1 Тугие границы. `ShapeProgram.nodeBounds: [AABB]` (мир, грубые, по индексу `nodes`); `Sources/CrucibleGeometry/SceneProbe.swift`: `SceneProbe(context:)`, `extents(_ graph:, registry:) throws -> [ComponentID: PartExtent]` (`PartExtent { id, bounds: AABB, volume: Double, approximate: Bool }`: сетка 48³ в грубой коробке и три уточнения по каждой грани), `volume(of graph:, registry:) -> Double`, `samples(_ points:, graph:, registry:) -> [(distance: Float, body: Int)]`. Тесты `SceneProbeTests`: `boxExtentIsExact`, `rotatedCylinderExtent`, `cutShrinksTheExtent`, `thinShellFallsBackToTheBox`, `sphereVolumeWithinTwoPercent`, `nodeBoundsAreInWorld`.
+- T3c.2 `scene`. `Sources/CrucibleAssistant/SceneTools.swift`; `ToolBox.init(…, scene: SceneProbe? = nil, cells: ((Fidelity) -> Double?)? = nil)`. Ответ: `{frame, floor, parts[{id, kind, parent, min, max, size, volume}], problems[], cell?}`; диагнозы `cutMissesParent`, `cutHasNoParent`, `belowFloor`, `emptyPart`, `thinnerThanCell`. Тесты `SceneToolTests`: `reportsWorldBoxes`, `statesAxesAndFloor`, `flagsACutThatMissesItsParent`, `flagsAPartBelowTheFloor`.
+- T3c.3 `section`. `Sources/CrucibleGeometry/SectionView.swift` (`SectionPlane { side, top, front }`, `SectionView.render(…) -> SectionPicture { rows, legend, scale }`); инструмент `section {plane, at?, component?, columns?}` (до 120 столбцов, окно по границам модели с полем и полом `=`). Тесты `SectionViewTests`: `drawsABoxWhereItIs`, `aHoleShowsAsAGap`, `floorRowIsDrawn`, `legendNamesTheBodies`.
+- T3c.4 `build`. `Sources/CrucibleAssistant/BuildTools.swift`: `build {parent?, parts:[{id?, kind, name?, values?, formulas?, parameters?, children?}]}`; всё или ничего (`.batch`); ошибка называет путь (`parts[2].values.sizeX`); без `parent` — в трубу. `Edit.note` для чипа. Тесты `BuildToolTests`: `buildsATreeWithOneUndo`, `aBadValueChangesNothing`, `idsAreUniqueAndSlugs`, `formulasSeeNewSiblings`.
+- T3c.5 `edit`. `Sources/CrucibleAssistant/EditTools.swift`: `edit {ops:[…]}`; `place`: `{on: "floor"|id, gap?, center?}` и `{against: id, axis, side, gap?}` по тугим границам рабочего графа; формула на x, y или z — отказ; `duplicate` через `PartFile` и `PartLibrary.insertion` (новые id, формулы переписаны). Тесты `EditToolTests`: `manyChangesOneUndo`, `removeTakesTheSubtree`, `duplicateCopiesChildrenWithNewIds`, `placeOnFloorTouchesZero`, `placeRefusesAFormula`.
+- T3c.6 Промпт, раунды, чип. `Prompt.system` с картой пространства; `AssistantSession(provider:tools:maxRounds:)` (чат 24, оценка 8); `ChatModel.label` показывает `edit.note`. Тесты: `PromptTests.statesTheAxesAndTheFloor`, `AssistantSessionTests.roundLimitIsPerSession`, `ChatModelTests.buildChipSaysHowManyParts`.
+- T3c.7 Эскизы по названию. `Sources/CrucibleGeometry/SketchShapes.swift` (`rect`, `circle`, `ellipse`, `polygon`, `roundedRect`, `slot` → точки); `edit_profile` принимает `shape` вместо `points`. Тесты `SketchShapeTests`: `circleAreaMatches`, `hexagonAcrossFlats`, `slotLength`, `roundedRectStaysInsideItsBox`; `ShapeToolsTests.editProfileTakesAShape`.
+- T3c.8 Круговой массив. Общие параметры `arrayMode` (линия / круг) и `arrayAngle`; `repeat_polar` в `ShapeMSL`; границы в `parentBounds`. Тесты `ShapeCompilerTests`: `polarArrayPlacesCopiesOnACircle` (SDF против аналитики), `polarArrayBoundsHoldAllCopies`, `editingTheAngleKeepsTheSource`.
+- T3c.9 Сборочный набор и замер. `Validation/assistant/build.json`: 12 запросов (болт с шестигранной головкой, фланец с кругом болтов, кронштейн с отверстиями, колесо со спицами, кузов от пола, колено трубы, шестерня, двутавр, стол, пешка, кружка, крыло с закрылком), половина скрытая; `expect`: `bounds` (размер коробки с допуском), `volume`, `solid` и `empty` (точки внутри и снаружи) — по сетке `SceneProbe`; эталоны через `build`. Замер Haiku, Sonnet, Opus (≈ $2–5). Ворота: на скрытых Sonnet ≥ 70 %, Haiku ≥ 50 %; старые 60 команд не хуже 59 из 60.
+- T3c.10 Окно. `ChatModel` отдаёт `SceneProbe` и размеры ячеек (`TunnelSizing`), раунды 24; `scripts/install`; скриншот чата, собирающего деталь.
 
 ## S4. Двигатель: цикл и стенд (≈9)
 
@@ -452,6 +476,7 @@ Fine и reference для Ахмеда не гонялись: часы счёта
 - **D5. Имя и язык.** Имя «Crucible»; интерфейс сейчас ru, uk и en потом.
 - **D7. Детали с нуля** (решено 04.11): любую деталь, корпус, механизм, процесс и чип можно спроектировать самому, в окне или словами; пресеты — только старт.
 - **D6. Объём техники** (как понял 04.11): наземная техника и ракеты, без самолётов и судов; военное только по механике, без поражающих факторов. Поправь, если иначе.
+- **D10. Строитель** (владелец, 05.11): чат сам создаёт модели с нуля, всё понимает и правит любую деталь, мелкие тоже; записано в S3c, начато.
 - **D8. Ветер и источники потока** (владелец, 05.11): ветер на всю модель, настраиваемый, плюс всё, что создаёт поток; записано в S18 и `docs/research/2026-11-05-flow-sources.md`, порядок — по слову владельца.
 
 ## Как идём
