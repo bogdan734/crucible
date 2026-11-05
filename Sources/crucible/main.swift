@@ -4,11 +4,14 @@ import CrucibleFlow
 import CrucibleGPU
 import Foundation
 
+// Lines reach a file or a pipe as they are printed, so a long run can be watched.
+setvbuf(stdout, nil, _IOLBF, 0)
+
 let usage = """
     usage: crucible version
            crucible new <path.crucible>
            crucible validate --suite quick|full|perf|accuracy|shapes|walls|ahmed-fine [--refs <folder>]
-           crucible assistant-eval [--provider scripted|claude|ollama] [--split tune|hidden] [--model <id>] [--tools native|hermes] [--trace] [--file <json>]
+           crucible assistant-eval [--provider scripted|claude|ollama] [--split tune|hidden] [--model <id>] [--tools native|hermes] [--only <case id>] [--trace] [--file <json>]
 
     """
 let arguments = Array(CommandLine.arguments.dropFirst())
@@ -50,7 +53,7 @@ case "assistant-eval":
     let file = URL(fileURLWithPath: option("--file") ?? "Validation/assistant/commands.json")
     guard let style = ["native": OllamaProvider.ToolStyle.native, "hermes": .hermes][option("--tools") ?? "native"] else { fail(usage, code: 2) }
     do {
-        if try await !AssistantEval.run(file, provider: provider, split: option("--split"), model: option("--model"), style: style, trace: arguments.contains("--trace")) { exit(1) }
+        if try await !AssistantEval.run(file, provider: provider, split: option("--split"), model: option("--model"), style: style, only: option("--only"), trace: arguments.contains("--trace")) { exit(1) }
     } catch {
         fail("assistant-eval: \(error)", code: 1)
     }

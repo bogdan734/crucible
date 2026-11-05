@@ -5,17 +5,27 @@ import SwiftUI
 struct ChatPanel: View {
     @Bindable var model: ChatModel
     @AppStorage(AssistantSettings.providerKey) private var provider = AssistantProvider.claude
+    @AppStorage(AssistantSettings.modelKey) private var claudeModel = ClaudeProvider.defaultModel
     @AppStorage(AssistantSettings.ollamaModelKey) private var ollamaModel = OllamaProvider.defaultModel
 
     var body: some View {
         VStack(spacing: 0) {
             HStack {
                 Menu {
-                    Button("Claude API · платно") { provider = .claude }
-                    Button("Ollama \(ollamaModel) · локально, бесплатно") { provider = .ollama }
+                    ForEach(ClaudeProvider.choices, id: \.id) { choice in
+                        Toggle("Claude \(choice.title) · платно", isOn: Binding(
+                            get: { provider == .claude && claudeModel == choice.id },
+                            set: { _ in
+                                provider = .claude
+                                claudeModel = choice.id
+                            }))
+                    }
+                    Divider()
+                    Toggle("Ollama \(ollamaModel) · локально, бесплатно", isOn: Binding(
+                        get: { provider == .ollama }, set: { _ in provider = .ollama }))
                 } label: {
                     Label(
-                        provider == .claude ? "Claude · платно" : "Ollama · локально",
+                        provider == .claude ? "Claude \(ClaudeProvider.choices.first { $0.id == claudeModel }?.title.components(separatedBy: " · ")[0] ?? claudeModel)" : "Ollama · локально",
                         systemImage: provider == .claude ? "cloud" : "desktopcomputer")
                 }
                 .menuStyle(.borderlessButton)

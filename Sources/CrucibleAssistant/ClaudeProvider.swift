@@ -1,5 +1,26 @@
 import Foundation
 
+/// What one Claude turn used, by the API's own counts.
+public struct ClaudeUsage: Sendable, Equatable {
+    /// Input read neither from the cache nor written to it.
+    public var input = 0
+    public var cacheWrite = 0
+    public var cacheRead = 0
+    /// Output, thinking included.
+    public var output = 0
+
+    public init(input: Int = 0, cacheWrite: Int = 0, cacheRead: Int = 0, output: Int = 0) {
+        self.input = input
+        self.cacheWrite = cacheWrite
+        self.cacheRead = cacheRead
+        self.output = output
+    }
+
+    public static func + (a: Self, b: Self) -> Self {
+        Self(input: a.input + b.input, cacheWrite: a.cacheWrite + b.cacheWrite, cacheRead: a.cacheRead + b.cacheRead, output: a.output + b.output)
+    }
+}
+
 /// Claude over the Messages API (raw HTTP: there is no Swift SDK), streamed, with the app's tools.
 /// Thinking stays adaptive; each turn's content blocks are kept as its record and sent back unchanged, since a
 /// thinking block is bound to the exact history before it. Tool calls go out only once the turn has ended well:
@@ -13,21 +34,34 @@ public struct ClaudeProvider: LLMProvider {
         case stream(String)
     }
 
-    public static let defaultModel = "claude-opus-5-5"
+    /// Haiku 5.5: on the 60 commands of the S3 gate it did as well as Sonnet 5.5 (and, measured on 05.11, at a twentieth of
+    /// its price); Sonnet and Opus stay one click away in the chat's menu.
+    public static let defaultModel = "claude-haiku-5-5"
+
+    /// The models the chat offers, cheapest first.
+    public static let choices: [(id: String, title: String)] = [
+        ("claude-haiku-5-5", "Haiku 5.5 · самый дешёвый"),
+        ("claude-sonnet-5-5", "Sonnet 5.5"),
+        ("claude-opus-5-5", "Opus 5.5 · самый дорогой"),
+    ]
     /// Models that take server-side fallbacks on a refusal (`fallbacks: "default"`).
     static let fallbackModels: Set<String> = ["claude-opus-5-5", "claude-opus-5", "claude-fable-5-1", "claude-sonnet-5-5"]
 
     public let name = "claude"
     public let model: String
     private let key: String
+    private let onUsage: (@Sendable (ClaudeUsage) -> Void)?
 
-    public init(model: String = Self.defaultModel, key: String) {
+    /// `onUsage` gets the counts of each turn once it has ended.
+    public init(model: String = Self.defaultModel, key: String, onUsage: (@Sendable (ClaudeUsage) -> Void)? = nil) {
         self.model = model
         self.key = key
+        self.onUsage = onUsage
     }
 
     public func respond(_ conversation: Conversation, tools: [ToolSpec]) -> AsyncThrowingStream<AssistantEvent, any Error> {
         let request = request(conversation, tools: tools)
+        let onUsage = onUsage
         return AsyncThrowingStream { continuation in
             let task = Task {
                 do {
@@ -38,7 +72,7 @@ public struct ClaudeProvider: LLMProvider {
                         for try await byte in bytes { data.append(byte) }
                         throw Failure.http(status: http.statusCode, message: Self.errorMessage(data))
                     }
-                    for try await event in Self.events(bytes.lines) { continuation.yield(event) }
+                    for try await event in Self.events(bytes.lines, onUsage: onUsage) { continuation.yield(event) }
                     continuation.finish()
                 } catch {
                     continuation.finish(throwing: error)
@@ -130,7 +164,8 @@ public struct ClaudeProvider: LLMProvider {
 
     /// The assistant events of a stream of server-sent event lines. Only the `data:` lines matter: each holds one
     /// JSON event that names its own type.
-    static func events<Lines: AsyncSequence & Sendable>(_ lines: Lines) -> AsyncThrowingStream<AssistantEvent, any Error>
+    static func events<Lines: AsyncSequence & Sendable>(_ lines: Lines, onUsage: (@Sendable (ClaudeUsage) -> Void)? = nil)
+        -> AsyncThrowingStream<AssistantEvent, any Error>
     where Lines.Element == String {
         AsyncThrowingStream { continuation in
             let task = Task {
@@ -140,6 +175,7 @@ public struct ClaudeProvider: LLMProvider {
                         let event = try JSONDecoder().decode(JSONValue.self, from: Data(line.dropFirst(5).utf8))
                         if let text = try turn.take(event) { continuation.yield(.text(text)) }
                     }
+                    onUsage?(turn.usage)
                     for event in try turn.finish() { continuation.yield(event) }
                     continuation.finish()
                 } catch {
@@ -160,6 +196,7 @@ public struct ClaudeProvider: LLMProvider {
             var signature = ""
         }
         private var blocks: [Int: Block] = [:]
+        private(set) var usage = ClaudeUsage()
         private var stop: String?
         private var category: String?
 
@@ -181,7 +218,10 @@ public struct ClaudeProvider: LLMProvider {
                 case "signature_delta": blocks[index]?.signature += delta["signature"]?.string ?? ""
                 default: break
                 }
+            case "message_start":
+                if let counts = event["message"]?["usage"] { read(counts) }
             case "message_delta":
+                if let counts = event["usage"] { read(counts) }
                 stop = event["delta"]?["stop_reason"]?.string ?? stop
                 category = event["delta"]?["stop_details"]?["category"]?.string ?? category
             case "error":
@@ -190,6 +230,14 @@ public struct ClaudeProvider: LLMProvider {
                 break
             }
             return nil
+        }
+
+        /// Counts the API sends at the start and again, cumulative, at the end; only the ones present are taken.
+        private mutating func read(_ counts: JSONValue) {
+            if let n = counts["input_tokens"]?.number { usage.input = Int(n) }
+            if let n = counts["cache_creation_input_tokens"]?.number { usage.cacheWrite = Int(n) }
+            if let n = counts["cache_read_input_tokens"]?.number { usage.cacheRead = Int(n) }
+            if let n = counts["output_tokens"]?.number { usage.output = Int(n) }
         }
 
         /// The turn's calls and record, or why it must not go on.

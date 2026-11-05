@@ -28,16 +28,17 @@ enum AssistantEval {
     /// there every case must pass; a model passes the gate with 90 % of the hidden cases or more. Ollama runs the
     /// cases on a local model, free of charge.
     static func run(
-        _ file: URL, provider name: String, split: String?, model: String?, style: OllamaProvider.ToolStyle, trace: Bool
+        _ file: URL, provider name: String, split: String?, model: String?, style: OllamaProvider.ToolStyle, only: String?, trace: Bool
     ) async throws -> Bool {
-        let cases = try JSONDecoder().decode(Cases.self, from: Data(contentsOf: file)).cases.filter { split == nil || $0.split == split }
+        let cases = try JSONDecoder().decode(Cases.self, from: Data(contentsOf: file)).cases.filter { (split == nil || $0.split == split) && (only == nil || $0.id == only) }
         var tally: [String: (passed: Int, total: Int)] = [:]
+        let meter = UsageMeter()
         for item in cases {
             let provider: any LLMProvider
             switch name {
             case "scripted": provider = scripted(item)
             case "ollama": provider = OllamaProvider(model: model ?? OllamaProvider.defaultModel, style: style)
-            default: provider = try claude(model)
+            default: provider = try claude(model, meter: meter)
             }
             let started = Date()
             let problems = try await problems(of: item, provider: provider, trace: trace)
@@ -50,6 +51,7 @@ enum AssistantEval {
         for (split, count) in tally.sorted(by: { $0.key < $1.key }) {
             print(String(format: "%@: %d of %d (%.0f %%)", split, count.passed, count.total, 100 * Double(count.passed) / Double(count.total)))
         }
+        if name == "claude" { print(meter.report(model: model ?? ClaudeProvider.defaultModel)) }
         if name == "scripted" { return tally.values.allSatisfy { $0.passed == $0.total } }
         guard let hidden = tally["hidden"] else { return true }
         return Double(hidden.passed) >= 0.9 * Double(hidden.total)
@@ -62,11 +64,11 @@ enum AssistantEval {
         })
     }
 
-    private static func claude(_ model: String?) throws -> ClaudeProvider {
+    private static func claude(_ model: String?, meter: UsageMeter) throws -> ClaudeProvider {
         guard let key = Keychain.read(Keychain.anthropic) ?? ProcessInfo.processInfo.environment["ANTHROPIC_API_KEY"] else {
             throw EvalError.noKey
         }
-        return ClaudeProvider(model: model ?? ClaudeProvider.defaultModel, key: key)
+        return ClaudeProvider(model: model ?? ClaudeProvider.defaultModel, key: key, onUsage: { meter.add($0) })
     }
 
     enum EvalError: Error, CustomStringConvertible {
@@ -229,5 +231,35 @@ enum AssistantEval {
         default:
             throw EvalError.unknownStart(name)
         }
+    }
+}
+
+/// What a run of Claude used, summed from the API's own counts, and what that costs by list price.
+private final class UsageMeter: @unchecked Sendable {
+    /// Dollars per million tokens: input, output, cache read. A cache write costs 1.25 times the input price. Prices of the
+    /// claude-api reference of 06.10.2026, not checked against the account's bill.
+    private static let prices: [String: (input: Double, output: Double, read: Double)] = [
+        "claude-haiku-5-5": (0.10, 0.50, 0.01), "claude-sonnet-5-5": (2, 10, 0.20), "claude-opus-5-5": (4, 20, 0.20),
+    ]
+    private let lock = NSLock()
+    private var total = ClaudeUsage()
+    private var turns = 0
+
+    func add(_ usage: ClaudeUsage) {
+        lock.withLock {
+            total = total + usage
+            turns += 1
+        }
+    }
+
+    func report(model: String) -> String {
+        let (usage, turns) = lock.withLock { (total, self.turns) }
+        var line = "tokens in \(turns) requests: input \(usage.input), cache write \(usage.cacheWrite), cache read \(usage.cacheRead), output \(usage.output)"
+        if let price = Self.prices[model] {
+            let dollars = (Double(usage.input) * price.input + Double(usage.cacheWrite) * 1.25 * price.input
+                + Double(usage.cacheRead) * price.read + Double(usage.output) * price.output) / 1_000_000
+            line += String(format: "\nabout $%.3f by list price (%@)", dollars, model)
+        }
+        return line
     }
 }

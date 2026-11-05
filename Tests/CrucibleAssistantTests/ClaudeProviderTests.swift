@@ -21,7 +21,7 @@ import Testing
             ChatMessage(role: .assistant, text: "ok", record: replayed),
             ChatMessage(role: .user, text: "next"),
         ])
-        let body = ClaudeProvider(key: "k").body(conversation, tools: [set])
+        let body = ClaudeProvider(model: "claude-opus-5-5", key: "k").body(conversation, tools: [set])
         #expect(body["model"] == "claude-opus-5-5" && body["stream"] == true && body["max_tokens"] == 64000)
         #expect(body["system"] == "S" && body["thinking"]?["type"] == "adaptive" && body["output_config"]?["effort"] == "medium")
         #expect(body["fallbacks"] == "default" && body["cache_control"] == ["type": "ephemeral"])
@@ -39,6 +39,7 @@ import Testing
             ["type": "tool_result", "tool_use_id": "toolu_2", "content": "{\"error\":\"bad unit\"}", "is_error": true]])
         #expect(messages[3]["content"] == "tree" && messages[4]["content"] == replayed)
         #expect(ClaudeProvider(model: "claude-haiku-5-5", key: "k").body(conversation, tools: [set])["fallbacks"] == nil)
+        #expect(ClaudeProvider(key: "k").model == "claude-haiku-5-5" && ClaudeProvider.choices.map(\.id).contains(ClaudeProvider.defaultModel))
     }
 
     @Test func parsesStreamedToolUse() async throws {
@@ -68,6 +69,19 @@ import Testing
         ])
     }
 
+    /// The counts of the start (with the cache's share) and the final output count, once, when the turn has ended.
+    @Test func readsUsage() async throws {
+        let seen = UsageBox()
+        _ = try await collect([
+            #"{"type":"message_start","message":{"id":"m","usage":{"input_tokens":12,"cache_creation_input_tokens":3000,"cache_read_input_tokens":40,"output_tokens":1}}}"#,
+            #"{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}"#,
+            #"{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Да."}}"#,
+            #"{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":57}}"#,
+            #"{"type":"message_stop"}"#,
+        ], onUsage: { seen.add($0) })
+        #expect(seen.all == [ClaudeUsage(input: 12, cacheWrite: 3000, cacheRead: 40, output: 57)])
+    }
+
     @Test func refusalRunsNoTools() async throws {
         await #expect(throws: ClaudeProvider.Failure.refused(category: "cyber")) {
             _ = try await collect([
@@ -90,7 +104,7 @@ import Testing
     }
 
     /// The events a stream of SSE data lines gives, with the event lines and blank lines a real stream has.
-    private func collect(_ data: [String]) async throws -> [AssistantEvent] {
+    private func collect(_ data: [String], onUsage: (@Sendable (ClaudeUsage) -> Void)? = nil) async throws -> [AssistantEvent] {
         let lines = AsyncStream<String> { continuation in
             for line in data {
                 continuation.yield("event: x")
@@ -100,7 +114,15 @@ import Testing
             continuation.finish()
         }
         var events: [AssistantEvent] = []
-        for try await event in ClaudeProvider.events(lines) { events.append(event) }
+        for try await event in ClaudeProvider.events(lines, onUsage: onUsage) { events.append(event) }
         return events
     }
+}
+
+/// Counts what a provider reports from any thread.
+final class UsageBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var seen: [ClaudeUsage] = []
+    func add(_ usage: ClaudeUsage) { lock.withLock { seen.append(usage) } }
+    var all: [ClaudeUsage] { lock.withLock { seen } }
 }
