@@ -59,6 +59,7 @@ import Testing
         defaults.set("local", forKey: AssistantSettings.providerKey)
         defaults.set("", forKey: AssistantSettings.localAddressKey)
         #expect((ChatModel.fromSettings() as? LocalProvider)?.address == LocalProvider.defaultAddress)
+        #expect((ChatModel.fromSettings() as? LocalProvider)?.constrainCalls == true)
         defaults.set("http://127.0.0.1:9009", forKey: AssistantSettings.localAddressKey)
         #expect((ChatModel.fromSettings() as? LocalProvider)?.address.port == 9009)
         defaults.set("claude", forKey: AssistantSettings.providerKey)

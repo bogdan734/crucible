@@ -129,7 +129,7 @@ public final class ChatModel {
             return OllamaProvider(model: model.isEmpty ? OllamaProvider.defaultModel : model)
         case .local:
             let address = URL(string: defaults.string(forKey: AssistantSettings.localAddressKey) ?? "")
-            return LocalProvider(address: address ?? LocalProvider.defaultAddress)
+            return LocalProvider(address: address ?? LocalProvider.defaultAddress, constrainCalls: true)
         case .claude, nil:
             guard let key = Keychain.read(Keychain.anthropic), !key.isEmpty else { return nil }
             let model = defaults.string(forKey: AssistantSettings.modelKey) ?? ""
