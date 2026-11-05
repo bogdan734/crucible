@@ -153,6 +153,7 @@ public final class ChatModel {
         case LocalProvider.Failure.notRunning: "Узел Local не отвечает: запустите его и проверьте адрес в настройках"
         case LocalProvider.Failure.http(let status, let message): "Узел Local ответил \(status): \(message)"
         case LocalProvider.Failure.cutOff: "Ответ обрезан на полуслове, попробуйте ещё раз"
+        case LocalProvider.Failure.stopped(let reason): "Узел Local оборвал ответ (\(reason)): попробуйте сказать иначе"
         case LocalProvider.Failure.badAnswer(let message): "Узел Local ответил непонятно: \(message)"
         case let error as URLError: "Нет связи: \(error.localizedDescription)"
         default: "\(error)"

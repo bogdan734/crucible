@@ -31,6 +31,24 @@ import Testing
         #expect(outcome.edits.isEmpty && store.graph == before)
     }
 
+    /// The schemas for an engine that holds the model to them name what the project has: its ids, keys, kinds, presets.
+    @Test func strictSpecsNameWhatTheProjectHas() throws {
+        let (_, tools) = try project()
+        let specs = Dictionary(uniqueKeysWithValues: tools.specs.map { ($0.name, $0) })
+        func allowed(_ tool: String, _ argument: String) -> [String]? {
+            guard case .array(let names)? = specs[tool]?.strictParameters?["properties"]?[argument]?["enum"] else { return nil }
+            return names.compactMap(\.string)
+        }
+        #expect(allowed("set_parameter", "component") == ["body"])
+        #expect(allowed("set_parameter", "key")?.contains("sizeX") == true && allowed("set_parameter", "key")?.contains("radius") == false)
+        #expect(allowed("add_component", "kind")?.contains("cylinder") == true && allowed("add_component", "parent") == ["body"])
+        #expect(allowed("run", "fidelity") == ["look", "work", "fine", "reference"])
+        #expect(allowed("load_preset", "preset")?.isEmpty == false)
+        // Prompts keep the plain schema; a tool with no such argument has no strict one.
+        #expect(specs["set_parameter"]?.parameters["properties"]?["component"]?["enum"] == nil)
+        #expect(specs["find_parameters"]?.strictParameters == nil && specs["undo"]?.strictParameters == nil)
+    }
+
     @Test func setParameterParsesUnits() async throws {
         let (store, tools) = try project()
         let turn = UUID()

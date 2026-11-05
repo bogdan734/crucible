@@ -5,11 +5,15 @@ public struct ToolSpec: Sendable, Equatable {
     public let name: String
     public let description: String
     public let parameters: JSONValue
+    /// The same schema with the names the project has written in as enums (component ids, parameter keys), for an
+    /// engine that holds the model to a schema while it writes; nil when the tool has no such argument.
+    public let strictParameters: JSONValue?
 
-    public init(name: String, description: String, parameters: JSONValue) {
+    public init(name: String, description: String, parameters: JSONValue, strictParameters: JSONValue? = nil) {
         self.name = name
         self.description = description
         self.parameters = parameters
+        self.strictParameters = strictParameters
     }
 }
 

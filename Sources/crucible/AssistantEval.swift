@@ -28,7 +28,8 @@ enum AssistantEval {
     /// there every case must pass; a model passes the gate with 90 % of the hidden cases or more. Ollama and Local's
     /// node run the cases on a local model, free of charge; the node always gets the tools as Hermes text.
     static func run(
-        _ file: URL, provider name: String, split: String?, model: String?, style: OllamaProvider.ToolStyle, only: String?, trace: Bool
+        _ file: URL, provider name: String, split: String?, model: String?, style: OllamaProvider.ToolStyle, only: String?, trace: Bool,
+        constrain: Bool
     ) async throws -> Bool {
         let cases = try JSONDecoder().decode(Cases.self, from: Data(contentsOf: file)).cases.filter { (split == nil || $0.split == split) && (only == nil || $0.id == only) }
         var tally: [String: (passed: Int, total: Int)] = [:]
@@ -38,7 +39,7 @@ enum AssistantEval {
             switch name {
             case "scripted": provider = scripted(item)
             case "ollama": provider = OllamaProvider(model: model ?? OllamaProvider.defaultModel, style: style)
-            case "local": provider = LocalProvider(userID: "crucible-eval")
+            case "local": provider = LocalProvider(userID: "crucible-eval", constrainCalls: constrain)
             default: provider = try claude(model, meter: meter)
             }
             let started = Date()

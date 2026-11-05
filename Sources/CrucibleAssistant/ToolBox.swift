@@ -55,7 +55,50 @@ public final class ToolBox {
         tools = Self.modelTools + Self.shapeTools + Self.runTools
     }
 
-    public var specs: [ToolSpec] { tools.map(\.spec) }
+    public var specs: [ToolSpec] {
+        tools.map { tool in
+            let spec = tool.spec
+            return ToolSpec(name: spec.name, description: spec.description, parameters: spec.parameters, strictParameters: strict(spec.parameters))
+        }
+    }
+
+    /// The schema with the names this project really has written in as enums: component ids, parameter keys, kinds,
+    /// presets, fidelities. nil when the tool takes none of them.
+    private func strict(_ schema: JSONValue) -> JSONValue? {
+        guard case .object(var members) = schema, case .object(var properties)? = members["properties"] else { return nil }
+        var changed = false
+        for (argument, property) in properties {
+            guard case .object(var member) = property, member["type"]?.string == "string", let names = names(for: argument) else { continue }
+            member["enum"] = .array(names.map { .string($0) })
+            properties[argument] = .object(member)
+            changed = true
+        }
+        guard changed else { return nil }
+        members["properties"] = .object(properties)
+        return .object(members)
+    }
+
+    private func names(for argument: String) -> [String]? {
+        let names: [String]
+        switch argument {
+        case "component", "parent", "target":
+            names = store.graph.components.keys.map(\.raw).sorted()
+        case "key":
+            let specs = store.graph.components.values.flatMap { component in
+                (store.registry.spec(component.kind)?.parameters ?? []) + component.custom.compactMap(\.spec)
+            }
+            names = Set(specs.map(\.key.raw)).sorted()
+        case "kind":
+            names = store.registry.all.map(\.kind)
+        case "preset":
+            names = presets.map(\.id)
+        case "fidelity":
+            names = ["look", "work", "fine", "reference"]
+        default:
+            return nil
+        }
+        return names.isEmpty ? nil : names
+    }
 
     public func call(_ call: ToolCall, turn: UUID) async -> ToolOutcome {
         made = []
