@@ -117,8 +117,8 @@ import Testing
         #expect(part.contains("ops[1].part") && part.contains("ghost") && part.contains("a, b"), "\(part)")
         let verb = await failure([["op": "explode", "part": "a"]])
         #expect(verb.contains("ops[0].op") && verb.contains("duplicate"), "\(verb)")
-        let member = await failure([["op": "set", "part": "a", "sizeX": 2]])
-        #expect(member.contains("ops[0].sizeX") && member.contains("values"), "\(member)")
+        let member = await failure([["op": "set", "part": "a", "position": [0, 0, 1]]])
+        #expect(member.contains("ops[0].position") && member.contains("values"), "\(member)")
         let lost = await failure([["op": "place", "part": "a", "z": 1]])
         #expect(lost.contains("ops[0].z"), "\(lost)")
         let idle = await failure([["op": "set", "part": "a"]])
@@ -126,6 +126,13 @@ import Testing
         #expect(await failure([]).contains("ops"))
         #expect(await failure("remove a").contains("ops"))
         #expect(await failure(["remove a"]).contains("ops[0]"))
+    }
+
+    @Test func aParameterBesideValuesIsTakenAndADiameterIsHalved() async throws {
+        let (store, tools) = try project([Self.shape("a"), Self.shape("rod", "cylinder", values: ["radius": .number(0.5), "length": .number(1)])])
+        let outcome = await edit(tools, [["op": "set", "part": "a", "sizeX": "2 m"], ["op": "set", "part": "rod", "diameter": "8 cm"]])
+        #expect(outcome.result["error"] == nil, "\(outcome.result)")
+        #expect(number(store, "a", "sizeX") == 2 && number(store, "rod", "radius") == 0.04)
     }
 
     // MARK: remove, duplicate, move

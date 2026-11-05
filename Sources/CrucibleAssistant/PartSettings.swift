@@ -28,25 +28,32 @@ struct PartSettings {
         let registry = box.store.registry
         let sketches = (registry.spec(component.kind)?.parameters ?? []).filter { if case .profile = $0.domain { true } else { false } }
         let members = allowed.union(["name", "values", "formulas", "parameters"])
+        var entries: [String: JSONValue] = [:]
+        if let given = given["values"] {
+            guard case .object(let object) = given else { throw Failure("\(path).values must be an object {key: value}") }
+            entries = object
+        }
         for member in given.keys.sorted() where !members.contains(member) && !sketches.contains(where: { $0.key.raw == member }) {
-            if box.store.graph.parameter(named: member, of: component, registry: registry) != nil {
-                throw Failure("\(path).\(member) is a parameter: put it in values, as {\"values\": {\"\(member)\": …}}")
+            // A parameter written beside the values instead of inside them is meant as a value; anything else is no member.
+            guard (try? box.parameter(reading: member, of: component)) != nil else {
+                let all = (members.sorted() + sketches.map(\.key.raw)).joined(separator: ", ")
+                throw Failure("\(path).\(member) is no member of a part; the members are \(all)\(hint)")
             }
-            let all = (members.sorted() + sketches.map(\.key.raw)).joined(separator: ", ")
-            throw Failure("\(path).\(member) is no member of a part; the members are \(all)\(hint)")
+            guard entries[member] == nil else { throw Failure("\(path).\(member) is given twice, beside values and inside it") }
+            entries[member] = given[member]
         }
         if let given = given["name"] {
             guard let text = given.string, !text.isEmpty else { throw Failure("\(path).name must be text") }
             name = text
         }
-        if let given = given["values"] {
-            guard case .object(let entries) = given else { throw Failure("\(path).values must be an object {key: value}") }
-            for key in entries.keys.sorted() {
-                let here = "\(path).values.\(key)"
-                let parameter = try ToolBox.tagged(here) { try box.parameter(key, of: component) }
-                let text = try ToolBox.tagged(here) { try Self.text(of: entries[key] ?? .null) }
-                values[parameter.key] = try ToolBox.tagged(here) { try box.value(text, for: parameter) }
-            }
+        for key in entries.keys.sorted() {
+            let here = "\(path).values.\(key)"
+            let (parameter, scale) = try ToolBox.tagged(here) { try box.parameter(reading: key, of: component) }
+            let text = try ToolBox.tagged(here) { try Self.text(of: entries[key] ?? .null) }
+            var value = try ToolBox.tagged(here) { try box.value(text, for: parameter) }
+            if scale != 1, case .number(let number) = value { value = .number(number * scale) }
+            guard values[parameter.key] == nil else { throw Failure("\(here): \(parameter.key.raw) is given twice") }
+            values[parameter.key] = value
         }
         for sketch in sketches {
             guard let drawing = given[sketch.key.raw] else { continue }

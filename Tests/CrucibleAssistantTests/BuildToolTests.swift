@@ -143,10 +143,38 @@ import Testing
     @Test func aMemberThatIsNoPartMemberIsRefused() async throws {
         let (store, tools) = try project()
         let before = store.graph
-        let parameter = await build(tools, [["kind": "cylinder", "radius": 0.3]])
-        #expect(parameter.result["error"]?.string?.contains("parts[0].radius") == true && parameter.result["error"]?.string?.contains("values") == true)
         let invented = await build(tools, [["kind": "box", "position": [0, 0, 1]]])
         #expect(invented.result["error"]?.string?.contains("parts[0].position") == true && invented.result["error"]?.string?.contains("children") == true)
+        #expect(store.graph == before)
+    }
+
+    @Test func aParameterOutsideValuesIsTakenAsAValue() async throws {
+        let (store, tools) = try project()
+        let outcome = await build(tools, [["id": "rod", "kind": "cylinder", "radius": "3 cm", "length": "0.2 m", "mode": "add"]])
+        #expect(outcome.result["error"] == nil, "\(outcome.result)")
+        #expect(close(number(store, "rod", "radius"), 0.03) && close(number(store, "rod", "length"), 0.2))
+        let before = store.graph
+        let twice = await build(tools, [["kind": "cylinder", "radius": "3 cm", "values": ["radius": "4 cm"]]])
+        #expect(twice.result["error"]?.string?.contains("parts[0].radius") == true && twice.result["error"]?.string?.contains("twice") == true)
+        #expect(store.graph == before)
+    }
+
+    @Test func aDiameterIsTwiceARadius() async throws {
+        let (store, tools) = try project()
+        let outcome = await build(tools, [
+            ["id": "rod", "kind": "cylinder", "values": ["diameter": "10 cm", "length": "8 cm"]],
+            ["id": "taper", "kind": "cone", "values": ["diameter1": "6 cm", "diameter2": "2 cm", "length": "5 cm"]],
+            ["id": "ring", "kind": "torus", "values": ["majorDiameter": "60 cm", "minorDiameter": "6 cm"]],
+            ["id": "ball", "kind": "sphere", "diameter": "30 cm"],
+        ])
+        #expect(outcome.result["error"] == nil, "\(outcome.result)")
+        #expect(close(number(store, "rod", "radius"), 0.05) && close(number(store, "rod", "length"), 0.08))
+        #expect(close(number(store, "taper", "radius1"), 0.03) && close(number(store, "taper", "radius2"), 0.01))
+        #expect(close(number(store, "ring", "majorRadius"), 0.3) && close(number(store, "ring", "minorRadius"), 0.03))
+        #expect(close(number(store, "ball", "radius"), 0.15))
+        let before = store.graph
+        let both = await build(tools, [["kind": "cylinder", "values": ["radius": "3 cm", "diameter": "6 cm"]]])
+        #expect(both.result["error"]?.string?.contains("parts[0].values.") == true && both.result["error"]?.string?.contains("twice") == true)
         #expect(store.graph == before)
     }
 

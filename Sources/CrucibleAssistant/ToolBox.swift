@@ -198,6 +198,18 @@ public final class ToolBox {
         return parameter
     }
 
+    /// The parameter a key names and what to multiply the written number by: a diameter is read as the radius it doubles,
+    /// since requests give sizes of round parts in diameters and the parameters are radii.
+    func parameter(reading key: String, of component: Component) throws -> (parameter: ParameterSpec, scale: Double) {
+        let radius = key.replacingOccurrences(of: "diameter", with: "radius").replacingOccurrences(of: "Diameter", with: "Radius")
+        if radius != key, store.graph.parameter(named: key, of: component, registry: store.registry) == nil,
+            let found = store.graph.parameter(named: radius, of: component, registry: store.registry)
+        {
+            return (found, 0.5)
+        }
+        return (try parameter(key, of: component), 1)
+    }
+
     func keys(of component: Component) -> String {
         guard let spec = store.registry.spec(component.kind) else { return "" }
         return (spec.parameters + component.custom.compactMap(\.spec)).map(\.key.raw).joined(separator: ", ")
