@@ -26,27 +26,36 @@ public struct ToolCall: Codable, Sendable, Equatable {
     }
 }
 
+/// `system` is a note the app adds mid-conversation, such as the project tree after it changed.
 public enum ChatRole: String, Codable, Sendable {
-    case user, assistant, tool
+    case user, assistant, tool, system
 }
 
-/// A user message; an assistant turn with its text and the calls it made; or one tool result (`callID`, `text`).
+/// A user message; an assistant turn with its text and the calls it made; one tool result (`callID`, `text`);
+/// or a note from the app.
 public struct ChatMessage: Codable, Sendable, Equatable, Identifiable {
     public let id: UUID
     public let role: ChatRole
     public var text: String
     public var calls: [ToolCall]
     public let callID: String?
+    /// The provider's own record of an assistant turn, sent back unchanged: Claude binds its thinking blocks to
+    /// the exact history before them.
+    public var record: JSONValue?
 
-    public init(id: UUID = UUID(), role: ChatRole, text: String, calls: [ToolCall] = [], callID: String? = nil) {
+    public init(
+        id: UUID = UUID(), role: ChatRole, text: String, calls: [ToolCall] = [], callID: String? = nil, record: JSONValue? = nil
+    ) {
         self.id = id
         self.role = role
         self.text = text
         self.calls = calls
         self.callID = callID
+        self.record = record
     }
 }
 
+/// Only ever appended to: the system prompt stays as it started and changes arrive as `system` notes.
 public struct Conversation: Codable, Sendable, Equatable {
     public var system: String
     public var messages: [ChatMessage]

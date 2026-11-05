@@ -18,31 +18,49 @@ public final class AssistantSession {
     public private(set) var conversation: Conversation
     public private(set) var chips: [EditChip] = []
     public private(set) var busy = false
+    /// What the chat shows besides the conversation, such as why the assistant stopped.
+    public private(set) var notice: String?
     public var provider: any LLMProvider
     public let tools: ToolBox
+    /// The project tree the model last saw.
+    private var shownTree: String
 
     public init(provider: any LLMProvider, tools: ToolBox) {
         self.provider = provider
         self.tools = tools
         conversation = Conversation(system: Prompt.system(for: tools.store))
+        shownTree = Prompt.tree(of: tools.store)
     }
 
     /// Sends the person's message and goes on until the model answers without calling a tool. All changes of
     /// this message share one turn, which the store keeps as their origin.
     public func send(_ text: String) async throws {
         busy = true
+        notice = nil
         defer { busy = false }
         let turn = UUID()
         conversation.messages.append(ChatMessage(role: .user, text: text))
         for _ in 0..<Self.maxRounds {
-            conversation.system = Prompt.system(for: tools.store)
+            // A changed project goes in as a note, never into the system prompt: Claude's thinking blocks are bound
+            // to the exact history before them, so the conversation is only ever appended to.
+            let tree = Prompt.tree(of: tools.store)
+            let noted = tree != shownTree
+            if noted { conversation.messages.append(ChatMessage(role: .system, text: tree)) }
             var reply = ChatMessage(role: .assistant, text: "")
-            for try await event in provider.respond(conversation, tools: tools.specs) {
-                switch event {
-                case .text(let words): reply.text += words
-                case .call(let call): reply.calls.append(call)
+            do {
+                for try await event in provider.respond(conversation, tools: tools.specs) {
+                    switch event {
+                    case .text(let words): reply.text += words
+                    case .call(let call): reply.calls.append(call)
+                    case .record(let record): reply.record = record
+                    }
                 }
+            } catch {
+                // A note may only stand last or before an assistant turn; one that got no answer goes.
+                if noted { conversation.messages.removeLast() }
+                throw error
             }
+            shownTree = tree
             conversation.messages.append(reply)
             guard !reply.calls.isEmpty else { return }
             for call in reply.calls {
@@ -51,8 +69,7 @@ public final class AssistantSession {
                 chips += outcome.edits.map { EditChip(edit: $0) }
             }
         }
-        conversation.messages.append(
-            ChatMessage(role: .assistant, text: "Остановился: \(Self.maxRounds) шагов с инструментами подряд."))
+        notice = "Остановился: \(Self.maxRounds) шагов с инструментами подряд."
     }
 
     /// Takes back the chip's change for the person; the assistant's own `undo` skips it afterwards.

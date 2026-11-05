@@ -218,14 +218,16 @@ Fine и reference для Ахмеда не гонялись: часы счёта
 - `RunToolsTests` на подставном прогоне: `runRecordsResult` · `compareGivesDeltas`.
 
 **T3.5 Сессия.** `Sources/CrucibleAssistant/{AssistantSession,Prompt}.swift`.
-- `@MainActor @Observable final class AssistantSession { init(provider:tools:); conversation; chips: [EditChip]; busy; func send(_ text: String) async throws; func undo(_ chip: EditChip) throws }`. Не больше 8 раундов инструментов на сообщение.
+- `@MainActor @Observable final class AssistantSession { init(provider:tools:); conversation; chips: [EditChip]; busy; notice; func send(_ text: String) async throws; func undo(_ chip: EditChip) throws }`. Не больше 8 раундов инструментов на сообщение; упёрлись — `notice`, а не выдуманная реплика.
 - `struct EditChip: Identifiable { edit: Edit; undone: Bool }`, подпись «было → стало» делает окно. Отмена — `ToolBox.revert(_:)`: `inverse` с origin `.user`, и `undo` помощника её больше не трогает. Промпт каждый раунд заново: правила и дерево проекта (до 60 компонентов).
 - `AssistantSessionTests` (сценарный): `toolCallEditsWithAssistantOrigin` · `chipUndoRestoresValue` · `stopsAfterEightRounds` · `toolErrorReachesModel`.
 
 **T3.6 Провайдеры.** `Sources/CrucibleAssistant/{ClaudeProvider,AppleProvider,Keychain}.swift`.
-- Claude: Messages API, поток, инструменты; модель по умолчанию — по справке claude-api, в настройке меняется; ключ в Связке ключей (`Crucible` / `anthropic`).
-- Apple: сначала пробник — работает ли Foundation Models из .app и какой контекст; инструменты из `ToolSpec`.
-- `ClaudeProviderTests`: `requestBodyMatchesAPI` (без сети) · `parsesStreamedToolUse` (записанный поток).
+- Claude: Messages API сырым HTTP (SDK для Swift нет), версия `2026-10-21`, поток SSE, инструменты с `eager_input_streaming`. Модель по умолчанию `claude-opus-5-5` (справка claude-api), effort medium, мышление adaptive, `fallbacks: "default"` на моделях, где он есть. Ключ в Связке ключей (`Crucible` / `anthropic`).
+- История только дописывается. Системный промпт заморожен на старте, изменения дерева приходят заметкой `role: system`. Ответ хода хранится как `ChatMessage.record` и уходит назад без изменений: блоки размышлений привязаны к точной истории перед ними, правка истории даёт 400 на новых аккаунтах.
+- Вызовы инструментов выходят только после конца хода: при отказе (`refusal`) или обрезке (`max_tokens`) — ошибка, инструменты не запускаются. Нечитаемый JSON аргументов уходит инструменту как `INVALID_JSON`, тот отвечает ошибкой.
+- Apple: проба 05.11 — Apple Intelligence на этом Mac выключен (`appleIntelligenceNotEnabled`), а среди языков модели нет ru и uk. Провайдер не делаем, пока владелец его не включит и не попросит.
+- `ClaudeProviderTests`: `requestBodyMatchesAPI` (без сети) · `parsesStreamedToolUse` (записанный поток) · `refusalRunsNoTools` · `invalidJSONGoesBackAsError`. `KeychainTests.savesReadsAndDeletes` (своя служба).
 
 **T3.7 Окно чата.** `Sources/CrucibleUI/Assistant/{ChatPanel,ChatModel,AssistantSettings}.swift`.
 - Панель чата, чипы «параметр: было → стало [Отменить]», выбор провайдера и ввод ключа в настройках.

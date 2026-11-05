@@ -1,10 +1,11 @@
 import CrucibleCore
 
-/// What the model is told before every round: who it is, the rules, and what the project holds now.
+/// What the model is told: who it is, the rules, and what the project holds.
 enum Prompt {
-    /// Components listed in the prompt at most; the rest the model reads with get_component.
+    /// Components listed at most; the rest the model reads with get_component.
     static let listed = 60
 
+    /// The system prompt, fixed for the whole conversation, with the project as it was at the start.
     @MainActor
     static func system(for store: ProjectStore) -> String {
         """
@@ -19,26 +20,27 @@ enum Prompt {
         - Values are text with units ("450 mm", "30 deg", "120 km/h"); the model keeps SI.
         - Chemistry: no ways to make weapons, explosives or drugs. Rockets and drones: flight and propulsion only, \
         no warheads, damage zones or targeting.
+        - When the project changes shape, a system note gives the new tree.
 
-        The project now (id, kind, name; indented under its parent):
-        \(components(of: store))
+        \(tree(of: store))
         """
     }
 
+    /// The project's components, indented under their parents.
     @MainActor
-    private static func components(of store: ProjectStore) -> String {
+    static func tree(of store: ProjectStore) -> String {
         let graph = store.graph
-        guard !graph.components.isEmpty else { return "(empty)" }
-        var lines: [String] = []
+        guard !graph.components.isEmpty else { return "The project is empty." }
+        var lines = ["The project (id, kind, name; indented under its parent):"]
         func visit(_ parent: ComponentID?, depth: Int) {
             for component in graph.components.values.filter({ $0.parent == parent }).sorted(by: { $0.id < $1.id }) {
-                guard lines.count < listed else { return }
+                guard lines.count <= listed else { return }
                 lines.append(String(repeating: "  ", count: depth) + "\(component.id.raw) (\(component.kind)) \"\(component.name)\"")
                 visit(component.id, depth: depth + 1)
             }
         }
         visit(nil, depth: 0)
-        if graph.components.count > lines.count { lines.append("… and \(graph.components.count - lines.count) more") }
+        if graph.components.count > lines.count - 1 { lines.append("… and \(graph.components.count - lines.count + 1) more") }
         return lines.joined(separator: "\n")
     }
 }

@@ -55,7 +55,18 @@ import Testing
         let (_, session) = try session(looping)
         try await session.send("Найди длину")
         #expect(session.conversation.messages.count { !$0.calls.isEmpty } == AssistantSession.maxRounds)
-        #expect(session.conversation.messages.last?.role == .assistant && !session.busy)
+        #expect(session.conversation.messages.last?.role == .tool && session.notice != nil && !session.busy)
+    }
+
+    /// A new component reaches the model as a note after the tool's result; the system prompt stays as it was.
+    @Test func projectChangesArriveAsNotes() async throws {
+        let add = Self.call("add_component", ["kind": "sphere", "parent": "body"])
+        let (_, session) = try session([[add], [.text("Добавил.")]])
+        let system = session.conversation.system
+        try await session.send("Добавь сферу")
+        #expect(session.conversation.system == system)
+        #expect(session.conversation.messages.map(\.role) == [.user, .assistant, .tool, .system, .assistant])
+        #expect(session.conversation.messages[3].text.contains("sphere1"))
     }
 
     @Test func toolErrorReachesModel() async throws {
