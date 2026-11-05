@@ -19,7 +19,7 @@
          "id": "shaft",
          "name": "Стержень",
          "values": {
-          "radius": "5 mm",
+          "diameter": "10 mm",
           "length": "50 mm"
          },
          "place": {
@@ -35,33 +35,9 @@
             "z": "28.5 mm"
            },
            "profile": {
-            "points": [
-             [
-              9.815,
-              0.0
-             ],
-             [
-              4.9075,
-              8.5
-             ],
-             [
-              -4.9075,
-              8.5
-             ],
-             [
-              -9.815,
-              0.0
-             ],
-             [
-              -4.9075,
-              -8.5
-             ],
-             [
-              4.9075,
-              -8.5
-             ]
-            ],
-            "unit": "mm"
+            "shape": "polygon",
+            "sides": 6,
+            "across": "17 mm"
            }
           }
          ]
@@ -653,34 +629,27 @@
          },
          "children": [
           {
-           "kind": "torus",
+           "kind": "revolve",
            "id": "bend",
            "name": "Bend",
-           "values": {
-            "majorRadius": "120 mm",
-            "minorRadius": "30 mm"
+           "profile": {
+            "shape": "circle",
+            "at": [
+             0.12,
+             0
+            ],
+            "diameter": "60 mm"
            },
-           "children": [
-            {
-             "kind": "box",
-             "id": "quadrant",
-             "values": {
-              "sizeX": "200 mm",
-              "sizeY": "200 mm",
-              "sizeZ": "100 mm",
-              "x": "100 mm",
-              "y": "100 mm",
-              "mode": "intersect"
-             }
-            }
-           ]
+           "values": {
+            "angle": 90
+           }
           },
           {
            "kind": "cylinder",
            "id": "arm_y",
            "name": "Arm along y",
            "values": {
-            "radius": "30 mm",
+            "diameter": "60 mm",
             "length": "150 mm",
             "x": "120 mm",
             "y": "-75 mm",
@@ -692,7 +661,7 @@
            "id": "arm_x",
            "name": "Arm along x",
            "values": {
-            "radius": "30 mm",
+            "diameter": "60 mm",
             "length": "150 mm",
             "x": "-75 mm",
             "y": "120 mm",

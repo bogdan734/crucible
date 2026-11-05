@@ -90,7 +90,7 @@ extension ToolBox {
         return ["points": .number(Double(points.count))]
     }
 
-    /// The outline in `points` ([x, y] pairs in `unit`, metres when none) as metres.
+    /// The outline in `points` ([x, y] pairs in `unit`, metres when none) as metres, or the named shape the sketch asks for.
     func points(from sketch: JSONValue) throws -> [SIMD2<Double>] {
         let unit = UnitSymbol(sketch["unit"]?.string ?? "m")
         let metres: Double
@@ -99,12 +99,57 @@ extension ToolBox {
         } catch {
             throw Failure("\(unit.id) is not a unit of length")
         }
-        guard case .array(let rows)? = sketch["points"] else { throw Failure("points are required") }
+        if let shape = sketch["shape"] { return try namedShape(shape.string, in: sketch, unit: unit, metres: metres) }
+        guard case .array(let rows)? = sketch["points"] else { throw Failure("points are required, or a shape: circle or polygon") }
         return try rows.map { row -> SIMD2<Double> in
             guard case .array(let pair) = row, pair.count == 2, let x = pair[0].number, let y = pair[1].number else {
                 throw Failure("every point is [x, y]")
             }
             return SIMD2(x, y) * metres
+        }
+    }
+
+    /// A circle or a regular polygon: sizes are text with a unit or a bare number in the sketch's unit, `at` is the middle.
+    private func namedShape(_ name: String?, in sketch: JSONValue, unit: UnitSymbol, metres: Double) throws -> [SIMD2<Double>] {
+        func length(_ key: String) throws -> Double? {
+            guard let given = sketch[key] else { return nil }
+            let text = try PartSettings.text(of: given)
+            do {
+                return try UnitParser.parse(text, expecting: .length, defaultUnit: unit).si
+            } catch {
+                throw Failure("\(key): \(text) is not a length; write a unit, like '5 mm'")
+            }
+        }
+        func count(_ key: String) -> Int? { sketch[key]?.number.flatMap { Int(exactly: $0) } }
+        var center = SIMD2<Double>(0, 0)
+        if let at = sketch["at"] {
+            guard case .array(let pair) = at, pair.count == 2, let x = pair[0].number, let y = pair[1].number else { throw Failure("at is [x, y]") }
+            center = SIMD2(x, y) * metres
+        }
+        let rotation = (sketch["rotate"]?.number ?? 0) * Double.pi / 180
+        switch name {
+        case "circle":
+            let radius = try length("radius")
+            let diameter = try length("diameter")
+            guard radius == nil || diameter == nil else { throw Failure("give only one of radius and diameter") }
+            guard let size = radius ?? diameter.map({ $0 / 2 }), size > 0 else { throw Failure("a circle needs a diameter or a radius") }
+            let segments = sketch["segments"] == nil ? 48 : count("segments")
+            guard let segments, (8...Profile.capacity).contains(segments) else { throw Failure("segments are from 8 to \(Profile.capacity)") }
+            return Profile.regularPolygon(center: center, sides: segments, circumradius: size, rotation: rotation)
+        case "polygon":
+            guard let sides = count("sides"), (3...Profile.capacity).contains(sides) else {
+                throw Failure("a polygon needs sides, from 3 to \(Profile.capacity)")
+            }
+            let flats = try length("across")
+            let corners = try length("corners")
+            guard (flats == nil) != (corners == nil) else {
+                throw Failure("a polygon needs across (flat to flat) or corners (through the corners), one of them")
+            }
+            let size = flats.map { $0 / 2 / cos(Double.pi / Double(sides)) } ?? (corners ?? 0) / 2
+            guard size > 0 else { throw Failure("the size of a polygon must be above zero") }
+            return Profile.regularPolygon(center: center, sides: sides, circumradius: size, rotation: rotation)
+        default:
+            throw Failure("shape must be circle or polygon, not \(name ?? "a non-text value")")
         }
     }
 

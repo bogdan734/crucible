@@ -19,8 +19,10 @@ extension ToolBox {
                 + "z = 0, so a body that stands on the floor has z = half its height. children are shapes inside this one: "
                 + "mode add joins them, mode cut makes a hole, mode intersect keeps the common part; they start at the "
                 + "parent's centre. formulas: key → formula over other parameters ('sizeX * 0.4') or id.key of any part. "
-                + "parameters: own numbers [{name, unit, value}] for formulas. profile: {points: [[x, y], …], unit?} for "
-                + "extrude (outline), revolve (x radius, y height) and loft (profileTop for the top). place: {on: 'floor'} "
+                + "parameters: own numbers [{name, unit, value}] for formulas. profile: {points: [[x, y], …], unit?} or a "
+                + "circle {shape: 'circle', diameter, at?} or a regular polygon {shape: 'polygon', sides, across, at?} for "
+                + "extrude (outline), revolve (x radius, y height; a circle at x = the bend radius makes a pipe bend) and "
+                + "loft (profileTop for the top). place: {on: 'floor'} "
                 + "or {on: id} or {against: id, side: '+x'…, gap?, center?}, once everything is made it moves the part until "
                 + "its true box touches that, so no arithmetic on z is needed (see edit). The answer lists the ids made, "
                 + "where they stand and what is wrong; check it, then correct with edit.",

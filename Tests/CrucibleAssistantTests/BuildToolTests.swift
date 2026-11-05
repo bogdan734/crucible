@@ -133,6 +133,44 @@ import Testing
         #expect(few.result["error"]?.string?.contains("parts[0].profile") == true, "\(few.result)")
     }
 
+    @Test func aSketchCanBeANamedShape() async throws {
+        let (store, tools) = try project()
+        let outcome = await build(tools, [
+            ["id": "pipe", "kind": "revolve", "profile": ["shape": "circle", "at": [0.12, 0], "diameter": "60 mm"], "values": ["angle": 90]],
+            ["id": "nut", "kind": "extrude", "profile": ["shape": "polygon", "sides": 6, "across": "17 mm"], "values": ["depth": "6 mm"]],
+        ])
+        #expect(outcome.result["error"] == nil, "\(outcome.result)")
+        guard case .points(let circle)? = store.graph.value(of: "pipe", key: "profile", registry: store.registry),
+            case .points(let hexagon)? = store.graph.value(of: "nut", key: "profile", registry: store.registry)
+        else {
+            Issue.record("no sketch")
+            return
+        }
+        #expect(circle.count == 48 && abs(circle.map(\.x).min()! - 0.09) < 1e-9 && abs(circle.map(\.x).max()! - 0.15) < 1e-9)
+        #expect(abs(circle.map(\.y).max()! - 0.03) < 1e-3)
+        // Across flats is the distance between two parallel sides: with a corner on +x the flats face up and down.
+        #expect(hexagon.count == 6 && abs(hexagon.map(\.y).max()! - hexagon.map(\.y).min()! - 0.017) < 1e-9)
+        #expect(abs(hexagon.map(\.x).max()! - 0.017 / 3.0.squareRoot()) < 1e-9)
+    }
+
+    @Test func aNamedShapeNeedsItsSizeOnce() async throws {
+        let (store, tools) = try project()
+        let before = store.graph
+        for (shape, text) in [
+            (["shape": "circle"], "diameter"),
+            (["shape": "circle", "radius": "1 cm", "diameter": "2 cm"], "only one"),
+            (["shape": "polygon", "across": "1 cm"], "sides"),
+            (["shape": "polygon", "sides": 2, "across": "1 cm"], "sides"),
+            (["shape": "polygon", "sides": 6], "across"),
+            (["shape": "star", "radius": "1 cm"], "circle"),
+        ] as [([String: JSONValue], String)] {
+            let outcome = await build(tools, [["kind": "extrude", "profile": .object(shape)]])
+            let message = outcome.result["error"]?.string ?? ""
+            #expect(message.contains("parts[0].profile") && message.contains(text), "\(shape): \(message)")
+        }
+        #expect(store.graph == before)
+    }
+
     @Test func parametersAreFoundByTheirNames() async throws {
         let (store, tools) = try project()
         let outcome = await build(tools, [["id": "slab", "kind": "box", "values": ["height": "30 cm", "Length": "2 m", "width": "1 m"]]])

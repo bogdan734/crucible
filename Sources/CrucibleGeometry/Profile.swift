@@ -1,3 +1,4 @@
+import Foundation
 import simd
 
 /// Sketch outlines as the shaders read them: closed, without repeated points, at most `capacity` points.
@@ -28,6 +29,15 @@ public enum Profile {
             }
         }
         return Array(curve.prefix(capacity))
+    }
+
+    /// A regular polygon with its corners on the circle of `circumradius` around `center`, the first at `rotation`
+    /// radians from +x. With many sides it is a circle.
+    public static func regularPolygon(center: SIMD2<Double>, sides: Int, circumradius: Double, rotation: Double = 0) -> [SIMD2<Double>] {
+        (0..<sides).map { corner in
+            let angle = rotation + 2 * Double.pi * Double(corner) / Double(sides)
+            return center + circumradius * SIMD2(cos(angle), sin(angle))
+        }
     }
 
     /// `count` points evenly spaced along the closed outline, starting at its first point.
