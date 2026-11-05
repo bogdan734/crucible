@@ -230,8 +230,10 @@ Fine и reference для Ахмеда не гонялись: часы счёта
 - `ClaudeProviderTests`: `requestBodyMatchesAPI` (без сети) · `parsesStreamedToolUse` (записанный поток) · `refusalRunsNoTools` · `invalidJSONGoesBackAsError`. `KeychainTests.savesReadsAndDeletes` (своя служба).
 
 **T3.7 Окно чата.** `Sources/CrucibleUI/Assistant/{ChatPanel,ChatModel,AssistantSettings}.swift`.
-- Панель чата, чипы «параметр: было → стало [Отменить]», выбор провайдера и ввод ключа в настройках.
-- `ChatModelTests` на сценарном провайдере; снимок окна.
+- Справа переключатель «Параметры / Чат» (⌘J), 3D и живой поток остаются на виду. Лента: реплики, вызванные инструменты, чипы «параметр: было → стало [Отменить]» сразу после вызова, который их сделал.
+- Продувка из чата идёт через ту же `FlowRunModel`, что и кнопка «Продуть» (`run` теперь отдаёт задачу, которую можно дождаться), и записывается в историю как «… · из чата».
+- Настройки (⌘,): модель Claude и ключ API в Связке ключей. Без ключа чат просит его.
+- `ChatModelTests`: `sendShowsWordsToolsAndChanges` · `withoutAKeyItAsksForOne` · `transcriptDraws` (лента вне экрана → PNG при `CRUCIBLE_SNAPSHOT_DIR`; `ImageRenderer` не рисует `ScrollView` и `TextField`, поэтому лента — отдельный вид).
 
 **T3.8 Ворота.** `Validation/assistant/commands.json`, `crucible assistant-eval --provider scripted|apple|claude`.
 - 60 команд: 30 ru, 15 uk, 15 en; 30 для настройки, 30 скрытых. У каждой — стартовый проект и ожидаемая разница графа. В наборе 10 команд «сделай деталь».

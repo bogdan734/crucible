@@ -1,0 +1,61 @@
+import AppKit
+import CrucibleAssistant
+import CrucibleCore
+import CrucibleGeometry
+import Foundation
+import SwiftUI
+import Testing
+
+@testable import CrucibleUI
+
+@MainActor @Suite struct ChatModelTests {
+    private static let setLength = AssistantEvent.call(
+        ToolCall(id: "c1", name: "set_parameter", arguments: ["component": "body", "key": "sizeX", "value": "2 m"]))
+
+    private func chat(_ provider: ScriptedProvider?) throws -> (ProjectStore, ChatModel) {
+        let store = ProjectStore(registry: ShapeKinds.registry)
+        try store.apply(.add(Component(id: "body", kind: "box", name: "Кузов")), origin: .user)
+        return (store, ChatModel(store: store, runner: nil, library: nil, makeProvider: { provider }))
+    }
+
+    @Test func sendShowsWordsToolsAndChanges() async throws {
+        let (store, chat) = try chat(ScriptedProvider(turns: [[.text("Ставлю длину."), Self.setLength], [.text("Готово.")]]))
+        chat.draft = "Сделай длину 2 м"
+        await chat.send()
+        #expect(chat.error == nil && chat.draft.isEmpty)
+        let rows = chat.rows
+        guard rows.count == 5, case .user = rows[0], case .assistant = rows[1], case .tool(_, "set_parameter") = rows[2],
+            case .chip(let chip) = rows[3], case .assistant(_, "Готово.") = rows[4]
+        else {
+            Issue.record("rows \(rows)")
+            return
+        }
+        #expect(chat.label(of: chip) == "Длина: 1 м → 2 м")
+        chat.undo(chip)
+        #expect(store.graph.value(of: "body", key: "sizeX", registry: store.registry) == .number(1))
+        guard case .chip(let undone) = chat.rows[3] else { return }
+        #expect(undone.undone)
+    }
+
+    @Test func withoutAKeyItAsksForOne() async throws {
+        let (_, chat) = try chat(nil)
+        chat.draft = "Привет"
+        await chat.send()
+        #expect(chat.error?.contains("ключ") == true && chat.rows.isEmpty && chat.draft == "Привет")
+    }
+
+    /// The conversation after one exchange, drawn off screen; kept as PNG when CRUCIBLE_SNAPSHOT_DIR is set.
+    @Test func transcriptDraws() async throws {
+        let (_, chat) = try chat(ScriptedProvider(turns: [[.text("Ставлю длину 2 м."), Self.setLength], [.text("Готово: **2 м**.")]]))
+        chat.draft = "Сделай длину 2 м"
+        await chat.send()
+        let renderer = ImageRenderer(content: ChatTranscript(model: chat).padding(12).frame(width: 340).background(.white))
+        renderer.scale = 2
+        let image = try #require(renderer.cgImage)
+        #expect(image.width >= 680 && image.height > 200)
+        if let directory = ProcessInfo.processInfo.environment["CRUCIBLE_SNAPSHOT_DIR"] {
+            let bitmap = NSBitmapImageRep(cgImage: image)
+            try bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory).appending(path: "chat.png"))
+        }
+    }
+}

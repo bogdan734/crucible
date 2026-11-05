@@ -30,11 +30,12 @@ public final class FlowRunModel {
     }
 
     /// Starts a run in the background; a new run replaces the one in flight. `onFinish` gets the result of a run
-    /// that went to the end.
+    /// that went to the end; the returned task gives it too, and throws for a run that failed or was replaced.
+    @discardableResult
     public func run(
         graph: ModelGraph, tunnel: ComponentID, fidelity: Fidelity, cells: [Fidelity: Int] = TunnelSizing.defaultCells,
         onFinish: @escaping @MainActor (RunResult) -> Void = { _ in }
-    ) {
+    ) -> Task<RunResult, any Error> {
         work?.cancel()
         state = .running(progress: 0)
         series = []
@@ -50,18 +51,21 @@ public final class FlowRunModel {
                 })
         }
         self.work = work
-        Task {
+        return Task {
             do {
                 let outcome = try await work.value
-                guard self.work == work else { return }
+                guard self.work == work else { throw CancellationError() }
                 result = outcome.result
                 overlay = FlowOverlay(outcome: outcome)
                 state = .finished
                 onFinish(outcome.result)
+                return outcome.result
             } catch is CancellationError {
                 if self.work == work { state = .idle }
+                throw CancellationError()
             } catch {
                 if self.work == work { state = .failed("\(error)") }
+                throw error
             }
         }
     }

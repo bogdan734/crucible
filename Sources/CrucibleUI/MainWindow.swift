@@ -1,10 +1,13 @@
+import CrucibleAssistant
 import CrucibleCore
 import CrucibleGeometry
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The project window: components on the left, the 3D view in the middle, parameters on the right.
+/// The project window: components on the left, the 3D view in the middle, parameters or the chat on the right.
 public struct MainWindow: View {
+    private enum Side { case parameters, chat }
+
     let store: ProjectStore
 
     @State private var selection: ComponentID?
@@ -18,6 +21,8 @@ public struct MainWindow: View {
     @State private var fidelity: Fidelity = .look
     /// What an arrow being dragged would do; shown, not yet applied.
     @State private var preview: Command?
+    @State private var side: Side = .parameters
+    @State private var chat: ChatModel?
     @Environment(\.undoManager) private var undoManager
 
     public init(store: ProjectStore) { self.store = store }
@@ -33,8 +38,22 @@ public struct MainWindow: View {
                 onSelect: { selection = $0 }, onPreview: { preview = $0 }, onCommit: perform)
                 .overlay(alignment: .topLeading) { FlowHUD(flow: flow, live: live) }
                 .inspector(isPresented: .constant(true)) {
-                    InspectorView(model: InspectorModel(store: store), component: selection, level: level, highlight: highlight)
-                        .inspectorColumnWidth(min: 280, ideal: 320, max: 460)
+                    VStack(spacing: 0) {
+                        Picker("Справа", selection: $side) {
+                            Text("Параметры").tag(Side.parameters)
+                            Text("Чат").tag(Side.chat)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .padding(8)
+                        switch side {
+                        case .parameters:
+                            InspectorView(model: InspectorModel(store: store), component: selection, level: level, highlight: highlight)
+                        case .chat:
+                            if let chat { ChatPanel(model: chat) }
+                        }
+                    }
+                    .inspectorColumnWidth(min: 280, ideal: 340, max: 520)
                 }
         }
         .toolbar { toolbar }
@@ -59,7 +78,12 @@ public struct MainWindow: View {
         .onChange(of: store.graph) { _, graph in
             if live.isOn, let tunnel { live.follow(graph: graph, tunnel: tunnel) }
         }
-        .onAppear { selection = selection ?? ComponentTree.nodes(graph: store.graph).first?.id }
+        .onAppear {
+            selection = selection ?? ComponentTree.nodes(graph: store.graph).first?.id
+            chat = chat ?? ChatModel(
+                store: store, runner: assistantRunner, library: PartLibrary(folder: PartLibrary.standardFolder),
+                makeProvider: ChatModel.claudeFromSettings)
+        }
         .onDeleteCommand(perform: removeSelection)
         .frame(minWidth: 960, minHeight: 600)
     }
@@ -106,6 +130,11 @@ public struct MainWindow: View {
                     .keyboardShortcut("r")
             }
             Button("История", systemImage: "clock.arrow.circlepath") { showsHistory = true }
+            Button("Помощник", systemImage: "bubble.left.and.text.bubble.right") {
+                side = side == .chat ? .parameters : .chat
+            }
+            .keyboardShortcut("j")
+            .help("Чат: правки словами, продувка, объяснения (⌘J)")
         }
         ToolbarItemGroup {
             Picker("Уровень", selection: $level) {
@@ -130,6 +159,20 @@ public struct MainWindow: View {
         let label = "Прогон \(store.runs.count + 1) · \(Self.title(of: fidelity))"
         flow.run(graph: model, tunnel: tunnel, fidelity: fidelity) { result in
             store.record(RunRecord(label: label, target: tunnel, result: result, model: model))
+        }
+    }
+
+    /// Runs for the chat go the way of the run button, so they show live in the window and stay with the project.
+    private var assistantRunner: ToolBox.Runner {
+        let (flow, live, store) = (flow, live, store)
+        return { tunnel, fidelity in
+            live.stop()
+            let model = store.graph
+            let label = "Прогон \(store.runs.count + 1) · \(Self.title(of: fidelity)) · из чата"
+            let result = try await flow.run(graph: model, tunnel: tunnel, fidelity: fidelity).value
+            let record = RunRecord(label: label, target: tunnel, result: result, model: model)
+            store.record(record)
+            return record
         }
     }
 

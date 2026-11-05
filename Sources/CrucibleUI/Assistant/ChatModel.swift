@@ -1,0 +1,136 @@
+import CrucibleAssistant
+import CrucibleCore
+import CrucibleGeometry
+import Foundation
+import Observation
+
+/// The chat beside a project: what it shows, and sending through whichever provider the settings name.
+@MainActor @Observable
+public final class ChatModel {
+    public enum Row: Identifiable, Equatable {
+        case user(id: UUID, text: String)
+        case assistant(id: UUID, text: String)
+        /// A tool the assistant called.
+        case tool(id: String, name: String)
+        case chip(EditChip)
+
+        public var id: String {
+            switch self {
+            case .user(let id, _), .assistant(let id, _): id.uuidString
+            case .tool(let id, _): "tool-" + id
+            case .chip(let chip): "chip-" + chip.id.uuidString
+            }
+        }
+    }
+
+    public var draft = ""
+    public private(set) var error: String?
+    private var session: AssistantSession?
+    private let store: ProjectStore
+    private let runner: ToolBox.Runner?
+    private let library: PartLibrary?
+    /// The provider to send with now, or nil when it is not set up (no key).
+    private let makeProvider: @MainActor () -> (any LLMProvider)?
+    private var presenter: ParameterPresenter { ParameterPresenter(lang: .ru) }
+
+    public init(
+        store: ProjectStore, runner: ToolBox.Runner?, library: PartLibrary?,
+        makeProvider: @escaping @MainActor () -> (any LLMProvider)?
+    ) {
+        self.store = store
+        self.runner = runner
+        self.library = library
+        self.makeProvider = makeProvider
+    }
+
+    public var busy: Bool { session?.busy ?? false }
+    public var notice: String? { session?.notice }
+
+    /// The conversation as the chat shows it: the person's and the assistant's words, the tools it called, and each
+    /// change it made right after the call that made it.
+    public var rows: [Row] {
+        guard let session else { return [] }
+        var rows: [Row] = []
+        for (index, message) in session.conversation.messages.enumerated() {
+            switch message.role {
+            case .user:
+                rows.append(.user(id: message.id, text: message.text))
+            case .assistant:
+                if !message.text.isEmpty { rows.append(.assistant(id: message.id, text: message.text)) }
+                rows += message.calls.map { .tool(id: $0.id, name: $0.name) }
+            case .tool, .system:
+                break
+            }
+            rows += session.chips.filter { $0.at == index + 1 }.map(Row.chip)
+        }
+        return rows
+    }
+
+    public func send() async {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !busy else { return }
+        guard let provider = makeProvider() else {
+            error = "Нужен ключ Claude API: Crucible → Настройки"
+            return
+        }
+        let session = session ?? AssistantSession(
+            provider: provider, tools: ToolBox(store: store, presets: ShapePresets.all, library: library, runner: runner))
+        session.provider = provider
+        self.session = session
+        draft = ""
+        error = nil
+        do {
+            try await session.send(text)
+        } catch {
+            self.error = Self.describe(error)
+        }
+    }
+
+    public func undo(_ chip: EditChip) {
+        do {
+            try session?.undo(chip)
+        } catch {
+            self.error = "Не отменилось: \(error)"
+        }
+    }
+
+    /// `Длина: 1 м → 2 м` for a parameter, `Добавлено: Колесо` for a component.
+    public func label(of chip: EditChip) -> String {
+        let edit = chip.edit
+        let component = store.graph.components[edit.component]
+        let name = component?.name ?? edit.component.raw
+        if let key = edit.key, let component, let parameter = store.graph.parameter(key, of: component, registry: store.registry) {
+            let before = edit.before.map { presenter.text($0, in: parameter.domain) } ?? "—"
+            let after = edit.after.map { presenter.text($0, in: parameter.domain) } ?? "—"
+            return "\(presenter.title(of: parameter)): \(before) → \(after)"
+        }
+        switch edit.inverse {
+        case .remove: return "Добавлено: \(name)"
+        case .add: return "Убрано: \(name)"
+        case .replace: return "Заменено: \(name)"
+        case .move: return "Перенесено: \(name)"
+        default: return "Изменено: \(name)"
+        }
+    }
+
+    /// Claude from the settings: the key in the keychain and the chosen model.
+    public static func claudeFromSettings() -> (any LLMProvider)? {
+        guard let key = Keychain.read(Keychain.anthropic), !key.isEmpty else { return nil }
+        let model = UserDefaults.standard.string(forKey: AssistantSettings.modelKey) ?? ClaudeProvider.defaultModel
+        return ClaudeProvider(model: model.isEmpty ? ClaudeProvider.defaultModel : model, key: key)
+    }
+
+    private static func describe(_ error: any Error) -> String {
+        switch error {
+        case ClaudeProvider.Failure.http(401, _): "Ключ Claude API не подошёл"
+        case ClaudeProvider.Failure.http(429, _): "Слишком много запросов к Claude, подождите минуту"
+        case ClaudeProvider.Failure.http(let status, _) where status >= 500: "Claude сейчас перегружен (\(status)), попробуйте ещё раз"
+        case ClaudeProvider.Failure.http(let status, let message): "Ошибка Claude API \(status): \(message)"
+        case ClaudeProvider.Failure.refused(let category): "Claude отказался отвечать" + (category.map { " (\($0))" } ?? "")
+        case ClaudeProvider.Failure.cutOff: "Ответ обрезан на полуслове, попробуйте ещё раз"
+        case ClaudeProvider.Failure.stream(let message): "Поток оборвался: \(message)"
+        case let error as URLError: "Нет связи с Claude: \(error.localizedDescription)"
+        default: "\(error)"
+        }
+    }
+}

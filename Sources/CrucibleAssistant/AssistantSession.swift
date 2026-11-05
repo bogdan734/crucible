@@ -6,6 +6,8 @@ import Observation
 public struct EditChip: Identifiable, Sendable, Equatable {
     public var id: UUID { edit.id }
     public let edit: Edit
+    /// How many messages the conversation had when the change was made: the chat shows it after them.
+    public let at: Int
     public var undone = false
 }
 
@@ -66,7 +68,7 @@ public final class AssistantSession {
             for call in reply.calls {
                 let outcome = await tools.call(call, turn: turn)
                 conversation.messages.append(ChatMessage(role: .tool, text: Self.json(outcome.result), callID: call.id))
-                chips += outcome.edits.map { EditChip(edit: $0) }
+                chips += outcome.edits.map { EditChip(edit: $0, at: conversation.messages.count) }
             }
         }
         notice = "Остановился: \(Self.maxRounds) шагов с инструментами подряд."
