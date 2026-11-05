@@ -21,6 +21,12 @@ if ! swift run --skip-build crucible assistant-eval --provider scripted >"$tmp/a
   rm -rf "$tmp"
   exit 1
 fi
+# The hybrid assistant's hard set can be done with the tools too.
+if ! swift run --skip-build crucible assistant-eval --provider scripted --file Validation/assistant/hard.json >"$tmp/hard.txt"; then
+  cat "$tmp/hard.txt"
+  rm -rf "$tmp"
+  exit 1
+fi
 # The app icon draws and packs into an .icns.
 swift scripts/make-icon.swift "$tmp/AppIcon.iconset"
 iconutil -c icns "$tmp/AppIcon.iconset" -o "$tmp/AppIcon.icns"
