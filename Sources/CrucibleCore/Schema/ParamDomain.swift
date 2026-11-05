@@ -1,3 +1,5 @@
+import Foundation
+
 public struct ChoiceOption: Equatable, Sendable {
     public let id: String
     public let names: [Lang: [String]]
@@ -30,7 +32,45 @@ public enum ValueCheck: Equatable, Sendable {
     case typeMismatch
 }
 
+/// Why typed text is no value for a parameter.
+public enum InputError: Error, Equatable, Sendable {
+    case unit(UnitError)
+    case notAnInteger(String)
+    case unknownChoice(String)
+    case notAFlag(String)
+    /// Sketches are drawn and imported names are set by the app.
+    case notTyped
+}
+
 extension ParamDomain {
+    /// The value typed text stands for: a number with or without its unit (the display unit when none), an
+    /// integer, an option by id or name, or a flag as yes/no, on/off, true/false, 1/0 in any of the three languages.
+    public func value(from text: String) throws(InputError) -> ParamValue {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        switch self {
+        case let .number(dimension, display, _, _):
+            do {
+                return .number(try UnitParser.parse(trimmed, expecting: dimension, defaultUnit: display).si)
+            } catch {
+                throw .unit(error)
+            }
+        case .integer:
+            guard let number = Int(trimmed) else { throw .notAnInteger(trimmed) }
+            return .integer(number)
+        case .choice:
+            guard let id = choiceID(for: trimmed) else { throw .unknownChoice(trimmed) }
+            return .choice(id)
+        case .flag:
+            let word = TextNormalizer.words(trimmed).joined(separator: " ")
+            // As folded by TextNormalizer: і becomes и.
+            if ["true", "yes", "on", "1", "да", "вкл", "так", "увимк"].contains(word) { return .flag(true) }
+            if ["false", "no", "off", "0", "нет", "выкл", "ни", "вимк"].contains(word) { return .flag(false) }
+            throw .notAFlag(trimmed)
+        case .profile, .text:
+            throw .notTyped
+        }
+    }
+
     /// The option whose id or any name (in any language) equals `text`, ignoring case and diacritics.
     public func choiceID(for text: String) -> String? {
         guard case let .choice(options) = self else { return nil }

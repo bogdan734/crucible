@@ -85,21 +85,12 @@ public final class InspectorModel {
             return run(.setFormula(row.component, row.key, formula), parameter: parameter)
         }
         switch parameter.domain {
-        case let .number(dimension, display, _, _):
+        case .number, .integer, .choice:
             do {
-                let quantity = try UnitParser.parse(text, expecting: dimension, defaultUnit: display)
-                return apply(.number(quantity.si), to: parameter, of: row)
+                return apply(try parameter.domain.value(from: text), to: parameter, of: row)
             } catch {
-                return .rejected(describe(error))
+                return .rejected(describe(error, domain: parameter.domain))
             }
-        case .integer:
-            guard let number = Int(text.trimmingCharacters(in: .whitespaces)) else { return .rejected("Нужно целое число") }
-            return apply(.integer(number), to: parameter, of: row)
-        case .choice:
-            guard let id = parameter.domain.choiceID(for: text) else {
-                return .rejected("Допустимые варианты: \(optionTitles(of: parameter.domain))")
-            }
-            return apply(.choice(id), to: parameter, of: row)
         case .flag:
             return .rejected("Этот параметр переключается кнопкой")
         case .profile:
@@ -200,6 +191,16 @@ public final class InspectorModel {
     private func optionTitles(of domain: ParamDomain) -> String {
         guard case let .choice(options) = domain else { return "" }
         return options.map { presenter.title(of: $0).lowercased() }.joined(separator: ", ")
+    }
+
+    private func describe(_ error: InputError, domain: ParamDomain) -> String {
+        switch error {
+        case .unit(let problem): describe(problem)
+        case .notAnInteger: "Нужно целое число"
+        case .unknownChoice: "Допустимые варианты: \(optionTitles(of: domain))"
+        case .notAFlag: "Нужно «вкл» или «выкл»"
+        case .notTyped: "Это не вводится текстом"
+        }
     }
 
     private func describe(_ error: UnitError) -> String {

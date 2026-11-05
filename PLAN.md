@@ -201,10 +201,11 @@ Fine и reference для Ахмеда не гонялись: часы счёта
 - `ScriptedProviderTests`: `repliesTurnByTurn` · `jsonValueRoundTrips`.
 
 **T3.2 Инструменты над моделью.** `Sources/CrucibleAssistant/{ToolBox,ModelTools}.swift`.
-- `@MainActor final class ToolBox { init(store:presets:library:runs:); var specs: [ToolSpec]; func call(_ c: ToolCall, turn: UUID) async -> ToolOutcome }`.
-- `struct ToolOutcome: Equatable { result: JSONValue; edits: [Edit] }` · `struct Edit: Equatable { component: ComponentID; key: ParamKey?; before: String?; after: String?; inverse: Command }`.
-- Инструменты: `find_parameters` (по `ParameterIndex`), `get_component`, `set_parameter` (текст с единицами через `UnitParser`), `add_component`, `replace_component`, `load_preset`, `explain` (документация и источник), `undo`.
-- `ModelToolsTests`: `setParameterParsesUnits` (120 km/h → 33,33 м/с, origin assistant) · `findParametersFindsByName` · `addComponentUnderParent` · `badValueReturnsError` · `undoRevertsLast`.
+- `@MainActor final class ToolBox { init(store:presets:lang:); var specs: [ToolSpec]; func call(_ c: ToolCall, turn: UUID) async -> ToolOutcome }`; библиотеку и прогоны добавят T3.3 и T3.4.
+- `struct ToolOutcome: Equatable { result: JSONValue; edits: [Edit] }` · `struct Edit: Equatable { component: ComponentID; key: ParamKey?; before: ParamValue?; after: ParamValue?; inverse: Command }`.
+- Инструменты: `find_parameters` (по `ParameterIndex`), `get_component`, `set_parameter`, `add_component`, `replace_component`, `load_preset`, `explain` (документация и источник), `undo` (последняя правка помощника).
+- Текст → значение — общий с инспектором `ParamDomain.value(from:) throws(InputError)` в ядре: число с единицей или без, целое, вариант по имени, флаг словами на трёх языках.
+- `ModelToolsTests`: `setParameterParsesUnits` (450 cm → 4,5 м, origin assistant) · `findParametersFindsByName` · `addComponentUnderParent` · `badValueReturnsError` · `undoRevertsLast` · `getComponentAndExplain` · `presetAndReplace`. `ParamDomainTests.valueFromTypedText`.
 
 **T3.3 Сборка с нуля словами.** `Sources/CrucibleAssistant/ShapeTools.swift`.
 - `add_shape`, `set_formula`, `add_parameter`, `move_component`, `edit_profile`, `import_mesh`, `save_part`, `insert_part` — тонко поверх команд S2a.

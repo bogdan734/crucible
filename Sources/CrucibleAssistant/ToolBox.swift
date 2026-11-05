@@ -1,0 +1,189 @@
+import CrucibleCore
+import CrucibleGeometry
+import Foundation
+
+/// A change one tool call made to the model, with the command that undoes it.
+public struct Edit: Sendable, Equatable {
+    public let component: ComponentID
+    /// The parameter that was set; nil when a component was added, replaced or loaded.
+    public let key: ParamKey?
+    public let before: ParamValue?
+    public let after: ParamValue?
+    public let inverse: Command
+}
+
+public struct ToolOutcome: Sendable, Equatable {
+    public let result: JSONValue
+    public let edits: [Edit]
+}
+
+/// The tools the assistant may call over one project. Changes go through the store with the turn as their origin;
+/// a tool that cannot do what it was asked answers `{"error": …}`, so the model can try again.
+@MainActor
+public final class ToolBox {
+    /// What a tool answers when it cannot go on.
+    struct Failure: Error {
+        let message: String
+        init(_ message: String) { self.message = message }
+    }
+
+    struct Tool {
+        let spec: ToolSpec
+        let run: @MainActor (ToolBox, JSONValue, UUID) async throws -> JSONValue
+    }
+
+    public let store: ProjectStore
+    let presets: [ShapePreset]
+    /// The language of names and values in what the tools answer.
+    let lang: Lang
+    private var tools: [Tool] = []
+    /// This box's edits that `undo` may still take back, newest last.
+    private var history: [Edit] = []
+    /// Edits of the call under way.
+    private var made: [Edit] = []
+
+    public init(store: ProjectStore, presets: [ShapePreset], lang: Lang = .ru) {
+        self.store = store
+        self.presets = presets
+        self.lang = lang
+        tools = Self.modelTools
+    }
+
+    public var specs: [ToolSpec] { tools.map(\.spec) }
+
+    public func call(_ call: ToolCall, turn: UUID) async -> ToolOutcome {
+        made = []
+        guard let tool = tools.first(where: { $0.spec.name == call.name }) else {
+            return ToolOutcome(result: ["error": .string("no tool \(call.name)")], edits: [])
+        }
+        do {
+            let result = try await tool.run(self, call.arguments, turn)
+            return ToolOutcome(result: result, edits: made)
+        } catch let failure as Failure {
+            return ToolOutcome(result: ["error": .string(failure.message)], edits: made)
+        } catch {
+            return ToolOutcome(result: ["error": .string("\(error)")], edits: made)
+        }
+    }
+
+    /// Applies one command for the assistant. `key` is the parameter it sets, if any; `undoable` false for `undo`
+    /// itself, so that a second `undo` reaches further back.
+    @discardableResult
+    func apply(_ command: Command, turn: UUID, component: ComponentID, key: ParamKey? = nil, undoable: Bool = true)
+        throws -> [Warning]
+    {
+        let before = key.flatMap { store.graph.value(of: component, key: $0, registry: store.registry) }
+        do {
+            let inverse = try store.graph.applying(command, registry: store.registry).inverse
+            let warnings = try store.apply(command, origin: .assistant(turn: turn))
+            let after = key.flatMap { store.graph.value(of: component, key: $0, registry: store.registry) }
+            let edit = Edit(component: component, key: key, before: before, after: after, inverse: inverse)
+            made.append(edit)
+            if undoable { history.append(edit) }
+            return warnings
+        } catch {
+            throw Failure(describe(error))
+        }
+    }
+
+    /// Takes back the latest edit `undo` may still reach; nil when there is none.
+    func undoLatest(turn: UUID) throws -> Edit? {
+        guard let edit = history.last else { return nil }
+        try apply(edit.inverse, turn: turn, component: edit.component, key: edit.key, undoable: false)
+        history.removeLast()
+        return edit
+    }
+
+    // MARK: Reading the model
+
+    func component(_ arguments: JSONValue, _ name: String = "component") throws -> Component {
+        let id = try string(arguments, name)
+        guard let component = store.graph.components[ComponentID(id)] else {
+            let ids = store.graph.components.keys.sorted().map(\.raw).joined(separator: ", ")
+            throw Failure("no component \(id); there are: \(ids)")
+        }
+        return component
+    }
+
+    func parameter(_ key: String, of component: Component) throws -> ParameterSpec {
+        guard let parameter = store.graph.parameter(ParamKey(key), of: component, registry: store.registry) else {
+            throw Failure("\(component.id.raw) has no parameter \(key); it has: \(keys(of: component))")
+        }
+        return parameter
+    }
+
+    func keys(of component: Component) -> String {
+        guard let spec = store.registry.spec(component.kind) else { return "" }
+        return (spec.parameters + component.custom.compactMap(\.spec)).map(\.key.raw).joined(separator: ", ")
+    }
+
+    func string(_ arguments: JSONValue, _ name: String) throws -> String {
+        guard let value = arguments[name]?.string, !value.isEmpty else { throw Failure("\(name) is required") }
+        return value
+    }
+
+    func name(of parameter: ParameterSpec) -> String {
+        parameter.names[lang]?.first ?? parameter.names[.en]?.first ?? parameter.key.raw
+    }
+
+    func name(of spec: ComponentSpec) -> String { spec.names[lang] ?? spec.names[.en] ?? spec.kind }
+
+    /// A value as the model reads it: numbers in the parameter's display unit.
+    func text(_ value: ParamValue, of parameter: ParameterSpec) -> String {
+        switch (value, parameter.domain) {
+        case let (.number(v), .number(dimension, display, _, _)):
+            UnitFormatter(lang: lang).string(Quantity(si: v, dimension: dimension), in: display, digits: 4)
+        case let (.number(v), _): String(v)
+        case let (.integer(v), _): String(v)
+        case let (.choice(id), _): id
+        case let (.flag(on), _): on ? "on" : "off"
+        case let (.points(points), _): "sketch of \(points.count) points"
+        case let (.text(words), _): words
+        }
+    }
+
+    func range(_ range: ClosedRange<Double>, of parameter: ParameterSpec) -> String {
+        guard case let .number(dimension, display, _, _) = parameter.domain else { return "\(range)" }
+        let formatter = UnitFormatter(lang: lang)
+        return formatter.value(Quantity(si: range.lowerBound, dimension: dimension), in: display, digits: 4) + "…"
+            + formatter.string(Quantity(si: range.upperBound, dimension: dimension), in: display, digits: 4)
+    }
+
+    /// Typed text as a value of the parameter, or why it is none.
+    func value(_ text: String, for parameter: ParameterSpec) throws -> ParamValue {
+        do {
+            return try parameter.domain.value(from: text)
+        } catch {
+            throw Failure(describe(error, parameter))
+        }
+    }
+
+    private func describe(_ error: InputError, _ parameter: ParameterSpec) -> String {
+        switch error {
+        case .unit(.empty): "the value is empty"
+        case .unit(.invalidNumber(let text)): "not a number: \(text)"
+        case .unit(.missingUnit): "give a unit"
+        case .unit(.unknownUnit(let unit)): "unknown unit \(unit)"
+        case .unit(.dimensionMismatch): "that unit does not fit \(parameter.key.raw)"
+        case .notAnInteger(let text): "\(text) is not a whole number"
+        case .unknownChoice(let text):
+            if case .choice(let options) = parameter.domain {
+                "\(text) is not an option; options: \(options.map(\.id).joined(separator: ", "))"
+            } else {
+                "\(text) is not an option"
+            }
+        case .notAFlag(let text): "\(text) is not on or off"
+        case .notTyped: "\(parameter.key.raw) is not set by text"
+        }
+    }
+
+    private func describe(_ error: ModelError) -> String {
+        switch error {
+        case let .outOfRange(component, key, allowed):
+            let parameter = store.graph.components[component].flatMap { store.graph.parameter(key, of: $0, registry: store.registry) }
+            return "\(key.raw) must be within " + (parameter.map { range(allowed, of: $0) } ?? "\(allowed)")
+        default:
+            return "\(error)"
+        }
+    }
+}

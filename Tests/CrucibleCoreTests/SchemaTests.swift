@@ -99,6 +99,26 @@ import Testing
         #expect(ParamDomain.flag.check(.flag(true)) == .ok)
         #expect(ParamDomain.flag.check(.number(1)) == .typeMismatch)
     }
+
+    @Test func valueFromTypedText() throws {
+        let bore = Fixtures.engine.parameter("bore")!.domain
+        func metres(_ text: String) throws -> Double {
+            guard case .number(let value) = try bore.value(from: text) else { return .nan }
+            return value
+        }
+        let (millimetres, centimetres) = (try metres("86"), try metres("8.6 cm"))
+        #expect(abs(millimetres - 0.086) < 1e-12 && abs(centimetres - 0.086) < 1e-12)
+        #expect(throws: InputError.unit(.dimensionMismatch(expected: .length, got: .mass))) { try bore.value(from: "86 kg") }
+        #expect(try ParamDomain.integer(1...16).value(from: " 6 ") == .integer(6))
+        #expect(throws: InputError.notAnInteger("6.5")) { try ParamDomain.integer(1...16).value(from: "6.5") }
+        let fuel = Fixtures.engine.parameter("fuel")!.domain
+        #expect(try fuel.value(from: "petrol") == .choice("gasoline"))
+        #expect(throws: InputError.unknownChoice("kerosene")) { try fuel.value(from: "kerosene") }
+        #expect(try ParamDomain.flag.value(from: "Вкл") == .flag(true))
+        #expect(try ParamDomain.flag.value(from: "off") == .flag(false))
+        #expect(throws: InputError.notAFlag("maybe")) { try ParamDomain.flag.value(from: "maybe") }
+        #expect(throws: InputError.notTyped) { try ParamDomain.text.value(from: "x") }
+    }
 }
 
 @Suite struct ParamValueTests {
