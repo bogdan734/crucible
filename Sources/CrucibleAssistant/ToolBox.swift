@@ -59,6 +59,12 @@ public final class ToolBox {
 
     public func call(_ call: ToolCall, turn: UUID) async -> ToolOutcome {
         made = []
+        // A call written as broken JSON arrives as its text under `INVALID_JSON`; telling the model some argument is
+        // missing sent it hunting for the wrong fault.
+        if call.arguments["INVALID_JSON"] != nil {
+            let fault = "the call is not valid JSON (every bracket must close); send it again as one complete JSON object"
+            return ToolOutcome(result: ["error": .string(fault)], edits: [])
+        }
         guard let tool = tools.first(where: { $0.spec.name == call.name }) else {
             return ToolOutcome(result: ["error": .string("no tool \(call.name)")], edits: [])
         }

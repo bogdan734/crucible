@@ -21,6 +21,16 @@ import Testing
         store.graph.value(of: id, key: key, registry: store.registry)
     }
 
+    /// A call the model wrote as broken JSON reaches the tool with its text under `INVALID_JSON`. The answer says what
+    /// is wrong with the call (a model once read "kind is required" and sent the same kind again), and nothing changes.
+    @Test func aCallOfBrokenJSONIsAnsweredAsSuch() async throws {
+        let (store, tools) = try project()
+        let before = store.graph
+        let outcome = await call(tools, "add_component", ["INVALID_JSON": "{\"kind\": \"box\", \"values\": {\"sizeX\": \"1 m\"}"])
+        #expect(outcome.result["error"]?.string?.contains("not valid JSON") == true)
+        #expect(outcome.edits.isEmpty && store.graph == before)
+    }
+
     @Test func setParameterParsesUnits() async throws {
         let (store, tools) = try project()
         let turn = UUID()
