@@ -182,4 +182,36 @@ import Testing
         }
         #expect(problems.contains { $0["code"] == "belowFloor" })
     }
+
+    @Test func aPartCanAskToBePlacedWithoutArithmeticOnZ() async throws {
+        let (store, tools) = try project(measuring: true)
+        let outcome = await build(tools, [
+            [
+                "id": "table", "kind": "box", "values": ["sizeX": 1.2, "sizeY": 0.7, "sizeZ": 0.04], "place": ["on": "floor"],
+                "children": [["id": "leg", "kind": "cylinder", "values": ["radius": 0.03, "length": 0.72, "x": 0.5, "y": 0.3, "z": -0.38]]],
+            ],
+            ["id": "cup", "kind": "cylinder", "values": ["radius": 0.04, "length": 0.1], "place": ["on": "table", "center": true]],
+        ])
+        #expect(outcome.result["error"] == nil, "\(outcome.result)")
+        let extents = try SceneProbe().extents(store.graph, registry: store.registry)
+        let (leg, table, cup) = (try #require(extents["leg"]).bounds, try #require(extents["table"]).bounds, try #require(extents["cup"]).bounds)
+        // The table reaches as far as its leg: the leg stands on the floor, and the plate top is 0.74 + 0.02 above it.
+        #expect(abs(leg.min.z) < 1e-3 && abs(cup.min.z - table.max.z) < 1e-3 && abs(table.max.z - 0.76) < 1e-3, "\(leg) \(table) \(cup)")
+        #expect(abs(cup.center.x - table.center.x) < 1e-3 && abs(cup.center.y - table.center.y) < 1e-3)
+        // One call, one edit.
+        #expect(outcome.edits.count == 1 && outcome.edits[0].note?.contains("3") == true, "\(outcome.edits)")
+    }
+
+    @Test func aPlacementThatCannotBeDoneNamesItsPlace() async throws {
+        let (store, tools) = try project(measuring: true)
+        let before = store.graph
+        let side = await build(tools, [["kind": "box"], ["kind": "box", "place": ["against": "box1", "side": "sideways"]]])
+        #expect(side.result["error"]?.string?.contains("parts[1].place.side") == true, "\(side.result)")
+        let shape = await build(tools, [["kind": "box", "place": "floor"]])
+        #expect(shape.result["error"]?.string?.contains("parts[0].place") == true, "\(shape.result)")
+        let (_, blind) = try project(measuring: false)
+        let unmeasured = await build(blind, [["kind": "box", "place": ["on": "floor"]]])
+        #expect(unmeasured.result["error"]?.string?.contains("parts[0].place") == true && unmeasured.result["error"]?.string?.contains("not available") == true, "\(unmeasured.result)")
+        #expect(store.graph == before)
+    }
 }

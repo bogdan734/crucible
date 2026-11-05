@@ -24,11 +24,17 @@ extension ToolBox {
 
     /// The model measured as it stands, off the main actor; nil where there is no probe.
     func measuredScene() async throws -> SceneReport? {
-        guard let probe = scene else { return nil }
-        let (graph, registry) = (store.graph, store.registry)
+        guard scene != nil else { return nil }
+        let graph = store.graph
+        return SceneReport(graph: graph, registry: store.registry, extents: try await measured(graph), cell: cell)
+    }
+
+    /// The true box and volume of every shape of `graph`, measured off the main actor.
+    func measured(_ graph: ModelGraph) async throws -> [ComponentID: PartExtent] {
+        guard let probe = scene else { throw Failure("measuring is not available here") }
+        let registry = store.registry
         do {
-            let extents = try await Task.detached { try probe.extents(graph, registry: registry) }.value
-            return SceneReport(graph: graph, registry: registry, extents: extents, cell: cell)
+            return try await Task.detached { try probe.extents(graph, registry: registry) }.value
         } catch {
             throw Failure("could not measure the model: \(error)")
         }
@@ -104,7 +110,7 @@ private struct SectionReport {
 
 /// Numbers as the model reads them: the measurement is no better than ten micrometres and four significant digits,
 /// and a model reads fewer tokens.
-private enum Digits {
+enum Digits {
     static func metres(_ value: Double) -> Double { significant((value * 1e5).rounded() / 1e5) }
 
     static func significant(_ value: Double) -> Double {

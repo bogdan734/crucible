@@ -63,7 +63,7 @@ public final class ToolBox {
         self.scene = scene
         self.cell = cell
         self.lang = lang
-        tools = Self.modelTools + Self.buildTools + Self.shapeTools + Self.sceneTools + Self.runTools
+        tools = Self.modelTools + Self.buildTools + Self.editTools + Self.shapeTools + Self.sceneTools + Self.runTools
     }
 
     public var specs: [ToolSpec] {
@@ -290,8 +290,8 @@ public final class ToolBox {
             return "\(key.raw) is not a name: letters, digits and _, starting with a letter"
         case .cyclicParent:
             return "a part cannot go inside itself or what is inside it"
-        case let .formula(_, key, problem):
-            return "the formula of \(key.raw) " + describe(problem)
+        case let .formula(component, key, problem):
+            return "the formula of \(component.raw).\(key.raw) " + describe(problem)
         default:
             return "\(error)"
         }

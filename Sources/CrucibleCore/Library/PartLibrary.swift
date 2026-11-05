@@ -38,24 +38,7 @@ public struct PartLibrary: Sendable {
     public static func insertion(_ part: PartFile, under parent: ComponentID?, into graph: ModelGraph) -> (command: Command, root: ComponentID) {
         let fresh = graph.freshIDs(prefixes: part.components.map(\.kind))
         let renamed = Dictionary(uniqueKeysWithValues: zip(part.components.map(\.id), fresh))
-        let commands: [Command] = part.components.map { old in
-            var component = Component(
-                id: renamed[old.id]!, kind: old.kind, name: old.name,
-                parent: old.parent.map { renamed[$0] ?? $0 } ?? parent, values: old.values, formulas: [:], custom: old.custom)
-            component.formulas = old.formulas.mapValues { Formula(renaming($0.text, renamed)) }
-            return .add(component)
-        }
-        return (.batch(commands), fresh[0])
-    }
-
-    /// `old.key` becomes `new.key` wherever `old` stands as a whole name.
-    private static func renaming(_ text: String, _ renamed: [ComponentID: ComponentID]) -> String {
-        var result = text
-        for (old, new) in renamed.sorted(by: { $0.key.raw.count > $1.key.raw.count }) where old != new {
-            let pattern = "(?<![\\p{L}\\p{N}_.])" + NSRegularExpression.escapedPattern(for: old.raw) + "(?=\\.)"
-            result = result.replacingOccurrences(of: pattern, with: new.raw, options: .regularExpression)
-        }
-        return result
+        return (.batch(Component.copies(of: part.components, as: renamed, under: parent).map { .add($0) }), fresh[0])
     }
 
     /// A file name from a part name: letters and digits kept, the rest turned into dashes.

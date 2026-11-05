@@ -13,6 +13,17 @@ public struct ModelGraph: Codable, Sendable, Equatable {
         return ComponentID("\(prefix)\(number)")
     }
 
+    /// `base` when it is free, else `base_2`, `base_3`, … Ids in `avoiding` count as taken.
+    public func uniqueID(_ base: String, avoiding extra: Set<ComponentID> = []) -> ComponentID {
+        var id = ComponentID(base)
+        var number = 2
+        while components[id] != nil || extra.contains(id) {
+            id = ComponentID("\(base)_\(number)")
+            number += 1
+        }
+        return id
+    }
+
     /// Unused ids for several new components at once, distinct from each other: `box1`, `wheel1`, `wheel2`, ...
     public func freshIDs(prefixes: [String]) -> [ComponentID] {
         var taken = Set(components.keys)
