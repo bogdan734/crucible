@@ -1,0 +1,68 @@
+import CrucibleCore
+import CrucibleGeometry
+import Foundation
+import Testing
+
+@testable import CrucibleAssistant
+
+@MainActor @Suite struct AssistantSessionTests {
+    private func session(_ turns: [[AssistantEvent]]) throws -> (ProjectStore, AssistantSession) {
+        let store = ProjectStore(registry: ShapeKinds.registry)
+        try store.apply(.add(Component(id: "body", kind: "box", name: "Кузов")), origin: .user)
+        let tools = ToolBox(store: store, presets: ShapePresets.all, library: nil, runner: nil)
+        return (store, AssistantSession(provider: ScriptedProvider(turns: turns), tools: tools))
+    }
+
+    private static func call(_ name: String, _ arguments: JSONValue, id: String = "c1") -> AssistantEvent {
+        .call(ToolCall(id: id, name: name, arguments: arguments))
+    }
+
+    private static let setLength = call("set_parameter", ["component": "body", "key": "sizeX", "value": "2 m"])
+
+    private func length(_ store: ProjectStore) -> ParamValue? {
+        store.graph.value(of: "body", key: "sizeX", registry: store.registry)
+    }
+
+    @Test func toolCallEditsWithAssistantOrigin() async throws {
+        let (store, session) = try session([[.text("Ставлю длину. "), Self.setLength], [.text("Готово: 2 м.")]])
+        try await session.send("Сделай длину 2 м")
+        #expect(length(store) == .number(2))
+        guard case .assistant? = store.journal.last?.origin else {
+            Issue.record("origin \(String(describing: store.journal.last?.origin))")
+            return
+        }
+        #expect(session.conversation.messages.map(\.role) == [.user, .assistant, .tool, .assistant])
+        #expect(session.conversation.messages.last?.text == "Готово: 2 м.")
+        #expect(session.chips.count == 1 && session.chips.first?.edit.key == "sizeX" && !session.busy)
+        #expect(session.conversation.system.contains("body"))
+    }
+
+    @Test func chipUndoRestoresValue() async throws {
+        let (store, session) = try session([[Self.setLength], [.text("Готово.")], [Self.call("undo", [:])], [.text("Нечего.")]])
+        try await session.send("Сделай длину 2 м")
+        let chip = try #require(session.chips.first)
+        try session.undo(chip)
+        #expect(length(store) == .number(1) && store.journal.last?.origin == .user)
+        #expect(session.chips.first?.undone == true)
+        // The person took it back already, so the assistant's own undo finds nothing.
+        try await session.send("Отмени")
+        #expect(length(store) == .number(1))
+        #expect(session.conversation.messages.last { $0.role == .tool }?.text.contains("error") == true)
+    }
+
+    @Test func stopsAfterEightRounds() async throws {
+        let looping = Array(repeating: [Self.call("find_parameters", ["query": "длина"])], count: 20)
+        let (_, session) = try session(looping)
+        try await session.send("Найди длину")
+        #expect(session.conversation.messages.count { !$0.calls.isEmpty } == AssistantSession.maxRounds)
+        #expect(session.conversation.messages.last?.role == .assistant && !session.busy)
+    }
+
+    @Test func toolErrorReachesModel() async throws {
+        let wrong = Self.call("set_parameter", ["component": "body", "key": "sizeX", "value": "2 kg"])
+        let (store, session) = try session([[wrong], [.text("Не та единица.")]])
+        try await session.send("Сделай длину 2 кг")
+        #expect(length(store) == .number(1) && session.chips.isEmpty)
+        #expect(session.conversation.messages.first { $0.role == .tool }?.text.contains("error") == true)
+    }
+}

@@ -3,7 +3,8 @@ import CrucibleGeometry
 import Foundation
 
 /// A change one tool call made to the model, with the command that undoes it.
-public struct Edit: Sendable, Equatable {
+public struct Edit: Sendable, Equatable, Identifiable {
+    public let id = UUID()
     public let component: ComponentID
     /// The parameter that was set; nil when a component was added, replaced or loaded.
     public let key: ParamKey?
@@ -89,6 +90,12 @@ public final class ToolBox {
         } catch {
             throw Failure(describe(error))
         }
+    }
+
+    /// Takes back one edit for the person, wherever it stands in the list; `undo` no longer reaches it.
+    public func revert(_ edit: Edit) throws(ModelError) {
+        try store.apply(edit.inverse, origin: .user)
+        history.removeAll { $0.id == edit.id }
     }
 
     /// Takes back the latest edit `undo` may still reach; nil when there is none.

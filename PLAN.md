@@ -219,7 +219,7 @@ Fine и reference для Ахмеда не гонялись: часы счёта
 
 **T3.5 Сессия.** `Sources/CrucibleAssistant/{AssistantSession,Prompt}.swift`.
 - `@MainActor @Observable final class AssistantSession { init(provider:tools:); conversation; chips: [EditChip]; busy; func send(_ text: String) async throws; func undo(_ chip: EditChip) throws }`. Не больше 8 раундов инструментов на сообщение.
-- `struct EditChip: Identifiable { id; label; before; after; inverse: Command }`; отмена применяет `inverse` с origin `.user`.
+- `struct EditChip: Identifiable { edit: Edit; undone: Bool }`, подпись «было → стало» делает окно. Отмена — `ToolBox.revert(_:)`: `inverse` с origin `.user`, и `undo` помощника её больше не трогает. Промпт каждый раунд заново: правила и дерево проекта (до 60 компонентов).
 - `AssistantSessionTests` (сценарный): `toolCallEditsWithAssistantOrigin` · `chipUndoRestoresValue` · `stopsAfterEightRounds` · `toolErrorReachesModel`.
 
 **T3.6 Провайдеры.** `Sources/CrucibleAssistant/{ClaudeProvider,AppleProvider,Keychain}.swift`.

@@ -1,0 +1,70 @@
+import CrucibleCore
+import Foundation
+import Observation
+
+/// One change the assistant made, as the chat shows it, with a button to take it back.
+public struct EditChip: Identifiable, Sendable, Equatable {
+    public var id: UUID { edit.id }
+    public let edit: Edit
+    public var undone = false
+}
+
+/// A chat with one project: the person writes, the model answers and calls tools, the tools change the model.
+@MainActor @Observable
+public final class AssistantSession {
+    /// Tool rounds per message at most; a model that keeps calling tools is stopped there.
+    public static let maxRounds = 8
+
+    public private(set) var conversation: Conversation
+    public private(set) var chips: [EditChip] = []
+    public private(set) var busy = false
+    public var provider: any LLMProvider
+    public let tools: ToolBox
+
+    public init(provider: any LLMProvider, tools: ToolBox) {
+        self.provider = provider
+        self.tools = tools
+        conversation = Conversation(system: Prompt.system(for: tools.store))
+    }
+
+    /// Sends the person's message and goes on until the model answers without calling a tool. All changes of
+    /// this message share one turn, which the store keeps as their origin.
+    public func send(_ text: String) async throws {
+        busy = true
+        defer { busy = false }
+        let turn = UUID()
+        conversation.messages.append(ChatMessage(role: .user, text: text))
+        for _ in 0..<Self.maxRounds {
+            conversation.system = Prompt.system(for: tools.store)
+            var reply = ChatMessage(role: .assistant, text: "")
+            for try await event in provider.respond(conversation, tools: tools.specs) {
+                switch event {
+                case .text(let words): reply.text += words
+                case .call(let call): reply.calls.append(call)
+                }
+            }
+            conversation.messages.append(reply)
+            guard !reply.calls.isEmpty else { return }
+            for call in reply.calls {
+                let outcome = await tools.call(call, turn: turn)
+                conversation.messages.append(ChatMessage(role: .tool, text: Self.json(outcome.result), callID: call.id))
+                chips += outcome.edits.map { EditChip(edit: $0) }
+            }
+        }
+        conversation.messages.append(
+            ChatMessage(role: .assistant, text: "Остановился: \(Self.maxRounds) шагов с инструментами подряд."))
+    }
+
+    /// Takes back the chip's change for the person; the assistant's own `undo` skips it afterwards.
+    public func undo(_ chip: EditChip) throws {
+        guard let index = chips.firstIndex(where: { $0.id == chip.id }), !chips[index].undone else { return }
+        try tools.revert(chip.edit)
+        chips[index].undone = true
+    }
+
+    private static func json(_ value: JSONValue) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return (try? encoder.encode(value)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+    }
+}
