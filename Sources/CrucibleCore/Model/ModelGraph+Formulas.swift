@@ -4,6 +4,20 @@ extension ModelGraph {
         registry.spec(component.kind)?.parameter(key) ?? component.custom.first { $0.key == key }?.spec
     }
 
+    /// The spec a word stands for on the component: the key itself, a key spelled loosely (`size_z`, `Size Z`), or
+    /// the one parameter that has this word as a name in some language. Nil when none fits or several do.
+    public func parameter(named word: String, of component: Component, registry: ComponentRegistry) -> ParameterSpec? {
+        if let exact = parameter(ParamKey(word), of: component, registry: registry) { return exact }
+        func squashed(_ text: String) -> String { text.lowercased().filter { $0.isLetter || $0.isNumber } }
+        let wanted = TextNormalizer.words(word)
+        guard !wanted.isEmpty else { return nil }
+        let candidates = (registry.spec(component.kind)?.parameters ?? []) + component.custom.compactMap(\.spec)
+        let matches = candidates.filter { parameter in
+            squashed(parameter.key.raw) == squashed(word) || parameter.names.values.joined().contains { TextNormalizer.words($0) == wanted }
+        }
+        return matches.count == 1 ? matches[0] : nil
+    }
+
     /// Every formula evaluates, gives the parameter's dimension and stays inside its hard range.
     /// `applying` runs this after each command; a project read from disk should run it once.
     public func checkFormulas(registry: ComponentRegistry) throws(ModelError) {

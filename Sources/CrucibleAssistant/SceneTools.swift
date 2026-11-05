@@ -18,15 +18,20 @@ extension ToolBox {
                 + "nothing left, parts thinner than a cell. Look at it after building or moving anything.",
             parameters: schema([:], required: []))
     ) { box, _, _ in
-        guard let probe = box.scene else { throw Failure("measuring is not available here") }
-        let (graph, registry) = (box.store.graph, box.store.registry)
-        let extents: [ComponentID: PartExtent]
+        guard let report = try await box.measuredScene() else { throw Failure("measuring is not available here") }
+        return report.json
+    }
+
+    /// The model measured as it stands, off the main actor; nil where there is no probe.
+    func measuredScene() async throws -> SceneReport? {
+        guard let probe = scene else { return nil }
+        let (graph, registry) = (store.graph, store.registry)
         do {
-            extents = try await Task.detached { try probe.extents(graph, registry: registry) }.value
+            let extents = try await Task.detached { try probe.extents(graph, registry: registry) }.value
+            return SceneReport(graph: graph, registry: registry, extents: extents, cell: cell)
         } catch {
             throw Failure("could not measure the model: \(error)")
         }
-        return SceneReport(graph: graph, registry: registry, extents: extents, cell: box.cell).json
     }
 
     /// The road of the first tunnel: moving, fixed or none; nil when the project has no tunnel.
@@ -109,7 +114,7 @@ private enum Digits {
 
 /// What the `scene` tool answers, from the model as it stood when measuring began.
 @MainActor
-private struct SceneReport {
+struct SceneReport {
     /// A body this far under the floor is a fault; closer than that it is a rounding of the measurement.
     static let floorTolerance = 1e-3
     /// Boxes this close count as touching.
@@ -128,12 +133,22 @@ private struct SceneReport {
     let extents: [ComponentID: PartExtent]
     let cell: (@MainActor (AABB, Fidelity) -> Double?)?
 
+    /// Every shape, parents before their parts.
+    private var order: [ComponentID] { ShapeCompiler.roots(in: graph).flatMap(subtree).filter { extents[$0] != nil } }
+
+    /// What is wrong, as the tools tell it.
+    var problemList: [JSONValue] { problems(in: order).map(row) }
+
+    /// One shape as the tools tell it: what it is and where it stands; nil for a component that is no shape.
+    func partRow(_ id: ComponentID) -> [String: JSONValue]? {
+        guard let extent = extents[id], case .object(let row) = row(extent) else { return nil }
+        return row
+    }
+
     var json: JSONValue {
-        let order = ShapeCompiler.roots(in: graph).flatMap(subtree).filter { extents[$0] != nil }
         var answer: [String: JSONValue] = [
             "frame": .string(ToolBox.worldFrame), "floor": .string(floor),
-            "parts": .array(order.compactMap { extents[$0].map(row) }),
-            "problems": .array(problems(in: order).map(row)),
+            "parts": .array(order.compactMap { extents[$0].map(row) }), "problems": .array(problemList),
         ]
         if let body = bodyBounds, let cell {
             let edges = Fidelity.allCases.compactMap { fidelity in cell(body, fidelity).map { (fidelity.rawValue, JSONValue.number(Digits.metres($0))) } }

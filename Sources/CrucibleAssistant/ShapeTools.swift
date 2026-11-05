@@ -36,18 +36,22 @@ extension ToolBox {
                 required: ["component", "name", "unit", "value"]))
     ) { box, arguments, turn in
         let component = try box.component(arguments)
-        let name = try box.string(arguments, "name").trimmingCharacters(in: .whitespaces)
-        let key = name.replacingOccurrences(of: " ", with: "_")
-        guard Formula.isName(key) else { throw Failure("a name is letters, digits and _, starting with a letter") }
-        let unit = try box.string(arguments, "unit")
-        var parameter = CustomParameter(key: ParamKey(key), name: name, unit: UnitSymbol(unit), value: 0)
-        guard let spec = parameter.spec else { throw Failure("unknown unit \(unit)") }
-        guard case .number(let value) = try box.value(try box.string(arguments, "value"), for: spec) else {
-            throw Failure("the value must be a number")
-        }
-        parameter.value = value
+        let parameter = try box.customParameter(
+            name: try box.string(arguments, "name"), unit: try box.string(arguments, "unit"), value: try box.string(arguments, "value"))
         try box.apply(.addParameter(component.id, parameter), turn: turn, component: component.id, key: parameter.key)
-        return ["key": .string(key)]
+        return ["key": .string(parameter.key.raw)]
+    }
+
+    /// A number of its own for a component: a name (letters, digits, _), a unit and a starting value as text.
+    func customParameter(name: String, unit: String, value: String) throws -> CustomParameter {
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        let key = trimmed.replacingOccurrences(of: " ", with: "_")
+        guard Formula.isName(key) else { throw Failure("a name is letters, digits and _, starting with a letter") }
+        var parameter = CustomParameter(key: ParamKey(key), name: trimmed, unit: UnitSymbol(unit), value: 0)
+        guard let spec = parameter.spec else { throw Failure("unknown unit \(unit)") }
+        guard case .number(let number) = try self.value(value, for: spec) else { throw Failure("the value must be a number") }
+        parameter.value = number
+        return parameter
     }
 
     private static let moveComponent = Tool(
@@ -79,24 +83,29 @@ extension ToolBox {
         let component = try box.component(arguments)
         let parameter = try box.parameter(arguments["key"]?.string ?? "profile", of: component)
         guard case .profile = parameter.domain else { throw Failure("\(parameter.key.raw) is not a sketch") }
-        let unit = UnitSymbol(arguments["unit"]?.string ?? "m")
+        let points = try box.points(from: arguments)
+        var commands: [Command] = [.set(component.id, parameter.key, .points(points))]
+        if case .bool(let smooth)? = arguments["smooth"] { commands.append(.set(component.id, "smooth", .flag(smooth))) }
+        try box.apply(.batch(commands), turn: turn, component: component.id, key: parameter.key)
+        return ["points": .number(Double(points.count))]
+    }
+
+    /// The outline in `points` ([x, y] pairs in `unit`, metres when none) as metres.
+    func points(from sketch: JSONValue) throws -> [SIMD2<Double>] {
+        let unit = UnitSymbol(sketch["unit"]?.string ?? "m")
         let metres: Double
         do {
             metres = try UnitParser.parse("1", expecting: .length, defaultUnit: unit).si
         } catch {
             throw Failure("\(unit.id) is not a unit of length")
         }
-        guard case .array(let rows)? = arguments["points"] else { throw Failure("points are required") }
-        let points = try rows.map { row -> SIMD2<Double> in
+        guard case .array(let rows)? = sketch["points"] else { throw Failure("points are required") }
+        return try rows.map { row -> SIMD2<Double> in
             guard case .array(let pair) = row, pair.count == 2, let x = pair[0].number, let y = pair[1].number else {
                 throw Failure("every point is [x, y]")
             }
             return SIMD2(x, y) * metres
         }
-        var commands: [Command] = [.set(component.id, parameter.key, .points(points))]
-        if case .bool(let smooth)? = arguments["smooth"] { commands.append(.set(component.id, "smooth", .flag(smooth))) }
-        try box.apply(.batch(commands), turn: turn, component: component.id, key: parameter.key)
-        return ["points": .number(Double(points.count))]
     }
 
     private static let importMesh = Tool(

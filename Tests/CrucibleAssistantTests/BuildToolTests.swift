@@ -1,0 +1,185 @@
+import CrucibleCore
+import CrucibleFlow
+import CrucibleGeometry
+import Foundation
+import Testing
+
+@testable import CrucibleAssistant
+
+@MainActor @Suite(.serialized) struct BuildToolTests {
+    private func project(measuring: Bool = false) throws -> (ProjectStore, ToolBox) {
+        let store = ProjectStore(registry: FlowKinds.registry)
+        try store.apply(.add(Component(id: "tunnel", kind: "wind_tunnel", name: "Труба")), origin: .user)
+        return (store, ToolBox(store: store, presets: [], library: nil, runner: nil, scene: measuring ? try SceneProbe() : nil))
+    }
+
+    private func call(_ tools: ToolBox, _ name: String, _ arguments: JSONValue) async -> ToolOutcome {
+        await tools.call(ToolCall(id: "call", name: name, arguments: arguments), turn: UUID())
+    }
+
+    private func build(_ tools: ToolBox, _ parts: JSONValue, parent: String? = nil) async -> ToolOutcome {
+        await call(tools, "build", parent.map { ["parts": parts, "parent": .string($0)] } ?? ["parts": parts])
+    }
+
+    private func number(_ store: ProjectStore, _ id: ComponentID, _ key: ParamKey) -> Double? {
+        guard case .number(let value)? = store.graph.value(of: id, key: key, registry: store.registry) else { return nil }
+        return value
+    }
+
+    private func close(_ value: Double?, _ expected: Double) -> Bool { abs((value ?? .nan) - expected) < 1e-9 }
+
+    private func ids(_ outcome: ToolOutcome) -> [String] {
+        guard case .array(let rows)? = outcome.result["parts"] else { return [] }
+        return rows.compactMap { $0["id"]?.string }
+    }
+
+    private static let table: JSONValue = [
+        [
+            "id": "top", "kind": "box", "name": "Столешница",
+            "values": ["sizeX": "1.2 m", "sizeY": "70 cm", "sizeZ": 0.04, "z": "0.74 m"],
+            "children": [
+                ["id": "leg_a", "kind": "cylinder", "name": "Ножка", "values": ["radius": "3 cm", "length": "0.72 m", "x": 0.55, "y": 0.3, "z": -0.38]],
+                ["id": "leg_b", "kind": "cylinder", "name": "Ножка", "values": ["radius": "3 cm", "length": "0.72 m", "x": -0.55, "y": 0.3, "z": -0.38]],
+                ["kind": "cylinder", "name": "Отверстие", "values": ["radius": "1 cm", "length": "0.2 m", "mode": "cut"]],
+            ],
+        ]
+    ]
+
+    @Test func buildsATreeWithOneUndo() async throws {
+        let (store, tools) = try project()
+        let before = store.graph
+        let outcome = await build(tools, Self.table)
+        #expect(outcome.result["error"] == nil, "\(outcome.result)")
+        #expect(ids(outcome) == ["top", "leg_a", "leg_b", "cylinder1"])
+        #expect(store.graph.components["top"]?.parent == "tunnel" && store.graph.components["leg_a"]?.parent == "top")
+        #expect(close(number(store, "top", "sizeY"), 0.7) && close(number(store, "top", "sizeZ"), 0.04) && close(number(store, "top", "z"), 0.74))
+        #expect(store.graph.components["cylinder1"]?.name == "Отверстие")
+        #expect(store.graph.value(of: "cylinder1", key: "mode", registry: store.registry) == .choice("cut"))
+        // One call, one edit, one undo.
+        #expect(outcome.edits.count == 1 && outcome.edits[0].note?.contains("4") == true, "\(outcome.edits)")
+        _ = await call(tools, "undo", [:])
+        #expect(store.graph == before)
+    }
+
+    @Test func aBadValueChangesNothing() async throws {
+        let (store, tools) = try project()
+        let before = store.graph
+        func failure(_ parts: JSONValue) async -> String {
+            let outcome = await build(tools, parts)
+            #expect(store.graph == before && outcome.edits.isEmpty)
+            return outcome.result["error"]?.string ?? ""
+        }
+        let words = await failure([["kind": "box"], ["kind": "box", "values": ["sizeX": "wide"]]])
+        #expect(words.contains("parts[1].values.sizeX") && words.contains("not a number"), "\(words)")
+        let range = await failure([["kind": "cylinder", "values": ["radius": "-1 m"]]])
+        #expect(range.contains("parts[0].values.radius") && range.contains("within"), "\(range)")
+        let key = await failure([["kind": "box", "children": [["kind": "box", "values": ["colour": "red"]]]]])
+        #expect(key.contains("parts[0].children[0].values.colour") && key.contains("sizeZ"), "\(key)")
+        let kind = await failure([["kind": "box"], ["kind": "box"], ["kind": "sofa"]])
+        #expect(kind.contains("parts[2].kind") && kind.contains("sofa"), "\(kind)")
+        let notAShape = await failure([["kind": "wind_tunnel"]])
+        #expect(notAShape.contains("parts[0].kind") && notAShape.contains("not a shape"), "\(notAShape)")
+        #expect(await failure([]).contains("parts"))
+        #expect(await failure("a box").contains("parts"))
+    }
+
+    @Test func idsAreUniqueAndSlugs() async throws {
+        let (store, tools) = try project()
+        try store.apply(.add(Component(id: "wheel", kind: "sphere", name: "Колесо", parent: "tunnel")), origin: .user)
+        let outcome = await build(tools, [
+            ["id": "Колесо", "kind": "sphere"],
+            ["id": "wheel", "kind": "sphere"],
+            ["id": "wheel", "kind": "sphere"],
+            ["id": "Rear Axle #2", "kind": "cylinder"],
+            ["kind": "box"], ["kind": "box"],
+        ])
+        #expect(ids(outcome) == ["koleso", "wheel_2", "wheel_3", "rear_axle_2", "box1", "box2"], "\(outcome.result)")
+        #expect(store.graph.components["wheel"]?.name == "Колесо" && store.graph.components.count == 8)
+        // An id has to work as a name in a formula.
+        #expect(ids(outcome).allSatisfy(Formula.isName))
+    }
+
+    @Test func formulasSeeNewSiblings() async throws {
+        let (store, tools) = try project()
+        let outcome = await build(tools, [
+            [
+                "id": "plate", "kind": "box", "values": ["sizeX": "2 m"],
+                "parameters": [["name": "ratio", "unit": "1", "value": "0.25"]],
+                "formulas": ["sizeY": "sizeX * ratio", "sizeZ": "rib.sizeZ / 2"],
+            ],
+            ["id": "rib", "kind": "box", "values": ["sizeZ": "0.2 m"], "formulas": ["sizeX": "plate.sizeX / 4"]],
+        ])
+        #expect(outcome.result["error"] == nil, "\(outcome.result)")
+        #expect(close(number(store, "plate", "sizeY"), 0.5) && close(number(store, "plate", "sizeZ"), 0.1) && close(number(store, "rib", "sizeX"), 0.5))
+        _ = await call(tools, "set_parameter", ["component": "plate", "key": "sizeX", "value": "4 m"])
+        #expect(close(number(store, "plate", "sizeY"), 1.0) && close(number(store, "rib", "sizeX"), 1.0))
+        // A formula that cannot be read names where it is.
+        let bad = await build(tools, [["kind": "box", "formulas": ["sizeY": "sizeX *"]]])
+        #expect(bad.result["error"]?.string?.contains("parts[0].formulas.sizeY") == true, "\(bad.result)")
+    }
+
+    @Test func sketchesComeAsPoints() async throws {
+        let (store, tools) = try project()
+        let outcome = await build(tools, [
+            ["id": "angle", "kind": "extrude", "profile": ["points": [[0, 0], [100, 0], [100, 20], [20, 20], [20, 100], [0, 100]], "unit": "mm"], "values": ["depth": "30 mm"]],
+        ])
+        #expect(outcome.result["error"] == nil, "\(outcome.result)")
+        guard case .points(let points)? = store.graph.value(of: "angle", key: "profile", registry: store.registry) else {
+            Issue.record("no sketch")
+            return
+        }
+        #expect(points.count == 6 && abs(points[1].x - 0.1) < 1e-12 && abs(points[4].y - 0.1) < 1e-12)
+        let few = await build(tools, [["kind": "extrude", "profile": ["points": [[0, 0], [1, 1]]]]])
+        #expect(few.result["error"]?.string?.contains("parts[0].profile") == true, "\(few.result)")
+    }
+
+    @Test func parametersAreFoundByTheirNames() async throws {
+        let (store, tools) = try project()
+        let outcome = await build(tools, [["id": "slab", "kind": "box", "values": ["height": "30 cm", "Length": "2 m", "width": "1 m"]]])
+        #expect(outcome.result["error"] == nil, "\(outcome.result)")
+        #expect(close(number(store, "slab", "sizeZ"), 0.3) && close(number(store, "slab", "sizeX"), 2) && close(number(store, "slab", "sizeY"), 1))
+    }
+
+    @Test func aMemberThatIsNoPartMemberIsRefused() async throws {
+        let (store, tools) = try project()
+        let before = store.graph
+        let parameter = await build(tools, [["kind": "cylinder", "radius": 0.3]])
+        #expect(parameter.result["error"]?.string?.contains("parts[0].radius") == true && parameter.result["error"]?.string?.contains("values") == true)
+        let invented = await build(tools, [["kind": "box", "position": [0, 0, 1]]])
+        #expect(invented.result["error"]?.string?.contains("parts[0].position") == true && invented.result["error"]?.string?.contains("children") == true)
+        #expect(store.graph == before)
+    }
+
+    @Test func partsGoInsideAShapeWhenAskedAndStartAtItsOrigin() async throws {
+        let (store, tools) = try project()
+        _ = await build(tools, [["id": "base", "kind": "box"]])
+        let outcome = await build(tools, [["id": "pin", "kind": "cylinder"]], parent: "base")
+        #expect(outcome.result["error"] == nil)
+        #expect(store.graph.components["pin"]?.parent == "base" && number(store, "pin", "z") == 0)
+        // A body at the top of the model starts above the road, as a new shape from the window does.
+        #expect(number(store, "base", "z") == 0.75)
+    }
+
+    @Test func theAnswerSaysWhereThePartsAreAndWhatIsWrong() async throws {
+        let (_, tools) = try project(measuring: true)
+        let outcome = await build(tools, [
+            ["id": "sunk", "kind": "box", "values": ["z": 0, "sizeX": 1, "sizeY": 1, "sizeZ": 1]],
+            ["id": "ball", "kind": "sphere", "values": ["x": 3, "z": "0.5 m", "radius": "0.5 m"]],
+        ])
+        guard case .array(let rows)? = outcome.result["parts"], rows.count == 2 else {
+            Issue.record("rows: \(outcome.result)")
+            return
+        }
+        #expect(rows[0]["path"] == "parts[0]" && rows[1]["path"] == "parts[1]")
+        guard case .array(let low)? = rows[0]["min"], case .array(let high)? = rows[1]["max"] else {
+            Issue.record("no boxes: \(rows)")
+            return
+        }
+        #expect(abs((low[2].number ?? 0) + 0.5) < 1e-3 && abs((high[0].number ?? 0) - 3.5) < 1e-3)
+        guard case .array(let problems)? = outcome.result["problems"] else {
+            Issue.record("no problems list")
+            return
+        }
+        #expect(problems.contains { $0["code"] == "belowFloor" })
+    }
+}

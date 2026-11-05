@@ -11,6 +11,8 @@ public struct Edit: Sendable, Equatable, Identifiable {
     public let before: ParamValue?
     public let after: ParamValue?
     public let inverse: Command
+    /// What the chip says when one call changed many things at once, as `build` does; nil for a single change.
+    public let note: String?
 }
 
 public struct ToolOutcome: Sendable, Equatable {
@@ -61,7 +63,7 @@ public final class ToolBox {
         self.scene = scene
         self.cell = cell
         self.lang = lang
-        tools = Self.modelTools + Self.shapeTools + Self.sceneTools + Self.runTools
+        tools = Self.modelTools + Self.buildTools + Self.shapeTools + Self.sceneTools + Self.runTools
     }
 
     public var specs: [ToolSpec] {
@@ -133,7 +135,7 @@ public final class ToolBox {
     /// Applies one command for the assistant. `key` is the parameter it sets, if any; `undoable` false for `undo`
     /// itself, so that a second `undo` reaches further back.
     @discardableResult
-    func apply(_ command: Command, turn: UUID, component: ComponentID, key: ParamKey? = nil, undoable: Bool = true)
+    func apply(_ command: Command, turn: UUID, component: ComponentID, key: ParamKey? = nil, note: String? = nil, undoable: Bool = true)
         throws -> [Warning]
     {
         let before = key.flatMap { store.graph.value(of: component, key: $0, registry: store.registry) }
@@ -141,7 +143,7 @@ public final class ToolBox {
             let inverse = try store.graph.applying(command, registry: store.registry).inverse
             let warnings = try store.apply(command, origin: .assistant(turn: turn))
             let after = key.flatMap { store.graph.value(of: component, key: $0, registry: store.registry) }
-            let edit = Edit(component: component, key: key, before: before, after: after, inverse: inverse)
+            let edit = Edit(component: component, key: key, before: before, after: after, inverse: inverse, note: note)
             made.append(edit)
             if undoable { history.append(edit) }
             return warnings
@@ -190,7 +192,7 @@ public final class ToolBox {
     }
 
     func parameter(_ key: String, of component: Component) throws -> ParameterSpec {
-        guard let parameter = store.graph.parameter(ParamKey(key), of: component, registry: store.registry) else {
+        guard let parameter = store.graph.parameter(named: key, of: component, registry: store.registry) else {
             throw Failure("\(component.id.raw) has no parameter \(key); it has: \(keys(of: component))")
         }
         return parameter
@@ -261,11 +263,33 @@ public final class ToolBox {
         }
     }
 
-    private func describe(_ error: ModelError) -> String {
+    func describe(_ error: ModelError) -> String {
         switch error {
         case let .outOfRange(component, key, allowed):
             let parameter = store.graph.components[component].flatMap { store.graph.parameter(key, of: $0, registry: store.registry) }
             return "\(key.raw) must be within " + (parameter.map { range(allowed, of: $0) } ?? "\(allowed)")
+        case let .outOfIntegerRange(_, key, allowed):
+            return "\(key.raw) must be a whole number from \(allowed.lowerBound) to \(allowed.upperBound)"
+        case let .unknownChoice(_, key, options):
+            return "\(key.raw) must be one of: \(options.joined(separator: ", "))"
+        case let .pointCount(_, key, allowed):
+            return "the sketch \(key.raw) needs \(allowed.lowerBound) to \(allowed.upperBound) points"
+        case let .typeMismatch(_, key):
+            return "\(key.raw) cannot take that kind of value"
+        case let .unknownParameter(component, key):
+            return "\(component.raw) has no parameter \(key.raw)"
+        case let .unknownComponent(id):
+            return "no component \(id.raw)"
+        case let .unknownParent(id):
+            return "no parent \(id.raw)"
+        case let .duplicateComponent(id):
+            return "\(id.raw) exists already"
+        case let .duplicateParameter(component, key):
+            return "\(component.raw) has \(key.raw) already"
+        case let .invalidParameterKey(key):
+            return "\(key.raw) is not a name: letters, digits and _, starting with a letter"
+        case .cyclicParent:
+            return "a part cannot go inside itself or what is inside it"
         case let .formula(_, key, problem):
             return "the formula of \(key.raw) " + describe(problem)
         default:
