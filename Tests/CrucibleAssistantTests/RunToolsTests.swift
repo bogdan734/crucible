@@ -1,0 +1,60 @@
+import CrucibleCore
+import CrucibleGeometry
+import Foundation
+import Testing
+
+@testable import CrucibleAssistant
+
+@MainActor @Suite struct RunToolsTests {
+    /// A tunnel with a box in it; the runner gives cd = 1 / (1 + box length) and keeps the run.
+    private func project() throws -> (ProjectStore, ToolBox, () -> [Fidelity]) {
+        var registry = ShapeKinds.registry
+        try registry.register(ComponentSpec(kind: "wind_tunnel", names: [.en: "Tunnel"]))
+        let store = ProjectStore(registry: registry)
+        try store.apply(.add(Component(id: "tunnel", kind: "wind_tunnel", name: "T")), origin: .user)
+        try store.apply(.add(Component(id: "body", kind: "box", name: "B", parent: "tunnel")), origin: .user)
+        var asked: [Fidelity] = []
+        let runner: ToolBox.Runner = { target, fidelity in
+            asked.append(fidelity)
+            guard case .number(let length)? = store.graph.value(of: "body", key: "sizeX", registry: store.registry) else {
+                throw CancellationError()
+            }
+            let result = RunResult(
+                kind: "tunnel", fidelity: fidelity, metrics: ["cd": Measured(1 / (1 + length), "1", uncertainty: 0.01)],
+                series: [:])
+            let record = RunRecord(label: "run", target: target, result: result, model: store.graph)
+            store.record(record)
+            return record
+        }
+        let tools = ToolBox(store: store, presets: [], library: nil, runner: runner)
+        return (store, tools, { asked })
+    }
+
+    private func call(_ tools: ToolBox, _ name: String, _ arguments: JSONValue) async -> JSONValue {
+        await tools.call(ToolCall(id: "call", name: name, arguments: arguments), turn: UUID()).result
+    }
+
+    @Test func runRecordsResult() async throws {
+        let (store, tools, asked) = try project()
+        let result = await call(tools, "run", [:])
+        #expect(result["error"] == nil && result["run"] == 1)
+        #expect(result["metrics"]?["cd"]?.string?.hasPrefix("0.5") == true)
+        #expect(store.runs.count == 1 && asked() == [.look])
+        #expect(await call(tools, "get_run", [:])["metrics"] == result["metrics"])
+        #expect(await call(tools, "get_run", ["run": 2])["error"] != nil)
+    }
+
+    @Test func compareGivesDeltas() async throws {
+        let (_, tools, _) = try project()
+        _ = await call(tools, "run", ["fidelity": "work"])
+        _ = await call(tools, "set_parameter", ["component": "body", "key": "sizeX", "value": "3 m"])
+        _ = await call(tools, "run", ["fidelity": "work"])
+        let comparison = await call(tools, "compare_runs", ["a": 1, "b": 2])
+        #expect(comparison["metrics"]?["cd"]?["change"]?.string == "-50%")
+        guard case .array(let changes)? = comparison["changes"] else {
+            Issue.record("no changes in \(comparison)")
+            return
+        }
+        #expect(changes.contains { $0.string?.hasPrefix("body.sizeX") == true })
+    }
+}

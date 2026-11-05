@@ -36,6 +36,7 @@ public final class ToolBox {
     let presets: [ShapePreset]
     /// The owner's parts; nil where there is none, as in some tests.
     let library: PartLibrary?
+    let runner: Runner?
     /// The language of names and values in what the tools answer.
     let lang: Lang
     private var tools: [Tool] = []
@@ -44,12 +45,13 @@ public final class ToolBox {
     /// Edits of the call under way.
     private var made: [Edit] = []
 
-    public init(store: ProjectStore, presets: [ShapePreset], library: PartLibrary?, lang: Lang = .ru) {
+    public init(store: ProjectStore, presets: [ShapePreset], library: PartLibrary?, runner: Runner?, lang: Lang = .ru) {
         self.store = store
         self.presets = presets
         self.library = library
+        self.runner = runner
         self.lang = lang
-        tools = Self.modelTools + Self.shapeTools
+        tools = Self.modelTools + Self.shapeTools + Self.runTools
     }
 
     public var specs: [ToolSpec] { tools.map(\.spec) }

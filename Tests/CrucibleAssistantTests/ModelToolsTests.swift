@@ -10,7 +10,7 @@ import Testing
     private func project() throws -> (ProjectStore, ToolBox) {
         let store = ProjectStore(registry: ShapeKinds.registry)
         try store.apply(.add(Component(id: "body", kind: "box", name: "Кузов")), origin: .user)
-        return (store, ToolBox(store: store, presets: ShapePresets.all, library: nil))
+        return (store, ToolBox(store: store, presets: ShapePresets.all, library: nil, runner: nil))
     }
 
     private func call(_ tools: ToolBox, _ name: String, _ arguments: JSONValue, turn: UUID = UUID()) async -> ToolOutcome {

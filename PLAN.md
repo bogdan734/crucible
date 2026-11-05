@@ -213,8 +213,9 @@ Fine и reference для Ахмеда не гонялись: часы счёта
 - `ShapeToolsTests`: `shapesGoInsideShapes` · `wingWithChordByFormula` (размах = хорда × свой параметр) · `moveComponentChangesParent` · `editProfileSetsTheSketch` · `importMeshAddsANode` · `saveAndInsertPart`. `ShapePlacementTests` (из UI).
 
 **T3.4 Прогоны.** `Sources/CrucibleAssistant/RunTools.swift`.
-- `run(target, fidelity)` через `RunService`, запись в `store.record`; `get_run(id | last)` — метрики с единицами и погрешностью; `compare_runs(a, b)` — разницы.
-- `RunToolsTests` на подставной `Simulation`: `runRecordsResult` · `compareGivesDeltas`.
+- `typealias ToolBox.Runner = @MainActor (ComponentID, Fidelity) async throws -> RunRecord`: прогон делает и записывает окно, как по кнопке, поэтому продувку от чата видно вживую. `RunService` тут не нужен, окно его не использует.
+- `run(target?, fidelity = look)`; `get_run(run? — номер, по умолчанию последний)` — метрики с единицами и погрешностью; `compare_runs(a, b)` — изменения в % и какие параметры менялись между прогонами (до 12).
+- `RunToolsTests` на подставном прогоне: `runRecordsResult` · `compareGivesDeltas`.
 
 **T3.5 Сессия.** `Sources/CrucibleAssistant/{AssistantSession,Prompt}.swift`.
 - `@MainActor @Observable final class AssistantSession { init(provider:tools:); conversation; chips: [EditChip]; busy; func send(_ text: String) async throws; func undo(_ chip: EditChip) throws }`. Не больше 8 раундов инструментов на сообщение.

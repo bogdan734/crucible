@@ -1,0 +1,111 @@
+import CrucibleCore
+import Foundation
+
+/// Tools that blow the wind tunnel and read and compare the runs the project keeps.
+extension ToolBox {
+    /// Runs a simulation of the project and keeps its record, as the window's run button does, so the run shows
+    /// in the window while it goes.
+    public typealias Runner = @MainActor (_ target: ComponentID, _ fidelity: Fidelity) async throws -> RunRecord
+
+    static var runTools: [Tool] { [run, getRun, compareRuns] }
+
+    private static let run = Tool(
+        spec: ToolSpec(
+            name: "run",
+            description: "Blow the wind tunnel over the model and wait for its numbers. Fidelity look takes about half a "
+                + "minute, work several minutes, fine and reference far longer: use look unless asked otherwise.",
+            parameters: schema(
+                ["target": "tunnel id; the first tunnel when not given", "fidelity": "look, work, fine or reference"],
+                required: []))
+    ) { box, arguments, _ in
+        guard let runner = box.runner else { throw Failure("runs are not available here") }
+        guard let fidelity = Fidelity(rawValue: arguments["fidelity"]?.string ?? "look") else {
+            throw Failure("fidelity is look, work, fine or reference")
+        }
+        let target: ComponentID
+        if arguments["target"]?.string != nil {
+            target = try box.component(arguments, "target").id
+        } else if let tunnel = box.store.graph.components.values.filter({ $0.kind == "wind_tunnel" }).map(\.id).min() {
+            target = tunnel
+        } else {
+            throw Failure("there is no wind tunnel; give target")
+        }
+        let record: RunRecord
+        do { record = try await runner(target, fidelity) } catch { throw Failure("the run failed: \(error)") }
+        return box.summary(of: record)
+    }
+
+    private static let getRun = Tool(
+        spec: ToolSpec(
+            name: "get_run",
+            description: "The numbers of a run the project keeps, by its number (1 is the oldest); the latest when none.",
+            parameters: schema([:], required: [], extra: ["run": ["type": "integer", "description": "run number"]]))
+    ) { box, arguments, _ in
+        box.summary(of: try box.record(arguments["run"]))
+    }
+
+    private static let compareRuns = Tool(
+        spec: ToolSpec(
+            name: "compare_runs",
+            description: "How the numbers of run b differ from run a, and which parameters changed between them.",
+            parameters: schema(
+                [:], required: ["a", "b"],
+                extra: ["a": ["type": "integer", "description": "first run number"], "b": ["type": "integer", "description": "second run number"]]))
+    ) { box, arguments, _ in
+        let (a, b) = (try box.record(arguments["a"]), try box.record(arguments["b"]))
+        var metrics: [String: JSONValue] = [:]
+        for (name, first) in a.result.metrics {
+            guard let second = b.result.metrics[name] else { continue }
+            var row: [String: JSONValue] = ["a": .string(box.text(first)), "b": .string(box.text(second))]
+            if first.value != 0 { row["change"] = .string(String(format: "%+.3g%%", (second.value - first.value) / abs(first.value) * 100)) }
+            metrics[name] = .object(row)
+        }
+        return ["metrics": .object(metrics), "changes": .array(box.changes(from: a.model, to: b.model).map { .string($0) })]
+    }
+
+    /// The run `number` (1 is the oldest), or the latest when the argument is missing.
+    func record(_ number: JSONValue?) throws -> RunRecord {
+        let runs = store.runs
+        guard !runs.isEmpty else { throw Failure("the project has no runs yet") }
+        guard let number else { return runs[runs.count - 1] }
+        guard let index = number.number.map({ Int($0) }), (1...runs.count).contains(index) else {
+            throw Failure("runs are numbered 1 to \(runs.count)")
+        }
+        return runs[index - 1]
+    }
+
+    func summary(of record: RunRecord) -> JSONValue {
+        let number = (store.runs.firstIndex { $0.id == record.id } ?? store.runs.count) + 1
+        return [
+            "run": .number(Double(number)), "label": .string(record.label), "fidelity": .string(record.result.fidelity.rawValue),
+            "metrics": .object(record.result.metrics.mapValues { .string(text($0)) }),
+        ]
+    }
+
+    func text(_ measured: Measured) -> String {
+        let unit = UnitFormatter(lang: lang).label(for: measured.unit)
+        var text = String(format: "%.4g", measured.value) + (unit.isEmpty ? "" : " " + unit)
+        if let uncertainty = measured.uncertainty { text += String(format: " ± %.2g", uncertainty) }
+        return text
+    }
+
+    /// Parameters whose values differ between two models, components added (+) and removed (−); a dozen at most.
+    func changes(from old: ModelGraph, to new: ModelGraph) -> [String] {
+        var lines: [String] = []
+        for id in Set(old.components.keys).union(new.components.keys).sorted() {
+            guard let before = old.components[id] else { lines.append("+\(id.raw)"); continue }
+            guard let after = new.components[id] else { lines.append("−\(id.raw)"); continue }
+            guard before.kind == after.kind, let spec = store.registry.spec(after.kind) else {
+                lines.append("\(id.raw): \(before.kind) → \(after.kind)")
+                continue
+            }
+            for parameter in spec.parameters + after.custom.compactMap(\.spec) {
+                guard let a = old.value(of: id, key: parameter.key, registry: store.registry),
+                    let b = new.value(of: id, key: parameter.key, registry: store.registry), a != b
+                else { continue }
+                lines.append("\(id.raw).\(parameter.key.raw): \(text(a, of: parameter)) → \(text(b, of: parameter))")
+            }
+        }
+        return Array(lines.prefix(12))
+    }
+}
