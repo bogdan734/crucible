@@ -15,4 +15,10 @@ if ! swift run --skip-build crucible validate --suite quick >"$tmp/validate.txt"
   rm -rf "$tmp"
   exit 1
 fi
+# Every chat command of the S3 gate can be done with the tools (the scripted provider plays the reference answers).
+if ! swift run --skip-build crucible assistant-eval --provider scripted >"$tmp/assistant.txt"; then
+  cat "$tmp/assistant.txt"
+  rm -rf "$tmp"
+  exit 1
+fi
 rm -rf "$tmp"

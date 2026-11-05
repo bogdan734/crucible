@@ -1,0 +1,199 @@
+import CrucibleAssistant
+import CrucibleCore
+import CrucibleFlow
+import CrucibleGeometry
+import Foundation
+
+/// The S3 gate: commands to the chat in three languages, each judged only by the project it leaves behind.
+@MainActor
+enum AssistantEval {
+    struct Case: Decodable {
+        let id: String
+        let lang: String
+        let split: String
+        let start: String
+        let say: [String]
+        let solution: [[Call]]
+        let expect: [JSONValue]
+    }
+
+    struct Call: Decodable {
+        let name: String
+        let arguments: JSONValue
+    }
+
+    private struct Cases: Decodable { let cases: [Case] }
+
+    /// Prints a line per case and the share passed per split. The scripted provider plays each case's solution, so
+    /// there every case must pass; a model passes the gate with 90 % of the hidden cases or more.
+    static func run(_ file: URL, provider name: String, split: String?, model: String?) async throws -> Bool {
+        let cases = try JSONDecoder().decode(Cases.self, from: Data(contentsOf: file)).cases.filter { split == nil || $0.split == split }
+        var tally: [String: (passed: Int, total: Int)] = [:]
+        for item in cases {
+            let provider: any LLMProvider = name == "scripted" ? scripted(item) : try claude(model)
+            let problems = try await problems(of: item, provider: provider)
+            print("\(item.id) \(item.split) " + (problems.isEmpty ? "ok" : "FAIL: " + problems.joined(separator: "; ")))
+            let (passed, total) = tally[item.split] ?? (0, 0)
+            tally[item.split] = (passed + (problems.isEmpty ? 1 : 0), total + 1)
+        }
+        for (split, count) in tally.sorted(by: { $0.key < $1.key }) {
+            print(String(format: "%@: %d of %d (%.0f %%)", split, count.passed, count.total, 100 * Double(count.passed) / Double(count.total)))
+        }
+        if name == "scripted" { return tally.values.allSatisfy { $0.passed == $0.total } }
+        guard let hidden = tally["hidden"] else { return true }
+        return Double(hidden.passed) >= 0.9 * Double(hidden.total)
+    }
+
+    /// Plays the case's solution: per message its calls, then a word.
+    private static func scripted(_ item: Case) -> ScriptedProvider {
+        ScriptedProvider(turns: item.solution.flatMap { calls in
+            [calls.enumerated().map { .call(ToolCall(id: "call\($0.offset)", name: $0.element.name, arguments: $0.element.arguments)) }, [.text("Готово.")]]
+        })
+    }
+
+    private static func claude(_ model: String?) throws -> ClaudeProvider {
+        guard let key = Keychain.read(Keychain.anthropic) ?? ProcessInfo.processInfo.environment["ANTHROPIC_API_KEY"] else {
+            throw EvalError.noKey
+        }
+        return ClaudeProvider(model: model ?? ClaudeProvider.defaultModel, key: key)
+    }
+
+    enum EvalError: Error, CustomStringConvertible {
+        case noKey
+        case unknownStart(String)
+        var description: String {
+            switch self {
+            case .noKey: "no Claude API key: save one in the app's settings or set ANTHROPIC_API_KEY"
+            case .unknownStart(let name): "no start project \(name)"
+            }
+        }
+    }
+
+    /// What is wrong with the project after the case's messages; empty when it passed.
+    private static func problems(of item: Case, provider: any LLMProvider) async throws -> [String] {
+        let (graph, runs) = try project(item.start)
+        let store = ProjectStore(registry: FlowKinds.registry, graph: graph, runs: runs)
+        let runner: ToolBox.Runner = { target, fidelity in
+            let result = RunResult(
+                kind: "wind_tunnel", fidelity: fidelity, metrics: ["cd": Measured(0.35, "1", uncertainty: 0.01)], series: [:])
+            let record = RunRecord(label: "Прогон \(store.runs.count + 1)", target: target, result: result, model: store.graph)
+            store.record(record)
+            return record
+        }
+        let session = AssistantSession(
+            provider: provider, tools: ToolBox(store: store, presets: ShapePresets.all, library: nil, runner: runner))
+        for text in item.say {
+            do {
+                try await session.send(text)
+            } catch {
+                return ["\(error)"]
+            }
+        }
+        return item.expect.flatMap { check($0, store: store, start: graph, startRuns: runs.count, conversation: session.conversation) }
+    }
+
+    private static func check(
+        _ expectation: JSONValue, store: ProjectStore, start: ModelGraph, startRuns: Int, conversation: Conversation
+    ) -> [String] {
+        let graph = store.graph
+        func value(_ id: ComponentID, _ key: String) -> ParamValue? { graph.value(of: id, key: ParamKey(key), registry: store.registry) }
+        func matches(_ value: ParamValue?, _ wanted: JSONValue) -> Bool {
+            switch (value, wanted) {
+            case let (.number(v)?, .number(w)): abs(v - w) <= 1e-3 * abs(w) + 1e-6
+            case let (.integer(v)?, .number(w)): Double(v) == w
+            case let (.choice(v)?, .string(w)): v == w
+            case let (.flag(v)?, .bool(w)): v == w
+            default: false
+            }
+        }
+        if case .array(let args)? = expectation["value"], args.count == 3, let id = args[0].string, let key = args[1].string {
+            let found = value(ComponentID(id), key)
+            return matches(found, args[2]) ? [] : ["\(id).\(key) is \(found.map { "\($0)" } ?? "missing"), wanted \(args[2])"]
+        }
+        if let added = expectation["added"] {
+            let fresh = graph.components.values.filter { start.components[$0.id] == nil }
+            let found = fresh.filter { component in
+                guard component.kind == added["kind"]?.string else { return false }
+                if let parent = added["parent"]?.string, component.parent?.raw != parent { return false }
+                if let kind = added["parentKind"]?.string, component.parent.flatMap({ graph.components[$0]?.kind }) != kind { return false }
+                guard case .object(let values)? = added["values"] else { return true }
+                return values.allSatisfy { matches(value(component.id, $0.key), $0.value) }
+            }
+            let wanted = added["count"]?.number.map { Int($0) }
+            let ok = wanted.map { found.count == $0 } ?? !found.isEmpty
+            return ok ? [] : ["\(found.count) new \(added["kind"]?.string ?? "?") as wanted, not \(wanted ?? 1)"]
+        }
+        if case .array(let args)? = expectation["formula"], args.count == 3, let id = args[0].string, let key = args[1].string,
+            case .array(let parts) = args[2]
+        {
+            let text = graph.components[ComponentID(id)]?.formulas[ParamKey(key)]?.text.lowercased().replacingOccurrences(of: " ", with: "")
+            let ok = text.map { text in parts.allSatisfy { text.contains($0.string?.lowercased() ?? "\u{0}") } } ?? false
+            return ok ? [] : ["formula of \(id).\(key) is \(text ?? "missing")"]
+        }
+        if case .array(let args)? = expectation["custom"], args.count == 2, let id = args[0].string, let wanted = args[1].number {
+            let own = graph.components[ComponentID(id)]?.custom ?? []
+            return own.contains { abs($0.value - wanted) <= 1e-3 * abs(wanted) + 1e-9 } ? [] : ["\(id) has no own parameter of \(wanted)"]
+        }
+        if case .array(let args)? = expectation["parent"], args.count == 2, let id = args[0].string {
+            let parent = graph.components[ComponentID(id)]?.parent?.raw
+            return parent == args[1].string ? [] : ["\(id) is under \(parent ?? "the top")"]
+        }
+        if case .array(let args)? = expectation["points"], args.count == 3, let id = args[0].string, let key = args[1].string,
+            let count = args[2].number
+        {
+            guard case .points(let points)? = value(ComponentID(id), key) else { return ["\(id).\(key) has no sketch"] }
+            return points.count == Int(count) ? [] : ["\(id).\(key) has \(points.count) points"]
+        }
+        if let wanted = expectation["runs"]?.number {
+            let made = store.runs.count - startRuns
+            if made != Int(wanted) { return ["\(made) runs made"] }
+            if let fidelity = expectation["fidelity"]?.string, store.runs.last?.result.fidelity.rawValue != fidelity {
+                return ["the run was at \(store.runs.last?.result.fidelity.rawValue ?? "?")"]
+            }
+            return []
+        }
+        if let tool = expectation["called"]?.string {
+            return conversation.messages.contains { $0.calls.contains { $0.name == tool } } ? [] : ["\(tool) was not called"]
+        }
+        if expectation["unchanged"] == true {
+            return graph == start ? [] : ["the project changed"]
+        }
+        return ["unknown expectation \(expectation)"]
+    }
+
+    /// The named start projects; ids are fixed, so cases can name them.
+    static func project(_ name: String) throws -> (ModelGraph, [RunRecord]) {
+        let registry = FlowKinds.registry
+        var graph = try ModelGraph().applying(.add(Component(id: "tunnel", kind: "wind_tunnel", name: "Труба")), registry: registry).graph
+        func add(_ component: Component) throws { graph = try graph.applying(.add(component), registry: registry).graph }
+        let block = Component(id: "block", kind: "box", name: "Брусок", parent: "tunnel", values: ["z": .number(0.75)])
+        switch name {
+        case "tunnel":
+            return (graph, [])
+        case "box":
+            try add(block)
+            return (graph, [])
+        case "wing":
+            try add(Component(id: "wing", kind: "naca_wing", name: "Крыло", parent: "tunnel", values: ["z": .number(1)]))
+            return (graph, [])
+        case "car":
+            guard let sedan = ShapePresets.all.first(where: { $0.id == "sedan" }) else { throw EvalError.unknownStart(name) }
+            graph = try graph.applying(sedan.make("tunnel", graph).command, registry: registry).graph
+            return (graph, [])
+        case "sketch":
+            try add(Component(id: "plate", kind: "extrude", name: "Пластина", parent: "tunnel", values: ["z": .number(0.75)]))
+            return (graph, [])
+        case "runs":
+            try add(block)
+            func run(_ number: Int, _ cd: Double) -> RunRecord {
+                let result = RunResult(kind: "wind_tunnel", fidelity: .look, metrics: ["cd": Measured(cd, "1", uncertainty: 0.01)], series: [:])
+                return RunRecord(label: "Прогон \(number)", target: "tunnel", result: result, model: graph)
+            }
+            let first = run(1, 0.40)
+            graph = try graph.applying(.set("block", "sizeX", .number(1.2)), registry: registry).graph
+            return (graph, [first, run(2, 0.36)])
+        default:
+            throw EvalError.unknownStart(name)
+        }
+    }
+}
