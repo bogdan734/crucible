@@ -5,22 +5,32 @@ import simd
 @testable import CrucibleFlow
 
 @Suite(.serialized) struct WallModelTests {
-    /// A uniform stream just started over two plates: no cell has any turbulent viscosity yet, so in the log layer
-    /// no slide can carry the law of the wall's stress (it would need a gradient far above the cell's speed), and
-    /// the walls stay put; the wall pass may run any number of times.
-    @Test func uniformStreamDoesNotSlide() throws {
-        func plate(_ wallModel: Bool) throws -> FieldSnapshot {
-            let grid = GridSize(nx: 4, ny: 8, nz: 4)
-            let settings = FlowSettings(tau: 0.500_01, collision: .regularized, smagorinsky: 0.17, wallModel: wallModel)
-            let solver = try makeSolver(grid, .fp32, settings)
-            try solver.setCells { p in p.y == 0 ? (.solid, 1) : p.y == grid.ny - 1 ? (.solid, 2) : (.fluid, 0) }
-            solver.initialize(field: Array(repeating: SIMD4(1, 0.05, 0.015, 0.01), count: grid.cells))
-            for _ in 0..<400 { solver.applyWalls() }
-            return solver.snapshot()
+    /// A uniform stream just started over a plate: in one wall pass the 16 cells over it hand the plate the law of
+    /// the wall's stress along the stream (area 1 each, u_tau by Spalding's law half a cell out) and nothing across
+    /// it; the pass may run any number of times.
+    @Test func wallTakesTheLawOfTheWall() throws {
+        let grid = GridSize(nx: 4, ny: 8, nz: 4)
+        let tau = 0.500_01
+        let settings = FlowSettings(tau: tau, collision: .regularized, smagorinsky: 0.17, wallModel: true)
+        let solver = try makeSolver(grid, .fp32, settings)
+        try solver.setCells { p in p.y == 0 ? (.solid, 1) : p.y == grid.ny - 1 ? (.solid, 2) : (.fluid, 0) }
+        solver.initialize(field: Array(repeating: SIMD4(1, 0.05, 0.015, 0.01), count: grid.cells))
+        for _ in 0..<3 { solver.applyWalls() }
+        let along = SIMD3<Double>(0.05, 0, 0.01)
+        let speed = simd_length(along)
+        let nu = (tau - 0.5) / 3
+        // u_tau where y u_tau / nu is Spalding's y+ for u+ = U / u_tau.
+        var (low, high) = (1e-6, speed)
+        for _ in 0..<100 {
+            let utau = (low + high) / 2
+            let x = 0.41 * speed / utau
+            let yPlus = speed / utau + exp(-0.41 * 5.2) * (exp(x) - 1 - x - x * x / 2 - x * x * x / 6)
+            if 0.5 * utau / nu < yPlus { low = utau } else { high = utau }
         }
-        let (modelled, plain) = (try plate(true), try plate(false))
-        let worst = zip(modelled.u, plain.u).map { simd_length($0 - $1) }.max() ?? 1
-        #expect(worst < 1e-7, "walls slid by \(worst)")
+        let expected = 16 * low * low * along / speed
+        let force = try #require(solver.forces()[1]).force
+        let tangential = SIMD3(force.x, 0, force.z)
+        #expect(simd_length(tangential - expected) < 2e-3 * simd_length(expected), "plate takes \(tangential), law \(expected)")
     }
 
     @Test func resolvedWallStaysNoSlip() throws {

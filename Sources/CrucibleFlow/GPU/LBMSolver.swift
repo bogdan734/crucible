@@ -52,8 +52,6 @@ public final class LBMSolver: @unchecked Sendable {
     private var starts: (any MTLBuffer)?
     /// Per wall-adjacent cell: unit normal into the fluid and distance to the wall in cells.
     private var walls: (any MTLBuffer)?
-    /// Per wall-adjacent cell: how fast its walls slide now, for the wall model.
-    private var slips: (any MTLBuffer)?
     private var wallCells = 0
     private var bodiesWithLinks: [UInt8] = []
 
@@ -195,13 +193,6 @@ public final class LBMSolver: @unchecked Sendable {
         linkCount = count
         self.starts = starts
         self.walls = walls
-        slips = context.device.makeBuffer(length: Swift.max(cells, 1) * MemoryLayout<SIMD4<Float>>.stride, options: .storageModePrivate)
-        if let slips, let commands = context.queue.makeCommandBuffer(), let blit = commands.makeBlitCommandEncoder() {
-            blit.fill(buffer: slips, range: 0..<slips.length, value: 0)
-            blit.endEncoding()
-            commands.commit()
-            commands.waitUntilCompleted()
-        }
         wallCells = cells
         bodiesWithLinks = bodies.filter { $0 != 0 }
     }
@@ -268,7 +259,6 @@ public final class LBMSolver: @unchecked Sendable {
         encoder.setBuffer(starts, offset: 0, index: 7)
         encoder.setBytes(&count, length: 4, index: 8)
         encoder.setBuffer(walls, offset: 0, index: 9)
-        encoder.setBuffer(slips, offset: 0, index: 10)
         encoder.dispatchThreads(
             MTLSize(width: wallCells, height: 1, depth: 1),
             threadsPerThreadgroup: MTLSize(width: min(wallCells, 128), height: 1, depth: 1))

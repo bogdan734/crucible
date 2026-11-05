@@ -376,9 +376,6 @@ enum LBMKernels {
         }
 
         #ifdef WALL_MODEL
-        /// The walls' slide follows the wall model with a time constant of 20 steps. Taken at once, it fed back into
-        /// the cell's velocity within a step, and the nose of the Ahmed body blew up at work fidelity.
-        constant float SLIP_RATE = 0.05f;
         /// u+ of a cell where y+ u+ = re = y U / nu, by Spalding's law of the wall (1961; kappa 0.41, B 5.2) and
         /// Newton's method from above: both sqrt(re) and ln(1 + re e^(kappa B)) / kappa bound the root from above,
         /// and y+ u+ is convex in u+.
@@ -396,21 +393,23 @@ enum LBMKernels {
             return up;
         }
 
-        /// How fast the walls of cell n slide along themselves so that the cell's own viscosity carries the stress
-        /// of the law of the wall. The cell's velocity along the wall gives u_tau by Spalding's law; the velocity
-        /// gradient that stress needs at the cell is g with (nu + C_s^2 g) g = u_tau^2 (Smagorinsky in pure shear,
-        /// as the cell computes it); the wall then moves at u_t - g y, between rest and the cell's own speed. On a
-        /// resolved wall (y+ below about 5) this is no slip. `wall` is the normal into the fluid and y in cells.
-        inline float3 wall_slip(const device fstore* f, uint n, thread const uint* j, bool odd, ulong N, float4 wall,
+        /// The cell's speed along its walls, the direction of that velocity, and the momentum along it the cell may hand
+        /// the walls in a step by the law of the wall.
+        struct WallLaw { float3 along; float speed; float momentum; };
+
+        /// The law of the wall for cell n: its speed along the walls at its distance y gives u_tau by Spalding's law,
+        /// and the stress rho u_tau^2 acts on the part of the wall the cell's links stand for, 6 sum w |e.n|: links of
+        /// direction e cross a plane |e.n| times per unit area, and on D3Q19 6 sum w (e.n)^2 over the half of the
+        /// directions facing a plane is 1 for every normal n. `wall` is the normal into the fluid and y in cells.
+        inline WallLaw wall_law(const device fstore* f, uint n, thread const uint* j, bool odd, ulong N, float4 wall,
                                 const device WallLink* links, uint first, uint last, constant Body* bodies,
-                                float omegaCell, constant Params& p) {
-            float fe[19];
+                                constant Params& p) {
             float rho = 1.0f;
             float3 momentum = float3(0.0f);
             for (uint e = 0u; e < 19u; e++) {
-                fe[e] = load_slot(f, slot_out(n, j, e, !odd), N);
-                rho += fe[e];
-                momentum += fe[e] * float3(CX[e], CY[e], CZ[e]);
+                const float fe = load_slot(f, slot_out(n, j, e, !odd), N);
+                rho += fe;
+                momentum += fe * float3(CX[e], CY[e], CZ[e]);
             }
         #ifdef FORCE
             // After the collision the force has added all of F; the velocity of the step counts half of it.
@@ -418,45 +417,19 @@ enum LBMKernels {
         #endif
             float3 wallVelocity = float3(0.0f);
             float weight = 0.0f;
+            float area = 0.0f;
             for (uint k = first; k < last; k++) {
-                wallVelocity += W[links[k].direction] * link_wall_velocity(links[k], bodies, p);
-                weight += W[links[k].direction];
+                const uint d = links[k].direction;
+                wallVelocity += W[d] * link_wall_velocity(links[k], bodies, p);
+                weight += W[d];
+                area += 6.0f * W[d] * abs(CX[d] * wall.x + CY[d] * wall.y + CZ[d] * wall.z);
             }
             const float3 relative = momentum / rho - wallVelocity / weight;
             const float3 along = relative - dot(relative, wall.xyz) * wall.xyz;
             const float speed = length(along);
-            if (!(speed > 1e-9f)) return float3(0.0f);
-            const float y = wall.w;
-            const float utau = speed / spalding_uplus(y * speed / p.nu);
-            const float stress = utau * utau;
-        #ifdef LES
-            // The viscosity the cell collided with this step, turbulence model included: after the collision the
-            // stress is (1 - 1/tau) of the one Smagorinsky saw, and tau solves Smagorinsky's quadratic, so
-            // (tau - tau0)(1 - tau) = C |Pi*| / (4 rho). With the gradient of a steady shear instead, the cell's
-            // resolved turbulence carried extra stress and the channel ran 36 % slow.
-            float feq[19];
-            equilibrium(rho - 1.0f, momentum / rho, feq);
-            float pxx = 0.0f, pyy = 0.0f, pzz = 0.0f, pxy = 0.0f, pxz = 0.0f, pyz = 0.0f;
-            for (uint e = 1u; e < 19u; e++) {
-                const float d = fe[e] - feq[e];
-                pxx += CX[e] * CX[e] * d; pyy += CY[e] * CY[e] * d; pzz += CZ[e] * CZ[e] * d;
-                pxy += CX[e] * CY[e] * d; pxz += CX[e] * CZ[e] * d; pyz += CY[e] * CZ[e] * d;
-            }
-            const float after = sqrt(pxx * pxx + pyy * pyy + pzz * pzz + 2.0f * (pxy * pxy + pxz * pxz + pyz * pyz));
-            const float tau0 = 1.0f / omegaCell;
-            const float k = p.smagorinsky * after / (4.0f * rho);
-            const float tau = 0.5f * (1.0f + tau0 - sqrt(max((1.0f - tau0) * (1.0f - tau0) - 4.0f * k, 0.0f)));
-            const float gradient = stress / ((tau - 0.5f) / 3.0f);
-        #else
-            const float gradient = stress / ((1.0f / omegaCell - 0.5f) / 3.0f);
-        #endif
-            // Cells a whole cell or more from the wall reach it through one to three slanted links only (at the
-            // rounded corners of a body); sliding there pushed the air along the difference of those links with
-            // nothing to hold it back. The slide fades from full at half a cell to none at one cell. Cells closer
-            // than half a cell slide as if they were half a cell out: on a curved wall the profile u_t - g y let
-            // them slide almost freely, and at work fidelity the rounded nose of the Ahmed body blew up there.
-            const float reach = clamp(2.0f * (1.0f - y), 0.0f, 1.0f);
-            return reach * clamp(speed - gradient * max(y, 0.5f), 0.0f, speed) / speed * along;
+            if (!(speed > 1e-9f)) return WallLaw{float3(0.0f), 0.0f, 0.0f};
+            const float utau = speed / spalding_uplus(wall.w * speed / p.nu);
+            return WallLaw{along / speed, speed, rho * utau * utau * area};
         }
         #endif
 
@@ -466,50 +439,64 @@ enum LBMKernels {
         /// link from the cell behind; q < 1/2 interpolates A and B, q >= 1/2 interpolates A and C (Bouzidi et al.).
         /// A moving wall adds Ladd's momentum (divided by 2q in the second case); what that adds to the cell's mass in
         /// all is taken back evenly from the moving walls' links, so a wedge between a moving wall and another wall
-        /// cannot fill up with mass, and a still wall next to it feels none of it. With the wall model every wall of
-        /// the cell also slides (`wall_slip`), and so counts as moving.
+        /// cannot fill up with mass, and a still wall next to it feels none of it.
+        /// With the wall model the walls of the cell also slide along themselves, all as one, at the speed that makes
+        /// the momentum the links hand the walls in this step (as `link_forces` counts it) the law of the wall's along
+        /// the cell's flow and nothing across it (`wall_law`; Han, Ooka and Kikumoto 2021 on plane walls). All links
+        /// then count as moving. Sliding by the gradient the stress needs instead, the bounce-back pinned the profile
+        /// between the first two cells to the slide and left the friction to whatever balanced: the channel at
+        /// Re_tau 2000 ran at two thirds of Dean's speed.
         /// Reads and writes different slots, so it may run twice.
         kernel void wall_links(device fstore* f [[buffer(0)]], const device uchar* flags [[buffer(1)]],
                                constant Params& p [[buffer(3)]], constant Body* bodies [[buffer(4)]],
                                const device WallLink* links [[buffer(6)]], const device uint* starts [[buffer(7)]],
                                constant uint& cellCount [[buffer(8)]], const device float4* walls [[buffer(9)]],
-                               device float4* slips [[buffer(10)]], uint t [[thread_position_in_grid]]) {
+                               uint t [[thread_position_in_grid]]) {
             if (t >= cellCount) return;
             const uint first = starts[t];
             const uint last = starts[t + 1u];
             const uint n = links[first].cell;
             const ulong N = p.cells;
             const bool odd = p.parity != 0u;
-            const uint3 g = coordinates(n, p);
             uint j[19];
-            neighbors(g, p, j);
+            neighbors(coordinates(n, p), p, j);
         #ifdef WALL_MODEL
-            const float3 target = wall_slip(f, n, j, odd, N, walls[t], links, first, last, bodies, base_omega(g.x, p), p);
-            const float3 slip = slips[t].xyz + SLIP_RATE * (target - slips[t].xyz);
-            slips[t] = float4(slip, 0.0f);
+            const WallLaw law = wall_law(f, n, j, odd, N, walls[t], links, first, last, bodies, p);
+            const bool slides = law.speed > 0.0f;
+            const float3 along = law.along;
+            const float3 across = cross(walls[t].xyz, along);
         #else
-            const float3 slip = float3(0.0f);
+            const bool slides = false;
         #endif
+            // Ladd's mass over the moving links: from the walls' own motion, and per unit of slide.
             float added = 0.0f;
+            float3 addedPerSlide = float3(0.0f);
             uint moving = 0u;
             for (uint k = first; k < last; k++) {
                 const WallLink link = links[k];
-                const float3 uw = link_wall_velocity(link, bodies, p) + slip;
-                if (all(uw == 0.0f)) continue;
+                const float3 uw = link_wall_velocity(link, bodies, p);
+                if (!slides && all(uw == 0.0f)) continue;
                 const float3 e = float3(CX[link.direction], CY[link.direction], CZ[link.direction]);
-                const float ladd = -6.0f * W[link.direction] * dot(e, uw);
-                const float q = float(link.q);
-                added += q >= 0.5f ? 0.5f / q * ladd : ladd;
+                const float gain = float(link.q) >= 0.5f ? 0.5f / float(link.q) : 1.0f;
+                added += gain * -6.0f * W[link.direction] * dot(e, uw);
+                addedPerSlide += gain * -6.0f * W[link.direction] * e;
                 moving++;
             }
             const float share = moving > 0u ? added / float(moving) : 0.0f;
+            const float3 sharePerSlide = moving > 0u ? addedPerSlide / float(moving) : float3(0.0f);
+            // What each link returns before any slide; with the wall model also the momentum that hands the walls
+            // and how it changes per unit of slide along and across the flow.
+            float returned[18];
+        #ifdef WALL_MODEL
+            float3 handed = float3(0.0f), perAlong = float3(0.0f), perAcross = float3(0.0f);
+        #endif
             for (uint k = first; k < last; k++) {
                 const WallLink link = links[k];
                 const uint d = link.direction;
                 const uint back = OPPOSITE[d];
                 const float a = load_slot(f, slot_out(n, j, d, !odd), N);
                 const float3 e = float3(CX[d], CY[d], CZ[d]);
-                const float3 uw = link_wall_velocity(link, bodies, p) + slip;
+                const float3 uw = link_wall_velocity(link, bodies, p);
                 const float ladd = -6.0f * W[d] * dot(e, uw);
                 const float q = float(link.q);
                 float value;
@@ -523,8 +510,45 @@ enum LBMKernels {
                 } else {
                     value = a + ladd;
                 }
-                const Slot target = slot_in(n, j, back, odd);
-                store_f(f, target.slot, target.cell, N, all(uw == 0.0f) ? value : value - share);
+                if (slides || any(uw != 0.0f)) value -= share;
+                returned[k - first] = value;
+        #ifdef WALL_MODEL
+                const float3 perSlide = (q >= 0.5f ? 0.5f / q : 1.0f) * -6.0f * W[d] * e - sharePerSlide;
+                handed += e * (a + value) - uw * (a - value);
+                perAlong += (e + uw) * dot(perSlide, along);
+                perAcross += (e + uw) * dot(perSlide, across);
+        #endif
+            }
+            float3 slide = float3(0.0f);
+        #ifdef WALL_MODEL
+            if (slides) {
+                // (handed + s1 perAlong + s2 perAcross) . (along, across) = (law.momentum, 0)
+                const float a11 = dot(along, perAlong), a12 = dot(along, perAcross);
+                const float a21 = dot(across, perAlong), a22 = dot(across, perAcross);
+                const float r1 = law.momentum - dot(along, handed), r2 = -dot(across, handed);
+                const float det = a11 * a22 - a12 * a21;
+                float2 s = float2(0.0f);
+                if (abs(det) > 0.05f * (a11 * a11 + a22 * a22)) {
+                    s = float2(r1 * a22 - a12 * r2, a11 * r2 - a21 * r1) / det;
+                } else if (abs(a11) > 0.02f) {
+                    // Links all in one plane through the normal: the cell can push along that plane only.
+                    s = float2(r1 / a11, 0.0f);
+                }
+                // The walls never outrun the cell nor run against it: where the law would need that, the stress
+                // stays between no slip and what moving with the cell leaves. Unbounded, the slide at the edge of
+                // the Ahmed body's slant ran to three times the free stream within 500 steps, and look gave NaN.
+                s = clamp(s, float2(0.0f, -law.speed), float2(law.speed));
+                slide = s.x * along + s.y * across;
+            }
+        #endif
+            for (uint k = first; k < last; k++) {
+                const WallLink link = links[k];
+                const uint d = link.direction;
+                const float q = float(link.q);
+                const float3 e = float3(CX[d], CY[d], CZ[d]);
+                const float3 perSlide = (q >= 0.5f ? 0.5f / q : 1.0f) * -6.0f * W[d] * e - sharePerSlide;
+                const Slot target = slot_in(n, j, OPPOSITE[d], odd);
+                store_f(f, target.slot, target.cell, N, returned[k - first] + dot(perSlide, slide));
             }
         }
 
