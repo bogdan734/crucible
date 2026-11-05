@@ -119,17 +119,22 @@ public final class ChatModel {
         }
     }
 
-    /// The provider the settings name now: Claude with the key from the keychain, or the chosen local model; nil when
-    /// Claude is chosen and there is no key.
+    /// The provider the settings name now: Claude with the key from the keychain, a local Ollama model, or Local's
+    /// node; nil when Claude is chosen and there is no key.
     public nonisolated static func fromSettings() -> (any LLMProvider)? {
         let defaults = UserDefaults.standard
-        if AssistantProvider(rawValue: defaults.string(forKey: AssistantSettings.providerKey) ?? "") == .ollama {
+        switch AssistantProvider(rawValue: defaults.string(forKey: AssistantSettings.providerKey) ?? "") {
+        case .ollama:
             let model = defaults.string(forKey: AssistantSettings.ollamaModelKey) ?? ""
             return OllamaProvider(model: model.isEmpty ? OllamaProvider.defaultModel : model)
+        case .local:
+            let address = URL(string: defaults.string(forKey: AssistantSettings.localAddressKey) ?? "")
+            return LocalProvider(address: address ?? LocalProvider.defaultAddress)
+        case .claude, nil:
+            guard let key = Keychain.read(Keychain.anthropic), !key.isEmpty else { return nil }
+            let model = defaults.string(forKey: AssistantSettings.modelKey) ?? ""
+            return ClaudeProvider(model: model.isEmpty ? ClaudeProvider.defaultModel : model, key: key)
         }
-        guard let key = Keychain.read(Keychain.anthropic), !key.isEmpty else { return nil }
-        let model = defaults.string(forKey: AssistantSettings.modelKey) ?? ""
-        return ClaudeProvider(model: model.isEmpty ? ClaudeProvider.defaultModel : model, key: key)
     }
 
     private static func describe(_ error: any Error) -> String {
@@ -145,6 +150,10 @@ public final class ChatModel {
         case OllamaProvider.Failure.http(let status, let message): "Ollama ответил \(status): \(message)"
         case OllamaProvider.Failure.cutOff: "Ответ обрезан на полуслове, попробуйте ещё раз"
         case OllamaProvider.Failure.stream(let message): "Ollama оборвал ответ: \(message)"
+        case LocalProvider.Failure.notRunning: "Узел Local не отвечает: запустите его и проверьте адрес в настройках"
+        case LocalProvider.Failure.http(let status, let message): "Узел Local ответил \(status): \(message)"
+        case LocalProvider.Failure.cutOff: "Ответ обрезан на полуслове, попробуйте ещё раз"
+        case LocalProvider.Failure.badAnswer(let message): "Узел Local ответил непонятно: \(message)"
         case let error as URLError: "Нет связи: \(error.localizedDescription)"
         default: "\(error)"
         }

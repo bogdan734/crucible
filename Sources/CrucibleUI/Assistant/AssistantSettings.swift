@@ -1,22 +1,25 @@
 import CrucibleAssistant
 import SwiftUI
 
-/// Where the chat's answers come from: Claude over the API (paid) or a model on this Mac under Ollama (free).
+/// Where the chat's answers come from: Claude over the API (paid), a model on this Mac under Ollama (free), or
+/// Local's own node on this Mac (free).
 public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
-    case claude, ollama
+    case claude, ollama, local
     public var id: String { rawValue }
 }
 
-/// Settings of the chat: the provider, Claude's model and API key (the key stays in the macOS keychain), and the
-/// local model.
+/// Settings of the chat: the provider, Claude's model and API key (the key stays in the macOS keychain), the
+/// local model, and the address of Local's node.
 public struct AssistantSettings: View {
     public static let providerKey = "assistantProvider"
     public static let modelKey = "assistantModel"
     public static let ollamaModelKey = "assistantOllamaModel"
+    public static let localAddressKey = "assistantLocalAddress"
 
     @AppStorage(Self.providerKey) private var provider = AssistantProvider.claude
     @AppStorage(Self.modelKey) private var model = ClaudeProvider.defaultModel
     @AppStorage(Self.ollamaModelKey) private var ollamaModel = OllamaProvider.defaultModel
+    @AppStorage(Self.localAddressKey) private var localAddress = ""
     @State private var installed: [String] = []
     @State private var key = ""
     @State private var saved = Keychain.read(Keychain.anthropic) != nil
@@ -30,6 +33,7 @@ public struct AssistantSettings: View {
                 Picker("Отвечает", selection: $provider) {
                     Text("Claude API (платно)").tag(AssistantProvider.claude)
                     Text("Ollama на этом Mac (бесплатно)").tag(AssistantProvider.ollama)
+                    Text("Local на этом Mac, свой движок (бесплатно)").tag(AssistantProvider.local)
                 }
                 Text("Переключать можно по ходу разговора: он остаётся, отвечает уже другая модель.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -45,6 +49,11 @@ public struct AssistantSettings: View {
                     }
                 }
                 Text("Вызывать инструменты умеют не все модели; насколько хорошо — показывает `crucible assistant-eval --provider ollama --model …`.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Local") {
+                TextField("Адрес узла", text: $localAddress, prompt: Text(LocalProvider.defaultAddress.absoluteString))
+                Text("Узел запускается отдельно (inference_server.py из репозитория Local). Насколько хорошо модель ведёт инструменты — показывает `crucible assistant-eval --provider local`.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Claude") {
@@ -68,7 +77,7 @@ public struct AssistantSettings: View {
         }
         .formStyle(.grouped)
         // A grouped form does not size its window to its content: without a height the key's button sat on the edge.
-        .frame(width: 480, height: 520)
+        .frame(width: 480, height: 620)
         .task { installed = await OllamaProvider.installed() }
     }
 

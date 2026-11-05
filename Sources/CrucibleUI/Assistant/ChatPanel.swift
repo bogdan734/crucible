@@ -8,6 +8,14 @@ struct ChatPanel: View {
     @AppStorage(AssistantSettings.modelKey) private var claudeModel = ClaudeProvider.defaultModel
     @AppStorage(AssistantSettings.ollamaModelKey) private var ollamaModel = OllamaProvider.defaultModel
 
+    private var title: String {
+        switch provider {
+        case .claude: "Claude \(ClaudeProvider.choices.first { $0.id == claudeModel }?.title.components(separatedBy: " · ")[0] ?? claudeModel)"
+        case .ollama: "Ollama · локально"
+        case .local: "Local · свой движок"
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack {
@@ -23,10 +31,10 @@ struct ChatPanel: View {
                     Divider()
                     Toggle("Ollama \(ollamaModel) · локально, бесплатно", isOn: Binding(
                         get: { provider == .ollama }, set: { _ in provider = .ollama }))
+                    Toggle("Local · свой движок, бесплатно", isOn: Binding(
+                        get: { provider == .local }, set: { _ in provider = .local }))
                 } label: {
-                    Label(
-                        provider == .claude ? "Claude \(ClaudeProvider.choices.first { $0.id == claudeModel }?.title.components(separatedBy: " · ")[0] ?? claudeModel)" : "Ollama · локально",
-                        systemImage: provider == .claude ? "cloud" : "desktopcomputer")
+                    Label(title, systemImage: provider == .claude ? "cloud" : "desktopcomputer")
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()

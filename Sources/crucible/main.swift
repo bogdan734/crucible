@@ -11,7 +11,7 @@ let usage = """
     usage: crucible version
            crucible new <path.crucible>
            crucible validate --suite quick|full|perf|accuracy|shapes|walls|ahmed-fine [--refs <folder>]
-           crucible assistant-eval [--provider scripted|claude|ollama] [--split tune|hidden] [--model <id>] [--tools native|hermes] [--only <case id>] [--trace] [--file <json>]
+           crucible assistant-eval [--provider scripted|claude|ollama|local] [--split tune|hidden] [--model <id>] [--tools native|hermes] [--only <case id>] [--trace] [--file <json>]
 
     """
 let arguments = Array(CommandLine.arguments.dropFirst())
@@ -49,7 +49,7 @@ case "validate":
     }
 case "assistant-eval":
     let provider = option("--provider") ?? "scripted"
-    guard ["scripted", "claude", "ollama"].contains(provider) else { fail(usage, code: 2) }
+    guard ["scripted", "claude", "ollama", "local"].contains(provider) else { fail(usage, code: 2) }
     let file = URL(fileURLWithPath: option("--file") ?? "Validation/assistant/commands.json")
     guard let style = ["native": OllamaProvider.ToolStyle.native, "hermes": .hermes][option("--tools") ?? "native"] else { fail(usage, code: 2) }
     do {

@@ -103,30 +103,9 @@ public struct OllamaProvider: LLMProvider {
                 ]
             })
         case .hermes:
-            body["messages"] = .array(Self.hermesMessages(conversation, tools: tools))
+            body["messages"] = .array(HermesTools.messages(conversation, tools: tools))
         }
         return .object(body)
-    }
-
-    /// The conversation for a template that knows no tools: the tools go under the app's own system prompt, calls
-    /// are written into the assistant's words, results and notes arrive as user messages.
-    static func hermesMessages(_ conversation: Conversation, tools: [ToolSpec]) -> [JSONValue] {
-        var names: [String: String] = [:]
-        let system = [conversation.system, HermesTools.prompt(tools)].filter { !$0.isEmpty }.joined(separator: "\n\n")
-        var messages: [JSONValue] = [["role": "system", "content": .string(system)]]
-        for message in conversation.messages {
-            switch message.role {
-            case .user, .system:
-                messages.append(["role": "user", "content": .string(message.text)])
-            case .assistant:
-                for call in message.calls { names[call.id] = call.name }
-                let words = message.text.isEmpty ? [] : [message.text]
-                messages.append(["role": "assistant", "content": .string((words + message.calls.map(HermesTools.call)).joined(separator: "\n"))])
-            case .tool:
-                messages.append(["role": "user", "content": .string(HermesTools.result(of: names[message.callID ?? ""] ?? "", message.text))])
-            }
-        }
-        return messages
     }
 
     /// The conversation as Ollama messages. Notes from the app go in as system messages; Ollama's templates fold

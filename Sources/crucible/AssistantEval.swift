@@ -25,8 +25,8 @@ enum AssistantEval {
     private struct Cases: Decodable { let cases: [Case] }
 
     /// Prints a line per case and the share passed per split. The scripted provider plays each case's solution, so
-    /// there every case must pass; a model passes the gate with 90 % of the hidden cases or more. Ollama runs the
-    /// cases on a local model, free of charge.
+    /// there every case must pass; a model passes the gate with 90 % of the hidden cases or more. Ollama and Local's
+    /// node run the cases on a local model, free of charge; the node always gets the tools as Hermes text.
     static func run(
         _ file: URL, provider name: String, split: String?, model: String?, style: OllamaProvider.ToolStyle, only: String?, trace: Bool
     ) async throws -> Bool {
@@ -38,6 +38,7 @@ enum AssistantEval {
             switch name {
             case "scripted": provider = scripted(item)
             case "ollama": provider = OllamaProvider(model: model ?? OllamaProvider.defaultModel, style: style)
+            case "local": provider = LocalProvider(userID: "crucible-eval")
             default: provider = try claude(model, meter: meter)
             }
             let started = Date()

@@ -47,7 +47,7 @@ import Testing
     /// The settings choose who answers; the user defaults are put back as they were.
     @Test func providerFollowsSettings() {
         let defaults = UserDefaults.standard
-        let keys = [AssistantSettings.providerKey, AssistantSettings.ollamaModelKey]
+        let keys = [AssistantSettings.providerKey, AssistantSettings.ollamaModelKey, AssistantSettings.localAddressKey]
         let before = keys.map { defaults.object(forKey: $0) }
         defer { for (key, value) in zip(keys, before) { defaults.set(value, forKey: key) } }
         defaults.set("ollama", forKey: AssistantSettings.providerKey)
@@ -56,8 +56,13 @@ import Testing
         #expect(local?.model == "qwen2.5:14b")
         defaults.set("", forKey: AssistantSettings.ollamaModelKey)
         #expect((ChatModel.fromSettings() as? OllamaProvider)?.model == OllamaProvider.defaultModel)
+        defaults.set("local", forKey: AssistantSettings.providerKey)
+        defaults.set("", forKey: AssistantSettings.localAddressKey)
+        #expect((ChatModel.fromSettings() as? LocalProvider)?.address == LocalProvider.defaultAddress)
+        defaults.set("http://127.0.0.1:9009", forKey: AssistantSettings.localAddressKey)
+        #expect((ChatModel.fromSettings() as? LocalProvider)?.address.port == 9009)
         defaults.set("claude", forKey: AssistantSettings.providerKey)
-        #expect(ChatModel.fromSettings() is OllamaProvider == false)
+        #expect(ChatModel.fromSettings() is OllamaProvider == false && ChatModel.fromSettings() is LocalProvider == false)
     }
 
     /// The conversation after one exchange, drawn off screen; kept as PNG when CRUCIBLE_SNAPSHOT_DIR is set.
