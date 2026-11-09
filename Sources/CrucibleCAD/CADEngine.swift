@@ -13,6 +13,13 @@ public struct CADResult: Equatable, Sendable {
     public var faces: Int
     public var edges: Int
     public var triangles: Int
+    /// One entry per sketch that still has freedom (a dimension or constraint is missing).
+    public var looseSketches: [LooseSketch]
+
+    public struct LooseSketch: Equatable, Sendable {
+        public var feature: String
+        public var freedom: Int
+    }
 }
 
 public enum CADError: Error, Equatable, CustomStringConvertible {
@@ -91,7 +98,11 @@ public actor CADEngine {
             step: stem.appendingPathExtension("step"), stl: stem.appendingPathExtension("stl"),
             volume: volume / 1e9, bounds: AABB(min: try triple("min"), max: try triple("max")),
             valid: reply["valid"] as? Bool ?? false, faces: reply["faces"] as? Int ?? 0,
-            edges: reply["edges"] as? Int ?? 0, triangles: reply["triangles"] as? Int ?? 0)
+            edges: reply["edges"] as? Int ?? 0, triangles: reply["triangles"] as? Int ?? 0,
+            looseSketches: (reply["loose_sketches"] as? [[String: Any]] ?? []).compactMap {
+                guard let feature = $0["feature"] as? String, let freedom = $0["freedom"] as? Int else { return nil }
+                return CADResult.LooseSketch(feature: feature, freedom: freedom)
+            })
     }
 
     private func ask(_ recipe: CADRecipe, key: String) async throws -> Data {
@@ -100,7 +111,7 @@ public actor CADEngine {
         let id = nextID
         let request: [String: Any] = [
             "id": id, "out": work.appendingPathComponent(key).path,
-            "recipe": try JSONSerialization.jsonObject(with: JSONEncoder().encode(recipe)),
+            "recipe": try recipe.resolvedJSON(),
         ]
         var line = try JSONSerialization.data(withJSONObject: request)
         line.append(0x0A)
