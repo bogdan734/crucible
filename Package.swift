@@ -9,6 +9,7 @@ let package = Package(
         .target(name: "CrucibleGPU"),
         .target(name: "CrucibleGeometry", dependencies: ["CrucibleCore", "CrucibleGPU"]),
         .target(name: "CrucibleFlow", dependencies: ["CrucibleCore", "CrucibleGPU", "CrucibleGeometry"]),
+        .target(name: "CrucibleCAD", dependencies: ["CrucibleCore", "CrucibleGeometry"], resources: [.copy("Resources/cad_bridge.py")]),
         .target(name: "CrucibleAssistant", dependencies: ["CrucibleCore", "CrucibleGeometry"]),
         .target(name: "CrucibleUI", dependencies: ["CrucibleCore", "CrucibleGPU", "CrucibleGeometry", "CrucibleFlow", "CrucibleAssistant"]),
         .executableTarget(name: "CrucibleApp", dependencies: ["CrucibleUI", "CrucibleFlow", "CrucibleCore"]),
@@ -17,6 +18,7 @@ let package = Package(
         .testTarget(name: "CrucibleGPUTests", dependencies: ["CrucibleGPU"]),
         .testTarget(name: "CrucibleGeometryTests", dependencies: ["CrucibleGeometry", "CrucibleCore", "CrucibleGPU"]),
         .testTarget(name: "CrucibleFlowTests", dependencies: ["CrucibleFlow", "CrucibleCore", "CrucibleGPU", "CrucibleGeometry"]),
+        .testTarget(name: "CrucibleCADTests", dependencies: ["CrucibleCAD", "CrucibleGeometry"]),
         .testTarget(name: "CrucibleUITests", dependencies: ["CrucibleUI", "CrucibleFlow", "CrucibleCore", "CrucibleGeometry", "CrucibleAssistant"]),
         .testTarget(name: "CrucibleAssistantTests", dependencies: ["CrucibleAssistant", "CrucibleCore", "CrucibleGeometry", "CrucibleFlow"]),
     ]

@@ -1,0 +1,173 @@
+import CrucibleGeometry
+import Foundation
+import simd
+
+public struct CADResult: Equatable, Sendable {
+    public var step: URL
+    public var stl: URL
+    /// Cubic metres.
+    public var volume: Double
+    /// Metres.
+    public var bounds: AABB
+    public var valid: Bool
+    public var faces: Int
+    public var edges: Int
+    public var triangles: Int
+}
+
+public enum CADError: Error, Equatable, CustomStringConvertible {
+    case engineMissing(String)
+    case engineDied
+    case feature(index: Int, name: String, message: String)
+    case failed(String)
+
+    public var description: String {
+        switch self {
+        case .engineMissing(let path): "FreeCAD is not at \(path)"
+        case .engineDied: "the CAD engine stopped answering"
+        case .feature(let index, let name, let message): "feature \(index) (\(name)): \(message)"
+        case .failed(let message): message
+        }
+    }
+}
+
+/// Builds solids with FreeCAD running without a window. The project keeps the recipe; this actor
+/// turns a recipe into a STEP file, a mesh and numbers, and remembers the answer by hash.
+public actor CADEngine {
+    /// Where `scripts/fetch-freecad` and the plan put FreeCAD.
+    public static let defaultApp = URL(fileURLWithPath: NSHomeDirectory())
+        .appendingPathComponent("Desktop/crucible/vendor/FreeCAD.app")
+
+    private let app: URL
+    private let work: URL
+    private var process: Process?
+    private var input: FileHandle?
+    private var nextID = 0
+    private var waiting: [Int: CheckedContinuation<Data, Error>] = [:]
+    private var ready: CheckedContinuation<Void, Error>?
+    private var cache: [String: CADResult] = [:]
+    private var buffer = Data()
+
+    public init(app: URL = CADEngine.defaultApp, work: URL? = nil) {
+        self.app = app
+        self.work = work ?? FileManager.default.temporaryDirectory.appendingPathComponent("crucible-cad")
+    }
+
+    public static func isAvailable(at app: URL = CADEngine.defaultApp) -> Bool {
+        FileManager.default.isExecutableFile(atPath: app.appendingPathComponent("Contents/Resources/bin/freecadcmd").path)
+    }
+
+    public func run(_ recipe: CADRecipe) async throws -> CADResult {
+        let key = recipe.hash
+        if let hit = cache[key], FileManager.default.fileExists(atPath: hit.step.path) { return hit }
+        let raw: Data
+        do {
+            raw = try await ask(recipe, key: key)
+        } catch CADError.engineDied {
+            raw = try await ask(recipe, key: key)  // once more on a fresh engine
+        }
+        guard let reply = try JSONSerialization.jsonObject(with: raw) as? [String: Any] else {
+            throw CADError.failed("the engine's reply is not an object")
+        }
+        if reply["ok"] as? Bool != true {
+            let message = reply["error"] as? String ?? "unknown error"
+            if let index = reply["feature"] as? Int {
+                throw CADError.feature(index: index, name: reply["name"] as? String ?? "", message: message)
+            }
+            throw CADError.failed(message)
+        }
+        let result = try Self.result(from: reply, stem: work.appendingPathComponent(key))
+        cache[key] = result
+        return result
+    }
+
+    private static func result(from reply: [String: Any], stem: URL) throws -> CADResult {
+        func triple(_ name: String) throws -> SIMD3<Double> {
+            guard let values = reply[name] as? [Double], values.count == 3 else { throw CADError.failed("reply lacks \(name)") }
+            return SIMD3(values[0], values[1], values[2]) / 1000
+        }
+        guard let volume = reply["volume"] as? Double else { throw CADError.failed("reply lacks volume") }
+        return CADResult(
+            step: stem.appendingPathExtension("step"), stl: stem.appendingPathExtension("stl"),
+            volume: volume / 1e9, bounds: AABB(min: try triple("min"), max: try triple("max")),
+            valid: reply["valid"] as? Bool ?? false, faces: reply["faces"] as? Int ?? 0,
+            edges: reply["edges"] as? Int ?? 0, triangles: reply["triangles"] as? Int ?? 0)
+    }
+
+    private func ask(_ recipe: CADRecipe, key: String) async throws -> Data {
+        try await start()
+        nextID += 1
+        let id = nextID
+        let request: [String: Any] = [
+            "id": id, "out": work.appendingPathComponent(key).path,
+            "recipe": try JSONSerialization.jsonObject(with: JSONEncoder().encode(recipe)),
+        ]
+        var line = try JSONSerialization.data(withJSONObject: request)
+        line.append(0x0A)
+        return try await withCheckedThrowingContinuation { continuation in
+            waiting[id] = continuation
+            do { try input?.write(contentsOf: line) } catch {
+                waiting[id] = nil
+                continuation.resume(throwing: CADError.engineDied)
+            }
+        }
+    }
+
+    private func start() async throws {
+        if process?.isRunning == true { return }
+        let bin = app.appendingPathComponent("Contents/Resources/bin/freecadcmd")
+        guard FileManager.default.isExecutableFile(atPath: bin.path) else { throw CADError.engineMissing(app.path) }
+        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+        guard let script = Bundle.module.url(forResource: "cad_bridge", withExtension: "py") else {
+            throw CADError.failed("cad_bridge.py is not in the bundle")
+        }
+        let child = Process()
+        child.executableURL = bin
+        child.arguments = [script.path]
+        let stdin = Pipe(), stdout = Pipe()
+        child.standardInput = stdin
+        child.standardOutput = stdout
+        child.standardError = FileHandle.nullDevice
+        buffer = Data()
+        stdout.fileHandleForReading.readabilityHandler = { [weak self] handle in
+            let chunk = handle.availableData
+            Task { await self?.received(chunk) }
+        }
+        child.terminationHandler = { [weak self] _ in Task { await self?.died() } }
+        try child.run()
+        process = child
+        input = stdin.fileHandleForWriting
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            ready = continuation
+        }
+    }
+
+    private func received(_ chunk: Data) {
+        buffer.append(chunk)
+        while let end = buffer.firstIndex(of: 0x0A) {
+            let line = buffer[buffer.startIndex..<end]
+            buffer = buffer[buffer.index(after: end)...]
+            guard let text = String(data: line, encoding: .utf8), text.hasPrefix("@@CAD ") else { continue }
+            let payload = Data(text.dropFirst(6).utf8)
+            guard let object = try? JSONSerialization.jsonObject(with: payload) as? [String: Any] else { continue }
+            if object["ready"] != nil {
+                ready?.resume()
+                ready = nil
+            } else if let id = object["id"] as? Int {
+                waiting.removeValue(forKey: id)?.resume(returning: payload)
+            }
+        }
+    }
+
+    private func died() {
+        process = nil
+        input = nil
+        ready?.resume(throwing: CADError.engineDied)
+        ready = nil
+        for continuation in waiting.values { continuation.resume(throwing: CADError.engineDied) }
+        waiting = [:]
+    }
+
+    /// Stops the engine; the next `run` starts a new one.
+    public func stop() { process?.terminate() }
+}
