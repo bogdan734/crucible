@@ -3,8 +3,14 @@ import simd
 
 public enum CADSheetError: Error, Equatable, CustomStringConvertible {
     case doesNotFit
+    case pdfFailed
 
-    public var description: String { "the views of this part do not fit a sheet of 297 × 210 mm, even at 1:1000" }
+    public var description: String {
+        switch self {
+        case .doesNotFit: "the views of this part do not fit a sheet of 297 × 210 mm, even at 1:1000"
+        case .pdfFailed: "the system could not make a PDF"
+        }
+    }
 }
 
 /// A drawing put on paper: an A4 sheet across, with a frame and a title block, the views in first-angle projection at one scale

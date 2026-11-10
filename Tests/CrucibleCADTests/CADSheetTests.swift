@@ -16,23 +16,10 @@ private final class ElementCounter: NSObject, XMLParserDelegate {
 /// The sheet a drawing is put on: scale, places of the views, sizes, frame and title block. The drawings are made by hand,
 /// as the engine would give them for a block with its corner at the origin.
 @Suite struct CADSheetTests {
-    private static let day = Date(timeIntervalSince1970: 1_699_963_200)  // 2023-11-14 at noon, UTC
+    private static let day = SheetFixtures.day
 
-    private func rectangle(_ low: SIMD2<Double>, _ high: SIMD2<Double>) -> [CADDrawing.Stroke] {
-        [
-            .line([low, [high.x, low.y]]), .line([[high.x, low.y], high]), .line([high, [low.x, high.y]]), .line([[low.x, high.y], low]),
-        ]
-    }
-
-    /// A block w × d × h seen from the front, the top, the left and the isometric corner, with round holes through it.
     private func block(_ w: Double, _ d: Double, _ h: Double, holes: [(x: Double, y: Double, r: Double)] = []) -> CADDrawing {
-        let around = holes.map { CADDrawing.Stroke.circle(centre: [$0.x, $0.y], radius: $0.r) }
-        return CADDrawing(views: [
-            .init(side: .front, visible: rectangle([0, 0], [w, h]), smooth: [], hidden: []),
-            .init(side: .top, visible: rectangle([0, 0], [w, d]) + around, smooth: [], hidden: []),
-            .init(side: .left, visible: rectangle([-d, 0], [0, h]), smooth: [], hidden: []),
-            .init(side: .iso, visible: rectangle([0, -3], [0.7 * (w + d), h + 0.4 * (w + d)]), smooth: [], hidden: []),
-        ])
+        SheetFixtures.block(w, d, h, holes: holes)
     }
 
     private func sheet(_ drawing: CADDrawing, title: String = "bracket") throws -> CADSheet {

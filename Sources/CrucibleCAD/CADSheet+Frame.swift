@@ -2,9 +2,11 @@ import Foundation
 import simd
 
 extension CADSheet {
-    /// The title as it stands across the block: large when short, smaller as it gets longer, and cut short where even the smallest
-    /// letters would run out of the block (a capital is about 0.76 of its height wide).
-    private static func fitted(_ title: String) -> (text: String, height: Double) {
+    /// The title as it stands across the block: on one line (a DXF text is a single line of the file), large when short, smaller as
+    /// it gets longer, and cut short where even the smallest letters would run out of the block (a capital is about 0.76 of its
+    /// height wide).
+    private static func fitted(_ given: String) -> (text: String, height: Double) {
+        let title = given.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         for size in [(height: 6.0, characters: 24), (height: 4.5, characters: 32), (height: 3.5, characters: 42)] where title.count <= size.characters {
             return (title, size.height)
         }
