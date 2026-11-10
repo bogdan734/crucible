@@ -105,13 +105,17 @@ private let engineIsThere = CADEngine.isAvailable()
 
     @Test func aFileOfOneSolidBecomesOnePartWhereNewPartsGo() async throws {
         let file = try await writePlate()
-        let outcome = await call("cad_import", ["path": .string(file.path), "id": "plate", "name": "Plate"])
-        #expect(outcome.result["error"] == nil && outcome.result["imported"] == "plate", "\(outcome.result)")
-        let plate = try #require(store.graph.components["plate"])
-        #expect(plate.kind == CADPart.kind && plate.name == "Plate" && plate.parent == "tunnel")
+        let outcome = await call("cad_import", ["path": .string(file.path), "id": "slab", "name": "Slab"])
+        #expect(outcome.result["error"] == nil && outcome.result["imported"] == "slab", "\(outcome.result)")
+        let slab = try #require(store.graph.components["slab"])
+        #expect(slab.kind == CADPart.kind && slab.name == "Slab" && slab.parent == "tunnel")
         #expect(store.graph.components.values.allSatisfy { $0.kind != "group" }, "no group for a single solid")
-        let solid = try #require(rows(outcome)["plate"]?["solid"])
+        let solid = try #require(rows(outcome)["slab"]?["solid"])
         #expect(abs((solid["volume"]?.number ?? 0) / Self.blockVolume - 1) < 1e-3, "\(solid)")
+
+        // Without a name it is named after its file, not after what the file calls the solid.
+        let named = await call("cad_import", ["path": .string(file.path)])
+        #expect(named.result["imported"] == "plate" && store.graph.components["plate"]?.name == "plate", "\(named.result)")
         await builder.stop()
     }
 

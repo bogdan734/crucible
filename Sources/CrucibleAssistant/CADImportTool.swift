@@ -10,9 +10,9 @@ extension ToolBox {
             name: "cad_import",
             description: """
                 Bring a STEP file (.step or .stp) from SolidWorks, Fusion, FreeCAD or any other CAD program into the model as \
-                CAD parts. A file of one solid becomes one part, put where new parts go; a file of several becomes a group \
-                with a part for each, standing where the file puts it, which cad_assemble can mate. path: absolute. id and \
-                name: of the part, or of the group. parent: the shape to put it in; the wind tunnel when not given. The solids \
+                CAD parts. A file of one solid becomes one part named after the file, put where new parts go; a file of several \
+                becomes a group with a part for each, standing where the file puts it, which cad_assemble can mate. path: \
+                absolute. id and name: of the part, or of the group. parent: the shape to put it in; the wind tunnel when not given. The solids \
                 are kept in the project, so it opens without the file. An imported part has one step, body, that reads its \
                 solid; cad_edit adds steps after it (a hole, a fillet) and cad_export writes it out again. Only solids come \
                 in, not surfaces or curves. The answer lists the parts with their solids (volume, size, faces, valid).
@@ -48,7 +48,7 @@ extension ToolBox {
         let top: ComponentID
         var parts: [ComponentID] = []
         if solids.count == 1 {
-            top = try plan.addImported(solids[0], id: arguments["id"]?.string, name: arguments["name"]?.string, parent: parent, whole: false)
+            top = try plan.addImported(solids[0], id: arguments["id"]?.string ?? stem, name: arguments["name"]?.string ?? stem, parent: parent, whole: false)
             parts = [top]
         } else {
             top = try plan.addGroup(id: arguments["id"]?.string ?? stem, name: arguments["name"]?.string ?? stem, parent: parent, path: shown)
@@ -71,6 +71,7 @@ extension ToolBox {
 extension BuildPlan {
     /// A CAD part that reads one solid of a STEP file. In a group (`whole`) it stands where the file stands it; alone it goes
     /// where a new part goes, turned as the file turns it, since where a lone solid stood in the file's world means nothing here.
+    /// The tool names a lone solid after its file: the names inside files ("Open CASCADE STEP translator 6.3 9") are no help.
     mutating func addImported(_ solid: CADImportedSolid, id requested: String?, name: String?, parent: ComponentID?, whole: Bool) throws -> ComponentID {
         let kind = CADPart.kind
         let path = solid.name
