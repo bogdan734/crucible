@@ -5,6 +5,22 @@ import Testing
 
 private let engineIsThere = CADEngine.isAvailable()
 
+/// Where the bridge script is found; none of it needs FreeCAD.
+@Suite struct CADBridgeLocationTests {
+    @Test func anAppFindsTheBridgeInItsResources() throws {
+        // `scripts/bundle` puts the module's resource bundle in the app's Resources, which SwiftPM's own lookup does not search.
+        let resources = FileManager.default.temporaryDirectory.appendingPathComponent("crucible-resources-\(UUID().uuidString)")
+        let bundle = resources.appendingPathComponent("Crucible_CrucibleCAD.bundle")
+        try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: resources) }
+        #expect(CADEngine.packagedBridge(in: resources) == nil, "nothing is there yet")
+        #expect(CADEngine.packagedBridge(in: nil) == nil)
+        let script = bundle.appendingPathComponent("cad_bridge.py")
+        try Data("print(1)".utf8).write(to: script)
+        #expect(CADEngine.packagedBridge(in: resources)?.path == script.path)
+    }
+}
+
 @Suite(.enabled(if: engineIsThere, "vendor/FreeCAD.app is not installed")) struct CADEngineTests {
     let plate = CADRecipe(features: [
         .box("plate", size: [40, 20, 10]),

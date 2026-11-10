@@ -45,8 +45,17 @@ public actor CADEngine {
     public static let defaultApp = URL(fileURLWithPath: NSHomeDirectory())
         .appendingPathComponent("Desktop/crucible/vendor/FreeCAD.app")
 
-    /// The script FreeCAD runs: a resource of this module.
-    static let bridge = Bundle.module.url(forResource: "cad_bridge", withExtension: "py")
+    /// The script FreeCAD runs: a resource of this module. An app carries it in its own Resources, where `scripts/bundle` puts
+    /// the module's resource bundle; SwiftPM's lookup finds a bundle only beside the executable or at the path of the build,
+    /// which an installed app cannot count on.
+    static let bridge = packagedBridge(in: Bundle.main.resourceURL) ?? Bundle.module.url(forResource: "cad_bridge", withExtension: "py")
+
+    static func packagedBridge(in resources: URL?) -> URL? {
+        guard let script = resources?.appendingPathComponent("Crucible_CrucibleCAD.bundle/cad_bridge.py"),
+            FileManager.default.fileExists(atPath: script.path)
+        else { return nil }
+        return script
+    }
 
     private let app: URL
     private let work: URL

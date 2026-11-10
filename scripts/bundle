@@ -12,6 +12,10 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin/CrucibleApp" "$app/Contents/MacOS/Crucible"
 cp scripts/Info.plist "$app/Contents/Info.plist"
+# A module's resources (the CAD bridge script) are a bundle beside the executable in the build; the app looks in Resources.
+for resources in "$bin"/*.bundle; do
+    [ -e "$resources" ] && cp -R "$resources" "$app/Contents/Resources/"
+done
 icons=.build/AppIcon.iconset
 rm -rf "$icons"
 swift scripts/make-icon.swift "$icons"
