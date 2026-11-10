@@ -202,8 +202,23 @@ def solid_of(feature, shapes, sketches, imports):
     raise ValueError("unknown feature kind %r" % kind)
 
 
-def build(recipe, sketches, imports):
+def step_of(feature, shape, volumes):
+    """What a step made, read back from its solid: the volume and the box round it, and the solid it worked on with the volume
+    that step reported, so a step that changed nothing shows the very same number."""
+    box = shape.BoundBox
+    step = {
+        "id": feature["id"], "kind": feature["kind"], "volume": volumes[feature["id"]],
+        "min": [box.XMin, box.YMin, box.ZMin], "max": [box.XMax, box.YMax, box.ZMax],
+    }
+    if feature.get("base") is not None:
+        step["base"], step["base_volume"] = feature["base"], volumes[feature["base"]]
+    return step
+
+
+def build(recipe, sketches, imports, trace=None):
+    """The solid of the recipe; `trace`, when given, collects what each step made."""
     shapes = {}
+    volumes = {}
     last = None
     for index, feature in enumerate(recipe["features"]):
         try:
@@ -212,6 +227,9 @@ def build(recipe, sketches, imports):
             raise FeatureError(index, feature["id"], str(error))
         if shape.isNull() or not shape.isValid():
             raise FeatureError(index, feature["id"], "the result is not a valid solid")
+        if trace is not None:
+            volumes[feature["id"]] = shape.Volume
+            trace.append(step_of(feature, shape, volumes))
         shapes[feature["id"]] = shape
         last = feature["id"]
     return shapes[recipe.get("result") or last]
@@ -237,18 +255,19 @@ def write_whole(path, write):
 
 
 def built(request):
-    """The solid the recipe of a request makes, and the sketches that still have freedom."""
+    """The solid the recipe of a request makes, the sketches that still have freedom and what each step made."""
     sketches = Sketches()
+    trace = []
     try:
-        shape = build(request["recipe"], sketches, request.get("imports"))
+        shape = build(request["recipe"], sketches, request.get("imports"), trace)
     finally:
         loose = sketches.loose
         sketches.close()
-    return shape, loose
+    return shape, loose, trace
 
 
 def answer(request):
-    shape, loose = built(request)
+    shape, loose, trace = built(request)
     stem = request["out"]
     write_whole(stem + ".step", shape.exportStep)
     mesh = MeshPart.meshFromShape(shape, LinearDeflection=request.get("deflection", 0.05))
@@ -264,6 +283,8 @@ def answer(request):
         "edges": len(shape.Edges),
         "triangles": mesh.CountFacets,
         "loose_sketches": loose,
+        "steps": trace,
+        "solids": len(shape.Solids),
     }
 
 
@@ -684,7 +705,7 @@ def stress(request):
     from femtools import ccxtools
 
     started = time.time()
-    shape, _ = built(request)
+    shape, _, _ = built(request)
     # FreeCAD looks for ccx and gmsh on the PATH; its own bin folder holds both.
     binaries = os.path.join(FreeCAD.getHomePath(), "bin")
     os.environ["PATH"] = binaries + os.pathsep + os.environ.get("PATH", "")

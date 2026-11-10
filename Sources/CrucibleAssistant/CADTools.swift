@@ -42,9 +42,11 @@ extension ToolBox {
                 Example, a plate 80 x 40 x 5 with a 6 mm hole: {"parts": [{"id": "plate", "features": [{"kind": "pad", "id": \
                 "base", "sketch": {"rect": [80, 40]}, "distance": 5}, {"kind": "pocket", "id": "holed", "base": "base", \
                 "sketch": {"diameter": 6, "at": [10, 20]}, "distance": 5}]}]}.
-                The answer gives each part's exact solid (volume in m3, size in metres, faces, edges) and a diagnosis. \
-                overConstrained, notClosed and invalidSolid fail the call; underConstrained is a warning: that sketch can \
-                still move, so give it a dimension.
+                The answer gives each part's exact solid (volume in m3, size in metres, faces, edges), its steps with the volume \
+                and size after each (read them against what you expect: a pocket lowers the volume, a pad raises it), and a \
+                diagnosis. overConstrained, notClosed and invalidSolid fail the call; underConstrained is a warning: that \
+                sketch can still move, so give it a dimension. noEffect names a step that left its base as it was (a cut that \
+                misses, a pocket that points away) and separateSolids a result in pieces: look at that step, the call went through.
                 """,
             parameters: schema(
                 ["parent": "shape to build inside; the wind tunnel when not given"], required: ["parts"],
@@ -159,8 +161,51 @@ extension ToolBox {
         let loose = solid.looseSketches.map {
             JSONValue.string("underConstrained: the sketch of \($0.feature) can still move (\($0.freedom) degrees of freedom); give it a dimension")
         }
-        if !loose.isEmpty { row["diagnosis"] = .array(loose) }
+        let notes = loose + stepDiagnoses(solid).map(JSONValue.string)
+        if !notes.isEmpty { row["diagnosis"] = .array(notes) }
+        if let steps = stepRows(solid) { row["steps"] = .array(steps) }
+        if solid.solids > 1 { row["solids"] = .number(Double(solid.solids)) }
         return .object(row)
+    }
+
+    /// A build lists its steps up to this many; past it only the diagnosis speaks of them, to keep the answer short.
+    static let maxStepRows = 30
+
+    /// The volume (m3) and size (metres) after each step, in order: a pocket must lower the volume, a pad must raise it.
+    static func stepRows(_ solid: CADResult) -> [JSONValue]? {
+        guard !solid.steps.isEmpty, solid.steps.count <= maxStepRows else { return nil }
+        return solid.steps.map { step in
+            ["id": .string(step.id), "kind": .string(step.kind), "volume": .number(Digits.significant(step.volume)),
+             "size": .array([step.size.x, step.size.y, step.size.z].map { .number(Digits.metres($0)) })]
+        }
+    }
+
+    /// What a person would see in the steps and the model does not: a step that left the solid it worked on as it was, and a
+    /// result that is several solids.
+    static func stepDiagnoses(_ solid: CADResult) -> [String] {
+        var found: [String] = []
+        for step in solid.steps {
+            guard let base = step.base, let before = step.baseVolume, abs(step.volume - before) <= 1e-9 * before else { continue }
+            let what = "step '\(step.id)' (\(step.kind))"
+            switch step.kind {
+            case "cut":
+                found.append("noEffect: \(what) removed nothing from '\(base)': the tool does not touch it")
+            case "pocket":
+                found.append(
+                    "noEffect: \(what) removed nothing from '\(base)': its solid does not touch the body, or it points away from it; "
+                        + "try the other sign of its distance")
+            case "union", "pad", "revolve":
+                found.append("noEffect: \(what) added nothing to '\(base)': what it adds lies inside it")
+            case "fillet", "chamfer":
+                found.append("noEffect: \(what) changed nothing on '\(base)': check the edges it names")
+            default:
+                break
+            }
+        }
+        if solid.solids > 1 {
+            found.append("separateSolids: the result is \(solid.solids) solids that do not touch; overlap them or join them with a feature")
+        }
+        return found
     }
 
     // MARK: Reading features

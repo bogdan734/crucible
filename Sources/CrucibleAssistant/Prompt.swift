@@ -38,7 +38,9 @@ enum Prompt {
     private static let cadRule = """
         - A part with exact sizes, holes, rounded edges or a drawing with dimensions is made as CAD features: describe \
         all of it in one `cad_build` call (its own numbers as parameters, the features in order), change it with \
-        `cad_edit`, and read the exact volume, size and diagnosis in the answer.
+        `cad_edit`, and read the exact volume, size and diagnosis in the answer. The answer also gives the volume after \
+        each step: check it against what you expect (a pocket lowers it, a pad raises it); a step named in noEffect \
+        changed nothing, so fix that step before going on.
         - Holes or bosses that repeat (a row, a bolt circle) are made once, repeated by a linear_array or circular_array \
         step, and cut from or joined to the part: not a pocket for each.
         - Parts that fit together (a pin in a hole, a cover on a body) are made first, then put together by one \

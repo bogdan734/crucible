@@ -15,10 +15,27 @@ public struct CADResult: Equatable, Sendable {
     public var triangles: Int
     /// One entry per sketch that still has freedom (a dimension or constraint is missing).
     public var looseSketches: [LooseSketch]
+    /// What each feature made, in order, read back from its solid after the step.
+    public var steps: [Step] = []
+    /// How many separate solids the result is; more than one means pieces that do not touch.
+    public var solids = 1
 
     public struct LooseSketch: Equatable, Sendable {
         public var feature: String
         public var freedom: Int
+    }
+
+    public struct Step: Equatable, Sendable {
+        public var id: String
+        public var kind: String
+        /// Cubic metres.
+        public var volume: Double
+        /// The box round the solid, metres.
+        public var size: SIMD3<Double>
+        /// The solid the step worked on, with its volume then: a cut, a pocket, a round, a union, a pad joined to something, or
+        /// the source of an array.
+        public var base: String?
+        public var baseVolume: Double?
     }
 }
 
@@ -136,7 +153,18 @@ public actor CADEngine {
             looseSketches: (reply["loose_sketches"] as? [[String: Any]] ?? []).compactMap {
                 guard let feature = $0["feature"] as? String, let freedom = $0["freedom"] as? Int else { return nil }
                 return CADResult.LooseSketch(feature: feature, freedom: freedom)
-            })
+            },
+            steps: (reply["steps"] as? [[String: Any]] ?? []).compactMap(step(from:)), solids: reply["solids"] as? Int ?? 1)
+    }
+
+    /// One entry of the bridge's trace; the bridge speaks millimetres.
+    private static func step(from entry: [String: Any]) -> CADResult.Step? {
+        guard let id = entry["id"] as? String, let kind = entry["kind"] as? String, let volume = entry["volume"] as? Double,
+            let low = entry["min"] as? [Double], let high = entry["max"] as? [Double], low.count == 3, high.count == 3
+        else { return nil }
+        return CADResult.Step(
+            id: id, kind: kind, volume: volume / 1e9, size: (SIMD3(high[0], high[1], high[2]) - SIMD3(low[0], low[1], low[2])) / 1000,
+            base: entry["base"] as? String, baseVolume: (entry["base_volume"] as? Double).map { $0 / 1e9 })
     }
 
     private func send(_ body: [String: Any]) async throws -> Data {

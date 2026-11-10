@@ -64,6 +64,48 @@ private let engineIsThere = CADEngine.isAvailable()
         await builder.stop()
     }
 
+    @Test func theAnswerListsTheVolumeAndSizeAfterEachStep() async throws {
+        let outcome = await call("cad_build", ["parts": [Self.plate()]])
+        let row = try #require(solid(outcome), "\(outcome.result)")
+        guard case .array(let steps)? = row["steps"], steps.count == 2 else {
+            Issue.record("two steps expected: \(row["steps"] ?? "none")")
+            return
+        }
+        #expect(steps[0]["id"] == "base" && steps[0]["kind"] == "pad" && close(steps[0]["volume"]?.number, 80 * 40 * 5 * 1e-9), "\(steps[0])")
+        #expect(steps[1]["id"] == "holed" && steps[1]["kind"] == "pocket" && close(steps[1]["volume"]?.number, (80 * 40 * 5 - Double.pi * 9 * 5) * 1e-9), "\(steps[1])")
+        #expect(steps[1]["size"] == [0.08, 0.04, 0.005], "\(steps[1])")
+        await builder.stop()
+    }
+
+    @Test func aPocketThatMissesTheBodyIsNamedInTheAnswer() async throws {
+        let hole: JSONValue = ["kind": "pocket", "id": "holed", "base": "base", "sketch": ["diameter": 6, "at": [500, 20]], "distance": 5]
+        let outcome = await call("cad_build", ["parts": [Self.plate(features: [Self.pad, hole])]])
+        #expect(outcome.result["error"] == nil, "\(outcome.result)")
+        let row = try #require(solid(outcome), "\(outcome.result)")
+        guard case .array(let diagnosis)? = row["diagnosis"], diagnosis.count == 1, let words = diagnosis[0].string else {
+            Issue.record("one diagnosis expected: \(row["diagnosis"] ?? "none")")
+            return
+        }
+        #expect(words.hasPrefix("noEffect:") && words.contains("'holed' (pocket) removed nothing from 'base'"), "\(words)")
+        await builder.stop()
+    }
+
+    @Test func partsThatDoNotTouchAreNamedInTheAnswer() async throws {
+        let features: [JSONValue] = [
+            ["kind": "box", "id": "one", "size": [10, 10, 10]], ["kind": "box", "id": "two", "size": [10, 10, 10], "at": [50, 0, 0]],
+            ["kind": "union", "id": "both", "base": "one", "tool": "two"],
+        ]
+        let outcome = await call("cad_build", ["parts": [Self.plate("pair", features: features)]])
+        let row = try #require(solid(outcome), "\(outcome.result)")
+        guard case .array(let diagnosis)? = row["diagnosis"], diagnosis.count == 1, let words = diagnosis[0].string else {
+            Issue.record("one diagnosis expected: \(row["diagnosis"] ?? "none")")
+            return
+        }
+        #expect(words.hasPrefix("separateSolids:") && words.contains("2 solids"), "\(words)")
+        #expect(row["solids"]?.number == 2, "\(row)")
+        await builder.stop()
+    }
+
     @Test func aBoltCircleIsOneHoleRepeatedByACircularArray() async throws {
         let features: [JSONValue] = [
             ["kind": "pad", "id": "disc", "distance": 6, "sketch": ["circle": 40]],
