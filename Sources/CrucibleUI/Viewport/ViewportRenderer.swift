@@ -61,6 +61,8 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
     var camera = OrbitCamera.initial
     /// The arrow being dragged, drawn brighter.
     var activeHandle: Int?
+    /// The shape node under the pointer, tinted; the view sets it, and asks for a new picture itself.
+    var hovered: ComponentID?
     private let shapes: ShapeRenderer
     /// Flow results drawn with the bodies; GPU copies are rebuilt only when a new overlay arrives.
     var overlay: FlowOverlay? {
@@ -199,7 +201,8 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
 
         encoder.setDepthStencilState(depthState)
         // Shapes first: they write depth, so the grid and the flow are hidden where they should be.
-        shapes.encode(encoder, camera: camera, size: size, selected: scene.selection, clip: scene.section?.clip ?? ViewportSection.none)
+        shapes.encode(
+            encoder, camera: camera, size: size, selected: scene.selection, hovered: hovered, clip: scene.section?.clip ?? ViewportSection.none)
         encoder.setRenderPipelineState(linePipeline)
         encoder.setVertexBuffer(lines, offset: 0, index: 0)
         encoder.setVertexBytes(&uniforms, length: uniformsLength, index: 1)

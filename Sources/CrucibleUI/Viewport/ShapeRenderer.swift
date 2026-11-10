@@ -23,7 +23,7 @@ final class ShapeRenderer {
         var boundsMax: SIMD4<Float>
         var view: SIMD4<Float>
         var selected: Int32
-        var pad0: Int32 = 0
+        var hovered: Int32
         var pad1: Int32 = 0
         var pad2: Int32 = 0
         var clip: SIMD4<Float>
@@ -105,9 +105,11 @@ final class ShapeRenderer {
         self.program = program
     }
 
-    /// `size` is the target in pixels; `clip` is the section plane as `ViewportSection.clip` gives it.
+    /// `size` is the target in pixels; `hovered` is the node under the pointer, tinted lighter than the selection; `clip` is the
+    /// section plane as `ViewportSection.clip` gives it.
     func encode(
-        _ encoder: any MTLRenderCommandEncoder, camera: OrbitCamera, size: SIMD2<Float>, selected: ComponentID?, clip: SIMD4<Float>
+        _ encoder: any MTLRenderCommandEncoder, camera: OrbitCamera, size: SIMD2<Float>, selected: ComponentID?, hovered: ComponentID?,
+        clip: SIMD4<Float>
     ) {
         guard let program, let drawPipeline, let parameters else { return }
         let viewProjection = camera.projection(aspect: size.x / Swift.max(size.y, 1)) * camera.viewMatrix()
@@ -117,7 +119,7 @@ final class ShapeRenderer {
             viewProjection: viewProjection, inverseViewProjection: viewProjection.inverse, camera: SIMD4(camera.position, 1),
             light: SIMD4(Self.lightDirection, 0), boundsMin: SIMD4(bounds.min, 0), boundsMax: SIMD4(bounds.max, 0),
             view: [pixelAngle, 0, 0, 0], selected: selected.flatMap { program.nodes.firstIndex(of: $0) }.map(Int32.init) ?? -1,
-            clip: clip)
+            hovered: hovered.flatMap { program.nodes.firstIndex(of: $0) }.map(Int32.init) ?? -1, clip: clip)
         encoder.setRenderPipelineState(drawPipeline)
         encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
         encoder.setFragmentBuffer(parameters, offset: 0, index: 1)

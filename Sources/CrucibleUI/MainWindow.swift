@@ -23,6 +23,7 @@ public struct MainWindow: View {
     /// What an arrow being dragged would do; shown, not yet applied.
     @State private var preview: Command?
     @State private var tools = ViewportTools()
+    @State private var hover = ViewportHover()
     @State private var side: Side = .parameters
     @State private var chat: ChatModel?
     /// Draws CAD parts with FreeCAD for the steps in the inspector and for the chat; nil where FreeCAD is not installed.
@@ -49,8 +50,10 @@ public struct MainWindow: View {
                 pulledApart: tools.explosion != nil)
             ViewportView(
                 scene: scene, overlay: live.isOn ? live.overlay : flow.overlay,
-                onSelect: { selection = $0 }, onPreview: { preview = $0 }, onCommit: perform, onMeasure: tools.place)
+                onSelect: { selection = $0 }, onPreview: { preview = $0 }, onCommit: perform, onMeasure: tools.place,
+                hover: live.isOn ? nil : hover)
                 .overlay(alignment: .topLeading) { FlowHUD(flow: flow, live: live) }
+                .overlay(alignment: .top) { HoverCaptionView(hover: hover, scene: scene, graph: store.graph).padding(12) }
                 .overlay(alignment: .bottomLeading) {
                     VStack(alignment: .leading, spacing: 8) {
                         ExplodeControl(tools: tools, group: ViewportTools.group(for: selection, in: store.graph, registry: store.registry))

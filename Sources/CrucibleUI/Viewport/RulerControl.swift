@@ -1,4 +1,3 @@
-import CrucibleCore
 import SwiftUI
 
 /// The ruler over the 3D view: a switch, and once it is on, what to click next or what was measured.
@@ -34,10 +33,7 @@ struct RulerControl: View {
         guard let delta = ruler.delta, let distance = ruler.distance else {
             return ruler.points.isEmpty ? "Нажмите на первую точку" : "Нажмите на вторую точку"
         }
-        func millimetres(_ metres: Double) -> String {
-            let rounded = (metres * 1e5).rounded() / 1e5
-            return UnitFormatter(lang: .ru).value(Quantity(si: rounded, dimension: CrucibleCore.Dimension.length), in: "mm", digits: 4)
-        }
+        func millimetres(_ metres: Double) -> String { ViewportTools.millimetres((metres * 1e5).rounded() / 1e5) }
         return "\(millimetres(distance)) мм  ·  Δx \(millimetres(delta.x))  Δy \(millimetres(delta.y))  Δz \(millimetres(delta.z))"
     }
 }

@@ -17,11 +17,13 @@ public struct ViewportView: NSViewRepresentable {
     public let onCommit: (Command) -> Void
     /// While the scene has a ruler, a click gives the point of the model's surface it met, world metres.
     public let onMeasure: (SIMD3<Float>) -> Void
+    /// Names the part under the pointer; nil keeps the view from tinting parts, as while the flow runs and the GPU is busy.
+    public let hover: ViewportHover?
 
     public init(
         scene: ViewportScene, overlay: FlowOverlay? = nil, onSelect: @escaping (ComponentID?) -> Void = { _ in },
         onPreview: @escaping (Command?) -> Void = { _ in }, onCommit: @escaping (Command) -> Void = { _ in },
-        onMeasure: @escaping (SIMD3<Float>) -> Void = { _ in }
+        onMeasure: @escaping (SIMD3<Float>) -> Void = { _ in }, hover: ViewportHover? = nil
     ) {
         self.scene = scene
         self.overlay = overlay
@@ -29,6 +31,7 @@ public struct ViewportView: NSViewRepresentable {
         self.onPreview = onPreview
         self.onCommit = onCommit
         self.onMeasure = onMeasure
+        self.hover = hover
     }
 
     public func makeCoordinator() -> Coordinator { Coordinator() }
@@ -60,6 +63,10 @@ public struct ViewportView: NSViewRepresentable {
                 coordinator.onSelect(renderer.pick(ndc: ndc, aspect: view.aspect))
             }
         }
+        view.onHover = { [weak view] ndc in
+            guard let view else { return }
+            if coordinator.pointer(at: ndc, aspect: view.aspect) { view.needsDisplay = true }
+        }
         view.onPress = { [weak view] ndc in
             guard let view else { return false }
             return coordinator.press(ndc, aspect: view.aspect)
@@ -74,6 +81,7 @@ public struct ViewportView: NSViewRepresentable {
             view?.needsDisplay = true
         }
         coordinator.callbacks = (onSelect, onPreview, onCommit, onMeasure)
+        coordinator.hover = hover
         return view
     }
 
@@ -81,18 +89,32 @@ public struct ViewportView: NSViewRepresentable {
         context.coordinator.renderer?.scene = scene
         context.coordinator.renderer?.overlay = overlay
         context.coordinator.callbacks = (onSelect, onPreview, onCommit, onMeasure)
+        context.coordinator.hover = hover
+        if hover == nil { context.coordinator.renderer?.hovered = nil }
         view.needsDisplay = true
     }
 
     /// Turns pointer gestures on the arrows into commands; the gizmo is the one shown when the press began.
     @MainActor public final class Coordinator {
-        fileprivate var renderer: ViewportRenderer?
+        var renderer: ViewportRenderer?
+        var hover: ViewportHover?
         fileprivate var callbacks:
             (select: (ComponentID?) -> Void, preview: (Command?) -> Void, commit: (Command) -> Void, measure: (SIMD3<Float>) -> Void) =
                 ({ _ in }, { _ in }, { _ in }, { _ in })
         private var drag: (gizmo: MoveGizmo, axis: Int, start: SIMD2<Float>, command: Command?)?
 
         fileprivate func onSelect(_ id: ComponentID?) { callbacks.select(id) }
+
+        /// The pointer is over `ndc`, or has left the view when nil: the part under it is tinted and named. True when that changed, so
+        /// the view needs a new picture.
+        func pointer(at ndc: SIMD2<Float>?, aspect: Float) -> Bool {
+            guard let renderer, let hover else { return false }
+            let part = ndc.flatMap { renderer.pick(ndc: $0, aspect: aspect) }
+            guard part != renderer.hovered else { return false }
+            renderer.hovered = part
+            hover.part = part
+            return true
+        }
 
         fileprivate func press(_ ndc: SIMD2<Float>, aspect: Float) -> Bool {
             guard let renderer, let gizmo = renderer.scene.gizmo,
@@ -132,6 +154,8 @@ final class ViewportMTKView: MTKView {
     var onPress: (@MainActor (SIMD2<Float>) -> Bool)?
     var onDragTo: (@MainActor (SIMD2<Float>) -> Void)?
     var onRelease: (@MainActor () -> Void)?
+    /// The pointer over the view at normalized device coordinates, or nil when it leaves or presses.
+    var onHover: (@MainActor (SIMD2<Float>?) -> Void)?
 
     private var dragged: Float = 0
     private var grabbed = false
@@ -140,7 +164,22 @@ final class ViewportMTKView: MTKView {
 
     override var acceptsFirstResponder: Bool { true }
 
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        onHover?(ndc(event))
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        onHover?(nil)
+    }
+
     override func mouseDown(with event: NSEvent) {
+        onHover?(nil)
         dragged = 0
         grabbed = onPress?(ndc(event)) ?? false
     }

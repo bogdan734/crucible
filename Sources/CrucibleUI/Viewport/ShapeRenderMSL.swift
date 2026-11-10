@@ -15,7 +15,8 @@ enum ShapeRenderMSL {
             /// x: the angle one pixel spans, for edge coverage.
             float4 view;
             int selected;
-            int pad0;
+            /// The node under the pointer, or -1.
+            int hovered;
             int pad1;
             int pad2;
             /// The section plane: xyz the normal of the side that is cut away, w where the plane stands along it.
@@ -33,6 +34,7 @@ enum ShapeRenderMSL {
         };
 
         constant float3 amber = float3(1.0, 0.72, 0.28);
+        constant float3 hoverTint = float3(0.55, 0.85, 1.0);
 
         inline float3 to_linear(float3 c) { return pow(c, 2.2f); }
 
@@ -184,6 +186,10 @@ enum ShapeRenderMSL {
             if (u.selected >= 0) {
                 const float inside = node_distance(uint(u.selected), p, P);
                 if (cap ? inside < 0.0f : abs(inside) < 4.0f * e + 2e-3f * size) base = mix(base, to_linear(amber), cap ? 0.5f : 0.85f);
+            }
+            if (u.hovered >= 0 && u.hovered != u.selected) {
+                const float inside = node_distance(uint(u.hovered), p, P);
+                if (cap ? inside < 0.0f : abs(inside) < 4.0f * e + 2e-3f * size) base = mix(base, to_linear(hoverTint), cap ? 0.3f : 0.45f);
             }
             const float3 v = -rd;
             const float diffuse = max(dot(n, l), 0.0f);

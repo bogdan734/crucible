@@ -15,6 +15,11 @@ final class ViewportTools {
     /// The axis the section used last, so that switching it off and on again comes back to it.
     private(set) var lastAxis = ViewportSection.Axis.z
 
+    /// A length as the numbers over the view write it: millimetres to four digits, without the unit.
+    static func millimetres(_ metres: Double) -> String {
+        UnitFormatter(lang: .ru).value(Quantity(si: metres, dimension: CrucibleCore.Dimension.length), in: "mm", digits: 4)
+    }
+
     /// From one side of the model to the other along an axis, in world metres; nil when nothing is drawn.
     static func range(of axis: ViewportSection.Axis, in bounds: AABB?) -> ClosedRange<Double>? {
         guard let bounds, !bounds.isEmpty else { return nil }
@@ -111,7 +116,5 @@ struct SectionControl: View {
         .background(.thinMaterial, in: .rect(cornerRadius: 10))
     }
 
-    static func millimetres(_ metres: Double) -> String {
-        UnitFormatter(lang: .ru).string(Quantity(si: metres, dimension: CrucibleCore.Dimension.length), in: "mm", digits: 4)
-    }
+    static func millimetres(_ metres: Double) -> String { ViewportTools.millimetres(metres) + " мм" }
 }
