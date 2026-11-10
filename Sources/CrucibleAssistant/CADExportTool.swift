@@ -28,22 +28,9 @@ extension ToolBox {
         let file = try stepFile(arguments)
         let count: Int
         do {
-            switch target.kind {
-            case CADPart.kind:
-                let solid = try await cad.build(target.id, in: store.graph, registry: store.registry)
-                try? FileManager.default.removeItem(at: file)
-                try FileManager.default.copyItem(at: solid.step, to: file)
-                count = 1
-            case ShapeKinds.group.kind:
-                let assembly = try CADAssembly.read(target.id, in: store.graph, registry: store.registry)
-                guard !assembly.parts.isEmpty else { throw Failure("\(target.id.raw) holds no CAD parts") }
-                try await assembly.export(to: file, builder: cad)
-                count = assembly.parts.count
-            default:
-                throw Failure("\(target.id.raw) is a \(target.kind); export a CAD part, or a group of CAD parts")
-            }
-        } catch let failure as Failure {
-            throw failure
+            count = try await cad.exportSTEP(target.id, in: store.graph, registry: store.registry, to: file)
+        } catch let error as CADExportError {
+            throw Failure("\(error)")
         } catch {
             throw Failure(Self.describeAssembly(error, of: target.id))
         }

@@ -121,20 +121,4 @@ extension ToolBox {
             throw Failure("\(place): \(describe(error))")
         }
     }
-
-    /// An id a formula can name: ASCII letters and digits, the rest turned into `_`; empty when nothing is left.
-    static func slug(_ text: String) -> String {
-        let latin = text.applyingTransform(.toLatin, reverse: false) ?? text
-        let plain = latin.applyingTransform(.stripDiacritics, reverse: false) ?? latin
-        var slug = ""
-        for character in plain.lowercased() {
-            if character.isASCII, character.isLetter || character.isNumber {
-                slug.append(character)
-            } else if !slug.isEmpty, slug.last != "_" {
-                slug.append("_")
-            }
-        }
-        while slug.hasSuffix("_") { slug.removeLast() }
-        return slug.first?.isNumber == true ? "p" + slug : slug
-    }
 }

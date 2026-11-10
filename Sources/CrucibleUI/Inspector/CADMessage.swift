@@ -1,0 +1,36 @@
+import CrucibleCAD
+import Foundation
+
+/// What the window tells the person when FreeCAD or the model refuses something to do with CAD parts.
+enum CADMessage {
+    static let noEngine = "FreeCAD не найден: деталь не пересобрать"
+
+    static func describe(_ error: any Error) -> String {
+        switch error {
+        case let error as CADPartError:
+            switch error {
+            case .featureInUse(let name, by: "the result"): "Шаг «\(name)» — результат детали"
+            case .featureInUse(let name, let user): "Шаг «\(name)» нужен шагу «\(user)»"
+            case .unknownFeature(let name): "Нет шага «\(name)»"
+            case .dangling(let name, let used): "Шаг «\(name)» строится на «\(used)», а перед ним такого нет"
+            case .noFeatures: "В детали не осталось шагов"
+            case .positionOutOfRange(let position, _): "Нет места номер \(position)"
+            default: "\(error)"
+            }
+        case let error as CADError:
+            switch error {
+            case .engineMissing: noEngine
+            case .engineDied: "Движок CAD перестал отвечать"
+            case .feature(_, let name, let message): "Шаг «\(name)»: \(message)"
+            case .failed(let message): message
+            }
+        case let error as CADExportError:
+            switch error {
+            case .notExportable(let id, _): "«\(id.raw)» — не деталь и не сборка: выберите CAD-деталь или группу деталей"
+            case .noParts(let id): "В группе «\(id.raw)» нет CAD-деталей"
+            }
+        default:
+            "\(error)"
+        }
+    }
+}

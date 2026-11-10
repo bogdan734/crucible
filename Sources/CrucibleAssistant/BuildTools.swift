@@ -159,7 +159,7 @@ struct BuildPlan {
 
     /// The id asked for as a slug that works in a formula, made unique; `box1`, `box2`… when none is asked for.
     func uniqueID(requested: String?, kind: String) -> ComponentID {
-        guard let requested, case let base = ToolBox.slug(requested), !base.isEmpty else { return working.freshID(prefix: kind) }
+        guard let requested, case let base = ModelGraph.slug(requested), !base.isEmpty else { return working.freshID(prefix: kind) }
         return working.uniqueID(base)
     }
 }

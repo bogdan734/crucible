@@ -59,8 +59,6 @@ public final class FeatureTreeModel {
         self.builder = builder
     }
 
-    private static let noEngine = "FreeCAD не найден: деталь не пересобрать"
-
     /// The steps of `part` in the order they run; none when `part` is not a CAD part.
     public func rows(of part: ComponentID) -> [Row] {
         guard let component = store.graph.components[part], let recipe = try? CADPart.recipe(of: component) else { return [] }
@@ -77,14 +75,14 @@ public final class FeatureTreeModel {
     /// Builds the parts the project has no mesh for yet, as after it is opened; what fails is kept in `problem`.
     public func buildAll() async {
         guard let builder else {
-            problem = Self.noEngine
+            problem = CADMessage.noEngine
             return
         }
         do {
             try await builder.buildMissing(in: store)
             problem = nil
         } catch {
-            problem = Self.describe(error)
+            problem = CADMessage.describe(error)
         }
     }
 
@@ -92,7 +90,7 @@ public final class FeatureTreeModel {
     public func edit(_ field: Field, of feature: String, to text: String, in part: ComponentID) async -> Outcome {
         guard let value = Self.value(from: text) else { return .rejected("Введите значение") }
         guard let step = store.graph.components[part].flatMap({ try? CADPart.recipe(of: $0) })?.features.first(where: { $0.id == feature }) else {
-            return .rejected(Self.describe(CADPartError.unknownFeature(feature)))
+            return .rejected(CADMessage.describe(CADPartError.unknownFeature(feature)))
         }
         guard let changed = Self.setting(field, of: step, to: value) else { return .rejected("У шага «\(feature)» нет такого числа") }
         return await perform(.editFeature(changed), on: part)
@@ -109,7 +107,7 @@ public final class FeatureTreeModel {
 
     /// One edit at a time: two that started from the same recipe would let the second undo the first.
     private func perform(_ edit: CADPartEdit, on part: ComponentID) async -> Outcome {
-        guard let builder else { return .rejected(Self.noEngine) }
+        guard let builder else { return .rejected(CADMessage.noEngine) }
         guard !busy else { return .rejected("Деталь ещё пересобирается") }
         busy = true
         defer { busy = false }
@@ -117,7 +115,7 @@ public final class FeatureTreeModel {
             let command = try CADPart.command(edit, on: part, in: store.graph)
             return .applied(volume: try await builder.apply(command, to: part, in: store, origin: .user).volume)
         } catch {
-            return .rejected(Self.describe(error))
+            return .rejected(CADMessage.describe(error))
         }
     }
 
@@ -269,30 +267,6 @@ public final class FeatureTreeModel {
         switch value {
         case .number(let number): number.formatted(.number.locale(Locale(identifier: "ru_RU")).grouping(.never).precision(.fractionLength(0...6)))
         case .formula(let formula): formula
-        }
-    }
-
-    static func describe(_ error: any Error) -> String {
-        switch error {
-        case let error as CADPartError:
-            switch error {
-            case .featureInUse(let name, by: "the result"): "Шаг «\(name)» — результат детали"
-            case .featureInUse(let name, let user): "Шаг «\(name)» нужен шагу «\(user)»"
-            case .unknownFeature(let name): "Нет шага «\(name)»"
-            case .dangling(let name, let used): "Шаг «\(name)» строится на «\(used)», а перед ним такого нет"
-            case .noFeatures: "В детали не осталось шагов"
-            case .positionOutOfRange(let position, _): "Нет места номер \(position)"
-            default: "\(error)"
-            }
-        case let error as CADError:
-            switch error {
-            case .engineMissing: noEngine
-            case .engineDied: "Движок CAD перестал отвечать"
-            case .feature(_, let name, let message): "Шаг «\(name)»: \(message)"
-            case .failed(let message): message
-            }
-        default:
-            "\(error)"
         }
     }
 }

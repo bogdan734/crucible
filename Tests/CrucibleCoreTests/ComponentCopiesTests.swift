@@ -37,6 +37,12 @@ import Testing
         #expect(copies[0].formulas["x"]?.text == "c.x + cd.x + b.a + xa.x")
     }
 
+    @Test func aNameBecomesAnIDAFormulaCanUse() {
+        #expect(ModelGraph.slug("Плита 1") == "plita_1" && ModelGraph.slug("  Open CASCADE (6.3)  ") == "open_cascade_6_3")
+        #expect(ModelGraph.slug("3 ножки") == "p3_nozki", "a formula name does not start with a digit")
+        #expect(ModelGraph.slug("!!!").isEmpty && ModelGraph.slug("").isEmpty)
+    }
+
     @Test func uniqueIDsNumberFromTwo() throws {
         var graph = ModelGraph()
         #expect(graph.uniqueID("leg") == "leg")

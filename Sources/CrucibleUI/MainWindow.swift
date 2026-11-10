@@ -27,6 +27,7 @@ public struct MainWindow: View {
     /// Draws CAD parts with FreeCAD for the steps in the inspector and for the chat; nil where FreeCAD is not installed.
     @State private var cad: CADPartBuilder?
     @State private var features: FeatureTreeModel
+    @State private var files: CADFileModel
     @Environment(\.undoManager) private var undoManager
 
     public init(store: ProjectStore) {
@@ -34,6 +35,7 @@ public struct MainWindow: View {
         let builder = CADEngine.isAvailable() ? CADPartBuilder() : nil
         _cad = State(initialValue: builder)
         _features = State(initialValue: FeatureTreeModel(store: store, builder: builder))
+        _files = State(initialValue: CADFileModel(store: store, builder: builder))
     }
 
     public var body: some View {
@@ -111,6 +113,12 @@ public struct MainWindow: View {
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItemGroup {
             AddShapeMenu(onAdd: addShape, onImport: importMesh)
+            Menu("STEP", systemImage: "square.and.arrow.down.on.square") {
+                Button("Импорт STEP…", systemImage: "square.and.arrow.down", action: importSTEP)
+                Button("Экспорт STEP…", systemImage: "square.and.arrow.up", action: exportSTEP).disabled(!canExportSTEP)
+            }
+            .disabled(cad == nil)
+            .help(cad == nil ? "FreeCAD не найден" : "Файлы STEP из других CAD-программ и в них")
             Menu("Заготовки", systemImage: "shippingbox") {
                 ForEach(ShapePresets.all) { preset in
                     Button(preset.title) { insert(preset) }.help(preset.source)
@@ -247,6 +255,45 @@ public struct MainWindow: View {
             alert.informativeText = "\(error)"
             alert.runModal()
         }
+    }
+
+    private static let stepTypes = ["step", "stp"].compactMap { UTType(filenameExtension: $0) }
+
+    /// Picks a STEP file and brings its solids in as CAD parts; one undo takes them back.
+    private func importSTEP() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = Self.stepTypes
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task {
+            switch await files.importSTEP(url, into: selection) {
+            case .done(let id): selection = id
+            case .rejected(let why): Self.alert("Не взял файл", why)
+            }
+        }
+    }
+
+    /// A CAD part, or a group of them, can be written; the save panel asks before it replaces a file.
+    private var canExportSTEP: Bool {
+        guard let kind = selection.flatMap({ store.graph.components[$0]?.kind }) else { return false }
+        return kind == CADPart.kind || kind == ShapeKinds.group.kind
+    }
+
+    private func exportSTEP() {
+        guard let id = selection, let component = store.graph.components[id] else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = Self.stepTypes
+        panel.nameFieldStringValue = component.name + ".step"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task {
+            if case .rejected(let why) = await files.exportSTEP(id, to: url) { Self.alert("Не записал файл", why) }
+        }
+    }
+
+    private static func alert(_ title: String, _ text: String) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = text
+        alert.runModal()
     }
 
     /// A copy of the selected part beside it, with fresh ids and its formulas following the copy.

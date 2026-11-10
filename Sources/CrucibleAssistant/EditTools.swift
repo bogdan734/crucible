@@ -142,7 +142,7 @@ struct EditPlan {
         let tree = working.subtree(of: source.id).compactMap { working.components[$0] }
 
         // The copy's root takes the id asked for, else the next number; the parts inside take the root's id as a prefix.
-        let requested = given["id"]?.string.map(ToolBox.slug) ?? ""
+        let requested = given["id"]?.string.map(ModelGraph.slug) ?? ""
         let root = requested.isEmpty ? numbered(source.id) : working.uniqueID(requested)
         var renamed = [source.id: root]
         for part in tree.dropFirst() {
