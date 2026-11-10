@@ -1,0 +1,55 @@
+import CrucibleCAD
+import CrucibleGeometry
+import Testing
+
+@testable import CrucibleUI
+
+/// What each button of the step menu adds to a block 40 × 20 × 10 mm standing at the origin, in millimetres.
+@Suite struct FeatureAdditionTests {
+    private let block = CADPartRecipe(features: [.box("body", size: [40, 20, 10]), .cylinder("bore", radius: 3.2, height: 10, at: [20, 10, 0]), .cut("block", base: "body", tool: "bore")])
+    private let bounds = AABB(min: [0, 0, 0], max: [0.04, 0.02, 0.01])
+
+    private func features(_ addition: FeatureAddition, for recipe: CADPartRecipe? = nil) -> [CADFeature] {
+        addition.features(for: recipe ?? block, in: bounds)
+    }
+
+    @Test func aBoxOrACylinderStandsOnTheTopAtTheMiddleAndJoinsTheResult() {
+        #expect(features(.box) == [.box("box1", size: [10, 10, 10], at: [15, 5, 10]), .union("union1", base: "block", tool: "box1")])
+        #expect(features(.cylinder) == [.cylinder("cylinder1", radius: 5, height: 10, at: [20, 10, 10]), .union("union1", base: "block", tool: "cylinder1")])
+    }
+
+    @Test func extrudingAddsAPatchOnTheTopAndCuttingMakesAPocketFromIt() {
+        let patch = CADSketch.rectangle(width: 10, height: 10, at: [15, 5], plane: .xy, offset: 10)
+        #expect(features(.extrude) == [.pad("pad1", sketch: patch, distance: 5, base: "block")])
+        // Half a patch deep, from a plane below the top to one millimetre above it, so that the cut opens through the top.
+        let pocket = CADSketch.rectangle(width: 10, height: 10, at: [15, 5], plane: .xy, offset: 5)
+        #expect(features(.cut) == [.pocket("pocket1", sketch: pocket, distance: 6, base: "block")])
+    }
+
+    @Test func aHoleGoesThroughAtTheMiddle() {
+        #expect(features(.hole) == [.cylinder("hole1", radius: 3, height: 12, at: [20, 10, -1]), .cut("drill1", base: "block", tool: "hole1")])
+    }
+
+    @Test func edgesAreRoundedOrBeveledByAtMostATenthOfTheThinnestSide() {
+        #expect(features(.fillet) == [.fillet("fillet1", base: "block", radius: 1)])
+        #expect(features(.chamfer) == [CADFeature(kind: .chamfer, id: "chamfer1", base: "block", distance: 1, edges: "all")])
+        let thin = AABB(min: [0, 0, 0], max: [0.04, 0.02, 0.004])
+        #expect(FeatureAddition.fillet.features(for: block, in: thin) == [.fillet("fillet1", base: "block", radius: 0.4)])
+    }
+
+    @Test func smallPartsGetSmallFeaturesAndNamesAreNeverTaken() {
+        let small = AABB(min: [0, 0, 0], max: [0.006, 0.004, 0.002])
+        #expect(FeatureAddition.box.features(for: block, in: small).first == .box("box1", size: [3, 3, 3], at: [1.5, 0.5, 2]))
+        var taken = block
+        taken.features += [.box("box1", size: [1, 1, 1]), .union("union1", base: "block", tool: "box1")]
+        #expect(features(.box, for: taken).map(\.id) == ["box2", "union2"])
+        #expect(features(.hole, for: taken).map(\.id) == ["hole1", "drill1"])
+    }
+
+    @Test func theResultTheStepsBuildOnIsTheNamedOneElseTheLast() {
+        var named = block
+        named.result = "bore"
+        #expect(features(.fillet, for: named).first?.base == "bore")
+        #expect(features(.fillet).first?.base == "block")
+    }
+}

@@ -71,6 +71,10 @@ public struct CADFeature: Codable, Equatable, Sendable {
         CADFeature(kind: .cut, id: id, base: base, tool: tool)
     }
 
+    public static func union(_ id: String, base: String, tool: String) -> CADFeature {
+        CADFeature(kind: .union, id: id, base: base, tool: tool)
+    }
+
     public static func pad(_ id: String, sketch: CADSketch, distance: CADValue, base: String? = nil) -> CADFeature {
         CADFeature(kind: .pad, id: id, base: base, sketch: sketch, distance: distance)
     }

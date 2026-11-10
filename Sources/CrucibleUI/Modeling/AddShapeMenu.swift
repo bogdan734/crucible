@@ -1,3 +1,4 @@
+import CrucibleCAD
 import CrucibleCore
 import CrucibleGeometry
 import SwiftUI
@@ -27,6 +28,7 @@ enum ShapeCatalog {
         case "revolve": "arrow.trianglehead.2.clockwise.rotate.90"
         case "loft": "square.3.layers.3d"
         case "mesh": "cube.transparent"
+        case "cad_part": "pencil.and.ruler"
         case "naca_wing": "airplane"
         case "ahmed_body": "car.side"
         case "car_body": "car"
@@ -40,6 +42,8 @@ enum ShapeCatalog {
 struct AddShapeMenu: View {
     let onAdd: (String) -> Void
     let onImport: () -> Void
+    /// Makes a CAD part; nil where FreeCAD is not installed.
+    let onAddCAD: (() -> Void)?
 
     var body: some View {
         Menu("Добавить", systemImage: "plus") {
@@ -49,6 +53,10 @@ struct AddShapeMenu: View {
                         Button(ShapeCatalog.title(of: kind), systemImage: ShapeCatalog.symbol(for: kind)) { onAdd(kind) }
                     }
                 }
+            }
+            Section("CAD") {
+                Button("Деталь CAD", systemImage: ShapeCatalog.symbol(for: CADPart.kind)) { onAddCAD?() }
+                    .disabled(onAddCAD == nil)
             }
             Section("Файл") {
                 Button("Сетка из файла (STL, OBJ, USDZ)…", systemImage: "square.and.arrow.down", action: onImport)

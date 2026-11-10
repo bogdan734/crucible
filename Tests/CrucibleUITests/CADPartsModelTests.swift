@@ -9,7 +9,7 @@ import Testing
 
 private let engineIsThere = CADEngine.isAvailable()
 
-/// A wind tunnel, a folder to put files in, and the window's file model over them.
+/// A wind tunnel, a folder to put files in, and the window's parts model over them.
 @MainActor private struct Desk {
     static let block = CADRecipe(features: [
         .box("body", size: [40, 20, 10]), .cylinder("bore", radius: 3.2, height: 10, at: [20, 10, 0]), .cut("block", base: "body", tool: "bore"),
@@ -20,11 +20,11 @@ private let engineIsThere = CADEngine.isAvailable()
 
     let store = ProjectStore(registry: FlowKinds.registry)
     let builder = CADPartBuilder()
-    let files: CADFileModel
+    let parts: CADPartsModel
     let folder: URL
 
     init(engine: Bool = true) throws {
-        files = CADFileModel(store: store, builder: engine ? builder : nil)
+        parts = CADPartsModel(store: store, builder: engine ? builder : nil)
         try store.apply(.add(Component(id: "tunnel", kind: "wind_tunnel", name: "Труба")), origin: .cli)
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("crucible-files-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -45,33 +45,60 @@ private let engineIsThere = CADEngine.isAvailable()
 }
 
 /// What needs no engine: the refusals.
-@MainActor @Suite struct CADFileRefusalTests {
+@MainActor @Suite struct CADPartsRefusalTests {
     @Test func withoutTheEngineNothingIsDone() async throws {
         let desk = try Desk(engine: false)
         let before = desk.store.graph
         let file = desk.folder.appendingPathComponent("unit.step")
-        #expect(await desk.files.importSTEP(file, into: nil) == .rejected(CADMessage.noEngine))
-        #expect(await desk.files.exportSTEP("tunnel", to: file) == .rejected(CADMessage.noEngine))
+        #expect(await desk.parts.importSTEP(file, into: nil) == .rejected(CADMessage.noEngine))
+        #expect(await desk.parts.exportSTEP("tunnel", to: file) == .rejected(CADMessage.noEngine))
+        #expect(await desk.parts.newPart(into: nil) == .rejected(CADMessage.noEngine))
         #expect(desk.store.graph == before)
     }
 
     @Test func onlyCADPartsAndGroupsOfThemAreWritten() async throws {
         let desk = try Desk()
         let file = desk.folder.appendingPathComponent("tunnel.step")
-        #expect(await desk.files.exportSTEP("tunnel", to: file) == .rejected("«tunnel» — не деталь и не сборка: выберите CAD-деталь или группу деталей"))
+        #expect(await desk.parts.exportSTEP("tunnel", to: file) == .rejected("«tunnel» — не деталь и не сборка: выберите CAD-деталь или группу деталей"))
         try desk.store.apply(.add(Component(id: "empty", kind: ShapeKinds.group.kind, name: "Пусто", parent: "tunnel")), origin: .user)
-        #expect(await desk.files.exportSTEP("empty", to: file) == .rejected("В группе «empty» нет CAD-деталей"))
+        #expect(await desk.parts.exportSTEP("empty", to: file) == .rejected("В группе «empty» нет CAD-деталей"))
         #expect(!FileManager.default.fileExists(atPath: file.path))
     }
 }
 
+/// A part made from nothing, built with FreeCAD.
+@MainActor @Suite(.serialized, .enabled(if: engineIsThere, "vendor/FreeCAD.app is not installed")) struct CADNewPartTests {
+    @Test func aNewPartIsACubeOnTheRoadAndOneUndoTakesItBack() async throws {
+        let desk = try Desk()
+        let before = desk.store.graph
+        #expect(await desk.parts.newPart(into: nil) == .done("cad_part1"))
+        let part = try #require(desk.store.graph.components["cad_part1"])
+        #expect(part.name == "Деталь CAD 1" && part.parent == "tunnel" && part.values["z"] == .number(0.75))
+        #expect(try CADPart.recipe(of: part).features == [.box("body", size: [20, 20, 20])])
+        let key = try #require(ShapeKinds.cadPartKey(of: "cad_part1", in: desk.store.graph, registry: desk.store.registry))
+        #expect(MeshStore.shared.report(key) != nil, "it is built, so the wind tunnel can use it at once")
+        desk.store.undo()
+        #expect(desk.store.graph == before)
+        await desk.builder.stop()
+    }
+
+    @Test func aNewPartInsideAShapeStandsInIt() async throws {
+        let desk = try Desk()
+        #expect(await desk.parts.newPart(into: nil) == .done("cad_part1"))
+        #expect(await desk.parts.newPart(into: "cad_part1") == .done("cad_part2"))
+        let second = try #require(desk.store.graph.components["cad_part2"])
+        #expect(second.parent == "cad_part1" && second.values["z"] == .number(0), "inside a shape the part starts at its origin: \(second.values)")
+        await desk.builder.stop()
+    }
+}
+
 /// Files read and written by FreeCAD.
-@MainActor @Suite(.serialized, .enabled(if: engineIsThere, "vendor/FreeCAD.app is not installed")) struct CADFileModelTests {
+@MainActor @Suite(.serialized, .enabled(if: engineIsThere, "vendor/FreeCAD.app is not installed")) struct CADPartsModelTests {
     @Test func aFileOfSeveralSolidsComesInAsAGroupAndOneUndoTakesItBack() async throws {
         let desk = try Desk()
         let file = try await desk.writeUnit()
         let before = desk.store.graph
-        #expect(await desk.files.importSTEP(file, into: nil) == .done("unit"))
+        #expect(await desk.parts.importSTEP(file, into: nil) == .done("unit"))
         let graph = desk.store.graph
         #expect(graph.components["unit"]?.kind == ShapeKinds.group.kind)
         #expect(["block", "pin"].allSatisfy { graph.components[ComponentID($0)]?.parent == "unit" && graph.components[ComponentID($0)]?.kind == CADPart.kind })
@@ -89,7 +116,7 @@ private let engineIsThere = CADEngine.isAvailable()
         let junk = desk.folder.appendingPathComponent("junk.step")
         try Data("this is no STEP file".utf8).write(to: junk)
         let before = desk.store.graph, journal = desk.store.journal.count
-        guard case .rejected(let why) = await desk.files.importSTEP(junk, into: nil) else {
+        guard case .rejected(let why) = await desk.parts.importSTEP(junk, into: nil) else {
             Issue.record("junk was imported")
             return
         }
@@ -101,20 +128,20 @@ private let engineIsThere = CADEngine.isAvailable()
     @Test func aPartAndAGroupAreWrittenAndReadBack() async throws {
         let desk = try Desk()
         let unit = try await desk.writeUnit()
-        #expect(await desk.files.importSTEP(unit, into: nil) == .done("unit"))
+        #expect(await desk.parts.importSTEP(unit, into: nil) == .done("unit"))
 
         let one = desk.folder.appendingPathComponent("block.step")
-        #expect(await desk.files.exportSTEP("block", to: one) == .done("block"))
+        #expect(await desk.parts.exportSTEP("block", to: one) == .done("block"))
         let engine = CADEngine()
         defer { Task { await engine.stop() } }
         let solid = try #require(try await engine.inspectSTEP(one).first)
         #expect(abs(solid.volume / Desk.blockVolume - 1) < 1e-3, "\(solid.volume)")
 
         let both = desk.folder.appendingPathComponent("both.step")
-        #expect(await desk.files.exportSTEP("unit", to: both) == .done("unit"))
+        #expect(await desk.parts.exportSTEP("unit", to: both) == .done("unit"))
         #expect(try await engine.inspectSTEP(both).count == 2)
         // A file that is there is replaced: the save panel has asked.
-        #expect(await desk.files.exportSTEP("block", to: both) == .done("block"))
+        #expect(await desk.parts.exportSTEP("block", to: both) == .done("block"))
         #expect(try await engine.inspectSTEP(both).count == 1)
         await desk.builder.stop()
     }

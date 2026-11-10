@@ -57,6 +57,20 @@ struct FeatureTreeView: View {
                 }
                 .padding(.vertical, 2)
             }
+            Menu("Добавить шаг", systemImage: "plus") {
+                item(.box)
+                item(.cylinder)
+                Divider()
+                item(.extrude)
+                item(.cut)
+                item(.hole)
+                Divider()
+                item(.fillet)
+                item(.chamfer)
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .padding(.top, 4)
             if let message { Text(message).font(.caption).foregroundStyle(.red) }
             if let problem = model.problem { Text(problem).font(.caption).foregroundStyle(.red) }
         }
@@ -65,6 +79,19 @@ struct FeatureTreeView: View {
 
     private func expansion(of id: String) -> Binding<Bool> {
         Binding(get: { open.contains(id) }, set: { if $0 { open.insert(id) } else { open.remove(id) } })
+    }
+
+    private func item(_ addition: FeatureAddition) -> some View {
+        Button(addition.title, systemImage: addition.symbol) { add(addition) }
+    }
+
+    /// Opens the first step the addition brought, to show the numbers it started with.
+    private func add(_ addition: FeatureAddition) {
+        Task {
+            let known = Set(model.rows(of: part).map(\.id))
+            guard report(await model.add(addition, to: part)) else { return }
+            if let added = model.rows(of: part).first(where: { !known.contains($0.id) }) { open.insert(added.id) }
+        }
     }
 
     private func commit(_ typed: String, number: FeatureTreeModel.Number, of row: FeatureTreeModel.Row) async -> Bool {
@@ -112,6 +139,20 @@ private struct NumberField: View {
         }
         .onAppear { text = number.text }
         .onChange(of: number.text) { text = number.text }
+    }
+}
+
+extension FeatureAddition {
+    fileprivate var symbol: String {
+        switch self {
+        case .box: "cube"
+        case .cylinder: "cylinder"
+        case .extrude: "arrow.up.to.line"
+        case .cut: "arrow.down.to.line"
+        case .hole: "circle.dashed"
+        case .fillet: "rectangle.roundedtop"
+        case .chamfer: "square.split.diagonal"
+        }
     }
 }
 

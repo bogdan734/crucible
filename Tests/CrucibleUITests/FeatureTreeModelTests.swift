@@ -106,6 +106,7 @@ private let engineIsThere = CADEngine.isAvailable()
         let why = "FreeCAD не найден: деталь не пересобрать"
         #expect(await bench.tree.edit(.size(0), of: "body", to: "50", in: "block") == .rejected(why))
         #expect(await bench.tree.remove("block", in: "block") == .rejected(why))
+        #expect(await bench.tree.add(.box, to: "block") == .rejected(why))
         await bench.tree.buildAll()
         #expect(bench.tree.problem == why)
         #expect(bench.store.graph == before)
@@ -202,6 +203,76 @@ private let engineIsThere = CADEngine.isAvailable()
         let applied = outcomes.filter { if case .applied = $0 { true } else { false } }
         #expect(applied.count == 1, "\(outcomes)")
         #expect(outcomes.contains(.rejected("Деталь ещё пересобирается")), "\(outcomes)")
+        await bench.builder.stop()
+    }
+}
+
+/// The one-click steps, worked out from the solid as it stands and built with FreeCAD. A block 40 × 20 × 10 mm.
+@MainActor @Suite(.serialized, .enabled(if: engineIsThere, "vendor/FreeCAD.app is not installed")) struct FeatureAdditionBuildTests {
+    private static let plain: [CADFeature] = [.box("body", size: [40, 20, 10])]
+
+    private func volume(_ outcome: FeatureTreeModel.Outcome) -> Double {
+        if case .applied(let volume) = outcome { return volume }
+        Issue.record("not applied: \(outcome)")
+        return .nan
+    }
+
+    @Test func aHoleGoesThroughTheMiddleAndTheTwoStepsAreOneUndo() async throws {
+        let bench = try Bench(features: Self.plain)
+        let before = bench.store.graph
+        #expect(abs(volume(await bench.tree.add(.hole, to: "block")) - (8000 - Double.pi * 3 * 3 * 10) / 1e9) < 1e-12)
+        #expect(try bench.recipe().features.map(\.id) == ["body", "hole1", "drill1"])
+        bench.store.undo()
+        #expect(bench.store.graph == before)
+        await bench.builder.stop()
+    }
+
+    @Test func extrudingRaisesAPatchOnTheTop() async throws {
+        let bench = try Bench(features: Self.plain)
+        #expect(abs(volume(await bench.tree.add(.extrude, to: "block")) - (8000 + 10 * 10 * 5) / 1e9) < 1e-12)
+        await bench.builder.stop()
+    }
+
+    @Test func cuttingSinksAPocketFromTheTop() async throws {
+        let bench = try Bench(features: Self.plain)
+        #expect(abs(volume(await bench.tree.add(.cut, to: "block")) - (8000 - 10 * 10 * 5) / 1e9) < 1e-12)
+        await bench.builder.stop()
+    }
+
+    @Test func aBoxAndThenACylinderStandOnWhatIsThere() async throws {
+        let bench = try Bench(features: Self.plain)
+        #expect(abs(volume(await bench.tree.add(.box, to: "block")) - (8000 + 10 * 10 * 10) / 1e9) < 1e-12)
+        // The box made the part taller, so the cylinder stands on the box.
+        #expect(abs(volume(await bench.tree.add(.cylinder, to: "block")) - (9000 + Double.pi * 5 * 5 * 10) / 1e9) < 1e-12)
+        #expect(try bench.recipe().features.map(\.id) == ["body", "box1", "union1", "cylinder1", "union2"])
+        #expect(try bench.step("union2").base == "union1")
+        await bench.builder.stop()
+    }
+
+    /// Every edge of the block 1 mm round: the core, the slabs of the faces, the quarters of the edges, the eighths of the corners.
+    @Test func roundingTakesAMillimetreOffEveryEdge() async throws {
+        let bench = try Bench(features: Self.plain)
+        let rounded = 38 * 18 * 8 + 2 * (38 * 18 + 18 * 8 + 38 * 8) + Double.pi * (38 + 18 + 8) + 4 * Double.pi / 3
+        #expect(abs(volume(await bench.tree.add(.fillet, to: "block")) - rounded / 1e9) < 1e-12)
+        await bench.builder.stop()
+    }
+
+    /// The 12 chamfers cut prisms of 140 mm³ in all; they overlap at the 8 corners, where FreeCAD closes each with a small
+    /// triangular face, and that gives 2/3 mm³ back at each (the same ratio to the cube of the chamfer at 0.5, 1 and 2 mm).
+    @Test func bevelingTakesAMillimetreOffEveryEdge() async throws {
+        let bench = try Bench(features: Self.plain)
+        #expect(abs(volume(await bench.tree.add(.chamfer, to: "block")) - (8000 - 140 + 8 * 2.0 / 3) / 1e9) < 1e-12)
+        await bench.builder.stop()
+    }
+
+    @Test func onlyACADPartTakesSteps() async throws {
+        let bench = try Bench(features: Self.plain)
+        let before = bench.store.graph
+        guard case .rejected = await bench.tree.add(.box, to: "tunnel") else {
+            Issue.record("a wind tunnel took a step")
+            return
+        }
+        #expect(bench.store.graph == before)
         await bench.builder.stop()
     }
 }

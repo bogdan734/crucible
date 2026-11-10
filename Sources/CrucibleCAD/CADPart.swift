@@ -48,6 +48,8 @@ public enum CADPartEdit: Equatable, Sendable {
     case editFeature(CADFeature)
     case removeFeature(String)
     case reorderFeature(String, to: Int)
+    /// Steps after the last one; a recipe that names its result is moved to the last of them, so that the part goes on from it.
+    case append([CADFeature])
 }
 
 extension CADPartRecipe {
@@ -136,6 +138,12 @@ public enum CADPart {
             if let user = next.features.first(where: { $0.base == name || $0.tool == name }) { throw .featureInUse(name, by: user.id) }
             if next.result == name { throw .featureInUse(name, by: "the result") }
             next.features.remove(at: at)
+        case .append(let features):
+            for feature in features {
+                guard !next.features.contains(where: { $0.id == feature.id }) else { throw .duplicateFeature(feature.id) }
+                next.features.append(feature)
+            }
+            if next.result != nil, let last = features.last { next.result = last.id }
         case let .reorderFeature(name, position):
             let at = try index(of: name)
             guard (0..<next.features.count).contains(position) else { throw .positionOutOfRange(position, count: next.features.count - 1) }

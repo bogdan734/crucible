@@ -27,7 +27,7 @@ public struct MainWindow: View {
     /// Draws CAD parts with FreeCAD for the steps in the inspector and for the chat; nil where FreeCAD is not installed.
     @State private var cad: CADPartBuilder?
     @State private var features: FeatureTreeModel
-    @State private var files: CADFileModel
+    @State private var parts: CADPartsModel
     @Environment(\.undoManager) private var undoManager
 
     public init(store: ProjectStore) {
@@ -35,7 +35,7 @@ public struct MainWindow: View {
         let builder = CADEngine.isAvailable() ? CADPartBuilder() : nil
         _cad = State(initialValue: builder)
         _features = State(initialValue: FeatureTreeModel(store: store, builder: builder))
-        _files = State(initialValue: CADFileModel(store: store, builder: builder))
+        _parts = State(initialValue: CADPartsModel(store: store, builder: builder))
     }
 
     public var body: some View {
@@ -112,7 +112,7 @@ public struct MainWindow: View {
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItemGroup {
-            AddShapeMenu(onAdd: addShape, onImport: importMesh)
+            AddShapeMenu(onAdd: addShape, onImport: importMesh, onAddCAD: newCADPart)
             Menu("STEP", systemImage: "square.and.arrow.down.on.square") {
                 Button("Импорт STEP…", systemImage: "square.and.arrow.down", action: importSTEP)
                 Button("Экспорт STEP…", systemImage: "square.and.arrow.up", action: exportSTEP).disabled(!canExportSTEP)
@@ -231,6 +231,22 @@ public struct MainWindow: View {
         selection = id
     }
 
+    /// Nil where FreeCAD is not installed, and then the menu has no new CAD part.
+    private var newCADPart: (() -> Void)? {
+        guard cad != nil else { return nil }
+        return addCADPart
+    }
+
+    /// A new CAD part, a cube to build on, where a new shape goes.
+    private func addCADPart() {
+        Task {
+            switch await parts.newPart(into: selection) {
+            case .done(let id): selection = id
+            case .rejected(let why): Self.alert("Не создал деталь", why)
+            }
+        }
+    }
+
     private func move(_ id: ComponentID, under parent: ComponentID) { perform(.move(id, parent: parent)) }
 
     /// Picks a mesh file, keeps it with the project and adds it; warns when it has holes.
@@ -265,7 +281,7 @@ public struct MainWindow: View {
         panel.allowedContentTypes = Self.stepTypes
         guard panel.runModal() == .OK, let url = panel.url else { return }
         Task {
-            switch await files.importSTEP(url, into: selection) {
+            switch await parts.importSTEP(url, into: selection) {
             case .done(let id): selection = id
             case .rejected(let why): Self.alert("Не взял файл", why)
             }
@@ -285,7 +301,7 @@ public struct MainWindow: View {
         panel.nameFieldStringValue = component.name + ".step"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         Task {
-            if case .rejected(let why) = await files.exportSTEP(id, to: url) { Self.alert("Не записал файл", why) }
+            if case .rejected(let why) = await parts.exportSTEP(id, to: url) { Self.alert("Не записал файл", why) }
         }
     }
 

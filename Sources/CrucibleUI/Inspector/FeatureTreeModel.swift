@@ -93,26 +93,38 @@ public final class FeatureTreeModel {
             return .rejected(CADMessage.describe(CADPartError.unknownFeature(feature)))
         }
         guard let changed = Self.setting(field, of: step, to: value) else { return .rejected("У шага «\(feature)» нет такого числа") }
-        return await perform(.editFeature(changed), on: part)
+        return await perform(on: part) { _ in .editFeature(changed) }
     }
 
     public func remove(_ feature: String, in part: ComponentID) async -> Outcome {
-        await perform(.removeFeature(feature), on: part)
+        await perform(on: part) { _ in .removeFeature(feature) }
     }
 
     /// Moves a step to `position` (0 is first).
     public func move(_ feature: String, to position: Int, in part: ComponentID) async -> Outcome {
-        await perform(.reorderFeature(feature, to: position), on: part)
+        await perform(on: part) { _ in .reorderFeature(feature, to: position) }
     }
 
-    /// One edit at a time: two that started from the same recipe would let the second undo the first.
-    private func perform(_ edit: CADPartEdit, on part: ComponentID) async -> Outcome {
+    /// Adds the steps of `addition` after the last one, fitted to the solid as it stands and built on its result.
+    public func add(_ addition: FeatureAddition, to part: ComponentID) async -> Outcome {
+        await perform(on: part) { builder in
+            guard let component = store.graph.components[part] else { throw CADPartError.notACADPart(part) }
+            let recipe = try CADPart.recipe(of: component)
+            // The part is built already, so this costs nothing but the lookup.
+            let solid = try await builder.build(part, in: store.graph, registry: store.registry)
+            return .append(addition.features(for: recipe, in: solid.bounds))
+        }
+    }
+
+    /// One edit at a time: two that started from the same recipe would let the second undo the first. `edit` is worked out
+    /// inside that turn, since it may need the part built.
+    private func perform(on part: ComponentID, _ edit: (CADPartBuilder) async throws -> CADPartEdit) async -> Outcome {
         guard let builder else { return .rejected(CADMessage.noEngine) }
         guard !busy else { return .rejected("Деталь ещё пересобирается") }
         busy = true
         defer { busy = false }
         do {
-            let command = try CADPart.command(edit, on: part, in: store.graph)
+            let command = try CADPart.command(try await edit(builder), on: part, in: store.graph)
             return .applied(volume: try await builder.apply(command, to: part, in: store, origin: .user).volume)
         } catch {
             return .rejected(CADMessage.describe(error))

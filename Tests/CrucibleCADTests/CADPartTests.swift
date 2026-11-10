@@ -142,6 +142,20 @@ private enum Plate {
         #expect(try edit([.removeFeature("hole")], from: added).features.map(\.id) == ["pin", "plate"])
     }
 
+    @Test func appendedStepsComeLastAndANamedResultFollowsThem() throws {
+        let pin = CADFeature.cylinder("pin", radius: 4, height: 10)
+        let joined = CADFeature.union("joined", base: "plate", tool: "pin")
+        let appended = try edit([.append([pin, joined])])
+        #expect(appended.features.map(\.id) == ["plate", "pin", "joined"] && appended.result == nil, "the last step is the result already")
+        var named = Plate.recipe
+        named.result = "plate"
+        #expect(try edit([.append([pin, joined])], from: named).result == "joined", "a result that was named moves to the last step added")
+        #expect(try edit([.append([])]) == Plate.recipe)
+        // All or nothing: a step that is wrong leaves the steps before it out as well.
+        #expect(throws: CADPartError.duplicateFeature("plate")) { try edit([.append([pin, .box("plate", size: [1, 1, 1])])]) }
+        #expect(throws: CADPartError.dangling("joined", uses: "pin")) { try edit([.append([joined, pin])]) }
+    }
+
     @Test func mistakesNameTheFeature() throws {
         let pin = CADFeature.cylinder("pin", radius: 4, height: 10)
         let withHole = try edit([.addFeature(pin), .addFeature(.cut("hole", base: "plate", tool: "pin"))])
