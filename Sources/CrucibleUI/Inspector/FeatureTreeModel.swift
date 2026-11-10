@@ -312,7 +312,7 @@ public final class FeatureTreeModel {
     }
 
     /// A number with a decimal comma, as the inspector shows them; a formula as it was typed.
-    private static func text(of value: CADValue) -> String {
+    static func text(of value: CADValue) -> String {
         switch value {
         case .number(let number): number.formatted(.number.locale(Locale(identifier: "ru_RU")).grouping(.never).precision(.fractionLength(0...6)))
         case .formula(let formula): formula

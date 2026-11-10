@@ -39,7 +39,8 @@ class Sketches:
     def close(self):
         FreeCAD.closeDocument(self.doc.Name)
 
-    def solve(self, feature_id, spec):
+    def make(self, spec):
+        """The sketch object with its elements and constraints in, not solved yet."""
         sketch = self.doc.addObject("Sketcher::SketchObject", "S%d" % len(self.doc.Objects))
         rotation = PLANES[spec["plane"]]
         normal = rotation.multVec(FreeCAD.Vector(0, 0, 1))
@@ -53,6 +54,10 @@ class Sketches:
             sketch.addGeometry(geometry, element["construction"])
         for constraint in spec["constraints"]:
             sketch.addConstraint(constraint_of(constraint))
+        return sketch, normal
+
+    def solve(self, feature_id, spec):
+        sketch, normal = self.make(spec)
         code = sketch.solve()
         if code != 0:
             raise ValueError(
@@ -242,6 +247,36 @@ def answer(request):
         "triangles": mesh.CountFacets,
         "loose_sketches": loose,
     }
+
+
+def element_json(sketch, index):
+    shape = sketch.Geometry[index]
+    construction = sketch.getConstruction(index)
+    if shape.TypeId == "Part::GeomLineSegment":
+        return {"kind": "line", "points": [[shape.StartPoint.x, shape.StartPoint.y], [shape.EndPoint.x, shape.EndPoint.y]], "construction": construction}
+    return {"kind": "circle", "points": [[shape.Center.x, shape.Center.y]], "radius": shape.Radius, "construction": construction}
+
+
+def solve_sketch(request):
+    """One sketch solved on its own, for the editor. A sketch that does not hold is an answer here, not an error: the editor
+    shows what is wrong with it. FreeCAD numbers the constraints from 1; the reply counts from 0, as the recipe does."""
+    sketches = Sketches()
+    try:
+        sketch, _ = sketches.make(request["sketch"])
+        code = sketch.solve()
+        sketches.doc.recompute()
+        wires = sketch.Shape.Wires
+        return {
+            "ok": True,
+            "solved": code == 0,
+            "freedom": sketch.DoF,
+            "conflicting": [number - 1 for number in sketch.ConflictingConstraints],
+            "redundant": [number - 1 for number in sketch.RedundantConstraints],
+            "elements": [element_json(sketch, index) for index in range(len(sketch.Geometry))],
+            "closed": bool(wires) and all(wire.isClosed() for wire in wires),
+        }
+    finally:
+        sketches.close()
 
 
 Z = FreeCAD.Vector(0, 0, 1)
@@ -587,7 +622,7 @@ def inspect_step(request):
         FreeCAD.closeDocument(doc.Name)
 
 
-OPS = {"build": answer, "assemble": assemble, "inspect_step": inspect_step}
+OPS = {"build": answer, "assemble": assemble, "inspect_step": inspect_step, "sketch": solve_sketch}
 
 
 def main():

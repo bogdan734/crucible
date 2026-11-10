@@ -24,6 +24,13 @@ public final class CADPartBuilder: Sendable {
         return result
     }
 
+    /// `sketch` solved with the part's own numbers, for the names its formulas use. The solid is not built and the model is not
+    /// touched, so a sketch half drawn can be looked at.
+    public func solve(_ sketch: CADSketch, of part: ComponentID, in graph: ModelGraph, registry: ComponentRegistry) async throws -> CADSketchSolution {
+        guard let numbers = ShapeKinds.cadNumbers(of: part, in: graph, registry: registry) else { throw CADPartError.parameterDoesNotEvaluate(part) }
+        return try await engine.solve(sketch, parameters: numbers.mapValues { .number($0) })
+    }
+
     /// Applies `command` when the part builds with it: all or nothing, and a failed build names its feature and leaves
     /// the model as it was. The change is one undo step.
     @MainActor
