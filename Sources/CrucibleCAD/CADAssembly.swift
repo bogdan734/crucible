@@ -1,0 +1,220 @@
+import CrucibleCore
+import CrucibleGeometry
+import Foundation
+import simd
+
+/// What a `group` stores in its `assembly`: the part that stays put and the mates between the parts. Mates name a part by
+/// its component id. Without a `ground` the first part by id stays.
+public struct CADAssemblySpec: Codable, Equatable, Sendable {
+    public var ground: String?
+    public var mates: [CADMate]
+
+    public init(ground: String? = nil, mates: [CADMate] = []) {
+        self.ground = ground
+        self.mates = mates
+    }
+}
+
+public enum CADAssemblyError: Error, Equatable, CustomStringConvertible {
+    case notAnAssembly(ComponentID)
+    case unreadable(ComponentID, String)
+    case unknownGround(String, parts: [ComponentID])
+    case scaled(ComponentID)
+    case drivenByFormula(part: ComponentID, key: ParamKey, formula: String)
+
+    public var description: String {
+        switch self {
+        case .notAnAssembly(let id): "\(id.raw) is not a group"
+        case .unreadable(let id, let why): "the assembly of \(id.raw) cannot be read: \(why)"
+        case let .unknownGround(name, parts):
+            "\(name) is not a part of the assembly (the parts are \(parts.map(\.raw).joined(separator: ", ")))"
+        case .scaled(let id): "\(id.raw) is scaled, and a mate solves parts at their own size; set its scale back to 1"
+        case let .drivenByFormula(part, key, formula):
+            "\(key.raw) of \(part.raw) is a formula (\(formula)), and solving moves a part by changing its x, y, z, rx, ry and rz; "
+                + "free it first with {\"op\": \"set\", \"part\": \"\(part.raw)\", \"formulas\": {\"\(key.raw)\": \"\"}}"
+        }
+    }
+}
+
+/// One line of the bill of materials: parts with the same steps and numbers are one line.
+public struct CADBillLine: Equatable, Sendable {
+    public var name: String
+    public var count: Int
+    public var ids: [ComponentID]
+    /// Cubic metres, of one.
+    public var volume: Double
+
+    /// The bill as a CSV file; a field with a comma or a quote in it is quoted.
+    public static func csv(_ lines: [CADBillLine]) -> String {
+        let head = ["name", "count", "volume_cm3", "parts"]
+        let rows = lines.map {
+            [field($0.name), String($0.count), String(format: "%.3f", $0.volume * 1e6), field($0.ids.map(\.raw).joined(separator: " "))]
+        }
+        return ([head] + rows).map { $0.joined(separator: ",") }.joined(separator: "\n")
+    }
+
+    private static func field(_ text: String) -> String {
+        guard text.contains(where: { ",\"\n".contains($0) }) else { return text }
+        return "\"" + text.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+    }
+}
+
+/// A group of CAD parts and the mates that hold them together, read from the model as it is now. Its poses are in the
+/// frame of the group, so the group's own place does not matter to the solver.
+public struct CADAssembly: Sendable {
+    public struct Part: Equatable, Sendable {
+        public var id: ComponentID
+        public var name: String
+        /// The same steps and numbers give the same key, which is how the bill finds equal parts.
+        public var key: String
+        public var pose: CADPose
+    }
+
+    public enum Axis: String, CaseIterable, Sendable {
+        case x, y, z
+
+        var direction: SIMD3<Double> {
+            switch self {
+            case .x: [1, 0, 0]
+            case .y: [0, 1, 0]
+            case .z: [0, 0, 1]
+            }
+        }
+    }
+
+    public let group: ComponentID
+    public let spec: CADAssemblySpec
+    /// The ground part first, then the others by id.
+    public let parts: [Part]
+    private let graph: ModelGraph
+    private let registry: ComponentRegistry
+
+    /// Below this a move is the solver's rounding: a nanometre, a nanoradian.
+    private static let negligible = 1e-9
+
+    public static func read(_ group: ComponentID, in graph: ModelGraph, registry: ComponentRegistry) throws -> CADAssembly {
+        guard let node = graph.components[group], node.kind == ShapeKinds.group.kind else { throw CADAssemblyError.notAnAssembly(group) }
+        let spec = try spec(of: node)
+        var parts: [Part] = []
+        for id in graph.components.values.filter({ $0.parent == group && $0.kind == CADPart.kind }).map(\.id).sorted() {
+            parts.append(try part(id, in: graph, registry: registry))
+        }
+        if let ground = spec.ground {
+            guard let at = parts.firstIndex(where: { $0.id.raw == ground }) else {
+                throw CADAssemblyError.unknownGround(ground, parts: parts.map(\.id))
+            }
+            parts.insert(parts.remove(at: at), at: 0)
+        }
+        return CADAssembly(group: group, spec: spec, parts: parts, graph: graph, registry: registry)
+    }
+
+    /// Sorted keys, so the same mates are always the same text.
+    public static func text(of spec: CADAssemblySpec) throws -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return String(decoding: try encoder.encode(spec), as: UTF8.self)
+    }
+
+    private static func spec(of node: Component) throws -> CADAssemblySpec {
+        guard case .text(let text)? = node.values["assembly"], !text.isEmpty else { return CADAssemblySpec() }
+        do {
+            return try JSONDecoder().decode(CADAssemblySpec.self, from: Data(text.utf8))
+        } catch {
+            throw CADAssemblyError.unreadable(node.id, "\(error)")
+        }
+    }
+
+    private static func part(_ id: ComponentID, in graph: ModelGraph, registry: ComponentRegistry) throws -> Part {
+        func number(_ key: ParamKey) throws -> Double {
+            guard case .number(let value)? = graph.value(of: id, key: key, registry: registry) else { throw CADPartError.parameterDoesNotEvaluate(id) }
+            return value
+        }
+        guard try number("scale") == 1 else { throw CADAssemblyError.scaled(id) }
+        guard let key = ShapeKinds.cadPartKey(of: id, in: graph, registry: registry) else { throw CADPartError.parameterDoesNotEvaluate(id) }
+        let position = SIMD3(try number("x"), try number("y"), try number("z"))
+        let rotation = SIMD3(try number("rx"), try number("ry"), try number("rz"))
+        return Part(id: id, name: graph.components[id]?.name ?? id.raw, key: key, pose: CADPose(position: position, rotation: rotation))
+    }
+
+    // MARK: Solving
+
+    /// Builds every part, then has FreeCAD's solver place them so that every mate holds. The ground part stays where it is.
+    public func solve(builder: CADPartBuilder) async throws -> CADAssemblySolution {
+        var placed: [CADAssemblyPart] = []
+        for part in parts {
+            let built = try await builder.build(part.id, in: graph, registry: registry)
+            placed.append(CADAssemblyPart(name: part.id.raw, step: built.step, pose: part.pose))
+        }
+        return try await builder.engine.assemble(placed, mates: spec.mates)
+    }
+
+    /// The command that puts the parts where the solver left them: one `set` for each number that changed, so one undo.
+    /// A number a formula drives cannot be set; that is an error that says how to free it.
+    public func commands(for solution: CADAssemblySolution) throws -> Command {
+        var commands: [Command] = []
+        for part in parts {
+            guard let solved = solution.poses[part.id.raw] else { continue }
+            for (key, value) in Self.changes(from: part.pose, to: solved) {
+                if let formula = graph.components[part.id]?.formulas[key] {
+                    throw CADAssemblyError.drivenByFormula(part: part.id, key: key, formula: formula.text)
+                }
+                commands.append(.set(part.id, key, .number(value)))
+            }
+        }
+        return .batch(commands)
+    }
+
+    /// The numbers of a part's frame that differ between two poses. A turn that is the same turn written with other angles
+    /// (4 radians and 4 − 2π) is no change.
+    private static func changes(from now: CADPose, to next: CADPose) -> [(ParamKey, Double)] {
+        var changes: [(ParamKey, Double)] = []
+        for (index, key) in ["x", "y", "z"].enumerated() where abs(next.position[index] - now.position[index]) > negligible {
+            changes.append((ParamKey(key), next.position[index]))
+        }
+        guard !sameTurn(now.rotation, next.rotation) else { return changes }
+        for (index, key) in ["rx", "ry", "rz"].enumerated() where abs(next.rotation[index] - now.rotation[index]) > negligible {
+            changes.append((ParamKey(key), next.rotation[index]))
+        }
+        return changes
+    }
+
+    private static func sameTurn(_ a: SIMD3<Double>, _ b: SIMD3<Double>) -> Bool {
+        let first = ShapeFrame.rotation(rx: a.x, ry: a.y, rz: a.z)
+        let second = ShapeFrame.rotation(rx: b.x, ry: b.y, rz: b.z)
+        return (0..<3).allSatisfy { simd_length(first[$0] - second[$0]) < negligible }
+    }
+
+    // MARK: Reading the result
+
+    /// The bill of materials: one line for each kind of part, in the order the parts come, with the exact volume of one.
+    /// Building a part again costs nothing when the engine has built it already.
+    public func bom(builder: CADPartBuilder) async throws -> [CADBillLine] {
+        var lines: [CADBillLine] = []
+        var lineOf: [String: Int] = [:]
+        for part in parts {
+            if let line = lineOf[part.key] {
+                lines[line].count += 1
+                lines[line].ids.append(part.id)
+                continue
+            }
+            let built = try await builder.build(part.id, in: graph, registry: registry)
+            lineOf[part.key] = lines.count
+            lines.append(CADBillLine(name: part.name, count: 1, ids: [part.id], volume: built.volume))
+        }
+        return lines
+    }
+
+    /// How far each part moves in an exploded view: away from the middle of the assembly along `axis`, by `factor` times its
+    /// own distance from the middle along it. Metres in the group's frame; the model itself stays assembled.
+    public func exploded(_ solution: CADAssemblySolution, along axis: Axis, factor: Double) -> [ComponentID: SIMD3<Double>] {
+        var whole = AABB.empty
+        for box in solution.bounds.values { whole = whole.union(box) }
+        let direction = axis.direction
+        var offsets: [ComponentID: SIMD3<Double>] = [:]
+        for part in parts {
+            guard let box = solution.bounds[part.id.raw] else { continue }
+            offsets[part.id] = factor * simd_dot(box.center - whole.center, direction) * direction
+        }
+        return offsets
+    }
+}

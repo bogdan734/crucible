@@ -1,0 +1,187 @@
+import CrucibleCore
+import CrucibleFlow
+import CrucibleGeometry
+import Foundation
+import Testing
+import simd
+
+@testable import CrucibleCAD
+
+private let engineIsThere = CADEngine.isAvailable()
+
+/// A block 40 x 20 x 10 mm with a 6.4 mm hole at (20, 10), and a pin 6 mm across that fits it.
+private enum Stock {
+    static let block = CADPartRecipe(features: [
+        .box("body", size: [40, 20, 10]), .cylinder("bore", radius: 3.2, height: 10, at: [20, 10, 0]), .cut("block", base: "body", tool: "bore"),
+    ])
+    static let pin = CADPartRecipe(features: [.cylinder("pin", radius: 3, height: 30)])
+
+    /// The pin stands in the hole, its foot level with the block's.
+    static let mates = [
+        CADMate(.concentric, .init(part: "block", axis: "z"), .init(part: "pin", axis: "z")),
+        CADMate(.coincident, .init(part: "block", face: "bottom"), .init(part: "pin", face: "bottom"), flush: true),
+    ]
+
+    static let standing: [ParamKey: ParamValue] = ["x": .number(0.1)]
+    /// Lying somewhere off to one side, tilted.
+    static let tilted: [ParamKey: ParamValue] = [
+        "x": .number(0.007), "y": .number(0.008), "z": .number(0.009), "rx": .number(0.3), "ry": .number(0.2), "rz": .number(0.5),
+    ]
+}
+
+/// The tunnel with an assembly in it: a block at x = 100 mm and pins that are not in it yet.
+@MainActor private struct Bench {
+    let store = ProjectStore(registry: FlowKinds.registry)
+    let builder = CADPartBuilder()
+
+    func setUp(
+        ground: String = "block", block: [ParamKey: ParamValue] = Stock.standing, pin: [ParamKey: ParamValue] = Stock.tilted,
+        morePins: [ComponentID] = []
+    ) throws {
+        try store.apply(.add(Component(id: "tunnel", kind: "wind_tunnel", name: "Tunnel")), origin: .cli)
+        let spec = try CADAssembly.text(of: CADAssemblySpec(ground: ground, mates: Stock.mates))
+        try store.apply(.add(Component(id: "asm", kind: "group", name: "Assembly", parent: "tunnel", values: ["assembly": .text(spec)])), origin: .cli)
+        try store.apply(try CADPart.new("block", name: "Block", parent: "asm", parameters: [], recipe: Stock.block, values: block), origin: .cli)
+        for id in ["pin"] + morePins {
+            try store.apply(try CADPart.new(id, name: "Pin", parent: "asm", parameters: [], recipe: Stock.pin, values: pin), origin: .cli)
+        }
+    }
+
+    func read() throws -> CADAssembly { try CADAssembly.read("asm", in: store.graph, registry: store.registry) }
+
+    func number(_ key: ParamKey, of id: ComponentID) throws -> Double {
+        guard case .number(let value)? = store.graph.value(of: id, key: key, registry: store.registry) else { throw Missing() }
+        return value
+    }
+
+    struct Missing: Error {}
+}
+
+private func message(_ work: () throws -> Void) -> String? {
+    do {
+        try work()
+        return nil
+    } catch {
+        return "\(error)"
+    }
+}
+
+/// An assembly read from the model, and what is done with its numbers; none of it needs FreeCAD.
+@Suite @MainActor struct CADAssemblyModelTests {
+    @Test func theMatesTravelWithTheProject() throws {
+        let bench = Bench()
+        try bench.setUp()
+        let reopened = try JSONDecoder().decode(ModelGraph.self, from: JSONEncoder().encode(bench.store.graph))
+        let assembly = try CADAssembly.read("asm", in: reopened, registry: bench.store.registry)
+        #expect(assembly.spec == CADAssemblySpec(ground: "block", mates: Stock.mates))
+        #expect(assembly.parts.map(\.id) == ["block", "pin"])
+    }
+
+    @Test func theGroundPartComesFirst() throws {
+        let bench = Bench()
+        try bench.setUp(ground: "pin")
+        #expect(try bench.read().parts.map(\.id) == ["pin", "block"])
+    }
+
+    @Test func whatCannotBeSolvedIsNamedWhenItIsRead() throws {
+        let ghost = Bench()
+        try ghost.setUp(ground: "ghost")
+        #expect(message { _ = try ghost.read() } == "ghost is not a part of the assembly (the parts are block, pin)")
+
+        let scaled = Bench()
+        try scaled.setUp(pin: Stock.tilted.merging(["scale": .number(2)]) { $1 })
+        #expect(message { _ = try scaled.read() } == "pin is scaled, and a mate solves parts at their own size; set its scale back to 1")
+
+        let broken = Bench()
+        try broken.setUp()
+        try broken.store.apply(.set("asm", "assembly", .text("{\"mates\": 3}")), origin: .cli)
+        #expect(message { _ = try broken.read() }?.hasPrefix("the assembly of asm cannot be read: ") == true)
+    }
+
+    @Test func onlyWhatMovedIsSet() throws {
+        let bench = Bench()
+        try bench.setUp(block: Stock.standing.merging(["rz": .number(4)]) { $1 })
+        // The block is where it was, though the solver names its turn the other way round; the pin has dropped into the hole.
+        let solution = CADAssemblySolution(
+            poses: [
+                "block": CADPose(position: [0.1, 0, 0], rotation: [0, 0, 4 - 2 * .pi]),
+                "pin": CADPose(position: [0.12, 0.01, 0], rotation: [0, 0, 0.5]),
+            ], bounds: [:], interferences: [])
+        let expected: [Command] = [
+            .set("pin", "x", .number(0.12)), .set("pin", "y", .number(0.01)), .set("pin", "z", .number(0)),
+            .set("pin", "rx", .number(0)), .set("pin", "ry", .number(0)),
+        ]
+        #expect(try bench.read().commands(for: solution) == Command.batch(expected))
+    }
+
+    @Test func aFormulaOnAPositionIsNamed() throws {
+        let bench = Bench()
+        try bench.setUp()
+        try bench.store.apply(.setFormula("pin", "x", Formula("y")), origin: .cli)
+        let solution = CADAssemblySolution(poses: ["pin": CADPose(position: [0.12, 0.01, 0], rotation: [0.3, 0.2, 0.5])], bounds: [:], interferences: [])
+        let said = try #require(message { _ = try bench.read().commands(for: solution) })
+        #expect(
+            said == "x of pin is a formula (y), and solving moves a part by changing its x, y, z, rx, ry and rz; "
+                + "free it first with {\"op\": \"set\", \"part\": \"pin\", \"formulas\": {\"x\": \"\"}}", "\(said)")
+    }
+
+    @Test func explodedViewMovesAlongTheAxis() throws {
+        let bench = Bench()
+        try bench.setUp(morePins: ["pin2"])
+        func box(_ low: Double, _ high: Double) -> AABB { AABB(min: [low, 0, 0], max: [high, 0.02, 0.01]) }
+        // Centres at x = 20, 40 and 120 mm in a box 0 to 140 mm: the middle of the assembly is at 70.
+        let solution = CADAssemblySolution(
+            poses: [:], bounds: ["block": box(0, 0.04), "pin2": box(0.02, 0.06), "pin": box(0.10, 0.14)], interferences: [])
+        let assembly = try bench.read()
+        let half = assembly.exploded(solution, along: .x, factor: 0.5)
+        let wanted: [ComponentID: SIMD3<Double>] = ["block": [-0.025, 0, 0], "pin2": [-0.015, 0, 0], "pin": [0.025, 0, 0]]
+        #expect(Set(half.keys) == Set(wanted.keys))
+        for (id, offset) in wanted { #expect(simd_length(half[id]! - offset) < 1e-12, "\(id.raw): \(half[id]!)") }
+        #expect(assembly.exploded(solution, along: .x, factor: 0).values.allSatisfy { $0 == .zero }, "factor 0 is the assembled view")
+        #expect(assembly.exploded(solution, along: .z, factor: 2).values.allSatisfy { $0 == .zero }, "nothing lies apart along z")
+    }
+
+    @Test func theBillOpensAsACSVFile() {
+        let lines = [
+            CADBillLine(name: "Block", count: 1, ids: ["block"], volume: 7.6783e-6),
+            CADBillLine(name: "Pin, 6 mm \"long\"", count: 2, ids: ["pin", "pin2"], volume: 8.482e-7),
+        ]
+        // A field with a comma or a quote is wrapped in quotes, and its own quotes are doubled.
+        let expected = ["name,count,volume_cm3,parts", "Block,1,7.678,block", "\"Pin, 6 mm \"\"long\"\"\",2,0.848,pin pin2"].joined(separator: "\n")
+        #expect(CADBillLine.csv(lines) == expected)
+    }
+}
+
+/// The solver and the bill, which build the parts; the suite waits for `vendor/FreeCAD.app`.
+@Suite(.serialized, .enabled(if: engineIsThere, "vendor/FreeCAD.app is not installed")) @MainActor struct CADAssemblySolveTests {
+    @Test func solvingMovesThePartsWithOneUndo() async throws {
+        let bench = Bench()
+        try bench.setUp()
+        let before = bench.store.graph
+        let assembly = try bench.read()
+        let solution = try await assembly.solve(builder: bench.builder)
+        try bench.store.apply(try assembly.commands(for: solution), origin: .user)
+
+        // The hole is at (20, 10) of the block, which stands at x = 100 mm; the pin's axis runs through its own origin.
+        let place = SIMD3(try bench.number("x", of: "pin"), try bench.number("y", of: "pin"), try bench.number("z", of: "pin"))
+        #expect(simd_length(place - [0.12, 0.01, 0]) < 1e-6, "\(place)")
+        let turn = ShapeFrame.rotation(rx: try bench.number("rx", of: "pin"), ry: try bench.number("ry", of: "pin"), rz: try bench.number("rz", of: "pin"))
+        #expect(simd_length(turn * SIMD3(0, 0, 1) - [0, 0, 1]) < 1e-6, "the pin stands straight")
+        #expect(try bench.number("x", of: "block") == 0.1, "the ground part stays")
+
+        bench.store.undo()
+        #expect(bench.store.graph == before, "one undo puts every part back")
+        await bench.builder.stop()
+    }
+
+    @Test func bomCountsParts() async throws {
+        let bench = Bench()
+        try bench.setUp(morePins: ["pin2"])
+        let lines = try await bench.read().bom(builder: bench.builder)
+        #expect(lines.map(\.name) == ["Block", "Pin"] && lines.map(\.count) == [1, 2], "\(lines)")
+        #expect(lines.map(\.ids) == [["block"], ["pin", "pin2"]])
+        #expect(abs(lines[0].volume - (40 * 20 * 10 - Double.pi * 3.2 * 3.2 * 10) / 1e9) < 1e-12)
+        #expect(abs(lines[1].volume - Double.pi * 3 * 3 * 30 / 1e9) < 1e-12)
+        await bench.builder.stop()
+    }
+}

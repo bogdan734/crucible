@@ -25,6 +25,17 @@ private let engineIsThere = CADEngine.isAvailable()
         await engine.stop()
     }
 
+    @Test func theBridgeLeavesNoBytecodeInItsBundle() async throws {
+        // A signed app bundle must not grow files, and Python writes its bytecode next to the script it imports.
+        let script = try #require(CADEngine.bridge)
+        let cache = script.deletingLastPathComponent().appendingPathComponent("__pycache__")
+        try? FileManager.default.removeItem(at: cache)
+        let engine = CADEngine()
+        _ = try await engine.run(plate)
+        #expect(!FileManager.default.fileExists(atPath: cache.path))
+        await engine.stop()
+    }
+
     @Test func aBadFeatureNamesItself() async throws {
         let engine = CADEngine()
         let broken = CADRecipe(features: [

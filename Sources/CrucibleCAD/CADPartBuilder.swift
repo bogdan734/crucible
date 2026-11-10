@@ -5,7 +5,7 @@ import Foundation
 /// Turns CAD parts into meshes the wind tunnel can voxelize. The mesh of a part is filed in `MeshStore` under the key of
 /// its recipe and numbers (`ShapeKinds.cadPartKey`), so the shape compiler finds it without asking the model for a hash.
 public final class CADPartBuilder: Sendable {
-    private let engine: CADEngine
+    let engine: CADEngine
 
     public init(engine: CADEngine = CADEngine()) { self.engine = engine }
 

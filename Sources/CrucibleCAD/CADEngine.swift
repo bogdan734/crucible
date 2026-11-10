@@ -45,6 +45,9 @@ public actor CADEngine {
     public static let defaultApp = URL(fileURLWithPath: NSHomeDirectory())
         .appendingPathComponent("Desktop/crucible/vendor/FreeCAD.app")
 
+    /// The script FreeCAD runs: a resource of this module.
+    static let bridge = Bundle.module.url(forResource: "cad_bridge", withExtension: "py")
+
     private let app: URL
     private let work: URL
     private var process: Process?
@@ -133,9 +136,12 @@ public actor CADEngine {
         let bin = app.appendingPathComponent("Contents/Resources/bin/freecadcmd")
         guard FileManager.default.isExecutableFile(atPath: bin.path) else { throw CADError.engineMissing(app.path) }
         try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
-        guard let script = Bundle.module.url(forResource: "cad_bridge", withExtension: "py") else {
-            throw CADError.failed("cad_bridge.py is not in the bundle")
-        }
+        guard let bridge = Self.bridge else { throw CADError.failed("cad_bridge.py is not in the bundle") }
+        // FreeCAD imports the script, and its Python (which ignores the environment) writes bytecode next to what it imports.
+        // The app bundle is signed and must not grow files, so the copy in the work folder is what runs; engines that start
+        // together write the same bytes, and the write is atomic.
+        let script = work.appendingPathComponent("cad_bridge.py")
+        try Data(contentsOf: bridge).write(to: script, options: .atomic)
         let child = Process()
         child.executableURL = bin
         child.arguments = [script.path]

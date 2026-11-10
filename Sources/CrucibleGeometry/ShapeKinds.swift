@@ -4,7 +4,16 @@ import Foundation
 /// Kinds of shape nodes. A node is an ordinary component; the shape nodes under it add to it, cut it or intersect it,
 /// each by its own `mode` and `blend`, so the order of children does not matter.
 public enum ShapeKinds {
-    public static let group = kind("group", ru: "Группа", uk: "Група", en: "Group")
+    /// A group is also an assembly when it holds CAD parts: `assembly` is the text the CrucibleCAD module reads, naming the
+    /// part that stays put and the mates between the others.
+    public static let group = kind(
+        "group", ru: "Группа", uk: "Група", en: "Group",
+        [
+            ParameterSpec(
+                key: "assembly", domain: .text, defaultValue: .text(""),
+                names: [.ru: ["сопряжения", "сборка"], .uk: ["спряження", "збірка"], .en: ["mates", "assembly"]],
+                doc: [.ru: "Какая деталь неподвижна и как остальные сопряжены с ней и друг с другом."], group: "CAD", level: .expert)
+        ])
 
     public static let sphere = kind(
         "sphere", ru: "Сфера", uk: "Сфера", en: "Sphere",
