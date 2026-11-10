@@ -11,7 +11,7 @@ public enum CADFeatureReader {
 
     private static let members = [
         "kind", "id", "size", "radius", "diameter", "height", "at", "base", "tool", "sketch", "distance", "angle", "axis", "edges",
-        "count", "step",
+        "count", "step", "faces",
     ]
     private static let sketchShapes = ["rect", "circle", "diameter", "polygon"]
     private static let required: [CADFeature.Kind: [String]] = [
@@ -19,6 +19,7 @@ public enum CADFeatureReader {
         .pad: ["sketch", "distance"], .pocket: ["sketch", "distance", "base"], .revolve: ["sketch", "angle", "axis"],
         .fillet: ["base", "radius"], .chamfer: ["base", "distance"],
         .linearArray: ["base", "count", "step"], .circularArray: ["base", "count", "axis"],
+        .shell: ["base", "distance", "faces"],
     ]
 
     /// The feature `object` says; `path` names it in a failure.
@@ -54,6 +55,13 @@ public enum CADFeatureReader {
         if let step = object["step"], (step as? [Any])?.count != 3 { throw Failure(description: "\(path).step must be three lengths [dx, dy, dz]") }
         if kind == .circularArray, let axis = object["axis"] as? String, !["x", "y", "z"].contains(axis) {
             throw Failure(description: "\(path).axis must be x, y or z for a circular_array")
+        }
+        if let faces = object["faces"] {
+            guard let names = faces as? [Any] else { throw Failure(description: "\(path).faces must be a list of the faces to leave open, like [\"top\"]") }
+            guard !names.isEmpty else { throw Failure(description: "\(path).faces must name at least one face to leave open") }
+            if let wrong = names.enumerated().first(where: { !CADMate.facings.contains($0.element as? String ?? "") }) {
+                throw Failure(description: "\(path).faces[\(wrong.offset)]: \(wrong.element) is no face; the faces are \(CADMate.facings.joined(separator: ", "))")
+            }
         }
 
         var drawn: CADSketch?

@@ -114,6 +114,13 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(ring.numbers.map(\.text) == ["6", "360", "0", "0", "0"] && arc.numbers.map(\.text) == ["3", "180", "1", "2", "3"])
     }
 
+    @Test func aShellShowsItsWallAndTheFacesLeftOpen() throws {
+        let bench = try Bench(features: Bench.block + [.shell("cup", base: "block", distance: "wall", faces: ["top", "front"])])
+        let cup = try #require(bench.tree.rows(of: "block").first { $0.id == "cup" })
+        #expect(cup.title == "Оболочка" && cup.summary == "«block», стенка wall мм, открыто: верх, перед" && cup.uses == ["block"])
+        #expect(cup.numbers.map(\.field) == [.distance] && cup.numbers.map(\.label) == ["толщина стенки"] && cup.numbers.map(\.text) == ["wall"])
+    }
+
     @Test func aPartThatIsNotOneHasNoRows() throws {
         #expect(try Bench().tree.rows(of: "tunnel").isEmpty && Bench().tree.rows(of: "nowhere").isEmpty)
     }
@@ -376,6 +383,13 @@ private let engineIsThere = CADEngine.isAvailable()
     @Test func bevelingTakesAMillimetreOffEveryEdge() async throws {
         let bench = try Bench(features: Self.plain)
         #expect(abs(volume(await bench.tree.add(.chamfer, to: "block")) - (8000 - 140 + 8 * 2.0 / 3) / 1e9) < 1e-12)
+        await bench.builder.stop()
+    }
+
+    /// The block hollowed from the top by a wall of a tenth of its thinnest side: 38 × 18 × 9 mm taken out of 40 × 20 × 10.
+    @Test func shellingHollowsTheBlockFromTheTop() async throws {
+        let bench = try Bench(features: Self.plain)
+        #expect(abs(volume(await bench.tree.add(.shell, to: "block")) - (8000 - 38 * 18 * 9) / 1e9) < 1e-12)
         await bench.builder.stop()
     }
 

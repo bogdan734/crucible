@@ -25,6 +25,9 @@ public struct CADFeature: Codable, Equatable, Sendable {
         /// given): over `angle` degrees, the first at the start and the last at the end; a full circle (the default) is spaced
         /// round, the last one short of the first.
         case circularArray = "circular_array"
+        /// Hollows `base` to a wall of `distance` mm that grows inward, so that the outside keeps its size. The `faces` named are
+        /// left open: for each, every flat face that looks that way at the outermost level.
+        case shell
     }
 
     public var kind: Kind
@@ -47,12 +50,14 @@ public struct CADFeature: Codable, Equatable, Sendable {
     public var count: CADValue?
     /// The move from one copy of a linear array to the next, in mm.
     public var step: [CADValue]?
+    /// The faces a shell leaves open, named as the faces of a mate are: `top`, `bottom`, `left`, `right`, `front`, `back`.
+    public var faces: [String]?
 
     public init(
         kind: Kind, id: String, size: [CADValue]? = nil, radius: CADValue? = nil, height: CADValue? = nil,
         at: [CADValue]? = nil, base: String? = nil, tool: String? = nil, sketch: CADSketch? = nil,
         distance: CADValue? = nil, angle: CADValue? = nil, axis: String? = nil, edges: String? = nil, file: String? = nil,
-        count: CADValue? = nil, step: [CADValue]? = nil
+        count: CADValue? = nil, step: [CADValue]? = nil, faces: [String]? = nil
     ) {
         self.kind = kind
         self.id = id
@@ -70,6 +75,7 @@ public struct CADFeature: Codable, Equatable, Sendable {
         self.file = file
         self.count = count
         self.step = step
+        self.faces = faces
     }
 
     public static func box(_ id: String, size: [CADValue], at: [CADValue] = [0, 0, 0]) -> CADFeature {
@@ -106,6 +112,10 @@ public struct CADFeature: Codable, Equatable, Sendable {
 
     public static func linearArray(_ id: String, base: String, count: CADValue, step: [CADValue]) -> CADFeature {
         CADFeature(kind: .linearArray, id: id, base: base, count: count, step: step)
+    }
+
+    public static func shell(_ id: String, base: String, distance: CADValue, faces: [String]) -> CADFeature {
+        CADFeature(kind: .shell, id: id, base: base, distance: distance, faces: faces)
     }
 
     public static func circularArray(

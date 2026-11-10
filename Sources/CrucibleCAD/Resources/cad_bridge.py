@@ -162,6 +162,57 @@ def array_of(feature, source):
     return copies[0].multiFuse(copies[1:]).removeSplitter() if count > 1 else source
 
 
+def open_faces(shape, names):
+    """The flat faces a shell leaves open: for each name, every face that looks that way at the outermost level."""
+    opened = {}  # by face number, so that two names for one direction (top and +z) open a face once
+    for name in names:
+        if name not in FACINGS:
+            raise ValueError("unknown face %r" % name)
+        direction = FreeCAD.Vector(*FACINGS[name])
+        faces = flat_faces(shape, direction)
+        if not faces:
+            raise Refused("the solid has no flat face looking %s" % name)
+        outermost = max(face.CenterOfMass.dot(direction) for _, face, _ in faces)
+        opened.update({index: face for index, face, _ in faces if abs(face.CenterOfMass.dot(direction) - outermost) < 1e-6})
+    return list(opened.values())
+
+
+def widest_wall(shape, names):
+    """The wall at which no cavity is left: half of each side of the box round the solid, the whole of a side that is open at one
+    end, nothing of a side that is open at both. Past it FreeCAD may answer with a solid that is wrong and yet valid."""
+    box = shape.BoundBox
+    ends = {}
+    for name in names:
+        direction = FACINGS[name]
+        axis = max(range(3), key=lambda index: abs(direction[index]))
+        ends.setdefault(axis, set()).add(direction[axis] > 0)
+    limit = math.inf
+    for axis, extent in enumerate((box.XLength, box.YLength, box.ZLength)):
+        open_ends = len(ends.get(axis, ()))
+        if open_ends < 2:
+            limit = min(limit, extent if open_ends == 1 else extent / 2)
+    return limit
+
+
+def shell_of(feature, base):
+    """`base` hollowed to a wall that grows inward, with the faces named left open."""
+    wall = feature["distance"]
+    if wall <= 0:
+        raise ValueError("the wall must be thicker than nothing, not %.4g mm" % wall)
+    opened = open_faces(base, feature["faces"])
+    limit = widest_wall(base, feature["faces"])
+    if wall >= limit:
+        raise ValueError("a wall of %.4g mm does not fit in the solid, which has room for less than %.4g mm; use a thinner wall" % (wall, limit))
+    try:
+        shell = base.makeThickness(opened, -wall, 1e-3)
+    except Exception as error:
+        raise ValueError("a wall of %.4g mm cannot be made in the solid (%s); use a thinner wall" % (wall, str(error) or "no reason given"))
+    # A wall that is too thick for a part of the solid comes back as the solid it started from, or as nonsense.
+    if not shell.isValid() or not 0 < shell.Volume < base.Volume * (1 - 1e-9):
+        raise ValueError("a wall of %.4g mm does not fit in the solid; use a thinner wall" % wall)
+    return shell
+
+
 def solid_of(feature, shapes, sketches, imports):
     kind = feature["kind"]
     if kind == "import":
@@ -192,6 +243,8 @@ def solid_of(feature, shapes, sketches, imports):
         return Part.makeCylinder(feature["radius"], feature["height"], vec(feature.get("at")))
     if kind in ("linear_array", "circular_array"):
         return array_of(feature, shapes[feature["base"]])
+    if kind == "shell":
+        return shell_of(feature, shapes[feature["base"]])
     base, tool = shapes[feature["base"]], shapes[feature["tool"]]
     if kind == "cut":
         return base.cut(tool)

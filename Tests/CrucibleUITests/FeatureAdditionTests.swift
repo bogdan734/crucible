@@ -69,6 +69,12 @@ import Testing
         #expect(FeatureAddition.fillet.features(for: block, in: thin) == [.fillet("fillet1", base: "block", radius: 0.4)])
     }
 
+    @Test func aShellHasAWallOfATenthOfTheThinnestSideAndTheTopOpen() {
+        #expect(features(.shell) == [.shell("shell1", base: "block", distance: 1, faces: ["top"])])
+        let thick = AABB(min: [0, 0, 0], max: [0.4, 0.4, 0.4])
+        #expect(FeatureAddition.shell.features(for: block, in: thick) == [.shell("shell1", base: "block", distance: 2, faces: ["top"])], "at most 2 mm")
+    }
+
     @Test func smallPartsGetSmallFeaturesAndNamesAreNeverTaken() {
         let small = AABB(min: [0, 0, 0], max: [0.006, 0.004, 0.002])
         #expect(FeatureAddition.box.features(for: block, in: small).first == .box("box1", size: [3, 3, 3], at: [1.5, 0.5, 2]))

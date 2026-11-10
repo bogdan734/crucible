@@ -80,6 +80,7 @@ struct FeatureTreeView: View {
                 Divider()
                 item(.fillet)
                 item(.chamfer)
+                item(.shell)
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
@@ -174,6 +175,7 @@ extension FeatureAddition {
         case .holeCircle: "circle.dotted"
         case .fillet: "rectangle.roundedtop"
         case .chamfer: "square.split.diagonal"
+        case .shell: "cube.transparent"
         }
     }
 }
@@ -194,6 +196,7 @@ extension CADFeature.Kind {
         case .import: "square.and.arrow.down"
         case .linearArray: "rectangle.split.3x1"
         case .circularArray: "circle.dotted"
+        case .shell: "cube.transparent"
         }
     }
 }

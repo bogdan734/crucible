@@ -79,6 +79,21 @@ import Testing
         #expect(try problem(#"{"kind": "circular_array", "id": "r", "base": "h", "count": 3, "axis": "q"}"#) == "f.axis must be x, y or z for a circular_array")
     }
 
+    @Test func aShellIsReadWithItsWallAndTheFacesItLeavesOpen() throws {
+        let cup = try read(#"{"kind": "shell", "id": "cup", "base": "can", "distance": "wall", "faces": ["top"]}"#)
+        #expect(cup == .shell("cup", base: "can", distance: "wall", faces: ["top"]))
+    }
+
+    @Test func aShellThatLacksSomethingOrNamesNoFaceIsNamed() throws {
+        #expect(try problem(#"{"kind": "shell", "id": "s", "distance": 2, "faces": ["top"]}"#) == "f.base is required for a shell")
+        #expect(try problem(#"{"kind": "shell", "id": "s", "base": "b", "faces": ["top"]}"#) == "f.distance is required for a shell")
+        #expect(try problem(#"{"kind": "shell", "id": "s", "base": "b", "distance": 2}"#) == "f.faces is required for a shell")
+        #expect(try problem(#"{"kind": "shell", "id": "s", "base": "b", "distance": 2, "faces": []}"#) == "f.faces must name at least one face to leave open")
+        let wrong = try problem(#"{"kind": "shell", "id": "s", "base": "b", "distance": 2, "faces": ["roof"]}"#)
+        #expect(wrong?.hasPrefix("f.faces[0]: roof is no face; the faces are top, bottom, left, right, front, back") == true, "\(wrong ?? "read")")
+        #expect(try problem(#"{"kind": "shell", "id": "s", "base": "b", "distance": 2, "faces": "top"}"#)?.hasPrefix("f.faces must be a list") == true)
+    }
+
     @Test func anImportIsMadeByTheImportToolAndNeverWrittenByHand() throws {
         // The step holds the hash of a file in the project, which only the import knows; writing one would be inventing it.
         #expect(

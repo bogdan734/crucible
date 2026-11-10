@@ -124,6 +124,22 @@ private let engineIsThere = CADEngine.isAvailable()
         await builder.stop()
     }
 
+    @Test func aShellMakesACupAndAWallThatDoesNotFitIsNamed() async throws {
+        let can: JSONValue = ["kind": "cylinder", "id": "can", "diameter": 60, "height": 80]
+        let cup: [JSONValue] = [can, ["kind": "shell", "id": "cup", "base": "can", "distance": 3, "faces": ["top"]]]
+        let outcome = await call("cad_build", ["parts": [Self.plate("cup", features: cup)]])
+        let row = try #require(solid(outcome), "\(outcome.result)")
+        #expect(close(row["volume"]?.number, Double.pi * (30 * 30 * 80 - 27 * 27 * 77) * 1e-9), "\(row)")
+        #expect(row["valid"] == true && row["diagnosis"] == nil, "\(row)")
+        let before = store.graph
+        let thick: [JSONValue] = [can, ["kind": "shell", "id": "cup", "base": "can", "distance": 40, "faces": ["top"]]]
+        let refused = await call("cad_build", ["parts": [Self.plate("thick", features: thick)]])
+        let why = try #require(refused.result["error"]?.string, "\(refused.result)")
+        #expect(why.hasPrefix("parts[0].features[1] (cup): ") && why.contains("thinner wall"), "\(why)")
+        #expect(store.graph == before)
+        await builder.stop()
+    }
+
     @Test func aBrokenFeatureIsNamedAndNothingIsKept() async throws {
         let before = store.graph
         // Two radii for one circle: only FreeCAD finds out that the sketch cannot be solved.

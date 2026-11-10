@@ -36,6 +36,10 @@ extension ToolBox {
                 (the default) is spaced round, a smaller angle runs from the first copy to the last. An array repeats a \
                 tool: make one hole as a cylinder, repeat it, cut the array from the part. A bolt circle is a hole at the \
                 circle's radius from the axis, repeated by circular_array.
+                - shell {base, distance, faces: ['top', …]}: hollows base to a wall of distance that grows inward, so the \
+                outside keeps its size; the faces named (top, bottom, left, right, front, back) are left open, each one every \
+                flat face that looks that way at the outermost level. A cup is a cylinder shelled with the top open; a wall \
+                too thick for the part is an error.
                 sketch: {plane?: xy|xz|yz, offset?, and one of rect: [w, h] with at: [x, y] for its corner, circle: radius \
                 or diameter: d with at: [x, y] for its centre, polygon: [[x, y], …] a closed outline}; points are mm in \
                 the plane of the sketch. A sketch can also be written out as {plane, elements, constraints}.

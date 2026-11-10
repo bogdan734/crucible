@@ -5,7 +5,7 @@ import Foundation
 /// A step the window adds with one click. The numbers fit the part as it stands, on its top and at its middle, and the person
 /// changes them in the tree afterwards.
 public enum FeatureAddition: Hashable, Sendable {
-    case box, cylinder, extrude, cut, hole, holeRow, holeCircle, fillet, chamfer
+    case box, cylinder, extrude, cut, hole, holeRow, holeCircle, fillet, chamfer, shell
 
     var title: String {
         switch self {
@@ -18,6 +18,7 @@ public enum FeatureAddition: Hashable, Sendable {
         case .holeCircle: "Отверстия по кругу"
         case .fillet: "Скруглить"
         case .chamfer: "Фаска"
+        case .shell: "Оболочка"
         }
     }
 
@@ -89,6 +90,10 @@ public enum FeatureAddition: Hashable, Sendable {
             return [.fillet(fresh("fillet"), base: result, radius: mm(edge))]
         case .chamfer:
             return [CADFeature(kind: .chamfer, id: fresh("chamfer"), base: result, distance: mm(edge), edges: "all")]
+        case .shell:
+            // A wall of a tenth of the thinnest side, at most 2 mm, with the top open.
+            let wall = Swift.min(2, Swift.min(size.x, size.y, size.z) / 10)
+            return [.shell(fresh("shell"), base: result, distance: mm(wall), faces: ["top"])]
         }
     }
 }

@@ -249,6 +249,7 @@ public final class FeatureTreeModel {
             add(.count, "число копий", feature.count)
             add(.angle, "угол", feature.angle)
             addPosition(of: feature, label: "ось через", to: add)
+        case .shell: add(.distance, "толщина стенки", feature.distance)
         case .cut, .union, .common, .import: break
         }
         if let sketch = feature.sketch {
@@ -296,6 +297,7 @@ public final class FeatureTreeModel {
         case .import: "Импорт STEP"
         case .linearArray: "Линейный массив"
         case .circularArray: "Круговой массив"
+        case .shell: "Оболочка"
         }
     }
 
@@ -321,7 +323,13 @@ public final class FeatureTreeModel {
         case .circularArray:
             let sweep = feature.angle.flatMap { $0 == .number(360) ? nil : ", \(text(of: $0))°" } ?? ""
             return "«\(base)» × \(shown(feature.count)) вокруг \(feature.axis ?? "z")\(sweep)"
+        case .shell: return "«\(base)», стенка \(shown(feature.distance)) мм, открыто: \(facings(feature.faces))"
         }
+    }
+
+    private static func facings(_ named: [String]?) -> String {
+        let words = ["top": "верх", "bottom": "низ", "left": "лево", "right": "право", "front": "перед", "back": "зад"]
+        return (named ?? []).map { words[$0] ?? $0 }.joined(separator: ", ")
     }
 
     private static func edges(_ named: String?) -> String {
