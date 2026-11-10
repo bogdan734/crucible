@@ -38,7 +38,7 @@ public final class ProjectDocument: ReferenceFileDocument, @unchecked Sendable {
 
     public required init(configuration: ReadConfiguration) throws {
         let contents = try ProjectPackage.read(configuration.file)
-        for (name, data) in contents.assets { _ = try MeshStore.shared.add(data: data, name: name) }
+        try Self.register(assets: contents.assets)
         do throws(ModelError) {
             try contents.graph.checkFormulas(registry: FlowKinds.registry)
         } catch {
@@ -67,12 +67,31 @@ public final class ProjectDocument: ReferenceFileDocument, @unchecked Sendable {
         try ProjectPackage.write(snapshot.graph, snapshot.journal, runs: snapshot.runs, assets: Self.meshFiles(of: snapshot.graph))
     }
 
-    /// The imported mesh files the model uses, named `<hash>.<extension>`.
+    /// Puts a package's mesh files in the shared store. A CAD part's mesh is named by its recipe's key, not by its content.
+    static func register(assets: [String: Data]) throws {
+        for (name, data) in assets {
+            let hash = try MeshStore.shared.add(data: data, name: name)
+            let stem = (name as NSString).deletingPathExtension
+            if stem != hash { MeshStore.shared.alias(stem, to: hash) }
+        }
+    }
+
+    /// The mesh files the model uses, named `<hash>.<extension>`: imported files by their content, CAD parts by their recipe's key.
     static func meshFiles(of graph: ModelGraph) -> [String: Data] {
         var files: [String: Data] = [:]
-        for component in graph.components.values where component.kind == "mesh" {
-            guard case .text(let hash) = component.values["asset"], let file = MeshStore.shared.file(hash) else { continue }
-            files["\(hash).\((file.name as NSString).pathExtension.lowercased())"] = file.data
+        for component in graph.components.values {
+            let name: String
+            switch component.kind {
+            case "mesh":
+                guard case .text(let hash) = component.values["asset"] else { continue }
+                name = hash
+            case "cad_part":
+                guard let key = ShapeKinds.cadPartKey(of: component.id, in: graph, registry: FlowKinds.registry) else { continue }
+                name = key
+            default: continue
+            }
+            guard let file = MeshStore.shared.file(name) else { continue }
+            files["\(name).\((file.name as NSString).pathExtension.lowercased())"] = file.data
         }
         return files
     }

@@ -18,7 +18,7 @@ let package = Package(
         .testTarget(name: "CrucibleGPUTests", dependencies: ["CrucibleGPU"]),
         .testTarget(name: "CrucibleGeometryTests", dependencies: ["CrucibleGeometry", "CrucibleCore", "CrucibleGPU"]),
         .testTarget(name: "CrucibleFlowTests", dependencies: ["CrucibleFlow", "CrucibleCore", "CrucibleGPU", "CrucibleGeometry"]),
-        .testTarget(name: "CrucibleCADTests", dependencies: ["CrucibleCAD", "CrucibleGeometry"]),
+        .testTarget(name: "CrucibleCADTests", dependencies: ["CrucibleCAD", "CrucibleCore", "CrucibleGPU", "CrucibleGeometry", "CrucibleFlow"]),
         .testTarget(name: "CrucibleUITests", dependencies: ["CrucibleUI", "CrucibleFlow", "CrucibleCore", "CrucibleGeometry", "CrucibleAssistant"]),
         .testTarget(name: "CrucibleAssistantTests", dependencies: ["CrucibleAssistant", "CrucibleCore", "CrucibleGeometry", "CrucibleFlow"]),
     ]

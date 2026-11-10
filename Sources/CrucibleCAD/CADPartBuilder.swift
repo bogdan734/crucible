@@ -1,0 +1,48 @@
+import CrucibleCore
+import CrucibleGeometry
+import Foundation
+
+/// Turns CAD parts into meshes the wind tunnel can voxelize. The mesh of a part is filed in `MeshStore` under the key of
+/// its recipe and numbers (`ShapeKinds.cadPartKey`), so the shape compiler finds it without asking the model for a hash.
+public final class CADPartBuilder: Sendable {
+    private let engine: CADEngine
+
+    public init(engine: CADEngine = CADEngine()) { self.engine = engine }
+
+    /// Stops the engine; the next build starts a new one.
+    public func stop() async { await engine.stop() }
+
+    /// Builds the part as `graph` describes it and files its mesh. The model is not touched.
+    @discardableResult
+    public func build(_ id: ComponentID, in graph: ModelGraph, registry: ComponentRegistry) async throws -> CADResult {
+        guard let key = ShapeKinds.cadPartKey(of: id, in: graph, registry: registry) else { throw CADPartError.parameterDoesNotEvaluate(id) }
+        let result = try await engine.run(try CADPart.engineRecipe(of: id, in: graph, registry: registry))
+        let hash = try MeshStore.shared.add(data: try Data(contentsOf: result.stl), name: "\(key).stl")
+        MeshStore.shared.alias(key, to: hash)
+        return result
+    }
+
+    /// Applies `command` when the part builds with it: all or nothing, and a failed build names its feature and leaves
+    /// the model as it was. The change is one undo step.
+    @MainActor
+    @discardableResult
+    public func apply(_ command: Command, to part: ComponentID, in store: ProjectStore, origin: Origin) async throws -> CADResult {
+        let candidate = try store.graph.applying(command, registry: store.registry).graph
+        let result = try await build(part, in: candidate, registry: store.registry)
+        try store.apply(command, origin: origin)
+        return result
+    }
+
+    /// Builds every part whose mesh is not at hand, as after a project is opened or a change is undone to a state
+    /// not built in this session.
+    @MainActor
+    public func buildMissing(in store: ProjectStore) async throws {
+        for id in store.graph.components.keys.sorted() {
+            guard let part = store.graph.components[id], part.kind == CADPart.kind, !(try CADPart.recipe(of: part)).features.isEmpty,
+                let key = ShapeKinds.cadPartKey(of: id, in: store.graph, registry: store.registry),
+                MeshStore.shared.report(key) == nil
+            else { continue }
+            try await build(id, in: store.graph, registry: store.registry)
+        }
+    }
+}

@@ -21,6 +21,7 @@ public final class MeshStore: @unchecked Sendable {
     private var files: [String: File] = [:]
     private var meshes: [String: TriangleMesh] = [:]
     private var volumes: [VolumeKey: SDFVolume] = [:]
+    private var aliases: [String: String] = [:]
 
     /// Reads the file once and returns its hash; the same bytes give the same hash.
     public func add(data: Data, name: String) throws(MeshError) -> String {
@@ -43,12 +44,16 @@ public final class MeshStore: @unchecked Sendable {
         return hash
     }
 
-    public func file(_ hash: String) -> File? { lock.withLock { files[hash] } }
+    /// Lets `key` stand for a mesh already added: a CAD part is known by its recipe, not by the bytes FreeCAD wrote.
+    public func alias(_ key: String, to hash: String) { lock.withLock { aliases[key] = hash } }
 
-    public func report(_ hash: String) -> MeshReport? { lock.withLock { meshes[hash] }?.report() }
+    public func file(_ hash: String) -> File? { lock.withLock { files[aliases[hash] ?? hash] } }
+
+    public func report(_ hash: String) -> MeshReport? { lock.withLock { meshes[aliases[hash] ?? hash] }?.report() }
 
     /// The volume of the mesh scaled to metres with `cells` across its longest side; nil for an unknown hash.
-    public func volume(_ hash: String, scale: Float, cells: Int) -> SDFVolume? {
+    public func volume(_ name: String, scale: Float, cells: Int) -> SDFVolume? {
+        let hash = lock.withLock { aliases[name] ?? name }
         let key = VolumeKey(hash: hash, scale: scale, cells: cells)
         if let cached = lock.withLock({ volumes[key] }) { return cached }
         guard let mesh = lock.withLock({ meshes[hash] }) else { return nil }

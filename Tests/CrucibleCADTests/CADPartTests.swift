@@ -1,0 +1,161 @@
+import CrucibleCore
+import CrucibleFlow
+import CrucibleGPU
+import Foundation
+import Testing
+
+@testable import CrucibleCAD
+@testable import CrucibleGeometry
+
+private let engineIsThere = CADEngine.isAvailable()
+
+/// The steps of the test plate.
+private enum Plate {
+    static let recipe = CADPartRecipe(features: [.pad("plate", sketch: .rectangle(width: "w", height: "h"), distance: "t")])
+
+    static let bore = CADFeature.pocket(
+        "bored",
+        sketch: CADSketch(
+            elements: [.circle(center: [200, 100], radius: 40)],
+            constraints: [.init(.radius, .init(0), value: 40), .init(.distanceX, .init(0, 3), value: 200), .init(.distanceY, .init(0, 3), value: 100)]),
+        distance: "t", base: "plate")
+}
+
+/// A plate 400 × 200 × 100 mm in a wind tunnel; its sizes are the part's own parameters.
+@MainActor private struct Bench {
+    let store = ProjectStore(registry: FlowKinds.registry)
+    let builder = CADPartBuilder()
+
+    /// The tunnel and the plate in it.
+    func setUp() async throws {
+        try store.apply(.add(Component(id: "tunnel", kind: "wind_tunnel", name: "Tunnel")), origin: .cli)
+        let part = try CADPart.new(
+            "plate", name: "Plate", parent: "tunnel",
+            parameters: [CADPart.length("w", mm: 400), CADPart.length("h", mm: 200), CADPart.length("t", mm: 100)], recipe: Plate.recipe,
+            values: ["z": .number(0.5)])
+        try await builder.apply(part, to: "plate", in: store, origin: .cli)
+    }
+
+    func key() throws -> String {
+        try #require(ShapeKinds.cadPartKey(of: "plate", in: store.graph, registry: store.registry))
+    }
+}
+
+@Suite(.serialized, .enabled(if: engineIsThere, "vendor/FreeCAD.app is not installed")) @MainActor struct CADPartTests {
+    @Test func editingADimensionRebuildsTheSolid() async throws {
+        let bench = Bench()
+        try await bench.setUp()
+        let before = try bench.key()
+        let second = try await bench.builder.apply(.set("plate", "w", .number(0.5)), to: "plate", in: bench.store, origin: .user)
+        #expect(abs(second.volume - 500 * 200 * 100 / 1e9) < 1e-12)
+        #expect(try bench.key() != before)
+        #expect(MeshStore.shared.report(try bench.key()) != nil)
+        await bench.builder.stop()
+    }
+
+    @Test func undoRestoresTheRecipe() async throws {
+        let bench = Bench()
+        try await bench.setUp()
+        let graph = bench.store.graph, key = try bench.key()
+        let bored = try CADPart.command(.addFeature(Plate.bore), on: "plate", in: graph)
+        let result = try await bench.builder.apply(bored, to: "plate", in: bench.store, origin: .user)
+        #expect(abs(result.volume - (400 * 200 * 100 - Double.pi * 40 * 40 * 100) / 1e9) < 1e-12)
+        #expect(try bench.key() != key)
+        bench.store.undo()
+        #expect(bench.store.graph == graph)
+        #expect(try CADPart.recipe(of: try #require(bench.store.graph.components["plate"])) == Plate.recipe)
+        #expect(try bench.key() == key && MeshStore.shared.report(key) != nil, "the old mesh is still there")
+        await bench.builder.stop()
+    }
+
+    @Test func aFailedBuildLeavesTheModelAlone() async throws {
+        let bench = Bench()
+        try await bench.setUp()
+        let graph = bench.store.graph
+        let broken = try CADPart.command(.addFeature(.cut("bad", base: "nothing", tool: "plate")), on: "plate", in: graph)
+        do {
+            try await bench.builder.apply(broken, to: "plate", in: bench.store, origin: .user)
+            Issue.record("the broken step was accepted")
+        } catch let CADError.feature(index, name, _) {
+            #expect(index == 1 && name == "bad")
+        }
+        #expect(bench.store.graph == graph)
+        await bench.builder.stop()
+    }
+
+    /// What happens when a project is opened, or a change is undone to numbers this session never built: the mesh is not
+    /// in the store, so it is built; a part with no steps yet is left alone.
+    @Test func partsWithoutAMeshAreBuiltOnDemand() async throws {
+        let bench = Bench()
+        try await bench.setUp()
+        try bench.store.apply(CADPart.new("empty", name: "Empty", parent: "tunnel", parameters: [], recipe: CADPartRecipe()), origin: .user)
+        try bench.store.apply(.set("plate", "w", .number(0.45)), origin: .user)
+        let key = try bench.key()
+        #expect(MeshStore.shared.report(key) == nil)
+
+        try await bench.builder.buildMissing(in: bench.store)
+        #expect(MeshStore.shared.report(key) != nil)
+        #expect(MeshStore.shared.volume(key, scale: 0.001, cells: 64) != nil)
+        await bench.builder.stop()
+    }
+
+    @Test func aCadPartVoxelisesWithinOnePercentOfItsVolume() async throws {
+        let bench = Bench()
+        try await bench.setUp()
+        let bored = try CADPart.command(.addFeature(Plate.bore), on: "plate", in: bench.store.graph)
+        let solid = try await bench.builder.apply(bored, to: "plate", in: bench.store, origin: .user)
+        let found = try SceneProbe().volume(in: bench.store.graph, registry: bench.store.registry)
+        #expect(abs(found - solid.volume) <= 0.01 * solid.volume, "\(found) against \(solid.volume)")
+        await bench.builder.stop()
+    }
+
+    @Test func aCadPartRunsInTheTunnel() async throws {
+        let bench = Bench()
+        try await bench.setUp()
+        let simulation = TunnelSimulation(context: try GPUContext(), cells: [.look: 200_000])
+        let result = try await simulation.outcome(bench.store.graph, target: "tunnel", fidelity: .look) { _ in }.result
+        let drag = try #require(result.metrics["drag:plate"]?.value)
+        #expect(drag.isFinite && drag > 0, "drag \(drag)")
+        #expect((result.metrics["frontalArea:plate"]?.value ?? 0) > 0)
+        await bench.builder.stop()
+    }
+}
+
+@Suite struct CADPartEditTests {
+    private func edit(_ edits: [CADPartEdit], from start: CADPartRecipe = Plate.recipe) throws -> CADPartRecipe {
+        try edits.reduce(start) { try CADPart.applying($1, to: $0) }
+    }
+
+    @Test func featuresAreAddedEditedMovedAndRemoved() throws {
+        let hole = CADFeature.cut("hole", base: "plate", tool: "pin")
+        let pin = CADFeature.cylinder("pin", radius: 4, height: 10)
+        let added = try edit([.addFeature(pin, at: 0), .addFeature(hole)])
+        #expect(added.features.map(\.id) == ["pin", "plate", "hole"])
+        let moved = try edit([.reorderFeature("pin", to: 2)], from: added)
+        #expect(moved.features.map(\.id) == ["plate", "hole", "pin"])
+        var wider = pin
+        wider.radius = 5
+        #expect(try edit([.editFeature(wider)], from: added).features[0].radius == 5)
+        #expect(try edit([.removeFeature("hole")], from: added).features.map(\.id) == ["pin", "plate"])
+    }
+
+    @Test func mistakesNameTheFeature() throws {
+        let pin = CADFeature.cylinder("pin", radius: 4, height: 10)
+        let withHole = try edit([.addFeature(pin), .addFeature(.cut("hole", base: "plate", tool: "pin"))])
+        #expect(throws: CADPartError.duplicateFeature("pin")) { try edit([.addFeature(pin)], from: withHole) }
+        #expect(throws: CADPartError.unknownFeature("nothing")) { try edit([.removeFeature("nothing")]) }
+        #expect(throws: CADPartError.featureInUse("pin", by: "hole")) { try edit([.removeFeature("pin")], from: withHole) }
+        #expect(throws: CADPartError.positionOutOfRange(9, count: 1)) { try edit([.addFeature(pin, at: 9)]) }
+    }
+
+    @Test func theRecipeIsTheSameTextEachTime() throws {
+        let graph = try ModelGraph().applying(
+            CADPart.new("p", name: "P", parent: nil, parameters: [CADPart.length("w", mm: 40)], recipe: Plate.recipe), registry: FlowKinds.registry
+        ).graph
+        let again = try ModelGraph().applying(
+            CADPart.new("p", name: "P", parent: nil, parameters: [CADPart.length("w", mm: 40)], recipe: Plate.recipe), registry: FlowKinds.registry
+        ).graph
+        #expect(graph == again)
+        #expect(ShapeKinds.cadNumbers(of: "p", in: graph, registry: FlowKinds.registry) == ["w": 40])
+    }
+}

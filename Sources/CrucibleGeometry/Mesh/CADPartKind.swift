@@ -1,0 +1,45 @@
+import CrucibleCore
+import CryptoKit
+import Foundation
+
+/// A part drawn as a CAD recipe: FreeCAD builds its solid, and the wind tunnel sees the mesh it gives, like an imported file.
+/// The recipe is text the CrucibleCAD module writes and reads; the numbers it names are the component's own parameters.
+extension ShapeKinds {
+    public static let cadPart = ComponentSpec(
+        kind: "cad_part", names: [.ru: "Деталь CAD", .uk: "Деталь CAD", .en: "CAD part"],
+        parameters: [
+            ParameterSpec(
+                key: "recipe", domain: .text, defaultValue: .text(""), names: [.ru: ["рецепт"], .uk: ["рецепт"], .en: ["recipe"]],
+                doc: [.ru: "Список операций детали: эскизы, выдавливание, вырезы, скругления."], group: "CAD", level: .expert),
+            ParameterSpec(
+                key: "cells", domain: .integer(32...512), defaultValue: .integer(128),
+                names: [.ru: ["точность сетки", "ячеек по длине"], .uk: ["точність сітки"], .en: ["volume cells"]],
+                doc: [.ru: "Сколько ячеек поля расстояний на длинную сторону: больше — точнее и медленнее."],
+                group: "CAD", level: .engineer),
+        ] + common)
+
+    /// The numbers the recipe sees, one per parameter the owner added to the part: lengths in millimetres, angles in
+    /// degrees, anything else as stored. Nil while a formula does not evaluate.
+    public static func cadNumbers(of id: ComponentID, in graph: ModelGraph, registry: ComponentRegistry) -> [String: Double]? {
+        guard let component = graph.components[id] else { return nil }
+        var numbers: [String: Double] = [:]
+        for parameter in component.custom {
+            guard case .number(let si)? = graph.value(of: id, key: parameter.key, registry: registry),
+                case let .number(dimension, display, _, _)? = parameter.spec?.domain
+            else { return nil }
+            numbers[parameter.key.raw] = dimension == .length ? si * 1000 : display == "deg" ? si * 180 / .pi : si
+        }
+        return numbers
+    }
+
+    /// What the part's mesh is stored under: the same recipe and numbers always give the same key, so a change that is
+    /// undone finds its old mesh again and nothing is built twice.
+    public static func cadPartKey(of id: ComponentID, in graph: ModelGraph, registry: ComponentRegistry) -> String? {
+        guard case .text(let recipe)? = graph.value(of: id, key: "recipe", registry: registry),
+            let numbers = cadNumbers(of: id, in: graph, registry: registry)
+        else { return nil }
+        let lines = numbers.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
+        let digest = SHA256.hash(data: Data((["cad-part-1", recipe] + lines).joined(separator: "\n").utf8))
+        return digest.prefix(16).map { String(format: "%02x", $0) }.joined()
+    }
+}

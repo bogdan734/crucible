@@ -86,7 +86,7 @@ private struct Builder {
         bases.append(base)
         let transform = ShapeFrame.local(of: id, in: graph, registry: registry)
         var own = ownShape(component)
-        if component.kind == "mesh" { own = meshShape(id) }
+        if component.kind == "mesh" || component.kind == "cad_part" { own = meshShape(id) }
         parameters += Self.block(transform) + [
             number(id, "blend"), number(id, "shell"), number(id, "round"), number(id, "arraySpacing"), Float(arrayCount(id)),
         ] + own.numbers
@@ -217,13 +217,18 @@ private struct Builder {
         }
     }
 
-    /// An imported mesh's volume; empty, and listed as missing, while its file is not loaded.
+    /// An imported mesh's volume, or the mesh of a CAD part; empty, and listed as missing, while its mesh is not loaded.
     private mutating func meshShape(_ id: ComponentID) -> OwnShape {
         let v = values(id)
-        guard case .text(let hash) = v.value("asset"),
-            let unit = ShapeKinds.fileUnits.first(where: { $0.id == v.choice("unit") }),
-            let volume = MeshStore.shared.volume(hash, scale: Float(unit.metres), cells: v.integer("cells"))
-        else {
+        let source: (name: String, metres: Double)?
+        if graph.components[id]?.kind == "cad_part" {
+            source = ShapeKinds.cadPartKey(of: id, in: graph, registry: registry).map { ($0, 0.001) }  // FreeCAD writes millimetres
+        } else if case .text(let hash) = v.value("asset"), let unit = ShapeKinds.fileUnits.first(where: { $0.id == v.choice("unit") }) {
+            source = (hash, unit.metres)
+        } else {
+            source = nil
+        }
+        guard let source, let volume = MeshStore.shared.volume(source.name, scale: Float(source.metres), cells: v.integer("cells")) else {
             missing.append(id)
             return OwnShape(expression: "1e9f", numbers: [], bounds: .empty)
         }

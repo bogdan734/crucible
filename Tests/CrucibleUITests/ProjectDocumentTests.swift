@@ -1,5 +1,6 @@
 import CrucibleCore
 import CrucibleFlow
+import CrucibleGeometry
 import Foundation
 import Testing
 
@@ -66,6 +67,31 @@ import Testing
         #expect(try document.snapshot(contentType: .crucibleProject).runs.map(\.label) == ["two"])
         store.forget(run.id)
         #expect(try document.snapshot(contentType: .crucibleProject).runs.isEmpty)
+    }
+
+    /// A CAD part saves its mesh under the key of its recipe and numbers, and opens it again under the same key, so a
+    /// project opens without FreeCAD.
+    @Test func aCADPartsMeshTravelsWithTheProject() throws {
+        let registry = FlowKinds.registry
+        let recipe = "{\"features\":[],\"note\":\"\(UUID())\"}"  // a recipe no other test has built
+        var graph = try ModelGraph().applying(
+            .add(Component(id: "part", kind: "cad_part", name: "Part", values: ["recipe": .text(recipe)])), registry: registry
+        ).graph
+        graph = try graph.applying(.addParameter("part", CustomParameter(key: "w", name: "w", unit: "mm", value: 0.04)), registry: registry).graph
+        let key = try #require(ShapeKinds.cadPartKey(of: "part", in: graph, registry: registry))
+        #expect(MeshStore.shared.report(key) == nil)
+
+        let corners: [[Double]] = [[0, 0, 0], [100, 0, 0], [0, 100, 0], [0, 0, 100]]
+        var stl = "solid tetra\n"
+        for face in [[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]] {
+            stl += "facet normal 0 0 0\nouter loop\n"
+            for corner in face { stl += "vertex \(corners[corner][0]) \(corners[corner][1]) \(corners[corner][2])\n" }
+            stl += "endloop\nendfacet\n"
+        }
+        try ProjectDocument.register(assets: ["\(key).stl": Data((stl + "endsolid tetra\n").utf8)])
+        #expect(MeshStore.shared.report(key) != nil)
+        #expect(MeshStore.shared.volume(key, scale: 0.001, cells: 32) != nil)
+        #expect(ProjectDocument.meshFiles(of: graph).keys.contains("\(key).stl"))
     }
 }
 
