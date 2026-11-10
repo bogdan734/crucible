@@ -34,7 +34,7 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
         var uv: SIMD2<Float>
     }
 
-    private struct OverlayVertex {
+    struct OverlayVertex {
         var position: SIMD4<Float>
         var color: SIMD4<Float>
     }
@@ -225,6 +225,15 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
             encoder.setDepthStencilState(onTopState)
             encoder.setVertexBytes(vertices, length: vertices.count * MemoryLayout<OverlayVertex>.stride, index: 0)
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: vertices.count)
+        }
+        if let ruler = scene.ruler {
+            let vertices = RulerOverlay.vertices(ruler, camera: camera, aspect: aspect, height: size.y)
+            if !vertices.isEmpty {
+                encoder.setRenderPipelineState(overlayPipeline)
+                encoder.setDepthStencilState(onTopState)
+                encoder.setVertexBytes(vertices, length: vertices.count * MemoryLayout<OverlayVertex>.stride, index: 0)
+                encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: vertices.count)
+            }
         }
         encoder.endEncoding()
     }

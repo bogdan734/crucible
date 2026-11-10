@@ -4,7 +4,8 @@ import CrucibleGPU
 import MetalKit
 import SwiftUI
 
-/// The 3D view. Drag to orbit, right-drag or shift-scroll to pan, scroll or pinch to zoom.
+/// The 3D view. Drag to orbit, right-drag or shift-scroll to pan, scroll or pinch to zoom. A click selects, or with a ruler in the
+/// scene measures.
 public struct ViewportView: NSViewRepresentable {
     public let scene: ViewportScene
     public let overlay: FlowOverlay?
@@ -14,16 +15,20 @@ public struct ViewportView: NSViewRepresentable {
     public let onPreview: (Command?) -> Void
     /// The gesture's command when the arrow is released.
     public let onCommit: (Command) -> Void
+    /// While the scene has a ruler, a click gives the point of the model's surface it met, world metres.
+    public let onMeasure: (SIMD3<Float>) -> Void
 
     public init(
         scene: ViewportScene, overlay: FlowOverlay? = nil, onSelect: @escaping (ComponentID?) -> Void = { _ in },
-        onPreview: @escaping (Command?) -> Void = { _ in }, onCommit: @escaping (Command) -> Void = { _ in }
+        onPreview: @escaping (Command?) -> Void = { _ in }, onCommit: @escaping (Command) -> Void = { _ in },
+        onMeasure: @escaping (SIMD3<Float>) -> Void = { _ in }
     ) {
         self.scene = scene
         self.overlay = overlay
         self.onSelect = onSelect
         self.onPreview = onPreview
         self.onCommit = onCommit
+        self.onMeasure = onMeasure
     }
 
     public func makeCoordinator() -> Coordinator { Coordinator() }
@@ -49,7 +54,11 @@ public struct ViewportView: NSViewRepresentable {
         let coordinator = context.coordinator
         view.onClick = { [weak renderer, weak view] ndc in
             guard let renderer, let view else { return }
-            coordinator.onSelect(renderer.pick(ndc: ndc, aspect: view.aspect))
+            if renderer.scene.ruler != nil {
+                if let hit = renderer.hit(ndc: ndc, aspect: view.aspect) { coordinator.callbacks.measure(hit.point) }
+            } else {
+                coordinator.onSelect(renderer.pick(ndc: ndc, aspect: view.aspect))
+            }
         }
         view.onPress = { [weak view] ndc in
             guard let view else { return false }
@@ -64,22 +73,23 @@ public struct ViewportView: NSViewRepresentable {
             coordinator.release()
             view?.needsDisplay = true
         }
-        coordinator.callbacks = (onSelect, onPreview, onCommit)
+        coordinator.callbacks = (onSelect, onPreview, onCommit, onMeasure)
         return view
     }
 
     public func updateNSView(_ view: MTKView, context: Context) {
         context.coordinator.renderer?.scene = scene
         context.coordinator.renderer?.overlay = overlay
-        context.coordinator.callbacks = (onSelect, onPreview, onCommit)
+        context.coordinator.callbacks = (onSelect, onPreview, onCommit, onMeasure)
         view.needsDisplay = true
     }
 
     /// Turns pointer gestures on the arrows into commands; the gizmo is the one shown when the press began.
     @MainActor public final class Coordinator {
         fileprivate var renderer: ViewportRenderer?
-        fileprivate var callbacks: (select: (ComponentID?) -> Void, preview: (Command?) -> Void, commit: (Command) -> Void) =
-            ({ _ in }, { _ in }, { _ in })
+        fileprivate var callbacks:
+            (select: (ComponentID?) -> Void, preview: (Command?) -> Void, commit: (Command) -> Void, measure: (SIMD3<Float>) -> Void) =
+                ({ _ in }, { _ in }, { _ in }, { _ in })
         private var drag: (gizmo: MoveGizmo, axis: Int, start: SIMD2<Float>, command: Command?)?
 
         fileprivate func onSelect(_ id: ComponentID?) { callbacks.select(id) }

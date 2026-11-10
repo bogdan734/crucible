@@ -44,12 +44,19 @@ public struct MainWindow: View {
             ComponentTreeView(nodes: ComponentTree.nodes(graph: store.graph), selection: $selection, onMove: move)
                 .navigationSplitViewColumnWidth(min: 180, ideal: 220, max: 320)
         } detail: {
-            let scene = ViewportScene(graph: shownGraph, registry: store.registry, selection: selection, section: tools.section)
+            let scene = ViewportScene(
+                graph: shownGraph, registry: store.registry, selection: selection, section: tools.section, ruler: tools.ruler)
             ViewportView(
                 scene: scene, overlay: live.isOn ? live.overlay : flow.overlay,
-                onSelect: { selection = $0 }, onPreview: { preview = $0 }, onCommit: perform)
+                onSelect: { selection = $0 }, onPreview: { preview = $0 }, onCommit: perform, onMeasure: tools.place)
                 .overlay(alignment: .topLeading) { FlowHUD(flow: flow, live: live) }
-                .overlay(alignment: .bottomLeading) { SectionControl(tools: tools, bounds: scene.shapes?.bounds).padding(12) }
+                .overlay(alignment: .bottomLeading) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        RulerControl(tools: tools)
+                        SectionControl(tools: tools, bounds: scene.shapes?.bounds)
+                    }
+                    .padding(12)
+                }
                 .inspector(isPresented: .constant(true)) {
                     VStack(spacing: 0) {
                         Picker("Справа", selection: $side) {

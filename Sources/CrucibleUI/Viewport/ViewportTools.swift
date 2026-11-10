@@ -3,10 +3,12 @@ import CrucibleGeometry
 import Observation
 import SwiftUI
 
-/// What the person has switched on over the 3D view: the section that cuts the model open.
+/// What the person has switched on over the 3D view: the section that cuts the model open, and the ruler.
 @MainActor @Observable
 final class ViewportTools {
     var section: ViewportSection?
+    /// Nil while the ruler is off; with no point in it, it waits for the first click.
+    private(set) var ruler: Ruler?
     /// The axis the section used last, so that switching it off and on again comes back to it.
     private(set) var lastAxis = ViewportSection.Axis.z
 
@@ -34,6 +36,16 @@ final class ViewportTools {
 
     /// Takes the other side of the plane away.
     func flip() { section?.flipped.toggle() }
+
+    func toggleRuler() { ruler = ruler == nil ? Ruler() : nil }
+
+    /// A click on the model while the ruler is on: its first point, its second, or the first of a new measurement.
+    func place(_ point: SIMD3<Float>) { ruler?.place(point) }
+
+    /// Forgets the points but leaves the ruler on.
+    func restartRuler() {
+        if ruler != nil { ruler = Ruler() }
+    }
 
     /// Across the middle of the model. The view starts at +x, −y and above, so the side that goes is the one it faces, and the cut
     /// face shows at once.
