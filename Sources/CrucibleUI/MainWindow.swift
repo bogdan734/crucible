@@ -29,6 +29,7 @@ public struct MainWindow: View {
     /// Draws CAD parts with FreeCAD for the steps in the inspector and for the chat; nil where FreeCAD is not installed.
     @State private var cad: CADPartBuilder?
     @State private var features: FeatureTreeModel
+    @State private var strength: StrengthModel
     @State private var parts: CADPartsModel
     @Environment(\.undoManager) private var undoManager
 
@@ -37,6 +38,7 @@ public struct MainWindow: View {
         let builder = CADEngine.isAvailable() ? CADPartBuilder() : nil
         _cad = State(initialValue: builder)
         _features = State(initialValue: FeatureTreeModel(store: store, builder: builder))
+        _strength = State(initialValue: StrengthModel(store: store, builder: builder))
         _parts = State(initialValue: CADPartsModel(store: store, builder: builder))
     }
 
@@ -75,7 +77,7 @@ public struct MainWindow: View {
                         case .parameters:
                             InspectorView(
                                 model: InspectorModel(store: store), component: selection, level: level, highlight: highlight,
-                                features: features)
+                                features: features, strength: strength)
                         case .chat:
                             if let chat { ChatPanel(model: chat) }
                         }

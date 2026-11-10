@@ -111,16 +111,17 @@ extension ToolBox {
         func number(_ value: Double) -> String { String(format: "%.3g", value) }
         func place(_ point: SIMD3<Double>) -> String { "(\(number(point.x * 1000)), \(number(point.y * 1000)), \(number(point.z * 1000))) mm" }
         let limit = "the yield strength of \(number(yieldMPa)) MPa"
-        if stress.safetyFactor >= 1 {
+        switch stress.verdict {
+        case .holds:
             return "holds: the largest stress, \(number(stress.maxVonMises / 1e6)) MPa, stays below \(limit); safety factor \(number(stress.safetyFactor))"
-        }
-        if stress.safetyFactorAway >= 1 {
+        case .yieldsOnlyAtASupport:
             return "yields only at a support: there the stress reaches \(number(stress.maxVonMises / 1e6)) MPa at \(place(stress.vonMisesAt)), "
                 + "\(number(stress.vonMisesFromSupport * 1000)) mm from it, above \(limit), but a rigid support makes it grow as the mesh gets finer. "
                 + "Away from supports the largest stress is \(number(stress.maxVonMisesAway / 1e6)) MPa, safety factor \(number(stress.safetyFactorAway)): "
                 + "the part holds there. Check how the real joint spreads the load."
+        case .yields:
+            return "yields: the stress reaches \(number(stress.maxVonMisesAway / 1e6)) MPa at \(place(stress.vonMisesAwayAt)), above \(limit); "
+                + "safety factor \(number(stress.safetyFactorAway)). The solver is linear, so past the yield the figure only says the part is overloaded"
         }
-        return "yields: the stress reaches \(number(stress.maxVonMisesAway / 1e6)) MPa at \(place(stress.vonMisesAwayAt)), above \(limit); "
-            + "safety factor \(number(stress.safetyFactorAway)). The solver is linear, so past the yield the figure only says the part is overloaded"
     }
 }

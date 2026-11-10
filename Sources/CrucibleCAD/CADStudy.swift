@@ -94,6 +94,12 @@ public struct CADStudy: Equatable, Sendable {
 
 /// What a study found, in the part's own frame.
 public struct CADStress: Equatable, Sendable {
+    /// Whether the part holds: under its yield strength everywhere; over it only at a support, where a rigid support makes the number
+    /// a figure of the mesh; or over it away from the supports as well.
+    public enum Verdict: Equatable, Sendable {
+        case holds, yieldsOnlyAtASupport, yields
+    }
+
     /// The largest von Mises stress at any node of the mesh, Pa, and where it is, metres. At a support or a sharp inner corner
     /// it is a number of the mesh as much as of the part: it grows as the mesh is made finer.
     public var maxVonMises: Double
@@ -122,4 +128,6 @@ public struct CADStress: Equatable, Sendable {
     /// The element size the mesh was made with, millimetres.
     public var meshSize: Double
     public var seconds: Double
+
+    public var verdict: Verdict { safetyFactor >= 1 ? .holds : (safetyFactorAway >= 1 ? .yieldsOnlyAtASupport : .yields) }
 }
