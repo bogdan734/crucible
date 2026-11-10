@@ -120,6 +120,19 @@ import simd
         #expect(try ShapeCompiler.compile(graph, bodies: ["part"], registry: ShapeKinds.registry).missingMeshes == ["part"])
     }
 
+    /// Windows and parts that build the same solid add the same bytes together; each call reads its own copy of the file.
+    @Test func theSameBytesAddedAtOnceAllLoad() async throws {
+        for round in 1...6 {
+            // Bytes the store has not met, so that every call really reads a file.
+            let data = Data(Self.cubeSTL.replacingOccurrences(of: "solid cube", with: "solid cube\(round)").utf8)
+            let hashes = try await withThrowingTaskGroup(of: String.self) { group in
+                for copy in 0..<12 { group.addTask { try MeshStore.shared.add(data: data, name: "cube\(copy).stl") } }
+                return try await group.reduce(into: Set<String>()) { $0.insert($1) }
+            }
+            #expect(hashes.count == 1, "round \(round): \(hashes)")
+        }
+    }
+
     @Test func packageKeepsAsset() throws {
         let assets = ["abc.stl": Data(Self.cubeSTL.utf8)]
         let wrapper = try ProjectPackage.write(ModelGraph(), [], assets: assets)

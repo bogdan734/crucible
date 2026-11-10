@@ -27,7 +27,8 @@ public final class MeshStore: @unchecked Sendable {
     public func add(data: Data, name: String) throws(MeshError) -> String {
         let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
         if lock.withLock({ meshes[hash] }) != nil { return hash }
-        let folder = FileManager.default.temporaryDirectory.appending(path: "crucible-mesh-\(hash)")
+        // A folder of its own: windows add the same bytes at once, and a shared folder lets one call rewrite or remove the file another is reading.
+        let folder = FileManager.default.temporaryDirectory.appending(path: "crucible-mesh-\(UUID().uuidString)")
         let url = folder.appending(path: "mesh." + ((name as NSString).pathExtension.lowercased()))
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
