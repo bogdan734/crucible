@@ -213,6 +213,36 @@ def shell_of(feature, base):
     return shell
 
 
+def hole_of(feature, base):
+    """`base` with a hole drilled from `at` along `axis`, and at its mouth a counterbore (a wider hole to `height`) or a
+    countersink (a cone of the included `angle`, narrowing to the hole)."""
+    if feature["axis"] not in AXES:
+        raise ValueError("axis must be x, y or z, not %r" % feature["axis"])
+    if feature["distance"] == 0:
+        raise ValueError("distance must not be 0")
+    direction = FreeCAD.Vector(*AXES[feature["axis"]]) * (1 if feature["distance"] > 0 else -1)
+    depth, radius, mouth = abs(feature["distance"]), feature["radius"], vec(feature.get("at"))
+    tool = Part.makeCylinder(radius, depth, mouth, direction)
+    head = feature.get("headRadius")
+    if head is not None:
+        if head <= radius:
+            raise ValueError("headRadius must be wider than the hole, which is %.4g mm in radius" % radius)
+        if feature.get("height") is not None:
+            name, sink = "counterbore", feature["height"]
+            widening = Part.makeCylinder(head, sink, mouth, direction)
+        elif feature.get("angle") is not None:
+            if not 0 < feature["angle"] < 180:
+                raise ValueError("the angle of a countersink must be between 0 and 180 degrees, not %.4g" % feature["angle"])
+            name, sink = "countersink", (head - radius) / math.tan(math.radians(feature["angle"] / 2))
+            widening = Part.makeCone(head, radius, sink, mouth, direction)
+        else:
+            raise ValueError("a headRadius needs a height or an angle")
+        if sink >= depth:
+            raise ValueError("the %s must be shallower than the hole, which is %.4g mm deep" % (name, depth))
+        tool = tool.fuse(widening)
+    return base.cut(tool)
+
+
 def mirror_of(feature, base):
     """`base` joined to its mirror image in the plane through `at` that stands square to `axis`."""
     if feature["axis"] not in AXES:
@@ -255,6 +285,8 @@ def solid_of(feature, shapes, sketches, imports):
         return shell_of(feature, shapes[feature["base"]])
     if kind == "mirror":
         return mirror_of(feature, shapes[feature["base"]])
+    if kind == "hole":
+        return hole_of(feature, shapes[feature["base"]])
     base, tool = shapes[feature["base"]], shapes[feature["tool"]]
     if kind == "cut":
         return base.cut(tool)

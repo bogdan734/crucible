@@ -43,6 +43,11 @@ extension ToolBox {
                 - mirror {base, axis: 'x', 'y' or 'z', at?: [x, y, z]}: base joined to its mirror image in the plane through \
                 at (the origin when not given) that stands square to axis. Model half of a symmetric part against the plane \
                 and mirror it; a half that does not touch the plane leaves two solids.
+                - hole {base, at: [x, y, z], axis: 'x', 'y' or 'z', radius or diameter, distance, headRadius or headDiameter?, \
+                height?, angle?}: drills base from the point at, the centre of the hole's mouth on a face, along axis for \
+                distance; a negative distance goes the other way, and one longer than the part goes through. headRadius with \
+                a height is a counterbore (a wider hole that deep), with an angle a countersink (a cone of that included \
+                angle, 90 for a metric screw, narrowing from that radius to the hole).
                 sketch: {plane?: xy|xz|yz, offset?, and one of rect: [w, h] with at: [x, y] for its corner, circle: radius \
                 or diameter: d with at: [x, y] for its centre, polygon: [[x, y], …] a closed outline}; points are mm in \
                 the plane of the sketch. A sketch can also be written out as {plane, elements, constraints}.
@@ -205,6 +210,8 @@ extension ToolBox {
                 found.append("noEffect: \(what) added nothing to '\(base)': what it adds lies inside it")
             case "fillet", "chamfer":
                 found.append("noEffect: \(what) changed nothing on '\(base)': check the edges it names")
+            case "hole":
+                found.append("noEffect: \(what) removed nothing from '\(base)': the hole does not touch it; check at, axis and the sign of distance")
             case "mirror":
                 found.append(
                     "noEffect: \(what) added nothing to '\(base)': it is symmetric about that plane already, or the plane (axis, at) is not where it was meant")

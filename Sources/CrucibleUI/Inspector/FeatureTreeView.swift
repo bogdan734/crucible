@@ -200,6 +200,7 @@ extension CADFeature.Kind {
         case .circularArray: "circle.dotted"
         case .shell: "cube.transparent"
         case .mirror: "flip.horizontal"
+        case .hole: "circle.dashed"
         }
     }
 }

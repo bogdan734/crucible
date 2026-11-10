@@ -2489,6 +2489,118 @@
      }
     }
    ]
+  },
+  {
+   "id": "mount",
+   "lang": "en",
+   "split": "tune",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Make a mounting plate as one CAD part: 60 mm along x, 40 mm along y and 10 mm along z, with a corner at the origin. Drill four holes from the top face, at x = 10 and x = 50, y = 10 and y = 30. The two at x = 10 are 6.6 mm through holes with an 11 mm counterbore 6.5 mm deep. The two at x = 50 are 6 mm through holes with a 90 degree countersink 12 mm across at the top."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "mount",
+         "features": [
+          {
+           "kind": "box",
+           "id": "plate",
+           "size": [
+            60,
+            40,
+            10
+           ]
+          },
+          {
+           "kind": "hole",
+           "id": "h1",
+           "base": "plate",
+           "at": [
+            10,
+            10,
+            10
+           ],
+           "axis": "z",
+           "distance": -10,
+           "diameter": 6.6,
+           "headDiameter": 11,
+           "height": 6.5
+          },
+          {
+           "kind": "hole",
+           "id": "h2",
+           "base": "h1",
+           "at": [
+            10,
+            30,
+            10
+           ],
+           "axis": "z",
+           "distance": -10,
+           "diameter": 6.6,
+           "headDiameter": 11,
+           "height": 6.5
+          },
+          {
+           "kind": "hole",
+           "id": "h3",
+           "base": "h2",
+           "at": [
+            50,
+            10,
+            10
+           ],
+           "axis": "z",
+           "distance": -10,
+           "diameter": 6,
+           "headDiameter": 12,
+           "angle": 90
+          },
+          {
+           "kind": "hole",
+           "id": "h4",
+           "base": "h3",
+           "at": [
+            50,
+            30,
+            10
+           ],
+           "axis": "z",
+           "distance": -10,
+           "diameter": 6,
+           "headDiameter": 12,
+           "angle": 90
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       2.1733403732288036e-05,
+       0.01
+      ],
+      "size": [
+       0.06,
+       0.04,
+       0.01
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    }
+   ]
   }
  ]
 }

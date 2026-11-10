@@ -31,6 +31,11 @@ public struct CADFeature: Codable, Equatable, Sendable {
         /// `base` joined to its mirror image in the plane through `at` (the origin when not given) that stands square to `axis`
         /// (x, y or z). A half modelled against the plane becomes the whole; a half that does not touch it leaves two solids.
         case mirror
+        /// Drills `base` from the point `at`, the centre of the hole's mouth on a face, along `axis` (x, y or z) for `distance` mm: a
+        /// cylinder of `radius`, going the other way when the distance is negative and through when it is more than the thickness.
+        /// With `headRadius` the mouth is widened: to a counterbore of `height` mm, or to a countersink, a cone of the included
+        /// `angle` degrees that narrows to the hole.
+        case hole
     }
 
     public var kind: Kind
@@ -55,12 +60,15 @@ public struct CADFeature: Codable, Equatable, Sendable {
     public var step: [CADValue]?
     /// The faces a shell leaves open, named as the faces of a mate are: `top`, `bottom`, `left`, `right`, `front`, `back`.
     public var faces: [String]?
+    /// The radius of the counterbore or the countersink at the mouth of a hole.
+    public var headRadius: CADValue?
 
     public init(
         kind: Kind, id: String, size: [CADValue]? = nil, radius: CADValue? = nil, height: CADValue? = nil,
         at: [CADValue]? = nil, base: String? = nil, tool: String? = nil, sketch: CADSketch? = nil,
         distance: CADValue? = nil, angle: CADValue? = nil, axis: String? = nil, edges: String? = nil, file: String? = nil,
-        count: CADValue? = nil, step: [CADValue]? = nil, faces: [String]? = nil
+        count: CADValue? = nil, step: [CADValue]? = nil, faces: [String]? = nil,
+        headRadius: CADValue? = nil
     ) {
         self.kind = kind
         self.id = id
@@ -79,6 +87,7 @@ public struct CADFeature: Codable, Equatable, Sendable {
         self.count = count
         self.step = step
         self.faces = faces
+        self.headRadius = headRadius
     }
 
     public static func box(_ id: String, size: [CADValue], at: [CADValue] = [0, 0, 0]) -> CADFeature {
@@ -119,6 +128,15 @@ public struct CADFeature: Codable, Equatable, Sendable {
 
     public static func shell(_ id: String, base: String, distance: CADValue, faces: [String]) -> CADFeature {
         CADFeature(kind: .shell, id: id, base: base, distance: distance, faces: faces)
+    }
+
+    public static func hole(
+        _ id: String, base: String, at: [CADValue], axis: String, radius: CADValue, distance: CADValue,
+        headRadius: CADValue? = nil, height: CADValue? = nil, angle: CADValue? = nil
+    ) -> CADFeature {
+        CADFeature(
+            kind: .hole, id: id, radius: radius, height: height, at: at, base: base, distance: distance, angle: angle, axis: axis,
+            headRadius: headRadius)
     }
 
     public static func mirror(_ id: String, base: String, axis: String, at: [CADValue]? = nil) -> CADFeature {

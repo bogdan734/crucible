@@ -11,7 +11,7 @@ public enum CADFeatureReader {
 
     private static let members = [
         "kind", "id", "size", "radius", "diameter", "height", "at", "base", "tool", "sketch", "distance", "angle", "axis", "edges",
-        "count", "step", "faces",
+        "count", "step", "faces", "headRadius", "headDiameter",
     ]
     private static let sketchShapes = ["rect", "circle", "diameter", "polygon"]
     private static let required: [CADFeature.Kind: [String]] = [
@@ -20,6 +20,7 @@ public enum CADFeatureReader {
         .fillet: ["base", "radius"], .chamfer: ["base", "distance"],
         .linearArray: ["base", "count", "step"], .circularArray: ["base", "count", "axis"],
         .shell: ["base", "distance", "faces"], .mirror: ["base", "axis"],
+        .hole: ["base", "at", "axis", "radius", "distance"],
     ]
 
     /// The feature `object` says; `path` names it in a failure.
@@ -37,15 +38,20 @@ public enum CADFeatureReader {
         }
         guard let id = object["id"] as? String, !id.isEmpty else { throw Failure(description: "\(path).id is required: a short name later features can use") }
         var object = object
-        if let diameter = object["diameter"] {
-            guard kind == .cylinder, object["radius"] == nil else {
-                throw Failure(description: "\(path).diameter: give the radius of a \(kind.rawValue); only a cylinder takes diameter, and not beside radius")
+        let diameters: [(diameter: String, radius: String, takers: [CADFeature.Kind])] = [
+            ("diameter", "radius", [.cylinder, .hole]), ("headDiameter", "headRadius", [.hole]),
+        ]
+        for (diameter, radius, takers) in diameters {
+            guard let value = object[diameter] else { continue }
+            guard takers.contains(kind), object[radius] == nil else {
+                let who = takers.map { "a \($0.rawValue)" }.joined(separator: " or ")
+                throw Failure(description: "\(path).\(diameter): give the \(radius) of a \(kind.rawValue); only \(who) takes \(diameter), and not beside \(radius)")
             }
-            switch try decode(CADValue.self, diameter, path: "\(path).diameter") {
-            case .number(let number): object["radius"] = number / 2
-            case .formula(let text): object["radius"] = "(\(text)) / 2"
+            switch try decode(CADValue.self, value, path: "\(path).\(diameter)") {
+            case .number(let number): object[radius] = number / 2
+            case .formula(let text): object[radius] = "(\(text)) / 2"
             }
-            object["diameter"] = nil
+            object[diameter] = nil
         }
         for member in required[kind] ?? [] where object[member] == nil {
             throw Failure(description: "\(path).\(member) is required for a \(kind.rawValue)")
@@ -53,8 +59,21 @@ public enum CADFeatureReader {
         if kind == .box, (object["size"] as? [Any])?.count != 3 { throw Failure(description: "\(path).size must be three lengths [x, y, z]") }
         if let at = object["at"], (at as? [Any])?.count != 3 { throw Failure(description: "\(path).at must be three lengths [x, y, z]") }
         if let step = object["step"], (step as? [Any])?.count != 3 { throw Failure(description: "\(path).step must be three lengths [dx, dy, dz]") }
-        if kind == .circularArray || kind == .mirror, let axis = object["axis"] as? String, !CADMate.axes.contains(axis) {
+        if kind == .circularArray || kind == .mirror || kind == .hole, let axis = object["axis"] as? String, !CADMate.axes.contains(axis) {
             throw Failure(description: "\(path).axis must be x, y or z for a \(kind.rawValue)")
+        }
+        if object["headRadius"] != nil, kind != .hole {
+            throw Failure(description: "\(path).headRadius belongs to a hole, not a \(kind.rawValue)")
+        }
+        if kind == .hole {
+            let head = object["headRadius"] != nil, height = object["height"] != nil, angle = object["angle"] != nil
+            if !head, height || angle {
+                throw Failure(description: "\(path).height and \(path).angle belong to the head of a hole: give headRadius too")
+            }
+            if head, !height, !angle {
+                throw Failure(description: "\(path).headRadius needs a height (a counterbore) or an angle (a countersink)")
+            }
+            if head, height, angle { throw Failure(description: "\(path).headRadius takes a height or an angle, not both") }
         }
         if let faces = object["faces"] {
             guard let names = faces as? [Any] else { throw Failure(description: "\(path).faces must be a list of the faces to leave open, like [\"top\"]") }

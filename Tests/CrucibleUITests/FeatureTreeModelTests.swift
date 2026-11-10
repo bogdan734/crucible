@@ -131,6 +131,26 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(far.numbers.map(\.text) == ["4", "wall", "0"])
     }
 
+    @Test func aHoleShowsItsSizeItsDepthAndItsHead() throws {
+        let bench = try Bench(features: Bench.block + [
+            .hole("plain", base: "block", at: [5, 5, 10], axis: "z", radius: 1, distance: -4),
+            .hole("bored", base: "plain", at: [30, 10, 10], axis: "z", radius: 2, distance: "wall", headRadius: 4, height: 3),
+            .hole("sunk", base: "bored", at: [35, 5, 10], axis: "x", radius: 1, distance: 5, headRadius: 2, angle: 90),
+        ])
+        let rows = bench.tree.rows(of: "block")
+        let plain = try #require(rows.first { $0.id == "plain" }), bored = try #require(rows.first { $0.id == "bored" })
+        let sunk = try #require(rows.first { $0.id == "sunk" })
+        #expect([plain.title, bored.title, sunk.title] == ["Отверстие", "Отверстие", "Отверстие"] && plain.uses == ["block"])
+        #expect(plain.summary == "«block», радиус 1, на -4 мм вдоль z")
+        #expect(bored.summary == "«plain», радиус 2, на wall мм вдоль z, цековка радиус 4 на 3 мм")
+        #expect(sunk.summary == "«bored», радиус 1, на 5 мм вдоль x, зенковка радиус 2, угол 90°")
+        #expect(plain.numbers.map(\.field) == [.radius, .distance, .at(0), .at(1), .at(2)])
+        #expect(plain.numbers.map(\.label) == ["радиус", "глубина", "положение x", "положение y", "положение z"])
+        #expect(plain.numbers.map(\.text) == ["1", "-4", "5", "5", "10"])
+        #expect(bored.numbers.map(\.field).suffix(2) == [.headRadius, .height] && bored.numbers.map(\.label).suffix(2) == ["радиус головки", "глубина цековки"])
+        #expect(sunk.numbers.map(\.field).suffix(2) == [.headRadius, .angle] && sunk.numbers.map(\.label).last == "угол зенковки")
+    }
+
     @Test func aPartThatIsNotOneHasNoRows() throws {
         #expect(try Bench().tree.rows(of: "tunnel").isEmpty && Bench().tree.rows(of: "nowhere").isEmpty)
     }
@@ -407,6 +427,22 @@ private let engineIsThere = CADEngine.isAvailable()
     @Test func mirroringStandsACopyBesideTheBlockAtItsRightEnd() async throws {
         let bench = try Bench(features: Self.plain)
         #expect(abs(volume(await bench.tree.add(.mirror, to: "block")) - 16000 / 1e9) < 1e-12)
+        await bench.builder.stop()
+    }
+
+    /// The head of a hole is edited like any number: a countersink 4 mm in radius on a hole of 1.5 mm, made wider.
+    @Test func theHeadOfAHoleIsEditedAndRebuildsTheSolid() async throws {
+        let bench = try Bench(features: Self.plain + [
+            .hole("drill", base: "body", at: [20, 10, 10], axis: "z", radius: 1.5, distance: -10, headRadius: 4, angle: 90),
+        ])
+        func removed(_ outcome: FeatureTreeModel.Outcome) -> Double { 8000 - volume(outcome) * 1e9 }
+        // A cone 2.5 mm deep (the radius grows 2.5 at 45 degrees), then the hole of 1.5 mm for the other 7.5 mm.
+        let sunk = Double.pi / 3 * 2.5 * (16 + 6 + 2.25) + Double.pi * 2.25 * 7.5
+        #expect(abs(removed(await bench.tree.edit(.headRadius, of: "drill", to: "4", in: "block")) - sunk) < 1e-3)
+        let wider = Double.pi / 3 * 3.5 * (25 + 7.5 + 2.25) + Double.pi * 2.25 * 6.5
+        #expect(abs(removed(await bench.tree.edit(.headRadius, of: "drill", to: "5", in: "block")) - wider) < 1e-3)
+        #expect(try bench.step("drill").headRadius == 5)
+        #expect(await bench.tree.edit(.headRadius, of: "body", to: "5", in: "block") == .rejected("У шага «body» нет такого числа"))
         await bench.builder.stop()
     }
 

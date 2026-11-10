@@ -12,6 +12,8 @@ public final class FeatureTreeModel {
     public enum Field: Hashable, Sendable {
         case size(Int), at(Int)
         case radius, height, distance, angle
+        /// The radius of the counterbore or the countersink of a hole.
+        case headRadius
         /// How far the sketch plane stands from the origin.
         case offset
         /// The number of the sketch's constraint at this index (a length, a distance, a radius or a diameter).
@@ -191,6 +193,9 @@ public final class FeatureTreeModel {
         case .distance:
             guard feature.distance != nil else { return nil }
             changed.distance = value
+        case .headRadius:
+            guard feature.headRadius != nil else { return nil }
+            changed.headRadius = value
         case .angle:
             guard feature.angle != nil else { return nil }
             changed.angle = value
@@ -257,6 +262,13 @@ public final class FeatureTreeModel {
             addPosition(of: feature, label: "ось через", to: add)
         case .shell: add(.distance, "толщина стенки", feature.distance)
         case .mirror: addPosition(of: feature, label: "плоскость через", to: add)
+        case .hole:
+            add(.radius, "радиус", feature.radius)
+            add(.distance, "глубина", feature.distance)
+            addPosition(of: feature, to: add)
+            add(.headRadius, "радиус головки", feature.headRadius)
+            add(.height, "глубина цековки", feature.height)
+            add(.angle, "угол зенковки", feature.angle)
         case .cut, .union, .common, .import: break
         }
         if let sketch = feature.sketch {
@@ -306,6 +318,7 @@ public final class FeatureTreeModel {
         case .circularArray: "Круговой массив"
         case .shell: "Оболочка"
         case .mirror: "Зеркало"
+        case .hole: "Отверстие"
         }
     }
 
@@ -333,6 +346,16 @@ public final class FeatureTreeModel {
             return "«\(base)» × \(shown(feature.count)) вокруг \(feature.axis ?? "z")\(sweep)"
         case .shell: return "«\(base)», стенка \(shown(feature.distance)) мм, открыто: \(facings(feature.faces))"
         case .mirror: return "«\(base)» + отражение, плоскость ⟂ \(feature.axis ?? "x")"
+        case .hole:
+            var head = ""
+            if let radius = feature.headRadius {
+                if let depth = feature.height {
+                    head = ", цековка радиус \(text(of: radius)) на \(text(of: depth)) мм"
+                } else if let angle = feature.angle {
+                    head = ", зенковка радиус \(text(of: radius)), угол \(text(of: angle))°"
+                }
+            }
+            return "«\(base)», радиус \(shown(feature.radius)), на \(shown(feature.distance)) мм вдоль \(feature.axis ?? "z")\(head)"
         }
     }
 

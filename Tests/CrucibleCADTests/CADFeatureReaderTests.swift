@@ -103,17 +103,42 @@ import Testing
         #expect(try problem(#"{"kind": "mirror", "id": "m", "base": "h", "axis": "q"}"#) == "f.axis must be x, y or z for a mirror")
     }
 
+    @Test func aHoleIsReadWithItsMouthItsAxisItsSizeAndItsHead() throws {
+        let plain = try read(#"{"kind": "hole", "id": "h", "base": "plate", "at": [20, 20, 10], "axis": "z", "diameter": 6, "distance": -10}"#)
+        #expect(plain == .hole("h", base: "plate", at: [20, 20, 10], axis: "z", radius: 3, distance: -10))
+        let bored = try read(#"{"kind": "hole", "id": "h", "base": "p", "at": [0, 0, "t"], "axis": "z", "radius": "r", "distance": -10, "headDiameter": "d", "height": 4}"#)
+        #expect(bored == .hole("h", base: "p", at: [0, 0, "t"], axis: "z", radius: "r", distance: -10, headRadius: "(d) / 2", height: 4))
+        let sunk = try read(#"{"kind": "hole", "id": "h", "base": "p", "at": [0, 0, 5], "axis": "z", "radius": 3, "distance": -10, "headRadius": 6, "angle": 90}"#)
+        #expect(sunk.headRadius == 6 && sunk.angle == 90 && sunk.height == nil)
+    }
+
+    @Test func aHoleThatLacksSomethingOrHasAHeadItCannotHaveIsNamed() throws {
+        #expect(try problem(#"{"kind": "hole", "id": "h", "at": [0, 0, 0], "axis": "z", "radius": 3, "distance": -5}"#) == "f.base is required for a hole")
+        #expect(try problem(#"{"kind": "hole", "id": "h", "base": "p", "axis": "z", "radius": 3, "distance": -5}"#) == "f.at is required for a hole")
+        #expect(try problem(#"{"kind": "hole", "id": "h", "base": "p", "at": [0, 0, 0], "radius": 3, "distance": -5}"#) == "f.axis is required for a hole")
+        #expect(try problem(#"{"kind": "hole", "id": "h", "base": "p", "at": [0, 0, 0], "axis": "z", "distance": -5}"#) == "f.radius is required for a hole")
+        #expect(try problem(#"{"kind": "hole", "id": "h", "base": "p", "at": [0, 0, 0], "axis": "z", "radius": 3}"#) == "f.distance is required for a hole")
+        #expect(try problem(#"{"kind": "hole", "id": "h", "base": "p", "at": [0, 0, 0], "axis": "q", "radius": 3, "distance": -5}"#) == "f.axis must be x, y or z for a hole")
+        let head = #""kind": "hole", "id": "h", "base": "p", "at": [0, 0, 0], "axis": "z", "radius": 3, "distance": -5"#
+        #expect(try problem("{\(head), \"headRadius\": 6}") == "f.headRadius needs a height (a counterbore) or an angle (a countersink)")
+        #expect(try problem("{\(head), \"headRadius\": 6, \"height\": 2, \"angle\": 90}") == "f.headRadius takes a height or an angle, not both")
+        #expect(try problem("{\(head), \"height\": 2}") == "f.height and f.angle belong to the head of a hole: give headRadius too")
+        #expect(try problem(#"{"kind": "box", "id": "b", "size": [1, 2, 3], "headRadius": 6}"#) == "f.headRadius belongs to a hole, not a box")
+        #expect(try problem("{\(head), \"diameter\": 6}")?.contains("not beside radius") == true)
+        #expect(try problem(#"{"kind": "box", "id": "b", "size": [1, 2, 3], "headDiameter": 6}"#)?.contains("only a hole takes headDiameter") == true)
+    }
+
     @Test func anImportIsMadeByTheImportToolAndNeverWrittenByHand() throws {
         // The step holds the hash of a file in the project, which only the import knows; writing one would be inventing it.
         #expect(
             try problem(#"{"kind": "import", "id": "body", "file": "abc"}"#)
                 == "f.kind: import is made by cad_import from a STEP file and is not written by hand; write the steps after it")
-        #expect(try problem(#"{"kind": "hole", "id": "x"}"#)?.contains("import") == false, "the kinds a person may write do not list it")
+        #expect(try problem(#"{"kind": "weld", "id": "x"}"#)?.contains("import") == false, "the kinds a person may write do not list it")
     }
 
     @Test func mistakesAreNamedWhereTheyAre() throws {
         #expect(try problem(#"{"kind": "pad", "id": "base", "sketch": {"rect": [80, 40]}}"#) == "f.distance is required for a pad")
-        #expect(try problem(#"{"kind": "hole", "id": "x"}"#)?.hasPrefix("f.kind must be one of box, cylinder, cut") == true)
+        #expect(try problem(#"{"kind": "weld", "id": "x"}"#)?.hasPrefix("f.kind must be one of box, cylinder, cut") == true)
         #expect(try problem(#"{"kind": "box", "id": "x", "size": [1, 2]}"#) == "f.size must be three lengths [x, y, z]")
         #expect(try problem(#"{"kind": "box", "id": "x", "size": [1, 2, 3], "width": 4}"#)?.hasPrefix("f.width is no member of a feature; the members are kind, id") == true)
         #expect(try problem(#"{"kind": "box", "size": [1, 2, 3]}"#)?.hasPrefix("f.id is required") == true)
