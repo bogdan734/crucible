@@ -22,6 +22,7 @@ public struct MainWindow: View {
     @State private var fidelity: Fidelity = .look
     /// What an arrow being dragged would do; shown, not yet applied.
     @State private var preview: Command?
+    @State private var tools = ViewportTools()
     @State private var side: Side = .parameters
     @State private var chat: ChatModel?
     /// Draws CAD parts with FreeCAD for the steps in the inspector and for the chat; nil where FreeCAD is not installed.
@@ -43,11 +44,12 @@ public struct MainWindow: View {
             ComponentTreeView(nodes: ComponentTree.nodes(graph: store.graph), selection: $selection, onMove: move)
                 .navigationSplitViewColumnWidth(min: 180, ideal: 220, max: 320)
         } detail: {
+            let scene = ViewportScene(graph: shownGraph, registry: store.registry, selection: selection, section: tools.section)
             ViewportView(
-                scene: ViewportScene(graph: shownGraph, registry: store.registry, selection: selection),
-                overlay: live.isOn ? live.overlay : flow.overlay,
+                scene: scene, overlay: live.isOn ? live.overlay : flow.overlay,
                 onSelect: { selection = $0 }, onPreview: { preview = $0 }, onCommit: perform)
                 .overlay(alignment: .topLeading) { FlowHUD(flow: flow, live: live) }
+                .overlay(alignment: .bottomLeading) { SectionControl(tools: tools, bounds: scene.shapes?.bounds).padding(12) }
                 .inspector(isPresented: .constant(true)) {
                     VStack(spacing: 0) {
                         Picker("Справа", selection: $side) {

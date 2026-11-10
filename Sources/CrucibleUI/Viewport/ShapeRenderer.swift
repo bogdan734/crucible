@@ -4,6 +4,12 @@ import CrucibleGeometry
 import MetalKit
 import simd
 
+/// Where a click met the model: the node and the point of its surface, world metres.
+struct ViewportHit: Equatable, Sendable {
+    let node: ComponentID
+    let point: SIMD3<Float>
+}
+
 /// Draws the shapes of a `ShapeProgram` by marching rays through their distance field, and finds the node under a
 /// pixel. A new program with the same source only uploads its numbers; the pipelines stay.
 @MainActor
@@ -20,6 +26,7 @@ final class ShapeRenderer {
         var pad0: Int32 = 0
         var pad1: Int32 = 0
         var pad2: Int32 = 0
+        var clip: SIMD4<Float>
     }
 
     private struct PickRay {
@@ -31,6 +38,7 @@ final class ShapeRenderer {
         var pad0: UInt32 = 0
         var pad1: UInt32 = 0
         var pad2: UInt32 = 0
+        var clip: SIMD4<Float>
     }
 
     /// Towards the key light: high, from the front left.
@@ -97,8 +105,10 @@ final class ShapeRenderer {
         self.program = program
     }
 
-    /// `size` is the target in pixels.
-    func encode(_ encoder: any MTLRenderCommandEncoder, camera: OrbitCamera, size: SIMD2<Float>, selected: ComponentID?) {
+    /// `size` is the target in pixels; `clip` is the section plane as `ViewportSection.clip` gives it.
+    func encode(
+        _ encoder: any MTLRenderCommandEncoder, camera: OrbitCamera, size: SIMD2<Float>, selected: ComponentID?, clip: SIMD4<Float>
+    ) {
         guard let program, let drawPipeline, let parameters else { return }
         let viewProjection = camera.projection(aspect: size.x / Swift.max(size.y, 1)) * camera.viewMatrix()
         let bounds = Self.marchBounds(program)
@@ -106,7 +116,8 @@ final class ShapeRenderer {
         var uniforms = Uniforms(
             viewProjection: viewProjection, inverseViewProjection: viewProjection.inverse, camera: SIMD4(camera.position, 1),
             light: SIMD4(Self.lightDirection, 0), boundsMin: SIMD4(bounds.min, 0), boundsMax: SIMD4(bounds.max, 0),
-            view: [pixelAngle, 0, 0, 0], selected: selected.flatMap { program.nodes.firstIndex(of: $0) }.map(Int32.init) ?? -1)
+            view: [pixelAngle, 0, 0, 0], selected: selected.flatMap { program.nodes.firstIndex(of: $0) }.map(Int32.init) ?? -1,
+            clip: clip)
         encoder.setRenderPipelineState(drawPipeline)
         encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
         encoder.setFragmentBuffer(parameters, offset: 0, index: 1)
@@ -114,8 +125,9 @@ final class ShapeRenderer {
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
     }
 
-    /// The node under a point of the view given in normalized device coordinates (−1…1, y up); nil over empty space.
-    func pick(ndc: SIMD2<Float>, camera: OrbitCamera, aspect: Float) -> ComponentID? {
+    /// The node under a point of the view given in normalized device coordinates (−1…1, y up), and the point of its surface
+    /// the ray meets, in world metres; nil over empty space.
+    func hit(ndc: SIMD2<Float>, camera: OrbitCamera, aspect: Float, clip: SIMD4<Float>) -> ViewportHit? {
         guard let program, let pickPipeline, let parameters, let leaves else { return nil }
         let inverse = (camera.projection(aspect: aspect) * camera.viewMatrix()).inverse
         let near = inverse * SIMD4<Float>(ndc.x, ndc.y, 0, 1)
@@ -124,7 +136,7 @@ final class ShapeRenderer {
         let bounds = Self.marchBounds(program)
         var ray = PickRay(
             origin: SIMD4(camera.position, 1), direction: SIMD4(direction, 0), boundsMin: SIMD4(bounds.min, 0),
-            boundsMax: SIMD4(bounds.max, 0), leafCount: UInt32(program.leaves.count))
+            boundsMax: SIMD4(bounds.max, 0), leafCount: UInt32(program.leaves.count), clip: clip)
         guard let output = context.device.makeBuffer(length: 16, options: .storageModeShared),
             let commands = context.queue.makeCommandBuffer(), let encoder = commands.makeComputeCommandEncoder()
         else { return nil }
@@ -139,7 +151,7 @@ final class ShapeRenderer {
         commands.waitUntilCompleted()
         let hit = output.contents().load(as: SIMD4<Float>.self)
         guard hit.x > 0.5, hit.z >= 0 else { return nil }
-        return program.nodes[Int(hit.z)]
+        return ViewportHit(node: program.nodes[Int(hit.z)], point: camera.position + direction * hit.y)
     }
 
     /// The box rays march through: the shapes' bounds with a margin for rounding of floats.

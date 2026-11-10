@@ -125,8 +125,12 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
         view.delegate = self
     }
 
-    /// The shape node under a point of a view of the given aspect, in normalized device coordinates.
-    func pick(ndc: SIMD2<Float>, aspect: Float) -> ComponentID? { shapes.pick(ndc: ndc, camera: camera, aspect: aspect) }
+    /// The shape node under a point of a view of the given aspect, in normalized device coordinates, and where its surface is.
+    func hit(ndc: SIMD2<Float>, aspect: Float) -> ViewportHit? {
+        shapes.hit(ndc: ndc, camera: camera, aspect: aspect, clip: scene.section?.clip ?? ViewportSection.none)
+    }
+
+    func pick(ndc: SIMD2<Float>, aspect: Float) -> ComponentID? { hit(ndc: ndc, aspect: aspect)?.node }
 
     nonisolated func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
         MainActor.assumeIsolated { view.needsDisplay = true }
@@ -195,7 +199,7 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
 
         encoder.setDepthStencilState(depthState)
         // Shapes first: they write depth, so the grid and the flow are hidden where they should be.
-        shapes.encode(encoder, camera: camera, size: size, selected: scene.selection)
+        shapes.encode(encoder, camera: camera, size: size, selected: scene.selection, clip: scene.section?.clip ?? ViewportSection.none)
         encoder.setRenderPipelineState(linePipeline)
         encoder.setVertexBuffer(lines, offset: 0, index: 0)
         encoder.setVertexBytes(&uniforms, length: uniformsLength, index: 1)

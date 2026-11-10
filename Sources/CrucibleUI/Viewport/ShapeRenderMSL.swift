@@ -1,6 +1,7 @@
 /// Metal source that draws a shape program: a full-screen pass that marches each pixel's ray through the signed
-/// distance field, with soft shadows (Quilez), ambient occlusion and a contact shadow on the floor. It is appended to
-/// `ShapeProgram.source`, which defines `scene` and `node_distance`. Struct layouts match `ShapeRenderer`.
+/// distance field, with soft shadows (Quilez), ambient occlusion and a contact shadow on the floor. A section plane cuts
+/// the field away on one side and shows the solid it cuts as a hatched face. It is appended to `ShapeProgram.source`,
+/// which defines `scene` and `node_distance`. Struct layouts match `ShapeRenderer`.
 enum ShapeRenderMSL {
     static let source = """
 
@@ -17,6 +18,8 @@ enum ShapeRenderMSL {
             int pad0;
             int pad1;
             int pad2;
+            /// The section plane: xyz the normal of the side that is cut away, w where the plane stands along it.
+            float4 clip;
         };
 
         struct FullscreenVarying {
@@ -43,13 +46,21 @@ enum ShapeRenderMSL {
             return float2(max(max(max(near.x, near.y), near.z), 0.0f), min(min(far.x, far.y), far.z));
         }
 
+        /// The scene with everything beyond the section plane cut away. Where the plane bounds the solid it is a surface of
+        /// its own, the cap, with body index -1; a `clip.w` of 1e9 keeps the plane out of reach.
+        inline float2 cut_scene(float3 p, float4 clip, const device float* P) {
+            const float2 s = scene(p, P);
+            const float c = dot(p, clip.xyz) - clip.w;
+            return c > s.x ? float2(c, -1.0f) : s;
+        }
+
         /// Distance along the ray to the first surface, or -1.
-        inline float march(float3 ro, float3 rd, float3 lo, float3 hi, const device float* P) {
+        inline float march(float3 ro, float3 rd, float3 lo, float3 hi, float4 clip, const device float* P) {
             const float2 span = box_hit(ro, rd, lo, hi);
             if (span.y < span.x) return -1.0f;
             float t = span.x;
             for (int i = 0; i < 192; i++) {
-                const float d = scene(ro + rd * t, P).x;
+                const float d = cut_scene(ro + rd * t, clip, P).x;
                 if (d < 1.5e-4f * max(t, 0.05f)) return t;
                 t += d * 0.9f;
                 if (t > span.y) break;
@@ -59,14 +70,14 @@ enum ShapeRenderMSL {
 
         /// Like `march`, and for a miss also how close the ray came to a surface in pixels and where:
         /// (hit distance or -1, closest approach in pixel widths, distance along the ray at that point).
-        inline float3 march_view(float3 ro, float3 rd, float3 lo, float3 hi, float pixel, const device float* P) {
+        inline float3 march_view(float3 ro, float3 rd, float3 lo, float3 hi, float pixel, float4 clip, const device float* P) {
             const float2 span = box_hit(ro, rd, lo, hi);
             if (span.y < span.x) return float3(-1.0f, 1e9f, 0.0f);
             float t = span.x;
             float closest = 1e9f;
             float closestT = t;
             for (int i = 0; i < 192; i++) {
-                const float d = scene(ro + rd * t, P).x;
+                const float d = cut_scene(ro + rd * t, clip, P).x;
                 if (d < 1.5e-4f * max(t, 0.05f)) return float3(t, 0.0f, t);
                 const float ratio = d / (pixel * max(t, 1e-4f));
                 if (ratio < closest) {
@@ -79,17 +90,17 @@ enum ShapeRenderMSL {
             return float3(-1.0f, closest, closestT);
         }
 
-        inline float3 shape_normal(float3 p, float e, const device float* P) {
+        inline float3 shape_normal(float3 p, float e, float4 clip, const device float* P) {
             const float2 k = float2(1.0f, -1.0f);
-            return normalize(k.xyy * scene(p + k.xyy * e, P).x + k.yyx * scene(p + k.yyx * e, P).x
-                             + k.yxy * scene(p + k.yxy * e, P).x + k.xxx * scene(p + k.xxx * e, P).x);
+            return normalize(k.xyy * cut_scene(p + k.xyy * e, clip, P).x + k.yyx * cut_scene(p + k.yyx * e, clip, P).x
+                             + k.yxy * cut_scene(p + k.yxy * e, clip, P).x + k.xxx * cut_scene(p + k.xxx * e, clip, P).x);
         }
 
-        inline float soft_shadow(float3 ro, float3 rd, float start, float reach, const device float* P) {
+        inline float soft_shadow(float3 ro, float3 rd, float start, float reach, float4 clip, const device float* P) {
             float result = 1.0f;
             float t = start;
             for (int i = 0; i < 64 && t < reach; i++) {
-                const float h = scene(ro + rd * t, P).x;
+                const float h = cut_scene(ro + rd * t, clip, P).x;
                 result = min(result, 8.0f * h / t);
                 if (result < 0.002f) break;
                 t += clamp(h, 0.2f * start, 0.1f * reach);
@@ -97,12 +108,12 @@ enum ShapeRenderMSL {
             return clamp(result, 0.0f, 1.0f);
         }
 
-        inline float occlusion(float3 p, float3 n, float size, const device float* P) {
+        inline float occlusion(float3 p, float3 n, float size, float4 clip, const device float* P) {
             float occluded = 0.0f;
             float weight = 1.0f;
             for (int i = 1; i <= 5; i++) {
                 const float h = 0.015f * size * float(i);
-                occluded += (h - scene(p + n * h, P).x) * weight;
+                occluded += (h - cut_scene(p + n * h, clip, P).x) * weight;
                 weight *= 0.65f;
             }
             return clamp(1.0f - 18.0f * occluded / size, 0.0f, 1.0f);
@@ -131,8 +142,9 @@ enum ShapeRenderMSL {
             const float3 hi = u.boundsMax.xyz;
             const float size = max(length(hi - lo), 1e-3f);
             const float3 l = u.light.xyz;
+            const float4 clip = u.clip;
 
-            const float3 marched = march_view(ro, rd, lo, hi, u.view.x, P);
+            const float3 marched = march_view(ro, rd, lo, hi, u.view.x, clip, P);
             float t = marched.x;
             float coverage = 1.0f;
             if (t < 0.0f && marched.y < 1.0f) {
@@ -147,8 +159,8 @@ enum ShapeRenderMSL {
                 const float3 floorPoint = ro + rd * (-ro.z / rd.z);
                 const float3 centre = 0.5f * (lo + hi);
                 if (length(floorPoint.xy - centre.xy) > 1.5f * size) discard_fragment();
-                const float shadow = soft_shadow(floorPoint, l, 0.004f * size, 2.0f * size, P);
-                const float contact = clamp(scene(floorPoint, P).x / (0.25f * size), 0.0f, 1.0f);
+                const float shadow = soft_shadow(floorPoint, l, 0.004f * size, 2.0f * size, clip, P);
+                const float contact = clamp(cut_scene(floorPoint, clip, P).x / (0.25f * size), 0.0f, 1.0f);
                 const float darkness = 0.5f * (1.0f - shadow) + 0.3f * (1.0f - contact);
                 if (darkness < 0.01f) discard_fragment();
                 out.color = float4(0.0f, 0.0f, 0.0f, darkness);
@@ -158,16 +170,25 @@ enum ShapeRenderMSL {
 
             const float3 p = ro + rd * t;
             const float e = max(2e-4f * t, 1e-6f);
-            const float3 n = shape_normal(p, e, P);
-            const float4 paint = colours[max(int(scene(p, P).y), 0)];
+            const float3 n = shape_normal(p, e, clip, P);
+            // The body the point belongs to, and whether it is on the cap: the plane cuts the solid there.
+            const float2 whole = scene(p, P);
+            const bool cap = dot(p, clip.xyz) - clip.w > whole.x;
+            const float4 paint = colours[max(int(whole.y), 0)];
             float3 base = to_linear(paint.xyz);
-            if (u.selected >= 0 && abs(node_distance(uint(u.selected), p, P)) < 4.0f * e + 2e-3f * size) {
-                base = mix(base, to_linear(amber), 0.85f);
+            if (cap) {
+                // Hatched at 45 degrees on the screen, the way a section is drawn on paper.
+                base = mix(base, float3(1.0f), 0.3f);
+                base *= 1.0f - 0.4f * step(0.8f, fract((in.position.x + in.position.y) / 7.0f));
+            }
+            if (u.selected >= 0) {
+                const float inside = node_distance(uint(u.selected), p, P);
+                if (cap ? inside < 0.0f : abs(inside) < 4.0f * e + 2e-3f * size) base = mix(base, to_linear(amber), cap ? 0.5f : 0.85f);
             }
             const float3 v = -rd;
             const float diffuse = max(dot(n, l), 0.0f);
-            const float shadow = diffuse > 0.0f ? soft_shadow(p + n * 4.0f * e, l, 0.004f * size, 2.0f * size, P) : 0.0f;
-            const float ao = occlusion(p, n, size, P);
+            const float shadow = diffuse > 0.0f ? soft_shadow(p + n * 4.0f * e, l, 0.004f * size, 2.0f * size, clip, P) : 0.0f;
+            const float ao = occlusion(p, n, size, clip, P);
             const float3 h = normalize(l + v);
             const float specular = pow(max(dot(n, h), 0.0f), 16.0f + 80.0f * paint.w) * (0.08f + 0.4f * paint.w) * shadow;
             const float fresnel = pow(1.0f - max(dot(n, v), 0.0f), 5.0f);
@@ -189,6 +210,7 @@ enum ShapeRenderMSL {
             uint pad0;
             uint pad1;
             uint pad2;
+            float4 clip;
         };
 
         /// One thread: (1 if hit, distance along the ray, leaf index or -1, body index).
@@ -196,22 +218,36 @@ enum ShapeRenderMSL {
                                const device uint* leaves [[buffer(2)]], device float4* out [[buffer(3)]],
                                uint i [[thread_position_in_grid]]) {
             if (i > 0u) return;
-            const float t = march(ray.origin.xyz, ray.direction.xyz, ray.boundsMin.xyz, ray.boundsMax.xyz, P);
+            float t = march(ray.origin.xyz, ray.direction.xyz, ray.boundsMin.xyz, ray.boundsMax.xyz, ray.clip, P);
             if (t < 0.0f) {
                 out[0] = float4(0.0f, -1.0f, -1.0f, -1.0f);
                 return;
             }
+            // Newton steps from the marched hit onto the surface, so that a point taken from a click is not off by the
+            // tolerance of the march.
+            const float size = max(length(ray.boundsMax.xyz - ray.boundsMin.xyz), 1e-3f);
+            for (int k = 0; k < 4; k++) {
+                const float3 q = ray.origin.xyz + ray.direction.xyz * t;
+                const float d = cut_scene(q, ray.clip, P).x;
+                const float slope = dot(shape_normal(q, max(2e-4f * t, 1e-6f), ray.clip, P), ray.direction.xyz);
+                if (abs(d) < 1e-7f * size || slope > -0.05f) break;
+                t -= d / slope;
+            }
             const float3 p = ray.origin.xyz + ray.direction.xyz * t;
+            const float2 whole = scene(p, P);
+            // On a cap the point is inside its part, so the leaf it lies in is the deepest one; elsewhere the nearest surface.
+            const bool cap = dot(p, ray.clip.xyz) - ray.clip.w > whole.x;
             float best = 1e9f;
             float leaf = -1.0f;
             for (uint k = 0u; k < ray.leafCount; k++) {
-                const float d = abs(node_distance(leaves[k], p, P));
-                if (d < best) {
-                    best = d;
+                const float d = node_distance(leaves[k], p, P);
+                const float score = cap ? d : abs(d);
+                if (score < best) {
+                    best = score;
                     leaf = float(leaves[k]);
                 }
             }
-            out[0] = float4(1.0f, t, leaf, scene(p, P).y);
+            out[0] = float4(1.0f, t, leaf, whole.y);
         }
         """
 }
