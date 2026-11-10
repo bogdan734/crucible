@@ -53,6 +53,9 @@ enum Prompt {
         assembly stays assembled: `cad_edit` and `edit` solve it again after a part in it changes, and `cad_edit` adds \
         and takes out mates (addMate, removeMate).
         - To hand a part or an assembly to other CAD programs, `cad_export` writes it as a STEP file where the user says.
+        - A part goes on paper with `cad_drawing`: a sheet as PDF, SVG or DXF with its views, its overall sizes and the \
+        diameters of its holes, in a file where the user says. It draws the front, top, left and the isometric corner \
+        unless the user wants other sides; say which sides it drew and at what scale.
         - A STEP file from another CAD program comes in with `cad_import`: one solid is a part, several are a group \
         of parts standing where the file puts them. The part's first step, body, reads the file; `cad_edit` adds \
         steps after it.

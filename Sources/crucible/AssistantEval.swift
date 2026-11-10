@@ -241,6 +241,7 @@ enum AssistantEval {
             return conversation.messages.contains { $0.calls.contains { $0.name == tool } } ? [] : ["\(tool) was not called"]
         }
         if case .object(let wanted)? = expectation["stress"] { return stressProblems(wanted, conversation: conversation) }
+        if case .object(let wanted)? = expectation["drawing"] { return drawingProblems(wanted, conversation: conversation) }
         if expectation["unchanged"] == true {
             return graph == start ? [] : ["the project changed"]
         }
@@ -268,6 +269,26 @@ enum AssistantEval {
         judge("massKg", answer["massKg"]?.number, " kg")
         if let word = wanted["verdict"]?.string, answer["verdict"]?.string?.hasPrefix(word) != true {
             wrong.append("the verdict is \"\(answer["verdict"]?.string?.prefix(48) ?? "")…\", wanted it to start with \(word)")
+        }
+        return wrong
+    }
+
+    /// The last `cad_drawing` answer against what the case wants of it, and the file it names: `{"drawing": {"format": "pdf",
+    /// "scale": "1:1", "views": ["front", "top"], "dimensions": ["80", "5", "40"]}}`. The sizes are the texts written on the
+    /// sheet, in the order the tool gives them. What is not given is not judged.
+    private static func drawingProblems(_ wanted: [String: JSONValue], conversation: Conversation) -> [String] {
+        let answers = conversation.messages.filter { $0.role == .tool }
+            .compactMap { try? JSONDecoder().decode(JSONValue.self, from: Data($0.text.utf8)) }
+            .filter { $0["drawn"] != nil && $0["dimensions"] != nil }
+        guard let answer = answers.last else { return ["cad_drawing gave no answer"] }
+        var wrong: [String] = []
+        if let path = answer["drawn"]?.string, !FileManager.default.fileExists(atPath: path) { wrong.append("\(path) is not there") }
+        func shown(_ value: JSONValue?) -> String {
+            value.flatMap { try? JSONEncoder().encode($0) }.flatMap { String(data: $0, encoding: .utf8) } ?? "missing"
+        }
+        for key in ["format", "scale", "views", "dimensions"] {
+            guard let want = wanted[key], answer[key] != want else { continue }
+            wrong.append("\(key) is \(shown(answer[key])), wanted \(shown(want))")
         }
         return wrong
     }

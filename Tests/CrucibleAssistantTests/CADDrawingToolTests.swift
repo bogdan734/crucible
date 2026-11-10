@@ -1,0 +1,143 @@
+import CrucibleCAD
+import CrucibleCore
+import CrucibleFlow
+import CrucibleGeometry
+import Foundation
+import PDFKit
+import Testing
+
+@testable import CrucibleAssistant
+
+private let engineIsThere = CADEngine.isAvailable()
+
+/// `cad_drawing` draws what FreeCAD built on a sheet and writes it as PDF, SVG or DXF; the suite waits for `vendor/FreeCAD.app`.
+@MainActor @Suite(.serialized, .enabled(if: engineIsThere, "vendor/FreeCAD.app is not installed")) struct CADDrawingToolTests {
+    private let store = ProjectStore(registry: FlowKinds.registry)
+    private let builder = CADPartBuilder()
+    private let tools: ToolBox
+    private let folder: URL
+
+    init() throws {
+        try store.apply(.add(Component(id: "tunnel", kind: "wind_tunnel", name: "Труба")), origin: .user)
+        tools = ToolBox(store: store, presets: [], library: nil, runner: nil, scene: try SceneProbe(), cad: builder)
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("crucible-drawing-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    private func call(_ name: String, _ arguments: JSONValue) async -> ToolOutcome {
+        await tools.call(ToolCall(id: "call", name: name, arguments: arguments), turn: UUID())
+    }
+
+    /// A block 40 x 20 x 10 mm called Block, with a 6.4 mm hole through it at (20, 10).
+    private func buildTheBlock() async {
+        let block: JSONValue = [
+            "id": "block", "name": "Block",
+            "features": [
+                ["kind": "box", "id": "body", "size": [40, 20, 10]],
+                ["kind": "cylinder", "id": "bore", "radius": 3.2, "height": 10, "at": [20, 10, 0]],
+                ["kind": "cut", "id": "block", "base": "body", "tool": "bore"],
+            ],
+        ]
+        let outcome = await call("cad_build", ["parts": [block]])
+        #expect(outcome.result["error"] == nil, "\(outcome.result)")
+    }
+
+    private func text(_ file: URL) throws -> String { try String(contentsOf: file, encoding: .utf8) }
+
+    @Test func aPartIsDrawnAsPdfSvgAndDxfWithItsViewsAndSizes() async throws {
+        await buildTheBlock()
+        let before = store.graph
+        for format in ["pdf", "svg", "dxf"] {
+            let file = folder.appendingPathComponent("block.\(format)")
+            let outcome = await call("cad_drawing", ["part": "block", "path": .string(file.path)])
+            #expect(outcome.result["error"] == nil, "\(format): \(outcome.result)")
+            #expect(outcome.result["drawn"] == .string(file.path) && outcome.result["format"] == .string(format), "\(outcome.result)")
+            // 60 mm of the part across, two views side by side: 46 + 60 s <= 277 allows 2.5:1 and no larger scale of the series.
+            #expect(outcome.result["scale"] == "2.5:1" && outcome.result["views"] == ["front", "top", "left", "iso"], "\(outcome.result)")
+            #expect(outcome.result["dimensions"] == ["40", "10", "20", "Ø6.4"], "width, height, depth, the hole: \(outcome.result)")
+            #expect(outcome.result["bytes"] == .number(Double(try Data(contentsOf: file).count)), "\(outcome.result)")
+            #expect(outcome.edits.isEmpty, "the model is not touched")
+        }
+        #expect(PDFDocument(url: folder.appendingPathComponent("block.pdf"))?.pageCount == 1)
+        #expect(try text(folder.appendingPathComponent("block.svg")).contains("<svg"))
+        let dxf = try text(folder.appendingPathComponent("block.dxf"))
+        #expect(dxf.contains("AC1009") && dxf.hasSuffix("0\nEOF\n"))
+        #expect(store.graph == before)
+        await builder.stop()
+    }
+
+    @Test func theViewsAreChosenByName() async throws {
+        await buildTheBlock()
+        let file = folder.appendingPathComponent("block.svg")
+        let outcome = await call("cad_drawing", ["part": "block", "path": .string(file.path), "views": ["front", "right"]])
+        #expect(outcome.result["error"] == nil, "\(outcome.result)")
+        #expect(outcome.result["views"] == ["front", "right"], "\(outcome.result)")
+        // The hole is seen as a circle from above only, so with no view from above there is no diameter.
+        #expect(outcome.result["dimensions"] == ["40", "10", "20"], "\(outcome.result)")
+        await builder.stop()
+    }
+
+    @Test func theTitleIsGivenOrIsTheNameOfThePart() async throws {
+        await buildTheBlock()
+        let named = folder.appendingPathComponent("named.svg"), given = folder.appendingPathComponent("given.svg")
+        #expect(await call("cad_drawing", ["part": "block", "path": .string(named.path)]).result["error"] == nil)
+        #expect(await call("cad_drawing", ["part": "block", "path": .string(given.path), "title": "Кронштейн"]).result["error"] == nil)
+        #expect(try text(named).contains(">Block<"), "the name of the part stands in the title block")
+        #expect(try text(given).contains(">Кронштейн<") && !text(given).contains(">Block<"))
+        await builder.stop()
+    }
+
+    @Test func whatCannotBeDrawnIsNamedAndNothingIsTouched() async throws {
+        await buildTheBlock()
+        let before = store.graph
+        let file = folder.appendingPathComponent("block.pdf")
+        func said(_ arguments: JSONValue) async -> String? { await call("cad_drawing", arguments).result["error"]?.string }
+        #expect(await said(["part": "block", "path": "block.pdf"]) == "path must be absolute, like /Users/you/Desktop/block.pdf")
+        #expect(await said(["part": "block", "path": .string(folder.appendingPathComponent("block.png").path)]) == "path must end in .pdf, .svg or .dxf")
+        #expect(
+            await said(["part": "block", "path": .string(folder.appendingPathComponent("no/block.pdf").path)])
+                == "the folder \(folder.appendingPathComponent("no").path) does not exist")
+        #expect(await said(["part": "ghost", "path": .string(file.path)])?.hasPrefix("no component ghost") == true)
+        #expect(await said(["part": "tunnel", "path": .string(file.path)]) == "tunnel is a wind_tunnel; a drawing is made of a CAD part")
+        let sides = "front, back, top, bottom, left, right, iso"
+        #expect(
+            await said(["part": "block", "path": .string(file.path), "views": ["front", "oblique"]])
+                == "views[1]: 'oblique' is not a side; the sides are \(sides)")
+        #expect(await said(["part": "block", "path": .string(file.path), "views": ["top", "top"]]) == "views[1]: top is listed twice")
+        #expect(await said(["part": "block", "path": .string(file.path), "views": []]) == "views must name at least one side: \(sides)")
+        #expect(await said(["part": "block", "path": .string(file.path), "views": "front"]) == "views must be a list of sides like [\"front\", \"top\"]")
+        #expect(!FileManager.default.fileExists(atPath: file.path), "nothing was written")
+
+        try Data("old".utf8).write(to: file)
+        #expect(await said(["part": "block", "path": .string(file.path)]) == "\(file.path) exists; give overwrite: true to replace it")
+        #expect(try Data(contentsOf: file) == Data("old".utf8), "the file is as it was")
+        let replaced = await call("cad_drawing", ["part": "block", "path": .string(file.path), "overwrite": true])
+        #expect(replaced.result["error"] == nil, "\(replaced.result)")
+        #expect(PDFDocument(url: file)?.pageCount == 1, "the drawing took its place")
+        #expect(store.graph == before)
+        await builder.stop()
+    }
+
+    @Test func aFolderThatCannotBeWrittenIsSaidSo() async throws {
+        await buildTheBlock()
+        let locked = folder.appendingPathComponent("locked")
+        try FileManager.default.createDirectory(at: locked, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o555])
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path) }
+        let file = locked.appendingPathComponent("block.dxf")
+        let said = await call("cad_drawing", ["part": "block", "path": .string(file.path)]).result["error"]?.string
+        #expect(said?.hasPrefix("\(file.path) could not be written: ") == true, "\(said ?? "no error")")
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        await builder.stop()
+    }
+
+    @Test func aPartTooBigForTheSheetIsSaidSo() async throws {
+        let long: JSONValue = ["id": "beam", "features": [["kind": "box", "id": "beam", "size": [300_000, 10, 10]]]]
+        let built = await call("cad_build", ["parts": [long]])
+        #expect(built.result["error"] == nil, "\(built.result)")
+        let file = folder.appendingPathComponent("beam.pdf")
+        let outcome = await call("cad_drawing", ["part": "beam", "path": .string(file.path)])
+        #expect(outcome.result["error"]?.string == "the views of this part do not fit a sheet of 297 × 210 mm, even at 1:1000", "\(outcome.result)")
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        await builder.stop()
+    }
+}

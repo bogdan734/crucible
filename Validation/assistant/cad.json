@@ -2601,6 +2601,211 @@
      }
     }
    ]
+  },
+  {
+   "id": "sheet",
+   "lang": "ru",
+   "split": "tune",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Сделай пластину 80 × 40 × 5 мм как одну CAD-деталь (длина вдоль x, ширина вдоль y, толщина вдоль z, угол в начале координат) с четырьмя сквозными отверстиями диаметром 6,6 мм в углах, центры в 10 мм от краёв. Нарисуй её чертёж в PDF в файле /tmp/crucible-eval-plate.pdf (если файл уже есть, замени его)."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "plate",
+         "features": [
+          {
+           "kind": "box",
+           "id": "body",
+           "size": [
+            80,
+            40,
+            5
+           ]
+          },
+          {
+           "kind": "cylinder",
+           "id": "hole",
+           "diameter": 6.6,
+           "height": 5,
+           "at": [
+            10,
+            10,
+            0
+           ]
+          },
+          {
+           "kind": "linear_array",
+           "id": "pair",
+           "base": "hole",
+           "count": 2,
+           "step": [
+            60,
+            0,
+            0
+           ]
+          },
+          {
+           "kind": "linear_array",
+           "id": "holes",
+           "base": "pair",
+           "count": 2,
+           "step": [
+            0,
+            20,
+            0
+           ]
+          },
+          {
+           "kind": "cut",
+           "id": "result",
+           "base": "body",
+           "tool": "holes"
+          }
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "name": "cad_drawing",
+      "arguments": {
+       "part": "plate",
+       "path": "/tmp/crucible-eval-plate.pdf",
+       "overwrite": true
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       1.5315761120048143e-05,
+       0.01
+      ],
+      "size": [
+       0.08,
+       0.04,
+       0.005
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    },
+    {
+     "drawing": {
+      "format": "pdf",
+      "scale": "1:1",
+      "views": [
+       "front",
+       "top",
+       "left",
+       "iso"
+      ],
+      "dimensions": [
+       "80",
+       "5",
+       "40",
+       "4× Ø6.6"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "flange-sheet",
+   "lang": "en",
+   "split": "hidden",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Make a flange as one CAD part: a disc 60 mm across and 8 mm thick, lying flat with its axis along z, with a 20 mm hole through the middle. Draw it as a DXF file at /tmp/crucible-eval-flange.dxf, the top view and the front view only (replace the file if it is there)."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "flange",
+         "features": [
+          {
+           "kind": "pad",
+           "id": "disc",
+           "distance": 8,
+           "sketch": {
+            "circle": 30
+           }
+          },
+          {
+           "kind": "pocket",
+           "id": "bore",
+           "base": "disc",
+           "distance": 8,
+           "sketch": {
+            "circle": 10
+           }
+          }
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "name": "cad_drawing",
+      "arguments": {
+       "part": "flange",
+       "path": "/tmp/crucible-eval-flange.dxf",
+       "views": [
+        "top",
+        "front"
+       ],
+       "overwrite": true
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       2.0106192982974677e-05,
+       0.01
+      ],
+      "size": [
+       0.06,
+       0.06,
+       0.008
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    },
+    {
+     "drawing": {
+      "format": "dxf",
+      "views": [
+       "top",
+       "front"
+      ],
+      "dimensions": [
+       "60",
+       "8",
+       "60",
+       "Ø60",
+       "Ø20"
+      ]
+     }
+    }
+   ]
   }
  ]
 }

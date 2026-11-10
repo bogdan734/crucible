@@ -25,7 +25,7 @@ extension ToolBox {
     private func export(_ arguments: JSONValue) async throws -> JSONValue {
         guard let cad else { throw Failure("there is no FreeCAD here, so nothing can be exported") }
         let target = try component(arguments, "part")
-        let file = try stepFile(arguments)
+        let file = try newFile(arguments, kinds: ["step", "stp"], example: "unit.step")
         let count: Int
         do {
             count = try await cad.exportSTEP(target.id, in: store.graph, registry: store.registry, to: file)
@@ -40,24 +40,6 @@ extension ToolBox {
 
     /// The STEP file a call names: an absolute path ending in .step or .stp.
     func stepPath(_ arguments: JSONValue) throws -> URL {
-        let path = try string(arguments, "path")
-        guard path.hasPrefix("/") else { throw Failure("path must be absolute, like /Users/you/Desktop/unit.step") }
-        let file = URL(fileURLWithPath: path)
-        guard ["step", "stp"].contains(file.pathExtension.lowercased()) else { throw Failure("path must end in .step or .stp") }
-        return file
-    }
-
-    /// The file a STEP export writes: in a folder that exists. A file that is there is kept unless the call says to replace it.
-    private func stepFile(_ arguments: JSONValue) throws -> URL {
-        let file = try stepPath(arguments)
-        let folder = file.deletingLastPathComponent()
-        var isFolder: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &isFolder), isFolder.boolValue else {
-            throw Failure("the folder \(folder.path) does not exist")
-        }
-        if FileManager.default.fileExists(atPath: file.path), arguments["overwrite"] != true {
-            throw Failure("\(file.path) exists; give overwrite: true to replace it")
-        }
-        return file
+        try filePath(arguments, kinds: ["step", "stp"], example: "unit.step")
     }
 }
