@@ -44,6 +44,7 @@ enum Prompt {
         hole, a gap, an angle); the answer says where each part ended, what overlaps and what no mate reaches. An \
         assembly stays assembled: `cad_edit` and `edit` solve it again after a part in it changes, and `cad_edit` adds \
         and takes out mates (addMate, removeMate).
+        - To hand a part or an assembly to other CAD programs, `cad_export` writes it as a STEP file where the user says.
 
         """
 

@@ -5,7 +5,7 @@ import Foundation
 
 /// The tools that make and change parts drawn as CAD features: FreeCAD builds the solid, the wind tunnel sees its mesh.
 extension ToolBox {
-    static var cadTools: [Tool] { [cadBuildTool, cadEditTool, cadAssembleTool] }
+    static var cadTools: [Tool] { [cadBuildTool, cadEditTool, cadAssembleTool, cadExportTool] }
 
     private static let cadBuildTool = Tool(
         spec: ToolSpec(

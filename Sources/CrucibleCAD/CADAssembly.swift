@@ -164,6 +164,11 @@ public struct CADAssembly: Sendable {
         return placed
     }
 
+    /// Writes the parts, where they stand, as one STEP file; each is named by its component id.
+    public func export(to file: URL, builder: CADPartBuilder) async throws {
+        _ = try await builder.engine.assemble(try await placed(builder), mates: [], export: file)
+    }
+
     /// The parts no mate reaches, which stay where they started; the ground part counts as reached.
     public var unmated: [ComponentID] {
         let reached = Set(spec.mates.flatMap { [$0.a.part, $0.b.part] } + parts.prefix(1).map(\.id.raw))
