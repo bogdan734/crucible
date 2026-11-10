@@ -34,13 +34,20 @@ public struct ShapeFrame: Sendable, Equatable {
             }
             return number
         }
-        let (cx, sx) = (cos(value("rx")), sin(value("rx")))
-        let (cy, sy) = (cos(value("ry")), sin(value("ry")))
-        let (cz, sz) = (cos(value("rz")), sin(value("rz")))
-        let rx = simd_double3x3(rows: [[1, 0, 0], [0, cx, -sx], [0, sx, cx]])
-        let ry = simd_double3x3(rows: [[cy, 0, sy], [0, 1, 0], [-sy, 0, cy]])
-        let rz = simd_double3x3(rows: [[cz, -sz, 0], [sz, cz, 0], [0, 0, 1]])
-        return ShapeFrame(rotation: rz * ry * rx, translation: [value("x"), value("y"), value("z")], scale: value("scale"))
+        return ShapeFrame(
+            rotation: rotation(rx: value("rx"), ry: value("ry"), rz: value("rz")),
+            translation: [value("x"), value("y"), value("z")], scale: value("scale"))
+    }
+
+    /// The turn of `rx`, `ry` and `rz` radians: about x first, then y, then z (the matrix is `Rz · Ry · Rx`).
+    public static func rotation(rx: Double, ry: Double, rz: Double) -> simd_double3x3 {
+        let (cx, sx) = (cos(rx), sin(rx))
+        let (cy, sy) = (cos(ry), sin(ry))
+        let (cz, sz) = (cos(rz), sin(rz))
+        let turnX = simd_double3x3(rows: [[1, 0, 0], [0, cx, -sx], [0, sx, cx]])
+        let turnY = simd_double3x3(rows: [[cy, 0, sy], [0, 1, 0], [-sy, 0, cy]])
+        let turnZ = simd_double3x3(rows: [[cz, -sz, 0], [sz, cz, 0], [0, 0, 1]])
+        return turnZ * turnY * turnX
     }
 
     /// The frame a node's x, y and z are measured in: every shape ancestor's own frame, outermost first.

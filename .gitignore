@@ -4,3 +4,4 @@
 .DS_Store
 .sign-identity
 vendor/
+__pycache__/

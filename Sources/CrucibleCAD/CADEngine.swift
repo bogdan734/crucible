@@ -67,11 +67,21 @@ public actor CADEngine {
     public func run(_ recipe: CADRecipe) async throws -> CADResult {
         let key = recipe.hash
         if let hit = cache[key], FileManager.default.fileExists(atPath: hit.step.path) { return hit }
+        let stem = work.appendingPathComponent(key)
+        let reply = try await request(["out": stem.path, "recipe": try recipe.resolvedJSON()])
+        let result = try Self.result(from: reply, stem: stem)
+        cache[key] = result
+        return result
+    }
+
+    /// One request to the bridge and its answer. A reply that says it failed becomes an error; an engine that died
+    /// is started again once.
+    func request(_ body: [String: Any]) async throws -> [String: Any] {
         let raw: Data
         do {
-            raw = try await ask(recipe, key: key)
+            raw = try await send(body)
         } catch CADError.engineDied {
-            raw = try await ask(recipe, key: key)  // once more on a fresh engine
+            raw = try await send(body)
         }
         guard let reply = try JSONSerialization.jsonObject(with: raw) as? [String: Any] else {
             throw CADError.failed("the engine's reply is not an object")
@@ -83,9 +93,7 @@ public actor CADEngine {
             }
             throw CADError.failed(message)
         }
-        let result = try Self.result(from: reply, stem: work.appendingPathComponent(key))
-        cache[key] = result
-        return result
+        return reply
     }
 
     private static func result(from reply: [String: Any], stem: URL) throws -> CADResult {
@@ -105,15 +113,11 @@ public actor CADEngine {
             })
     }
 
-    private func ask(_ recipe: CADRecipe, key: String) async throws -> Data {
+    private func send(_ body: [String: Any]) async throws -> Data {
         try await start()
         nextID += 1
         let id = nextID
-        let request: [String: Any] = [
-            "id": id, "out": work.appendingPathComponent(key).path,
-            "recipe": try recipe.resolvedJSON(),
-        ]
-        var line = try JSONSerialization.data(withJSONObject: request)
+        var line = try JSONSerialization.data(withJSONObject: body.merging(["id": id]) { $1 })
         line.append(0x0A)
         return try await withCheckedThrowingContinuation { continuation in
             waiting[id] = continuation

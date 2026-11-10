@@ -4,6 +4,7 @@ FreeCAD prints its own progress to stdout, so every reply is one line that start
 The bridge keeps no state between requests: a recipe in, a solid (STEP, STL, numbers) out.
 """
 import json
+import math
 import sys
 import traceback
 
@@ -175,6 +176,10 @@ def build(recipe, sketches):
     return shapes[recipe.get("result") or last]
 
 
+class Refused(Exception):
+    """A request the engine understood and will not do; the message goes to the person as written."""
+
+
 class FeatureError(Exception):
     def __init__(self, index, name, message):
         super().__init__(message)
@@ -206,6 +211,332 @@ def answer(request):
     }
 
 
+Z = FreeCAD.Vector(0, 0, 1)
+FACINGS = {
+    "top": (0, 0, 1), "bottom": (0, 0, -1), "left": (-1, 0, 0), "right": (1, 0, 0), "front": (0, -1, 0), "back": (0, 1, 0),
+    "+x": (1, 0, 0), "-x": (-1, 0, 0), "+y": (0, 1, 0), "-y": (0, -1, 0), "+z": (0, 0, 1), "-z": (0, 0, -1),
+}
+AXES = {"x": (1, 0, 0), "y": (0, 1, 0), "z": (0, 0, 1)}
+PARALLEL = 0.9999  # the cosine of the angle (about 0.8 degrees) within which two directions are one
+
+
+def describe(point):
+    return "(%.4g, %.4g, %.4g)" % (point.x, point.y, point.z)
+
+
+def flat_faces(shape, direction):
+    found = []
+    for index, face in enumerate(shape.Faces, 1):
+        if face.Surface.TypeId != "Part::GeomPlane":
+            continue
+        u0, u1, v0, v1 = face.ParameterRange
+        normal = face.normalAt((u0 + u1) / 2, (v0 + v1) / 2)
+        if normal.dot(direction) > PARALLEL:
+            found.append((index, face, normal))
+    return found
+
+
+def round_features(shape, direction):
+    """The holes and shafts along `direction`, one per axis and radius (a cylinder may come in two halves)."""
+    found = []
+    for index, face in enumerate(shape.Faces, 1):
+        surface = face.Surface
+        if surface.TypeId != "Part::GeomCylinder" or abs(surface.Axis.dot(direction)) < PARALLEL:
+            continue
+        twin = any(
+            abs(other[2].Radius - surface.Radius) < 1e-6 and (other[2].Center - surface.Center).cross(direction).Length < 1e-6
+            for other in found
+        )
+        if not twin:
+            found.append((index, face, surface))
+    return found
+
+
+def pick_face(shape, end, label):
+    name = end["face"]
+    direction = FreeCAD.Vector(*FACINGS[name])
+    faces = flat_faces(shape, direction)
+    if not faces:
+        raise Refused("%s has no flat face looking %s" % (label, name))
+    if end.get("near"):
+        near = vertex_at(end["near"])
+        faces.sort(key=lambda item: item[1].distToShape(near)[0])
+        return faces[0]
+    faces.sort(key=lambda item: -item[1].CenterOfMass.dot(direction))
+    top = faces[0][1].CenterOfMass.dot(direction)
+    level = [item for item in faces if abs(item[1].CenterOfMass.dot(direction) - top) < 1e-6]
+    if len(level) > 1:
+        centres = ", ".join(describe(item[1].CenterOfMass) for item in level)
+        raise Refused("%s has %d flat faces looking %s at the same height (%s); say which with near" % (label, len(level), name, centres))
+    return faces[0]
+
+
+def pick_axis(shape, end, label):
+    name = end["axis"]
+    direction = FreeCAD.Vector(*AXES[name])
+    found = round_features(shape, direction)
+    if not found:
+        raise Refused("%s has no hole or shaft along %s" % (label, name))
+    near, radius = end.get("near"), end.get("radius")
+    if near is None and radius is None:
+        if len(found) > 1:
+            raise Refused("%s has %d round features along %s (%s); say which with near or radius" % (label, len(found), name, listed(found)))
+        return found[0]
+
+    def off(item):
+        surface = item[2]
+        gap = (vec(near) - surface.Center) if near is not None else FreeCAD.Vector()
+        return (gap - direction * gap.dot(direction)).Length + (abs(surface.Radius - radius) if radius is not None else 0)
+
+    found.sort(key=off)
+    if len(found) > 1 and abs(off(found[1]) - off(found[0])) < 1e-6:
+        raise Refused("%s has several round features along %s that match equally (%s); say which with near or radius" % (label, name, listed(found)))
+    return found[0]
+
+
+def listed(found):
+    return "; ".join("radius %.4g at %s" % (item[2].Radius, describe(item[2].Center)) for item in found)
+
+
+def vertex_at(point):
+    return Part.Vertex(vec(point))
+
+
+class Held:
+    """What one end of a mate holds: a flat face or an axis, with a frame (z is the normal or the axis) in the part's own coordinates."""
+
+    def __init__(self, element, frame):
+        self.element, self.frame = element, frame
+
+
+def hold(shape, end, label):
+    if end.get("face"):
+        index, face, normal = pick_face(shape, end, label)
+        return Held("Face%d" % index, FreeCAD.Placement(face.CenterOfMass, FreeCAD.Rotation(Z, normal)))
+    if end.get("axis"):
+        index, face, surface = pick_axis(shape, end, label)
+        along = (face.CenterOfMass - surface.Center).dot(surface.Axis)
+        return Held("Face%d" % index, FreeCAD.Placement(surface.Center + surface.Axis * along, FreeCAD.Rotation(Z, surface.Axis)))
+    return Held("", FreeCAD.Placement())
+
+
+def pose_of(spec):
+    roll, pitch, yaw = spec["rotation"]
+    return FreeCAD.Placement(vec(spec["position"]), FreeCAD.Rotation(yaw, pitch, roll))
+
+
+def pose_json(placement):
+    yaw, pitch, roll = placement.Rotation.getYawPitchRoll()
+    return {"position": list(placement.Base), "rotation": [roll, pitch, yaw]}
+
+
+def turned_about(placement, centre, turn):
+    """`placement` after a turn of the world about `centre`."""
+    return FreeCAD.Placement(centre - turn.multVec(centre), turn) * placement
+
+
+def pre_orient(number, mate, objs, held, grounded):
+    """The solver keeps the side a part starts on: faces that should lie against each other start facing each other,
+    axes start parallel, and angles start away from the parallel."""
+    kind = mate["kind"]
+    if kind not in ("coincident", "distance", "concentric", "angle"):
+        return
+    name_a, name_b = mate["a"]["part"], mate["b"]["part"]
+    held_a, held_b = held
+    if name_b == grounded:
+        name_a, name_b, held_a, held_b = name_b, name_a, held_b, held_a
+    if name_b == grounded:
+        return
+    frame_a = objs[name_a].Placement * held_a.frame
+    frame_b = objs[name_b].Placement * held_b.frame
+    za, zb = frame_a.Rotation.multVec(Z), frame_b.Rotation.multVec(Z)
+    if kind in ("coincident", "distance"):
+        want = za if mate.get("flush") else za * -1
+    elif kind == "concentric":
+        want = za if zb.dot(za) >= 0 else za * -1
+    else:
+        want = None
+    if want is not None and zb.dot(want) < PARALLEL:
+        objs[name_b].Placement = turned_about(objs[name_b].Placement, frame_b.Base, FreeCAD.Rotation(zb, want))
+    elif want is None and za.cross(zb).Length < 1e-3:
+        side = za.cross(FreeCAD.Vector(1, 0, 0) if abs(za.x) < 0.9 else FreeCAD.Vector(0, 1, 0))
+        objs[name_b].Placement = turned_about(objs[name_b].Placement, frame_b.Base, FreeCAD.Rotation(side, 10))
+
+
+def make_joint(group, joint_module, mate, objs, held, starts):
+    kind = mate["kind"]
+    a, b = objs[mate["a"]["part"]], objs[mate["b"]["part"]]
+    held_a, held_b = held
+    joint = group.newObject("App::FeaturePython", "Joint")
+    joint_type = {"fixed": "Fixed", "concentric": "Cylindrical", "coincident": "Distance", "distance": "Distance", "angle": "Angle"}[kind]
+    joint_module.Joint(joint, joint_module.JointTypes.index(joint_type))
+    joint.Detach1 = True
+    joint.Detach2 = True
+    joint.Reference1 = [a, [held_a.element, held_a.element]]
+    joint.Reference2 = [b, [held_b.element, held_b.element]]
+    if kind == "fixed":
+        joint.Placement1 = FreeCAD.Placement()
+        joint.Placement2 = starts[mate["b"]["part"]].inverse() * starts[mate["a"]["part"]]  # b keeps the pose it started in relative to a
+    else:
+        joint.Placement1, joint.Placement2 = held_a.frame, held_b.frame
+    if kind == "distance":
+        joint.Distance = mate["value"]
+    elif kind == "coincident":
+        joint.Distance = 0
+    elif kind == "angle":
+        joint.Angle = 180 - mate["value"]  # the joint measures the normals; a mate measures how far from lying flat
+
+
+def unmet(mate, objs, held, relative):
+    """What is wrong with a mate after the solver has run; None when it holds. The solver drops a mate that contradicts
+    an earlier one without saying so, so every mate is measured."""
+    kind = mate["kind"]
+    a, b = objs[mate["a"]["part"]], objs[mate["b"]["part"]]
+    if kind == "fixed":
+        moved = (a.Placement.inverse() * b.Placement)
+        shift = (moved.Base - relative.Base).Length
+        turn = math.degrees((relative.Rotation.inverted() * moved.Rotation).Angle)
+        return None if shift < 1e-3 and turn < 1e-3 else "the second part moved %.3g mm and %.3g deg from the first" % (shift, turn)
+    frame_a, frame_b = a.Placement * held[0].frame, b.Placement * held[1].frame
+    za, zb = frame_a.Rotation.multVec(Z), frame_b.Rotation.multVec(Z)
+    if kind == "concentric":
+        apart = (frame_b.Base - frame_a.Base).cross(za).Length
+        skew = math.degrees(math.asin(min(1.0, za.cross(zb).Length)))
+        return None if apart < 1e-3 and skew < 1e-3 else "the axes are %.3g mm apart and %.3g deg off parallel" % (apart, skew)
+    if kind == "angle":
+        found = 180 - math.degrees(math.acos(max(-1.0, min(1.0, za.dot(zb)))))
+        return None if abs(found - mate["value"]) < 1e-3 else "the faces are %.4g deg apart, asked %.4g" % (found, mate["value"])
+    want = mate["value"] if kind == "distance" else 0
+    gap = (frame_b.Base - frame_a.Base).dot(za)
+    side = za.dot(zb)
+    if (side > PARALLEL) != bool(mate.get("flush")) or abs(side) < PARALLEL:
+        return "the faces do not %s" % ("face the same way" if mate.get("flush") else "face each other")
+    return None if abs(gap - want) < 1e-3 else "the faces are %.4g mm apart, asked %.4g" % (gap, want)
+
+
+def placed_shapes(objs, shapes):
+    placed = {}
+    for name, obj in objs.items():
+        shape = shapes[name].copy()
+        shape.Placement = obj.Placement
+        placed[name] = shape
+    return placed
+
+
+def interferences(placed):
+    """Every pair of parts that share volume; parts that only touch share none."""
+    names, found = list(placed), []
+    for first in range(len(names)):
+        for second in range(first + 1, len(names)):
+            a, b = placed[names[first]], placed[names[second]]
+            if not a.BoundBox.intersect(b.BoundBox):
+                continue
+            volume = a.common(b).Volume
+            if volume > max(1e-3, 1e-6 * min(a.Volume, b.Volume)):
+                found.append({"a": names[first], "b": names[second], "volume": volume})
+    return found
+
+
+def box_json(box):
+    return {"min": [box.XMin, box.YMin, box.ZMin], "max": [box.XMax, box.YMax, box.ZMax]}
+
+
+def assemble(request):
+    import Import
+    import JointObject
+
+    specs, mates = request["parts"], request["mates"]
+    if not specs:
+        raise Refused("an assembly needs a part")
+    names = [spec["name"] for spec in specs]
+    for number, mate in enumerate(mates):
+        for end in ("a", "b"):
+            if mate[end]["part"] not in names:
+                raise Refused("mate %d (%s): %s is not a part of the assembly (the parts are %s)" % (number, mate["kind"], mate[end]["part"], ", ".join(names)))
+    doc = FreeCAD.newDocument("crucible_assembly")
+    try:
+        assembly = doc.addObject("Assembly::AssemblyObject", "Assembly")
+        assembly.Type = "Assembly"
+        group = assembly.newObject("Assembly::JointGroup", "Joints")
+        objs, shapes = {}, {}
+        for spec in specs:
+            shapes[spec["name"]] = Part.read(spec["step"])
+            obj = assembly.newObject("Part::Feature", "P%d" % len(objs))
+            obj.Label = spec["name"]
+            obj.Shape = shapes[spec["name"]]
+            obj.Placement = pose_of(spec)
+            objs[spec["name"]] = obj
+        grounded = names[0]
+        pin = group.newObject("App::FeaturePython", "Grounded")
+        JointObject.GroundedJoint(pin, objs[grounded])
+        held = []
+        for number, mate in enumerate(mates):
+            label = "mate %d (%s)" % (number, mate["kind"])
+            try:
+                held.append(tuple(hold(shapes[mate[end]["part"]], mate[end], "%s of %s" % (end, mate[end]["part"])) for end in ("a", "b")))
+            except Refused as error:
+                raise Refused("%s: %s" % (label, error))
+        starts = {name: FreeCAD.Placement(obj.Placement) for name, obj in objs.items()}
+        relative = {
+            number: starts[mate["a"]["part"]].inverse() * starts[mate["b"]["part"]] for number, mate in enumerate(mates) if mate["kind"] == "fixed"
+        }
+        # FreeCAD solves as each joint is made; one solve at the end, from the poses the parts start in, is what is meant.
+        settings = FreeCAD.ParamGet("User parameter:BaseApp/Preferences/Mod/Assembly")
+        solving_as_joints_are_made = settings.GetBool("SolveInJointCreation", True)
+        settings.SetBool("SolveInJointCreation", False)
+        try:
+            for number, mate in enumerate(mates):
+                pre_orient(number, mate, objs, held[number], grounded)
+                make_joint(group, JointObject, mate, objs, held[number], starts)
+        finally:
+            settings.SetBool("SolveInJointCreation", solving_as_joints_are_made)
+        code = assembly.solve()
+        if code != 0:
+            raise Refused("FreeCAD's solver could not place the parts (code %d)" % code)
+        broken = []
+        for number, mate in enumerate(mates):
+            problem = unmet(mate, objs, held[number], relative.get(number))
+            if problem:
+                broken.append("mate %d (%s %s to %s): %s" % (number, mate["kind"], mate["a"]["part"], mate["b"]["part"], problem))
+        if broken:
+            raise Refused("; ".join(broken))
+        placed = placed_shapes(objs, shapes)
+        reply = {
+            "ok": True,
+            "placements": {name: pose_json(obj.Placement) for name, obj in objs.items()},
+            "bounds": {name: box_json(shape.BoundBox) for name, shape in placed.items()},
+            "interferences": interferences(placed),
+        }
+        if request.get("export"):
+            Import.export(list(objs.values()), request["export"])
+        return reply
+    finally:
+        FreeCAD.closeDocument(doc.Name)
+
+
+def inspect_step(request):
+    """The solids of a STEP file with their names, poses and volumes."""
+    import Import
+
+    doc = FreeCAD.newDocument("crucible_step")
+    try:
+        Import.insert(request["step"], doc.Name)
+        parts = []
+        for obj in doc.Objects:
+            shape = getattr(obj, "Shape", None)
+            if obj.TypeId == "Part::Feature" and shape is not None and not shape.isNull() and shape.Volume > 0:
+                part = {"name": obj.Label, "volume": shape.Volume}
+                part.update(pose_json(obj.Placement))
+                part.update(box_json(shape.BoundBox))
+                parts.append(part)
+        return {"ok": True, "parts": parts}
+    finally:
+        FreeCAD.closeDocument(doc.Name)
+
+
+OPS = {"build": answer, "assemble": assemble, "inspect_step": inspect_step}
+
+
 def main():
     print(MARK + json.dumps({"ready": True, "version": ".".join(FreeCAD.Version()[:3])}), flush=True)
     for line in sys.stdin:
@@ -214,9 +545,11 @@ def main():
             continue
         request = json.loads(line)
         try:
-            reply = answer(request)
+            reply = OPS[request.get("op", "build")](request)
         except FeatureError as error:
             reply = {"ok": False, "error": error.message, "feature": error.index, "name": error.name}
+        except Refused as error:
+            reply = {"ok": False, "error": str(error)}
         except Exception as error:
             reply = {"ok": False, "error": "%s: %s" % (type(error).__name__, error), "trace": traceback.format_exc()}
         reply["id"] = request["id"]
