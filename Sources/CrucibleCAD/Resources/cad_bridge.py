@@ -925,7 +925,108 @@ def stress(request):
         shutil.rmtree(work, ignore_errors=True)
 
 
-OPS = {"build": answer, "assemble": assemble, "inspect_step": inspect_step, "sketch": solve_sketch, "stress": stress}
+# How a drawing looks at a part from each side: the direction to the viewer, and a hint for which way is up on the sheet.
+SIDES = {
+    "front": ((0, -1, 0), (0, 0, 1)), "back": ((0, 1, 0), (0, 0, 1)), "top": ((0, 0, 1), (0, 1, 0)),
+    "bottom": ((0, 0, -1), (0, -1, 0)), "left": ((-1, 0, 0), (0, 0, 1)), "right": ((1, 0, 0), (0, 0, 1)),
+    "iso": ((1, -1, 1), (0, 0, 1)),
+}
+DRAWING_DEFLECTION = 0.02  # mm: how far a curve drawn as a polyline may stray from the curve
+SAME_LINE = 1e-4  # mm
+
+
+def seen_from(shape, side):
+    """A copy of the part turned so that the viewer on `side` looks down the z axis with x to the right and y up, the frame a
+    drawing is in; TechDraw has a frame of its own for a direction, which is not that one."""
+    toward, hint = (FreeCAD.Vector(*v) for v in SIDES[side])
+    toward.normalize()
+    up = hint - toward * hint.dot(toward)
+    up.normalize()
+    right = up.cross(toward)
+    turned = shape.copy()
+    turned.transformShape(
+        FreeCAD.Matrix(right.x, right.y, right.z, 0, up.x, up.y, up.z, 0, toward.x, toward.y, toward.z, 0, 0, 0, 0, 1))
+    return turned
+
+
+def simplified(points):
+    """The polyline without the points that lie on the line between the ones kept: FreeCAD gives a straight edge it cannot tell
+    is straight (a circle seen edge-on) a dozen points."""
+    if len(points) < 3:
+        return points
+    (x0, y0), (x1, y1) = points[0], points[-1]
+    length = math.hypot(x1 - x0, y1 - y0)
+
+    def off(point):
+        if length == 0:
+            return math.hypot(point[0] - x0, point[1] - y0)
+        return abs((x1 - x0) * (y0 - point[1]) - (x0 - point[0]) * (y1 - y0)) / length
+
+    far = max(range(1, len(points) - 1), key=lambda i: off(points[i]))
+    if off(points[far]) <= SAME_LINE:
+        return [points[0], points[-1]]
+    return simplified(points[: far + 1])[:-1] + simplified(points[far:])
+
+
+def mm(number):
+    return round(number, 6) + 0.0  # + 0.0: no -0.0
+
+
+def stroke_of(edge):
+    """An edge as the drawing keeps it: a whole circle as its centre and radius, anything else as the points along it."""
+    curve = edge.Curve
+    if isinstance(curve, Part.Circle) and edge.isClosed():
+        return {"c": [mm(curve.Center.x), mm(curve.Center.y)], "r": mm(curve.Radius)}
+    return simplified([[mm(p.x), mm(p.y)] for p in edge.discretize(Deflection=DRAWING_DEFLECTION)])
+
+
+def box_of(edge):
+    """The box round an edge in the plane of the drawing, a little wide."""
+    box = edge.BoundBox
+    return (box.XMin - SAME_LINE, box.XMax + SAME_LINE, box.YMin - SAME_LINE, box.YMax + SAME_LINE)
+
+
+def along(edge, box, kept):
+    """True when the edge lies on the edges already kept (each with its box), as the far end of a hole lies on its near end. Only
+    the kept edges whose boxes meet the edge's own are looked at: a part with hundreds of holes has thousands of edges."""
+    near = [other for other_box, other in kept if other_box[0] <= box[1] and box[0] <= other_box[1] and other_box[2] <= box[3] and box[2] <= other_box[3]]
+    if not near:
+        return False
+    on = Part.Compound(near)
+    span = edge.LastParameter - edge.FirstParameter
+    return all(
+        Part.Vertex(edge.valueAt(edge.FirstParameter + span * t)).distToShape(on)[0] < SAME_LINE for t in (0.25, 0.5, 0.75))
+
+
+def lines_of(shape, side):
+    """What TechDraw projects of the part seen from `side`, one stroke for each edge: the edges seen, the seen ones where a round
+    runs on into a flat face, and the edges behind the part. An edge on one kept before it is left out, so that a hidden edge
+    under a seen one is not drawn twice. Seams (the line a cylinder is cut along) and isoparametric lines are not edges."""
+    import TechDraw
+
+    seen, smooth, _, outline, _, behind, _, _, behind_outline, _ = TechDraw.projectEx(seen_from(shape, side), Z)
+    kept = []
+    lines = {}
+    for name, edges in (("visible", seen.Edges + outline.Edges), ("smooth", smooth.Edges), ("hidden", behind.Edges + behind_outline.Edges)):
+        lines[name] = []
+        for edge in edges:
+            box = box_of(edge)
+            if not along(edge, box, kept):
+                kept.append((box, edge))
+                lines[name].append(stroke_of(edge))
+    return lines
+
+
+def drawing(request):
+    """The lines of a part seen from each side asked for: millimetres, x to the right and y up, as on paper."""
+    shape, _, _ = built(request)
+    return {"ok": True, "views": [lines_of(shape, side) for side in request["views"]]}
+
+
+OPS = {
+    "build": answer, "assemble": assemble, "inspect_step": inspect_step, "sketch": solve_sketch, "stress": stress,
+    "drawing": drawing,
+}
 
 
 def main():
