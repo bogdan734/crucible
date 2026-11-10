@@ -1,0 +1,232 @@
+import CrucibleCAD
+import CrucibleCore
+import CrucibleFlow
+import CrucibleGeometry
+import Foundation
+import Testing
+
+@testable import CrucibleUI
+
+private let engineIsThere = CADEngine.isAvailable()
+
+/// A block 40 × 20 × 10 mm with a bore 3.2 mm in radius, in a wind tunnel; `wall` is a number of the part.
+@MainActor private struct Bench {
+    static let block: [CADFeature] = [
+        .box("body", size: [40, 20, 10]), .cylinder("bore", radius: 3.2, height: 10, at: [20, 10, 0]), .cut("block", base: "body", tool: "bore"),
+    ]
+    static let blockVolume = (40 * 20 * 10 - Double.pi * 3.2 * 3.2 * 10) / 1e9
+
+    let store = ProjectStore(registry: FlowKinds.registry)
+    let builder = CADPartBuilder()
+    let tree: FeatureTreeModel
+
+    init(features: [CADFeature] = Bench.block, builder given: Bool = true) throws {
+        tree = FeatureTreeModel(store: store, builder: given ? builder : nil)
+        try store.apply(.add(Component(id: "tunnel", kind: "wind_tunnel", name: "Труба")), origin: .cli)
+        let part = try CADPart.new(
+            "block", name: "Блок", parent: "tunnel", parameters: [CADPart.length("wall", mm: 4)],
+            recipe: CADPartRecipe(features: features), values: ["z": .number(0.5)])
+        try store.apply(part, origin: .cli)
+    }
+
+    func recipe() throws -> CADPartRecipe { try CADPart.recipe(of: try #require(store.graph.components["block"])) }
+    func step(_ id: String) throws -> CADFeature { try #require(try recipe().features.first { $0.id == id }) }
+}
+
+/// What the tree shows of a part's steps; none of it needs the engine.
+@MainActor @Suite struct FeatureTreeRowsTests {
+    @Test func listsTheStepsInOrderWithWhatEachUses() throws {
+        let rows = try Bench().tree.rows(of: "block")
+        #expect(rows.map(\.id) == ["body", "bore", "block"])
+        #expect(rows.map(\.title) == ["Ящик", "Цилиндр", "Вычитание"])
+        #expect(rows.map(\.summary) == ["40 × 20 × 10 мм", "радиус 3,2 · высота 10 мм", "«body» минус «bore»"])
+        #expect(rows.map(\.uses) == [[], [], ["body", "bore"]])
+        #expect(rows.map(\.isResult) == [false, false, true])
+        #expect(rows.map(\.canRemove) == [false, false, true], "a step that others build on stays")
+    }
+
+    @Test func aStepNamedAsTheResultIsTheResultWhereverItStands() throws {
+        let bench = try Bench()
+        try bench.store.apply(.set("block", "recipe", .text(try CADPart.text(of: CADPartRecipe(features: Bench.block, result: "bore")))), origin: .user)
+        let rows = bench.tree.rows(of: "block")
+        #expect(rows.map(\.isResult) == [false, true, false])
+        #expect(rows.map(\.canRemove) == [false, false, true], "the result cannot be removed, the step after it can")
+    }
+
+    @Test func numbersAreTheMembersAStepCanBeEditedBy() throws {
+        let rows = try Bench().tree.rows(of: "block")
+        let body = try #require(rows.first { $0.id == "body" })
+        #expect(body.numbers.map(\.field) == [.size(0), .size(1), .size(2), .at(0), .at(1), .at(2)])
+        #expect(body.numbers.map(\.text) == ["40", "20", "10", "0", "0", "0"])
+        #expect(body.numbers.map(\.label) == ["длина", "ширина", "высота", "положение x", "положение y", "положение z"])
+        let bore = try #require(rows.first { $0.id == "bore" })
+        #expect(bore.numbers.map(\.field) == [.radius, .height, .at(0), .at(1), .at(2)])
+        #expect(bore.numbers.map(\.text) == ["3,2", "10", "20", "10", "0"])
+        #expect(try #require(rows.first { $0.id == "block" }).numbers.isEmpty, "a boolean step has no numbers of its own")
+    }
+
+    @Test func aFormulaShowsAsItWasTyped() throws {
+        let bench = try Bench(features: [.box("body", size: ["wall * 6", 20, 10])])
+        let body = try #require(bench.tree.rows(of: "block").first)
+        #expect(body.numbers.first?.text == "wall * 6" && body.summary == "wall * 6 × 20 × 10 мм")
+    }
+
+    @Test func aSketchStepShowsItsPlaneOffsetAndDimensions() throws {
+        let bench = try Bench(features: [.pad("plate", sketch: .rectangle(width: 20, height: 10), distance: 5)])
+        let plate = try #require(bench.tree.rows(of: "block").first)
+        #expect(plate.title == "Выдавливание" && plate.summary == "эскиз на XY, на 5 мм")
+        // The rectangle fixes its corner on the origin (index 8), then its width and height: the two sizes are the numbers.
+        #expect(plate.numbers.map(\.field) == [.distance, .offset, .dimension(9), .dimension(10)], "\(plate.numbers.map(\.field))")
+        #expect(plate.numbers.map(\.text) == ["5", "0", "20", "10"])
+        #expect(plate.numbers.map(\.label) == ["высота", "сдвиг плоскости", "длина 1", "длина 2"])
+    }
+
+    @Test func aPartThatIsNotOneHasNoRows() throws {
+        #expect(try Bench().tree.rows(of: "tunnel").isEmpty && Bench().tree.rows(of: "nowhere").isEmpty)
+    }
+
+    @Test func aStepOthersUseIsNotRemoved() async throws {
+        let bench = try Bench()
+        let before = bench.store.graph, journal = bench.store.journal.count
+        #expect(await bench.tree.remove("body", in: "block") == .rejected("Шаг «body» нужен шагу «block»"))
+        #expect(await bench.tree.remove("nothing", in: "block") == .rejected("Нет шага «nothing»"))
+        #expect(bench.store.graph == before && bench.store.journal.count == journal)
+    }
+
+    @Test func aStepCannotComeBeforeWhatItBuildsOn() async throws {
+        let bench = try Bench()
+        let before = bench.store.graph
+        #expect(await bench.tree.move("block", to: 0, in: "block") == .rejected("Шаг «block» строится на «body», а перед ним такого нет"))
+        #expect(bench.store.graph == before)
+    }
+
+    @Test func withoutTheEngineNothingIsEdited() async throws {
+        let bench = try Bench(builder: false)
+        let before = bench.store.graph
+        let why = "FreeCAD не найден: деталь не пересобрать"
+        #expect(await bench.tree.edit(.size(0), of: "body", to: "50", in: "block") == .rejected(why))
+        #expect(await bench.tree.remove("block", in: "block") == .rejected(why))
+        await bench.tree.buildAll()
+        #expect(bench.tree.problem == why)
+        #expect(bench.store.graph == before)
+    }
+
+    @Test func textBecomesANumberOrAFormula() {
+        #expect(FeatureTreeModel.value(from: " 12,5 ") == .number(12.5))
+        #expect(FeatureTreeModel.value(from: "= wall * 2") == .formula("wall * 2"))
+        #expect(FeatureTreeModel.value(from: "wall*1,5") == .formula("wall*1.5"))
+        #expect(FeatureTreeModel.value(from: "  ") == nil && FeatureTreeModel.value(from: "=") == nil)
+    }
+}
+
+/// Edits that rebuild the solid with FreeCAD.
+@MainActor @Suite(.serialized, .enabled(if: engineIsThere, "vendor/FreeCAD.app is not installed")) struct FeatureTreeEditTests {
+    private func volume(_ outcome: FeatureTreeModel.Outcome) -> Double {
+        if case .applied(let volume) = outcome { return volume }
+        Issue.record("not applied: \(outcome)")
+        return .nan
+    }
+
+    @Test func anEditedNumberRebuildsTheSolidAndIsOneUndo() async throws {
+        let bench = try Bench()
+        await bench.tree.buildAll()
+        #expect(bench.tree.problem == nil)
+        let before = bench.store.graph, key = try #require(ShapeKinds.cadPartKey(of: "block", in: before, registry: bench.store.registry))
+        let outcome = await bench.tree.edit(.size(0), of: "body", to: "50", in: "block")
+        #expect(abs(volume(outcome) - (50 * 20 * 10 - Double.pi * 3.2 * 3.2 * 10) / 1e9) < 1e-12)
+        #expect(try bench.step("body").size == [50, 20, 10])
+        #expect(try #require(ShapeKinds.cadPartKey(of: "block", in: bench.store.graph, registry: bench.store.registry)) != key)
+
+        bench.store.undo()
+        #expect(bench.store.graph == before, "one undo takes the whole edit back")
+        #expect(MeshStore.shared.report(key) != nil)
+        await bench.builder.stop()
+    }
+
+    @Test func aFormulaStaysAFormula() async throws {
+        let bench = try Bench()
+        let outcome = await bench.tree.edit(.size(1), of: "body", to: "= wall * 6", in: "block")
+        #expect(abs(volume(outcome) - (40 * 24 * 10 - Double.pi * 3.2 * 3.2 * 10) / 1e9) < 1e-12)
+        #expect(try bench.step("body").size?[1] == .formula("wall * 6"))
+        await bench.builder.stop()
+    }
+
+    @Test func aNumberTheStepsCannotUseLeavesThePartAsItWas() async throws {
+        let bench = try Bench()
+        let before = bench.store.graph, journal = bench.store.journal.count
+        guard case .rejected(let why) = await bench.tree.edit(.size(0), of: "body", to: "nope * 2", in: "block") else {
+            Issue.record("a formula with an unknown name was applied")
+            return
+        }
+        #expect(why.contains("nope"), "\(why)")
+        #expect(await bench.tree.edit(.radius, of: "body", to: "3", in: "block") == .rejected("У шага «body» нет такого числа"))
+        #expect(await bench.tree.edit(.size(0), of: "gone", to: "3", in: "block") == .rejected("Нет шага «gone»"))
+        #expect(await bench.tree.edit(.size(0), of: "body", to: " ", in: "block") == .rejected("Введите значение"))
+        #expect(bench.store.graph == before && bench.store.journal.count == journal)
+        await bench.builder.stop()
+    }
+
+    @Test func aSketchDimensionChangesTheSolid() async throws {
+        let bench = try Bench(features: [.pad("plate", sketch: .rectangle(width: 20, height: 10), distance: 5)])
+        #expect(abs(volume(await bench.tree.edit(.dimension(9), of: "plate", to: "30", in: "block")) - 30 * 10 * 5 / 1e9) < 1e-12)
+        #expect(abs(volume(await bench.tree.edit(.distance, of: "plate", to: "2", in: "block")) - 30 * 10 * 2 / 1e9) < 1e-12)
+        // A constraint with no number to edit is not a dimension.
+        #expect(await bench.tree.edit(.dimension(8), of: "plate", to: "1", in: "block") == .rejected("У шага «plate» нет такого числа"))
+        await bench.builder.stop()
+    }
+
+    @Test func aStepMovesAndOneUndoPutsItBack() async throws {
+        let bench = try Bench()
+        let before = bench.store.graph
+        #expect(abs(volume(await bench.tree.move("bore", to: 0, in: "block")) - Bench.blockVolume) < 1e-12)
+        #expect(try bench.recipe().features.map(\.id) == ["bore", "body", "block"])
+        bench.store.undo()
+        #expect(bench.store.graph == before)
+        await bench.builder.stop()
+    }
+
+    @Test func theLastStepGoesAndTheOneBeforeItIsTheResult() async throws {
+        let bench = try Bench()
+        let outcome = await bench.tree.remove("block", in: "block")
+        #expect(abs(volume(outcome) - Double.pi * 3.2 * 3.2 * 10 / 1e9) < 1e-12, "the bore is the new result")
+        #expect(try bench.recipe().features.map(\.id) == ["body", "bore"])
+        await bench.builder.stop()
+    }
+
+    /// Two edits typed one after the other must not start from the same state, or the second would undo the first.
+    @Test func onlyOneEditRunsAtATime() async throws {
+        let bench = try Bench()
+        async let first = bench.tree.edit(.size(0), of: "body", to: "50", in: "block")
+        async let second = bench.tree.edit(.size(1), of: "body", to: "30", in: "block")
+        let outcomes = await [first, second]
+        let applied = outcomes.filter { if case .applied = $0 { true } else { false } }
+        #expect(applied.count == 1, "\(outcomes)")
+        #expect(outcomes.contains(.rejected("Деталь ещё пересобирается")), "\(outcomes)")
+        await bench.builder.stop()
+    }
+}
+
+/// The steps drawn in the inspector, off screen; kept as PNG when CRUCIBLE_SNAPSHOT_DIR is set so that a person can look.
+@MainActor @Suite struct FeatureTreeViewTests {
+    private func bench() throws -> Bench {
+        try Bench(features: Bench.block + [
+            .pad("plate", sketch: .rectangle(width: 20, height: 10), distance: "wall"),
+            CADFeature.fillet("rounded", base: "plate", radius: 1, edges: "vertical"),
+        ])
+    }
+
+    @Test func theStepsAreDrawnWithTheirNumbers() throws {
+        let bench = try bench()
+        let view = FeatureTreeView(model: bench.tree, part: "block", expanded: ["bore", "plate"]).padding(12).background(.white)
+        let image = try hostedSnapshot(view, size: CGSize(width: 340, height: 640), name: "feature-tree")
+        #expect(image.darkPixels > 1500, "the picture has text on it: \(image.darkPixels)")
+    }
+
+    @Test func theInspectorHasASectionForTheSteps() throws {
+        let bench = try bench()
+        let model = InspectorModel(store: bench.store)
+        let view = InspectorView(model: model, component: "block", level: .engineer, highlight: nil, features: bench.tree)
+        let image = try hostedSnapshot(view.background(.white), size: CGSize(width: 340, height: 760), name: "inspector-cad")
+        #expect(image.darkPixels > 3000, "\(image.darkPixels)")
+    }
+}

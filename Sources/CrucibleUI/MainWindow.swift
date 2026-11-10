@@ -1,4 +1,5 @@
 import CrucibleAssistant
+import CrucibleCAD
 import CrucibleCore
 import CrucibleGeometry
 import SwiftUI
@@ -23,9 +24,17 @@ public struct MainWindow: View {
     @State private var preview: Command?
     @State private var side: Side = .parameters
     @State private var chat: ChatModel?
+    /// Draws CAD parts with FreeCAD for the steps in the inspector and for the chat; nil where FreeCAD is not installed.
+    @State private var cad: CADPartBuilder?
+    @State private var features: FeatureTreeModel
     @Environment(\.undoManager) private var undoManager
 
-    public init(store: ProjectStore) { self.store = store }
+    public init(store: ProjectStore) {
+        self.store = store
+        let builder = CADEngine.isAvailable() ? CADPartBuilder() : nil
+        _cad = State(initialValue: builder)
+        _features = State(initialValue: FeatureTreeModel(store: store, builder: builder))
+    }
 
     public var body: some View {
         NavigationSplitView {
@@ -48,7 +57,9 @@ public struct MainWindow: View {
                         .padding(8)
                         switch side {
                         case .parameters:
-                            InspectorView(model: InspectorModel(store: store), component: selection, level: level, highlight: highlight)
+                            InspectorView(
+                                model: InspectorModel(store: store), component: selection, level: level, highlight: highlight,
+                                features: features)
                         case .chat:
                             if let chat { ChatPanel(model: chat) }
                         }
@@ -79,6 +90,7 @@ public struct MainWindow: View {
         .onDisappear {
             flow.cancel()
             live.stop()
+            Task { [cad] in await cad?.stop() }
         }
         .onChange(of: undoManager, initial: true) { store.undoManager = undoManager }
         .onChange(of: store.graph) { _, graph in
@@ -87,9 +99,11 @@ public struct MainWindow: View {
         .onAppear {
             selection = selection ?? ComponentTree.nodes(graph: store.graph).first?.id
             chat = chat ?? ChatModel(
-                store: store, runner: assistantRunner, library: PartLibrary(folder: PartLibrary.standardFolder),
+                store: store, runner: assistantRunner, library: PartLibrary(folder: PartLibrary.standardFolder), cad: cad,
                 makeProvider: ChatModel.fromSettings)
         }
+        // The parts of a project that was just opened have no mesh yet.
+        .task { await features.buildAll() }
         .onDeleteCommand(perform: removeSelection)
         .frame(minWidth: 960, minHeight: 600)
     }

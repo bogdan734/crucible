@@ -1,0 +1,134 @@
+import CrucibleCAD
+import CrucibleCore
+import SwiftUI
+
+/// The steps of a CAD part in the order they run: what each does, and the numbers to change it by.
+struct FeatureTreeView: View {
+    let model: FeatureTreeModel
+    let part: ComponentID
+
+    @State private var open: Set<String>
+    @State private var message: String?
+
+    /// `expanded` names the steps shown open, for a picture of the numbers; by default all are closed.
+    init(model: FeatureTreeModel, part: ComponentID, expanded: Set<String> = []) {
+        self.model = model
+        self.part = part
+        _open = State(initialValue: expanded)
+    }
+
+    var body: some View {
+        let rows = model.rows(of: part)
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                DisclosureGroup(isExpanded: expansion(of: row.id)) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(row.numbers) { number in
+                            NumberField(number: number) { typed in await commit(typed, number: number, of: row) }
+                        }
+                        HStack(spacing: 6) {
+                            Button("Выше", systemImage: "chevron.up") { run { await model.move(row.id, to: index - 1, in: part) } }
+                                .disabled(index == 0)
+                            Button("Ниже", systemImage: "chevron.down") { run { await model.move(row.id, to: index + 1, in: part) } }
+                                .disabled(index == rows.count - 1)
+                            Spacer()
+                            Button("Удалить", systemImage: "trash", role: .destructive) { run { await model.remove(row.id, in: part) } }
+                                .disabled(!row.canRemove)
+                                .help(row.canRemove ? "Убрать шаг" : "Этот шаг нужен другому шагу или это результат")
+                        }
+                        .controlSize(.small)
+                    }
+                    .padding(.top, 4)
+                    .padding(.leading, 26)
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: row.kind.symbol).frame(width: 18).foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(row.title)
+                            Text(row.summary).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        }
+                        Spacer(minLength: 4)
+                        if row.isResult {
+                            Text("результат").font(.caption2).padding(.horizontal, 6).padding(.vertical, 1)
+                                .background(Color.accentColor.opacity(0.18), in: .capsule)
+                        }
+                    }
+                    .help(row.id)
+                }
+                .padding(.vertical, 2)
+            }
+            if let message { Text(message).font(.caption).foregroundStyle(.red) }
+            if let problem = model.problem { Text(problem).font(.caption).foregroundStyle(.red) }
+        }
+        .disabled(model.busy)
+    }
+
+    private func expansion(of id: String) -> Binding<Bool> {
+        Binding(get: { open.contains(id) }, set: { if $0 { open.insert(id) } else { open.remove(id) } })
+    }
+
+    private func commit(_ typed: String, number: FeatureTreeModel.Number, of row: FeatureTreeModel.Row) async -> Bool {
+        report(await model.edit(number.field, of: row.id, to: typed, in: part))
+    }
+
+    private func run(_ action: @escaping () async -> FeatureTreeModel.Outcome) {
+        Task { _ = report(await action()) }
+    }
+
+    /// Keeps what an edit says when it is refused; true when it was made.
+    @discardableResult
+    private func report(_ outcome: FeatureTreeModel.Outcome) -> Bool {
+        switch outcome {
+        case .applied:
+            message = nil
+            return true
+        case .rejected(let why):
+            message = why
+            return false
+        }
+    }
+}
+
+private struct NumberField: View {
+    let number: FeatureTreeModel.Number
+    /// True when the typed text was taken; when it was not, the field goes back to the number the part has.
+    let onCommit: (String) async -> Bool
+
+    @State private var text = ""
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(number.label).frame(maxWidth: .infinity, alignment: .leading)
+            if case .formula? = FeatureTreeModel.value(from: number.text) {
+                Image(systemName: "function").foregroundStyle(.secondary).help("Значение считается по формуле")
+            }
+            TextField("", text: $text)
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
+                .multilineTextAlignment(.trailing)
+                .frame(width: 88)
+                .onSubmit { Task { if await !onCommit(text) { text = number.text } } }
+            Text(number.field == .angle ? "°" : "мм").foregroundStyle(.secondary).frame(width: 24, alignment: .leading)
+        }
+        .onAppear { text = number.text }
+        .onChange(of: number.text) { text = number.text }
+    }
+}
+
+extension CADFeature.Kind {
+    fileprivate var symbol: String {
+        switch self {
+        case .box: "cube"
+        case .cylinder: "cylinder"
+        case .cut: "minus.square"
+        case .union: "plus.square"
+        case .common: "square.on.square.intersection.dashed"
+        case .pad: "arrow.up.to.line"
+        case .pocket: "arrow.down.to.line"
+        case .revolve: "arrow.triangle.2.circlepath"
+        case .fillet: "rectangle.roundedtop"
+        case .chamfer: "square.split.diagonal"
+        case .import: "square.and.arrow.down"
+        }
+    }
+}

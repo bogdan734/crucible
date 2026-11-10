@@ -6,14 +6,20 @@ struct InspectorView: View {
     let component: ComponentID?
     let level: Level
     let highlight: ParamKey?
+    /// Lists the steps of a CAD part and edits them; without it a CAD part shows only its numbers.
+    var features: FeatureTreeModel?
 
     var body: some View {
         let rows = component.map { model.rows(for: $0, level: level) } ?? []
         if rows.isEmpty {
             ContentUnavailableView("Выберите деталь", systemImage: "slider.horizontal.3")
         } else {
+            let steps = component.flatMap { id in features.map { !$0.rows(of: id).isEmpty } } ?? false
             Form {
-                ForEach(groups(of: rows), id: \.name) { group in
+                if steps, let component, let features {
+                    Section("Операции") { FeatureTreeView(model: features, part: component) }
+                }
+                ForEach(groups(of: rows, numbersFirst: steps), id: \.name) { group in
                     Section(group.name) {
                         ForEach(group.rows) { row in
                             ParameterRowView(row: row, model: model, isHighlighted: row.key == highlight)
@@ -32,9 +38,12 @@ struct InspectorView: View {
         }
     }
 
-    private func groups(of rows: [InspectorModel.Row]) -> [(name: String, rows: [InspectorModel.Row])] {
+    /// The sections in the order the spec lists them; a part with steps puts its own numbers, which the steps are written in,
+    /// right under them.
+    private func groups(of rows: [InspectorModel.Row], numbersFirst: Bool) -> [(name: String, rows: [InspectorModel.Row])] {
         var order: [String] = []
         for row in rows where !order.contains(row.group) { order.append(row.group) }
+        if numbersFirst, let at = order.firstIndex(of: InspectorModel.customGroup) { order.insert(order.remove(at: at), at: 0) }
         return order.map { name in (name, rows.filter { $0.group == name }) }
     }
 }

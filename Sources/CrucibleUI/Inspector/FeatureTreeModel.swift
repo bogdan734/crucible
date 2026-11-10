@@ -1,0 +1,302 @@
+import CrucibleCAD
+import CrucibleCore
+import Foundation
+import Observation
+
+/// What the inspector shows of a CAD part's steps, and how a typed number, a removal or a move becomes an edit. Each edit goes
+/// through `CADPartBuilder.apply`: the part is built with it first, so a number FreeCAD cannot build is refused and the part
+/// stays as it was, and an edit that is made is one undo step.
+@MainActor @Observable
+public final class FeatureTreeModel {
+    /// A number a step is edited by: a member of the step, or a dimension of its sketch.
+    public enum Field: Hashable, Sendable {
+        case size(Int), at(Int)
+        case radius, height, distance, angle
+        /// How far the sketch plane stands from the origin.
+        case offset
+        /// The number of the sketch's constraint at this index (a length, a distance, a radius or a diameter).
+        case dimension(Int)
+    }
+
+    public struct Number: Equatable, Sendable, Identifiable {
+        public let field: Field
+        public let label: String
+        /// As it is typed: a plain number in millimetres or degrees, or a formula over the part's own numbers.
+        public let text: String
+        public var id: Field { field }
+    }
+
+    public struct Row: Identifiable, Equatable, Sendable {
+        /// The id of the step.
+        public let id: String
+        public let kind: CADFeature.Kind
+        public let title: String
+        public let summary: String
+        /// The steps this one builds on.
+        public let uses: [String]
+        public let isResult: Bool
+        /// False for a step another builds on and for the named result: removing it would leave the part without something it needs.
+        public let canRemove: Bool
+        public let numbers: [Number]
+    }
+
+    public enum Outcome: Equatable, Sendable {
+        /// The part is built with the change; its volume in cubic metres.
+        case applied(volume: Double)
+        case rejected(String)
+    }
+
+    private let store: ProjectStore
+    private let builder: CADPartBuilder?
+    /// True while a part is rebuilt for an edit.
+    public private(set) var busy = false
+    /// Why the parts the project had when it was opened could not all be built, or nil.
+    public private(set) var problem: String?
+
+    /// `builder` is nil where FreeCAD is not installed, and then the steps can be read and nothing can be changed.
+    public init(store: ProjectStore, builder: CADPartBuilder?) {
+        self.store = store
+        self.builder = builder
+    }
+
+    private static let noEngine = "FreeCAD не найден: деталь не пересобрать"
+
+    /// The steps of `part` in the order they run; none when `part` is not a CAD part.
+    public func rows(of part: ComponentID) -> [Row] {
+        guard let component = store.graph.components[part], let recipe = try? CADPart.recipe(of: component) else { return [] }
+        let result = recipe.result ?? recipe.features.last?.id
+        return recipe.features.map { feature in
+            Row(
+                id: feature.id, kind: feature.kind, title: Self.title(of: feature.kind), summary: Self.summary(of: feature),
+                uses: [feature.base, feature.tool].compactMap { $0 }, isResult: feature.id == result,
+                canRemove: recipe.result != feature.id && !recipe.features.contains { $0.base == feature.id || $0.tool == feature.id },
+                numbers: Self.numbers(of: feature))
+        }
+    }
+
+    /// Builds the parts the project has no mesh for yet, as after it is opened; what fails is kept in `problem`.
+    public func buildAll() async {
+        guard let builder else {
+            problem = Self.noEngine
+            return
+        }
+        do {
+            try await builder.buildMissing(in: store)
+            problem = nil
+        } catch {
+            problem = Self.describe(error)
+        }
+    }
+
+    /// Sets one number of a step to typed text.
+    public func edit(_ field: Field, of feature: String, to text: String, in part: ComponentID) async -> Outcome {
+        guard let value = Self.value(from: text) else { return .rejected("Введите значение") }
+        guard let step = store.graph.components[part].flatMap({ try? CADPart.recipe(of: $0) })?.features.first(where: { $0.id == feature }) else {
+            return .rejected(Self.describe(CADPartError.unknownFeature(feature)))
+        }
+        guard let changed = Self.setting(field, of: step, to: value) else { return .rejected("У шага «\(feature)» нет такого числа") }
+        return await perform(.editFeature(changed), on: part)
+    }
+
+    public func remove(_ feature: String, in part: ComponentID) async -> Outcome {
+        await perform(.removeFeature(feature), on: part)
+    }
+
+    /// Moves a step to `position` (0 is first).
+    public func move(_ feature: String, to position: Int, in part: ComponentID) async -> Outcome {
+        await perform(.reorderFeature(feature, to: position), on: part)
+    }
+
+    /// One edit at a time: two that started from the same recipe would let the second undo the first.
+    private func perform(_ edit: CADPartEdit, on part: ComponentID) async -> Outcome {
+        guard let builder else { return .rejected(Self.noEngine) }
+        guard !busy else { return .rejected("Деталь ещё пересобирается") }
+        busy = true
+        defer { busy = false }
+        do {
+            let command = try CADPart.command(edit, on: part, in: store.graph)
+            return .applied(volume: try await builder.apply(command, to: part, in: store, origin: .user).volume)
+        } catch {
+            return .rejected(Self.describe(error))
+        }
+    }
+
+    /// A number as typed, or a formula; a comma is a decimal point, and a leading `=` marks a formula as in the inspector.
+    public static func value(from text: String) -> CADValue? {
+        var typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if typed.hasPrefix("=") { typed = String(typed.dropFirst()).trimmingCharacters(in: .whitespaces) }
+        guard !typed.isEmpty else { return nil }
+        let dotted = typed.replacingOccurrences(of: ",", with: ".")
+        if let number = Double(dotted), number.isFinite { return .number(number) }
+        return .formula(dotted)
+    }
+
+    /// The step with one of its numbers replaced; nil when the step has no such number.
+    private static func setting(_ field: Field, of feature: CADFeature, to value: CADValue) -> CADFeature? {
+        var changed = feature
+        switch field {
+        case .size(let index):
+            guard var size = feature.size, size.indices.contains(index) else { return nil }
+            size[index] = value
+            changed.size = size
+        case .at(let index):
+            guard var at = feature.at, at.indices.contains(index) else { return nil }
+            at[index] = value
+            changed.at = at
+        case .radius:
+            guard feature.radius != nil else { return nil }
+            changed.radius = value
+        case .height:
+            guard feature.height != nil else { return nil }
+            changed.height = value
+        case .distance:
+            guard feature.distance != nil else { return nil }
+            changed.distance = value
+        case .angle:
+            guard feature.angle != nil else { return nil }
+            changed.angle = value
+        case .offset:
+            guard var sketch = feature.sketch else { return nil }
+            sketch.offset = value
+            changed.sketch = sketch
+        case .dimension(let index):
+            guard var sketch = feature.sketch, sketch.constraints.indices.contains(index), sketch.constraints[index].value != nil else { return nil }
+            sketch.constraints[index].value = value
+            changed.sketch = sketch
+        }
+        return changed
+    }
+
+    private static func numbers(of feature: CADFeature) -> [Number] {
+        var found: [Number] = []
+        func add(_ field: Field, _ label: String, _ value: CADValue?) {
+            if let value { found.append(Number(field: field, label: label, text: text(of: value))) }
+        }
+        switch feature.kind {
+        case .box:
+            for (index, label) in ["длина", "ширина", "высота"].enumerated() { add(.size(index), label, feature.size?[safe: index]) }
+            addPosition(of: feature, to: add)
+        case .cylinder:
+            add(.radius, "радиус", feature.radius)
+            add(.height, "высота", feature.height)
+            addPosition(of: feature, to: add)
+        case .pad: add(.distance, "высота", feature.distance)
+        case .pocket: add(.distance, "глубина", feature.distance)
+        case .revolve: add(.angle, "угол", feature.angle)
+        case .fillet: add(.radius, "радиус", feature.radius)
+        case .chamfer: add(.distance, "размер фаски", feature.distance)
+        case .cut, .union, .common, .import: break
+        }
+        if let sketch = feature.sketch {
+            add(.offset, "сдвиг плоскости", sketch.offset)
+            let dimensions = sketch.constraints.enumerated().compactMap { index, constraint in
+                constraint.value.map { (index, Self.label(of: constraint.kind), $0) }
+            }
+            var counted: [String: Int] = [:]
+            for (index, label, value) in dimensions {
+                // Several of one kind are told apart by their order: "длина 1", "длина 2".
+                let nth = counted[label, default: 0] + 1
+                counted[label] = nth
+                add(.dimension(index), dimensions.filter { $0.1 == label }.count > 1 ? "\(label) \(nth)" : label, value)
+            }
+        }
+        return found
+    }
+
+    private static func addPosition(of feature: CADFeature, to add: (Field, String, CADValue?) -> Void) {
+        for (index, axis) in ["x", "y", "z"].enumerated() { add(.at(index), "положение \(axis)", feature.at?[safe: index]) }
+    }
+
+    private static func label(of kind: CADSketch.Constraint.Kind) -> String {
+        switch kind {
+        case .distanceX: "расстояние по x"
+        case .distanceY: "расстояние по y"
+        case .radius: "радиус"
+        case .diameter: "диаметр"
+        default: "длина"
+        }
+    }
+
+    static func title(of kind: CADFeature.Kind) -> String {
+        switch kind {
+        case .box: "Ящик"
+        case .cylinder: "Цилиндр"
+        case .cut: "Вычитание"
+        case .union: "Объединение"
+        case .common: "Пересечение"
+        case .pad: "Выдавливание"
+        case .pocket: "Вырез"
+        case .revolve: "Вращение"
+        case .fillet: "Скругление"
+        case .chamfer: "Фаска"
+        case .import: "Импорт STEP"
+        }
+    }
+
+    static func summary(of feature: CADFeature) -> String {
+        func shown(_ value: CADValue?) -> String { value.map(text(of:)) ?? "?" }
+        let base = feature.base ?? "?", tool = feature.tool ?? "?"
+        let sketch = feature.sketch.map { "эскиз на \($0.plane.rawValue.uppercased())" } ?? "эскиз"
+        switch feature.kind {
+        case .box: return (feature.size ?? []).map(text(of:)).joined(separator: " × ") + " мм"
+        case .cylinder: return "радиус \(shown(feature.radius)) · высота \(shown(feature.height)) мм"
+        case .cut: return "«\(base)» минус «\(tool)»"
+        case .union: return "«\(base)» + «\(tool)»"
+        case .common: return "«\(base)» ∩ «\(tool)»"
+        case .pad: return "\(sketch), на \(shown(feature.distance)) мм" + (feature.base.map { ", к «\($0)»" } ?? "")
+        case .pocket: return "\(sketch), на \(shown(feature.distance)) мм из «\(base)»"
+        case .revolve:
+            return "\(sketch), на \(shown(feature.angle))° вокруг \(feature.axis ?? "x")" + (feature.base.map { ", к «\($0)»" } ?? "")
+        case .fillet: return "«\(base)», радиус \(shown(feature.radius)) мм, рёбра: \(edges(feature.edges))"
+        case .chamfer: return "«\(base)», фаска \(shown(feature.distance)) мм, рёбра: \(edges(feature.edges))"
+        case .import: return "тело из файла STEP"
+        }
+    }
+
+    private static func edges(_ named: String?) -> String {
+        switch named ?? "all" {
+        case "all": "все"
+        case "vertical": "вертикальные"
+        case "top": "верхние"
+        case "bottom": "нижние"
+        case let other where other.hasPrefix("parallel-"): "вдоль \(other.dropFirst("parallel-".count))"
+        case let other: other
+        }
+    }
+
+    /// A number with a decimal comma, as the inspector shows them; a formula as it was typed.
+    private static func text(of value: CADValue) -> String {
+        switch value {
+        case .number(let number): number.formatted(.number.locale(Locale(identifier: "ru_RU")).grouping(.never).precision(.fractionLength(0...6)))
+        case .formula(let formula): formula
+        }
+    }
+
+    static func describe(_ error: any Error) -> String {
+        switch error {
+        case let error as CADPartError:
+            switch error {
+            case .featureInUse(let name, by: "the result"): "Шаг «\(name)» — результат детали"
+            case .featureInUse(let name, let user): "Шаг «\(name)» нужен шагу «\(user)»"
+            case .unknownFeature(let name): "Нет шага «\(name)»"
+            case .dangling(let name, let used): "Шаг «\(name)» строится на «\(used)», а перед ним такого нет"
+            case .noFeatures: "В детали не осталось шагов"
+            case .positionOutOfRange(let position, _): "Нет места номер \(position)"
+            default: "\(error)"
+            }
+        case let error as CADError:
+            switch error {
+            case .engineMissing: noEngine
+            case .engineDied: "Движок CAD перестал отвечать"
+            case .feature(_, let name, let message): "Шаг «\(name)»: \(message)"
+            case .failed(let message): message
+            }
+        default:
+            "\(error)"
+        }
+    }
+}
+
+extension Array {
+    fileprivate subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
+}
