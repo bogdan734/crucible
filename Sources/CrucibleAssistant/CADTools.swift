@@ -176,8 +176,8 @@ extension ToolBox {
         }
         do {
             return try CADFeatureReader.feature(from: object, path: path)
-        } catch let failure as CADFeatureReader.Failure {
-            throw Failure(failure.description)
+        } catch {
+            throw Failure(error.description)
         }
     }
 
