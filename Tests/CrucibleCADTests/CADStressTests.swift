@@ -84,6 +84,55 @@ private let engineIsThere = CADEngine.isAvailable()
         await engine.stop()
     }
 
+    @Test func aPlateWithAHoleCarriesThreeTimesTheStressAtTheHole() async throws {
+        // Kirsch: far from the ends the peak at the hole wall is Kt = 3 times the stress of the plate; for a hole a fifth of the width
+        // Heywood's fit for a finite plate gives 3.135 (his 3.00 - 3.13 r + 3.66 r^2 - 1.53 r^3 on the net section, over 1 - r, r = 0.2).
+        let plate = CADRecipe(features: [.box("plate", size: [100, 40, 4]), .cylinder("hole", radius: 4, height: 4, at: [50, 20, 0]), .cut("part", base: "plate", tool: "hole")])
+        let stress = try await pulled(plate, by: [20e6 * 40e-3 * 4e-3, 0, 0])
+        #expect((56.4e6...69.0e6).contains(stress.maxVonMises), "peak \(stress.maxVonMises / 1e6) MPa against 62.7 in a plate pulled with 20 MPa")
+        let fromHoleAxis = hypot(stress.vonMisesAt.x - 0.05, stress.vonMisesAt.y - 0.02)
+        #expect(abs(fromHoleAxis - 0.004) < 1e-4, "the peak is on the wall of the hole: \(stress.vonMisesAt)")
+        #expect(stress.vonMisesFromSupport > 0.04, "and well away from the clamp: \(stress.vonMisesFromSupport * 1000) mm")
+        await engine.stop()
+    }
+
+    @Test func aPressureIsTheSameForceSpreadOverTheFacePressingIntoIt() async throws {
+        // 10 MPa on 100 mm^2 is 1 kN: a 100 mm bar shortens by F L / (E A) = 4.76 micrometres; a negative pressure pulls.
+        let bar = CADRecipe(features: [.box("bar", size: [100, 10, 10])])
+        let steel = try material("steel")
+        func pressed(_ megapascals: Double) async throws -> CADStress {
+            try await engine.stress(bar, study: CADStudy(material: steel, supports: [CADRegion(face: "left")], loads: [CADLoad(region: CADRegion(face: "right"), pressure: megapascals)]))
+        }
+        let shortened = 1000 * 0.1 / (210e9 * 100e-6)
+        let pushed = try await pressed(10)
+        #expect(abs(pushed.displacement.x + shortened) / shortened < 0.02, "\(pushed.displacement.x * 1e6) um against -\(shortened * 1e6)")
+        let pulledBack = try await pressed(-10)
+        #expect(abs(pulledBack.displacement.x - shortened) / shortened < 0.02, "\(pulledBack.displacement.x * 1e6) um against \(shortened * 1e6)")
+        let sameForce = try await pulled(bar, by: [-1000, 0, 0])
+        #expect(abs(sameForce.displacement.x - pushed.displacement.x) / shortened < 0.01, "a force of -1 kN moves it \(sameForce.displacement.x * 1e6) um, the pressure \(pushed.displacement.x * 1e6)")
+        await engine.stop()
+    }
+
+    @Test func aHoleHoldsThePartByEveryFaceOfItsWall() async throws {
+        // A lug 60 x 20 x 6 mm held by a bolt hole and pushed 100 N across its thickness. Cut in two steps the wall comes in two
+        // faces; the lug must be as stiff as with one face, and stiffer than with a hole that holds only half the depth.
+        let lug = CADFeature.box("plate", size: [60, 20, 6])
+        let whole = CADRecipe(features: [lug, .cylinder("bore", radius: 4, height: 6, at: [10, 10, 0]), .cut("part", base: "plate", tool: "bore")])
+        let halves = CADRecipe(features: [
+            lug, .cylinder("lower", radius: 4, height: 3, at: [10, 10, 0]), .cut("half", base: "plate", tool: "lower"),
+            .cylinder("upper", radius: 4, height: 3, at: [10, 10, 3]), .cut("part", base: "half", tool: "upper"),
+        ])
+        let blind = CADRecipe(features: [lug, .cylinder("bore", radius: 4, height: 3, at: [10, 10, 0]), .cut("part", base: "plate", tool: "bore")])
+        let steel = try material("steel")
+        let study = CADStudy(material: steel, supports: [CADRegion(axis: "z")], loads: [CADLoad(region: CADRegion(face: "right"), force: [0, 0, -100])])
+        let one = try await engine.stress(whole, study: study).maxDisplacement
+        let two = try await engine.stress(halves, study: study).maxDisplacement
+        let half = try await engine.stress(blind, study: study).maxDisplacement
+        #expect(abs(two - one) / one < 0.02, "two faces of wall: \(two * 1000) mm, one face: \(one * 1000) mm")
+        #expect(half > 1.05 * one, "a hole held over half the depth gives \(half * 1000) mm, the whole depth \(one * 1000) mm")
+        await engine.stop()
+    }
+
     @Test func aRegionThatMatchesNoFaceIsNamed() async throws {
         let rod = CADRecipe(features: [.cylinder("rod", radius: 5, height: 50)])
         let steel = try material("steel")
