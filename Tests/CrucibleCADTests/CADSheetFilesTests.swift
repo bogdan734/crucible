@@ -116,17 +116,32 @@ private extension Array where Element == DXFPairs.Pair {
         for written in ["bracket", "100", "30", "50", "Ø6.6", "1:1", "Scale", "2023-11-14"] { #expect(text.contains(written), "\(written) is not in the PDF: \(text)") }
     }
 
-    @Test func thePdfDrawsTheFrameAndLeavesTheMarginWhite() throws {
-        let sheet = try sheet(SheetFixtures.block(100, 50, 30))
-        let provider = try #require(CGDataProvider(data: try sheet.pdf() as CFData))
-        let page = try #require(CGPDFDocument(provider)?.page(at: 1))
-        // Four pixels to the millimetre.
-        let pixels = 4, width = 297 * pixels, height = 210 * pixels
-        var bitmap = [UInt8](repeating: 255, count: width * height)
-        let drawn = bitmap.withUnsafeMutableBytes { bytes -> Bool in
+    /// A grey bitmap of `pixels` to the millimetre, its first row the top of the paper.
+    private func bitmap(of image: CGImage, pixels: Int) throws -> [UInt8] {
+        let width = 297 * pixels, height = 210 * pixels
+        var bytes = [UInt8](repeating: 255, count: width * height)
+        let drawn = bytes.withUnsafeMutableBytes { raw -> Bool in
             guard
                 let context = CGContext(
-                    data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+                    data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+                    space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)
+            else { return false }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        #expect(drawn)
+        return bytes
+    }
+
+    private func bitmap(ofPdf data: Data, pixels: Int) throws -> [UInt8] {
+        let provider = try #require(CGDataProvider(data: data as CFData))
+        let page = try #require(CGPDFDocument(provider)?.page(at: 1))
+        let width = 297 * pixels, height = 210 * pixels
+        var bytes = [UInt8](repeating: 255, count: width * height)
+        let drawn = bytes.withUnsafeMutableBytes { raw -> Bool in
+            guard
+                let context = CGContext(
+                    data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
                     space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)
             else { return false }
             context.scaleBy(x: Double(width) / page.getBoxRect(.mediaBox).width, y: Double(height) / page.getBoxRect(.mediaBox).height)
@@ -134,9 +149,47 @@ private extension Array where Element == DXFPairs.Pair {
             return true
         }
         #expect(drawn)
+        return bytes
+    }
+
+    @Test func thePdfDrawsTheFrameAndLeavesTheMarginWhite() throws {
+        let sheet = try sheet(SheetFixtures.block(100, 50, 30))
+        let pixels = 4
+        let bytes = try bitmap(ofPdf: try sheet.pdf(), pixels: pixels)
         // The bitmap's first row is the top of the paper. The frame's left side is at x = 10 mm, the margin outside it at 5 mm.
-        func pixel(_ x: Double, _ y: Double) -> UInt8 { bitmap[Int((210 - y) * Double(pixels)) * width + Int(x * Double(pixels))] }
+        func pixel(_ x: Double, _ y: Double) -> UInt8 { bytes[Int((210 - y) * Double(pixels)) * 297 * pixels + Int(x * Double(pixels))] }
         #expect(pixel(10, 105) < 100, "the frame is drawn")
         #expect(pixel(5, 105) == 255, "the margin is white")
+    }
+
+    @Test func theImageIsTheSheetOnWhitePaperDrawnAsThePdfIs() throws {
+        let sheet = try sheet(SheetFixtures.block(100, 50, 30, holes: [(50, 25, 3.3)]), title: "Кронштейн")
+        let image = try sheet.image(width: 1188)
+        #expect(image.width == 1188 && image.height == 840, "four pixels to the millimetre: \(image.width) x \(image.height)")
+        let seen = try bitmap(of: image, pixels: 4)
+        func pixel(_ x: Double, _ y: Double) -> UInt8 { seen[Int((210 - y) * 4) * 1188 + Int(x * 4)] }
+        #expect(pixel(10, 105) < 100 && pixel(5, 105) == 255, "the frame is drawn and the margin is white")
+        // What the PDF holds, drawn into the same bitmap, differs only where the edge of a line is smoothed a little otherwise.
+        let written = try bitmap(ofPdf: try sheet.pdf(), pixels: 4)
+        let differing = zip(seen, written).filter { abs(Int($0) - Int($1)) > 96 }.count
+        let dark = seen.filter { $0 < 128 }.count
+        #expect(dark > 3000, "the drawing is there: \(dark) dark pixels")
+        #expect(differing * 100 < dark, "\(differing) pixels differ of \(dark) dark ones")
+    }
+
+    @Test func anImageOfNoWidthOrOfOneBeyondTheLimitIsRefused() throws {
+        let sheet = try sheet(SheetFixtures.block(100, 50, 30))
+        #expect(throws: CADSheetError.imageFailed) { try sheet.image(width: 0) }
+        #expect(throws: CADSheetError.imageFailed) { try sheet.image(width: -5) }
+        #expect(throws: CADSheetError.imageFailed) { try sheet.image(width: CADSheet.maxImageWidth + 1) }
+        #expect(try sheet.image(width: 1).height == 1, "a pixel of a sheet is still a picture")
+    }
+
+    @Test func aSheetIsWrittenInTheFormatAskedForAndTheBytesAreTheWritersOwn() throws {
+        let sheet = try sheet(SheetFixtures.block(100, 50, 30))
+        #expect(CADSheet.Format.allCases.map(\.rawValue) == ["pdf", "svg", "dxf"])
+        #expect(try sheet.data(as: .svg) == Data(sheet.svg().utf8))
+        #expect(try sheet.data(as: .dxf) == Data(sheet.dxf().utf8))
+        #expect(try sheet.data(as: .pdf).starts(with: Data("%PDF-".utf8)))
     }
 }

@@ -13,10 +13,18 @@ extension CADSheet {
         guard let consumer = CGDataConsumer(data: data as CFMutableData), let context = CGContext(consumer: consumer, mediaBox: &page, nil) else {
             throw CADSheetError.pdfFailed
         }
-        let black = CGColor(gray: 0, alpha: 1)
         context.beginPDFPage(nil)
-        // From here on, a unit is a millimetre, and y runs up as on the sheet.
         context.scaleBy(x: points, y: points)
+        draw(in: context)
+        context.endPDFPage()
+        context.closePDF()
+        return data as Data
+    }
+
+    /// Draws the sheet in black into `context`, in which a unit is a millimetre and y runs up from the lower left corner of the
+    /// paper; the paper itself is not painted.
+    func draw(in context: CGContext) {
+        let black = CGColor(gray: 0, alpha: 1)
         context.setStrokeColor(black)
         context.setFillColor(black)
         context.setLineCap(.round)
@@ -45,8 +53,5 @@ extension CADSheet {
                 CTLineDraw(line, context)
             }
         }
-        context.endPDFPage()
-        context.closePDF()
-        return data as Data
     }
 }

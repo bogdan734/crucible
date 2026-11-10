@@ -4,9 +4,6 @@ import Foundation
 
 /// The tool that puts a CAD part on paper: its views, its sizes, a frame and a title block, as PDF, SVG or DXF.
 extension ToolBox {
-    private static let drawingKinds = ["pdf", "svg", "dxf"]
-    private static let usualSides: [CADDrawing.Side] = [.front, .top, .left, .iso]
-
     static let cadDrawingTool = Tool(
         spec: ToolSpec(
             name: "cad_drawing",
@@ -35,7 +32,8 @@ extension ToolBox {
         guard let cad else { throw Failure("there is no FreeCAD here, so nothing can be drawn") }
         let target = try component(arguments, "part")
         guard target.kind == CADPart.kind else { throw Failure("\(target.id.raw) is a \(target.kind); a drawing is made of a CAD part") }
-        let file = try newFile(arguments, kinds: Self.drawingKinds, example: "block.pdf")
+        let file = try newFile(arguments, kinds: CADSheet.Format.allCases.map(\.rawValue), example: "block.pdf")
+        guard let format = CADSheet.Format(rawValue: file.pathExtension.lowercased()) else { preconditionFailure("newFile admits only these endings") }
         let sides = try Self.sides(arguments["views"])
         let sheet: CADSheet
         do {
@@ -46,14 +44,9 @@ extension ToolBox {
         } catch {
             throw Failure(Self.describeCAD(error, of: target.id.raw))
         }
-        let format = file.pathExtension.lowercased()
         let data: Data
         do {
-            switch format {
-            case "pdf": data = try sheet.pdf()
-            case "svg": data = Data(sheet.svg().utf8)
-            default: data = Data(sheet.dxf().utf8)
-            }
+            data = try sheet.data(as: format)
             try data.write(to: file, options: .atomic)
         } catch let error as CADSheetError {
             throw Failure("\(error)")
@@ -61,15 +54,15 @@ extension ToolBox {
             throw Failure("\(file.path) could not be written: \(error.localizedDescription)")
         }
         return [
-            "drawn": .string(file.path), "format": .string(format), "scale": .string(sheet.scale.label),
+            "drawn": .string(file.path), "format": .string(format.rawValue), "scale": .string(sheet.scale.label),
             "views": .array(sheet.placements.map { .string($0.side.rawValue) }), "dimensions": .array(sheet.dimensions.map { .string($0) }),
             "bytes": .number(Double(data.count)),
         ]
     }
 
-    /// The sides a call names, in its order: the front, the top, the left and the isometric corner when it names none.
+    /// The sides a call names, in its order; the usual ones when it names none.
     private static func sides(_ value: JSONValue?) throws -> [CADDrawing.Side] {
-        guard let value else { return usualSides }
+        guard let value else { return CADDrawing.Side.usual }
         let all = CADDrawing.Side.allCases.map(\.rawValue).joined(separator: ", ")
         guard case .array(let names) = value else { throw Failure("views must be a list of sides like [\"front\", \"top\"]") }
         guard !names.isEmpty else { throw Failure("views must name at least one side: \(all)") }

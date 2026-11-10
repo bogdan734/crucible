@@ -10,6 +10,8 @@ struct InspectorView: View {
     var features: FeatureTreeModel?
     /// Asks whether a CAD part holds a load; without it a CAD part has no such section.
     var strength: StrengthModel?
+    /// Puts a CAD part on paper; without it a CAD part has no such section.
+    var drawing: DrawingModel?
 
     var body: some View {
         let rows = component.map { model.rows(for: $0, level: level) } ?? []
@@ -23,6 +25,9 @@ struct InspectorView: View {
                 }
                 if steps, let component, let strength {
                     Section("Прочность") { StrengthView(model: strength, part: component) }
+                }
+                if steps, let component, let drawing {
+                    Section("Чертёж") { DrawingView(model: drawing, part: component) }
                 }
                 ForEach(groups(of: rows, numbersFirst: steps), id: \.name) { group in
                     Section(group.name) {

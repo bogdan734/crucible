@@ -8,6 +8,9 @@ public struct CADDrawing: Equatable, Sendable {
     /// -y), the top down, the left along +x (the viewer is at -x). `iso` looks from the front, the right and above.
     public enum Side: String, CaseIterable, Sendable {
         case front, back, top, bottom, left, right, iso
+
+        /// What a drawing shows when nothing else is asked: the front, the top, the left and the isometric corner.
+        public static let usual: [Side] = [.front, .top, .left, .iso]
     }
 
     /// One line of a view: a straight or curved edge as the points it passes through, or a whole circle, kept as it is so that

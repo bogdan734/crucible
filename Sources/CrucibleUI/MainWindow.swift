@@ -30,6 +30,7 @@ public struct MainWindow: View {
     @State private var cad: CADPartBuilder?
     @State private var features: FeatureTreeModel
     @State private var strength: StrengthModel
+    @State private var drawing: DrawingModel
     @State private var parts: CADPartsModel
     @Environment(\.undoManager) private var undoManager
 
@@ -39,6 +40,7 @@ public struct MainWindow: View {
         _cad = State(initialValue: builder)
         _features = State(initialValue: FeatureTreeModel(store: store, builder: builder))
         _strength = State(initialValue: StrengthModel(store: store, builder: builder))
+        _drawing = State(initialValue: DrawingModel(store: store, builder: builder))
         _parts = State(initialValue: CADPartsModel(store: store, builder: builder))
     }
 
@@ -77,7 +79,7 @@ public struct MainWindow: View {
                         case .parameters:
                             InspectorView(
                                 model: InspectorModel(store: store), component: selection, level: level, highlight: highlight,
-                                features: features, strength: strength)
+                                features: features, strength: strength, drawing: drawing)
                         case .chat:
                             if let chat { ChatPanel(model: chat) }
                         }

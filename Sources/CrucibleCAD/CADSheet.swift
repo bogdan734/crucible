@@ -4,11 +4,13 @@ import simd
 public enum CADSheetError: Error, Equatable, CustomStringConvertible {
     case doesNotFit
     case pdfFailed
+    case imageFailed
 
     public var description: String {
         switch self {
         case .doesNotFit: "the views of this part do not fit a sheet of 297 × 210 mm, even at 1:1000"
         case .pdfFailed: "the system could not make a PDF"
+        case .imageFailed: "the system could not draw the sheet as a picture"
         }
     }
 }
