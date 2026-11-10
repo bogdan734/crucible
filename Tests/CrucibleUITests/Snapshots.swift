@@ -30,9 +30,12 @@ func dumpSnapshot(_ image: RenderedImage, name: String) {
     window.appearance = NSAppearance(named: .aqua)
     window.contentView = host
     host.layoutSubtreeIfNeeded()
-    // State set when a view appears (the text of a field) lands on the next turn of the run loop.
-    RunLoop.current.run(until: Date().addingTimeInterval(0.3))
-    host.layoutSubtreeIfNeeded()
+    // State set when a view appears (the text of a field) lands on the next turn of the run loop, and what that state changes
+    // (a canvas refitted to its sketch) is drawn on the turn after it.
+    for _ in 0..<2 {
+        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        host.layoutSubtreeIfNeeded()
+    }
     guard let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { throw SnapshotError.noBitmap }
     host.cacheDisplay(in: host.bounds, to: bitmap)
     if let directory = ProcessInfo.processInfo.environment["CRUCIBLE_SNAPSHOT_DIR"] {

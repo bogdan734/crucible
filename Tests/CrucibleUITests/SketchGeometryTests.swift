@@ -1,3 +1,4 @@
+import CoreGraphics
 import CrucibleCAD
 import Testing
 import simd
@@ -41,6 +42,26 @@ import simd
     @Test func theOriginCanBePickedAndJoined() {
         let empty = SketchGeometry([])
         #expect(empty.nearestPoint(to: [0.3, 0.1], within: 1)?.ref == .init(-1, 1))
+    }
+
+    @Test func theBoundsHoldEveryElementTheCirclesRoomAndTheOrigin() {
+        let (low, high) = geometry.bounds
+        #expect(low == SIMD2(0, 0) && high == SIMD2(33, 20), "the circle reaches 33 along x; the square 20 up")
+        let away = SketchGeometry([.circle(center: [100, 50], radius: 10)]).bounds
+        #expect(away.low == SIMD2(0, 0) && away.high == SIMD2(110, 60), "the origin is always in")
+        #expect(SketchGeometry([]).bounds.high == SIMD2(0, 0))
+    }
+
+    @Test func theViewShowsWholeSketchWithRoomAroundIt() {
+        let size = CGSize(width: 556, height: 457)
+        let frame = SketchFrame.showing(geometry, size: size)
+        let (low, high) = geometry.bounds
+        for corner in [low, high, SIMD2(low.x, high.y), SIMD2(high.x, low.y)] {
+            let at = frame.location(corner, size: size)
+            #expect(at.x > 20 && at.x < size.width - 20 && at.y > 20 && at.y < size.height - 20, "\(corner) lands at \(at)")
+        }
+        let small = SketchFrame.showing(SketchGeometry([]), size: size)
+        #expect(abs(small.pixelsPerUnit - min(size.width, size.height) / 20 * 0.8) < 1e-9, "a sketch under 20 mm is shown as 20 mm")
     }
 
     @Test func aClickOnACurvePicksItsElement() {

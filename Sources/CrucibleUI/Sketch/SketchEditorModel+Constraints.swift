@@ -119,6 +119,18 @@ extension SketchEditorModel {
         }
     }
 
+    /// What is picked, by name: "линия 1 · круг 1".
+    public var selectionSummary: String { selection.map(name(of:)).joined(separator: " · ") }
+
+    /// The elements the contradicting and repeating constraints hold, for the picture to mark.
+    public var troubledElements: Set<Int> {
+        guard let solution else { return [] }
+        let troubled = Set(solution.conflicting + solution.redundant)
+        return Set(
+            sketch.constraints.enumerated().filter { troubled.contains($0.offset) }
+                .flatMap { [$0.element.first, $0.element.second].compactMap { $0?.element } }.filter { $0 >= 0 })
+    }
+
     /// Where the draft stands, in a line: what the last refusal was, or what the solver says of it.
     public var summary: String {
         if let problem { return problem }

@@ -10,7 +10,7 @@ struct ProfileEditor: View {
     let onCancel: () -> Void
 
     @State private var editor: ProfileEditorModel
-    @State private var frame = SketchFrame(centre: .zero, pixelsPerMetre: 100)
+    @State private var frame = SketchFrame(centre: .zero, pixelsPerUnit: 100)
     @State private var dragging: Int?
     @State private var dragStart: CGPoint?
 
@@ -67,7 +67,7 @@ struct ProfileEditor: View {
                 let moved = hypot(value.location.x - value.startLocation.x, value.location.y - value.startLocation.y)
                 if dragging == nil, moved < 3 {
                     let point = frame.point(value.location, size: size)
-                    if let edge = editor.nearestEdge(to: point), edge.distance * frame.pixelsPerMetre < 10 {
+                    if let edge = editor.nearestEdge(to: point), edge.distance * frame.pixelsPerUnit < 10 {
                         editor.insert(after: edge.index, at: point)
                     } else {
                         editor.selected = nil
@@ -135,36 +135,36 @@ struct ProfileEditor: View {
     }
 }
 
-/// Metres on the sketch plane ↔ points in the canvas, y up.
+/// A length on the sketch plane (metres in the profile editor, millimetres in the CAD sketch editor) ↔ points in the canvas, y up.
 struct SketchFrame: Equatable {
     var centre: SIMD2<Double>
-    var pixelsPerMetre: Double
+    var pixelsPerUnit: Double
 
     /// The outline centred with a margin.
     static func fitting(_ outline: [SIMD2<Double>], size: CGSize) -> SketchFrame {
-        guard let first = outline.first else { return SketchFrame(centre: .zero, pixelsPerMetre: 100) }
+        guard let first = outline.first else { return SketchFrame(centre: .zero, pixelsPerUnit: 100) }
         let low = outline.reduce(first) { simd_min($0, $1) }
         let high = outline.reduce(first) { simd_max($0, $1) }
         let span = simd_max(high - low, SIMD2(repeating: 1e-3))
         let scale = Swift.min(Double(size.width) / span.x, Double(size.height) / span.y) * 0.7
-        return SketchFrame(centre: (low + high) / 2, pixelsPerMetre: scale)
+        return SketchFrame(centre: (low + high) / 2, pixelsPerUnit: scale)
     }
 
     func location(_ point: SIMD2<Double>, size: CGSize) -> CGPoint {
         CGPoint(
-            x: (point.x - centre.x) * pixelsPerMetre + Double(size.width) / 2,
-            y: Double(size.height) / 2 - (point.y - centre.y) * pixelsPerMetre)
+            x: (point.x - centre.x) * pixelsPerUnit + Double(size.width) / 2,
+            y: Double(size.height) / 2 - (point.y - centre.y) * pixelsPerUnit)
     }
 
     func point(_ location: CGPoint, size: CGSize) -> SIMD2<Double> {
         SIMD2(
-            (Double(location.x) - Double(size.width) / 2) / pixelsPerMetre + centre.x,
-            (Double(size.height) / 2 - Double(location.y)) / pixelsPerMetre + centre.y)
+            (Double(location.x) - Double(size.width) / 2) / pixelsPerUnit + centre.x,
+            (Double(size.height) / 2 - Double(location.y)) / pixelsPerUnit + centre.y)
     }
 
     /// 1, 2 or 5 times a power of ten, about 40 points apart.
     var gridStep: Double {
-        let raw = 40 / pixelsPerMetre
+        let raw = 40 / pixelsPerUnit
         let power = pow(10, (log10(raw)).rounded(.down))
         return [1.0, 2, 5, 10].map { $0 * power }.first { $0 >= raw } ?? 10 * power
     }

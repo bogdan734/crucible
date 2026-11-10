@@ -46,7 +46,7 @@ public struct CADSketch: Codable, Equatable, Sendable {
     }
 
     /// A point of an element: `element` is an index into `elements`, or -1 for the sketch origin.
-    public struct Ref: Codable, Equatable, Sendable {
+    public struct Ref: Codable, Hashable, Sendable {
         /// 0 is the whole element, 1 the start of a line, 2 its end, 3 a circle's centre.
         public var point: Int
         public var element: Int

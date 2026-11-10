@@ -38,6 +38,20 @@ struct SketchGeometry {
         return elements[element].radius?.plain
     }
 
+    /// The box round every element and the origin.
+    var bounds: (low: SIMD2<Double>, high: SIMD2<Double>) {
+        var low = SIMD2<Double>.zero, high = SIMD2<Double>.zero
+        for index in elements.indices {
+            let reach = radius(ofCircle: index) ?? 0
+            for ref in points(of: index) {
+                guard let at = position(of: ref) else { continue }
+                low = simd_min(low, at - reach)
+                high = simd_max(high, at + reach)
+            }
+        }
+        return (low, high)
+    }
+
     /// The point (the origin counted) nearest to `location` and within `tolerance` of it.
     func nearestPoint(to location: SIMD2<Double>, within tolerance: Double) -> (ref: CADSketch.Ref, position: SIMD2<Double>)? {
         let candidates = [Self.origin] + elements.indices.flatMap(points(of:))

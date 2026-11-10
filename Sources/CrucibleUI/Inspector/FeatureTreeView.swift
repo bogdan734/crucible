@@ -9,6 +9,12 @@ struct FeatureTreeView: View {
 
     @State private var open: Set<String>
     @State private var message: String?
+    /// The step whose sketch is open in the editor.
+    @State private var sketching: SketchTarget?
+
+    private struct SketchTarget: Identifiable {
+        let id: String
+    }
 
     /// `expanded` names the steps shown open, for a picture of the numbers; by default all are closed.
     init(model: FeatureTreeModel, part: ComponentID, expanded: Set<String> = []) {
@@ -25,6 +31,11 @@ struct FeatureTreeView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         ForEach(row.numbers) { number in
                             NumberField(number: number) { typed in await commit(typed, number: number, of: row) }
+                        }
+                        if row.hasSketch, model.canDraw {
+                            Button("Эскиз…", systemImage: "pencil.and.ruler") { sketching = SketchTarget(id: row.id) }
+                                .controlSize(.small)
+                                .help("Рисовать и задавать зависимости эскиза этого шага")
                         }
                         HStack(spacing: 6) {
                             Button("Выше", systemImage: "chevron.up") { run { await model.move(row.id, to: index - 1, in: part) } }
@@ -77,6 +88,13 @@ struct FeatureTreeView: View {
             if let problem = model.problem { Text(problem).font(.caption).foregroundStyle(.red) }
         }
         .disabled(model.busy)
+        .sheet(item: $sketching) { target in
+            if let source = model.sketchSource(of: target.id, in: part) {
+                SketchEditor(
+                    title: "Эскиз шага «\(target.id)»", editor: SketchEditorModel(sketch: source.sketch, solver: source.solver),
+                    commit: { draft in await model.edit(sketch: draft, of: target.id, in: part) }, close: { sketching = nil })
+            }
+        }
     }
 
     private func expansion(of id: String) -> Binding<Bool> {

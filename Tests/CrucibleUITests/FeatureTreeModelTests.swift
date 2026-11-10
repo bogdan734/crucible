@@ -81,6 +81,18 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(plate.numbers.map(\.label) == ["высота", "сдвиг плоскости", "длина 1", "длина 2"])
     }
 
+    @Test func onlyAStepWithASketchCanBeDrawnAndOnlyWhereFreeCADIs() throws {
+        let features = Bench.block + [.pad("plate", sketch: .rectangle(width: 20, height: 10), distance: 5)]
+        let bench = try Bench(features: features)
+        #expect(bench.tree.rows(of: "block").map(\.hasSketch) == [false, false, false, true])
+        #expect(bench.tree.canDraw)
+        #expect(bench.tree.sketchSource(of: "plate", in: "block")?.sketch == .rectangle(width: 20, height: 10))
+        #expect(bench.tree.sketchSource(of: "body", in: "block") == nil, "a box has no sketch")
+        #expect(bench.tree.sketchSource(of: "gone", in: "block") == nil)
+        let without = try Bench(features: features, builder: false)
+        #expect(!without.tree.canDraw && without.tree.sketchSource(of: "plate", in: "block") == nil)
+    }
+
     @Test func anArrayShowsItsCountAndItsStepOrItsCircle() throws {
         let bench = try Bench(features: Bench.block + [
             .linearArray("row", base: "bore", count: 4, step: [10, 0, "wall"]),
@@ -194,6 +206,36 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(abs(volume(await bench.tree.edit(.distance, of: "plate", to: "2", in: "block")) - 30 * 10 * 2 / 1e9) < 1e-12)
         // A constraint with no number to edit is not a dimension.
         #expect(await bench.tree.edit(.dimension(8), of: "plate", to: "1", in: "block") == .rejected("У шага «plate» нет такого числа"))
+        await bench.builder.stop()
+    }
+
+    @Test func aDrawnSketchGoesBackIntoItsStepAsOneUndo() async throws {
+        let bench = try Bench(features: [.pad("plate", sketch: .rectangle(width: 20, height: 10), distance: 5)])
+        await bench.tree.buildAll()
+        let before = bench.store.graph
+        let source = try #require(bench.tree.sketchSource(of: "plate", in: "block"))
+        var drawn = source.sketch
+        drawn.constraints[9].value = "wall * 6"  // the width, 24 mm with the part's wall of 4
+        let solved = try await source.solver(drawn)
+        #expect(solved.buildable && solved.freedom == 0, "the solver reads the part's own numbers")
+        #expect(abs(volume(await bench.tree.edit(sketch: drawn, of: "plate", in: "block")) - 24 * 10 * 5 / 1e9) < 1e-12)
+        #expect(try bench.step("plate").sketch == drawn)
+        bench.store.undo()
+        #expect(bench.store.graph == before)
+        await bench.builder.stop()
+    }
+
+    @Test func aSketchThePartCannotBeBuiltWithIsRefusedAndTheStepKeepsItsSketch() async throws {
+        let bench = try Bench(features: [.pad("plate", sketch: .rectangle(width: 20, height: 10), distance: 5)])
+        let before = bench.store.graph
+        var loose = try #require(bench.tree.sketchSource(of: "plate", in: "block")).sketch
+        loose.elements.append(.line([50, 50], [60, 60]))
+        guard case .rejected = await bench.tree.edit(sketch: loose, of: "plate", in: "block") else {
+            Issue.record("a sketch with a loose line was applied")
+            return
+        }
+        #expect(await bench.tree.edit(sketch: loose, of: "gone", in: "block") == .rejected("Нет шага «gone»"))
+        #expect(bench.store.graph == before)
         await bench.builder.stop()
     }
 

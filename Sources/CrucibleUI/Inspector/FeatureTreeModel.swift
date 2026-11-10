@@ -42,6 +42,8 @@ public final class FeatureTreeModel {
         /// False for a step another builds on and for the named result: removing it would leave the part without something it needs.
         public let canRemove: Bool
         public let numbers: [Number]
+        /// True for a step that is drawn: the sketch editor can open it.
+        public let hasSketch: Bool
     }
 
     public enum Outcome: Equatable, Sendable {
@@ -72,8 +74,30 @@ public final class FeatureTreeModel {
                 id: feature.id, kind: feature.kind, title: Self.title(of: feature.kind), summary: Self.summary(of: feature),
                 uses: [feature.base, feature.tool].compactMap { $0 }, isResult: feature.id == result,
                 canRemove: recipe.result != feature.id && !recipe.features.contains { $0.base == feature.id || $0.tool == feature.id },
-                numbers: Self.numbers(of: feature))
+                numbers: Self.numbers(of: feature), hasSketch: feature.sketch != nil)
         }
+    }
+
+    /// False where FreeCAD is not installed: sketches can be read there and not drawn.
+    public var canDraw: Bool { builder != nil }
+
+    /// The sketch of a step to draw on, and what solves a draft of it with the part's numbers; nil for a step that has no sketch,
+    /// and where FreeCAD is not installed.
+    public func sketchSource(of feature: String, in part: ComponentID) -> (sketch: CADSketch, solver: SketchEditorModel.Solver)? {
+        guard let builder, let sketch = step(feature, of: part)?.sketch else { return nil }
+        let store = self.store
+        return (sketch, { draft in try await builder.solve(draft, of: part, in: store.graph, registry: store.registry) })
+    }
+
+    /// Puts a drawn sketch in its step: built with it first, so a sketch the part cannot be built with is refused.
+    public func edit(sketch: CADSketch, of feature: String, in part: ComponentID) async -> Outcome {
+        guard var changed = step(feature, of: part) else { return .rejected(CADMessage.describe(CADPartError.unknownFeature(feature))) }
+        changed.sketch = sketch
+        return await perform(on: part) { _ in .editFeature(changed) }
+    }
+
+    private func step(_ feature: String, of part: ComponentID) -> CADFeature? {
+        store.graph.components[part].flatMap { try? CADPart.recipe(of: $0) }?.features.first { $0.id == feature }
     }
 
     /// Builds the parts the project has no mesh for yet, as after it is opened; what fails is kept in `problem`.
