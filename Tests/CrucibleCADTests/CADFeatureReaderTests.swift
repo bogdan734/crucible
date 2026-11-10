@@ -170,6 +170,23 @@ import Testing
         #expect(try problem(#"{"kind": "box", "id": "b", "size": [1, 2, 3], "path": [[0, 0, 0], [0, 0, 5]]}"#) == "f.path belongs to a sweep, not a box")
     }
 
+    @Test func aFilletOrAChamferMayBeLimitedToABoxOfItsEdges() throws {
+        let step = try read(#"{"kind": "chamfer", "id": "c", "base": "b", "distance": 1, "edges": "top", "within": [[14, 9, -1], ["x", 21, 11]]}"#)
+        #expect(step == CADFeature(kind: .chamfer, id: "c", base: "b", distance: 1, edges: "top", within: [[14, 9, -1], ["x", 21, 11]]))
+        let round = try read(#"{"kind": "fillet", "id": "f", "base": "b", "radius": 2, "within": [[0, 0, 0], [5, 5, 5]]}"#)
+        #expect(round.within?.count == 2 && round.edges == nil, "a box needs no rule beside it")
+        #expect(try read(#"{"kind": "fillet", "id": "f", "base": "b", "radius": 2}"#).within == nil)
+    }
+
+    @Test func aBoxThatIsNotTwoCornersIsToldWhatItNeeds() throws {
+        let corners = "f.within must be two opposite corners of a box"
+        #expect(try problem(#"{"kind": "fillet", "id": "f", "base": "b", "radius": 2, "within": {"x": 1}}"#)?.hasPrefix(corners) == true)
+        #expect(try problem(#"{"kind": "fillet", "id": "f", "base": "b", "radius": 2, "within": [[0, 0, 0]]}"#)?.hasPrefix(corners) == true)
+        #expect(try problem(#"{"kind": "fillet", "id": "f", "base": "b", "radius": 2, "within": [[0, 0, 0], [5, 5]]}"#) == "f.within[1] must be three lengths [x, y, z]")
+        #expect(try problem(#"{"kind": "chamfer", "id": "c", "base": "b", "distance": 1, "within": [[0, 0, 0], [5, 5, true]]}"#)?.hasPrefix("f.within[1][2]") == true)
+        #expect(try problem(#"{"kind": "box", "id": "b", "size": [1, 2, 3], "within": [[0, 0, 0], [1, 1, 1]]}"#) == "f.within belongs to a fillet or a chamfer, not a box")
+    }
+
     @Test func aMoveAndATurnAreReadWithTheirStepOrTheirAxis() throws {
         #expect(try read(#"{"kind": "move", "id": "m", "base": "b", "step": [5, "w", -2]}"#) == .move("m", base: "b", step: [5, "w", -2]))
         #expect(try read(#"{"kind": "rotate", "id": "r", "base": "b", "axis": "y", "angle": 30, "at": [1, 2, 3]}"#) == .rotate("r", base: "b", axis: "y", angle: 30, at: [1, 2, 3]))

@@ -28,8 +28,10 @@ extension ToolBox {
                 negative distance goes the other way.
                 - revolve {sketch, angle, axis: 'x' or 'y', base?}: turns the sketch about its own x or y axis; for a lathe \
                 part draw half the profile on xz, x the radius and y the height, and turn it 360 about y.
-                - fillet {base, radius, edges?}, chamfer {base, distance, edges?}: edges is all, vertical, top, bottom, \
-                parallel-x, parallel-y or parallel-z.
+                - fillet {base, radius, edges?, within?}, chamfer {base, distance, edges?, within?}: edges is all, vertical, \
+                top, bottom, parallel-x, parallel-y or parallel-z. within: [[x, y, z], [x, y, z]], two opposite corners of a \
+                box, takes only the edges of that rule that lie wholly inside it: the rim of one hole or one corner alone. Make \
+                the box a little larger than the edges it is to catch, and no larger than to leave the others out.
                 - linear_array {base, count, step: [dx, dy, dz]}: count copies (1 to 200) of the solid base, each moved \
                 step further than the one before, as one solid. circular_array {base, count, axis: 'x', 'y' or 'z', at?: \
                 [x, y, z], angle?}: the copies turned about that axis through at (the origin when not given); a full circle \

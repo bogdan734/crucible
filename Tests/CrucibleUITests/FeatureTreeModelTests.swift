@@ -139,6 +139,22 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(far.numbers.map(\.text) == ["wall * 10", "0", "7", "8"])
     }
 
+    @Test func aFilletOrAChamferShowsTheCornersOfItsBoxOnlyWhenItHasOne() throws {
+        let bench = try Bench(features: Bench.block + [
+            CADFeature(kind: .chamfer, id: "rim", base: "block", distance: 1, edges: "top", within: [[14, 9, -1], ["wall", 21, 11]]),
+            .fillet("every", base: "block", radius: 1),
+        ])
+        let rows = bench.tree.rows(of: "block")
+        let rim = try #require(rows.first { $0.id == "rim" }), every = try #require(rows.first { $0.id == "every" })
+        #expect(rim.summary == "«block», фаска 1 мм, рёбра: верхние в рамке" && every.summary == "«block», радиус 1 мм, рёбра: все")
+        var fields: [FeatureTreeModel.Field] = [.distance]
+        for corner in 0..<2 { for axis in 0..<3 { fields.append(.within(corner, axis)) } }
+        #expect(rim.numbers.map(\.field) == fields, "\(rim.numbers.map(\.field))")
+        #expect(rim.numbers.map(\.text) == ["1", "14", "9", "-1", "wall", "21", "11"], "\(rim.numbers.map(\.text))")
+        #expect(rim.numbers.prefix(3).map(\.label) == ["размер фаски", "рамка · угол 1 · x", "рамка · угол 1 · y"])
+        #expect(every.numbers.map(\.field) == [.radius], "no box, no corners")
+    }
+
     @Test func onlyAStepWithASketchCanBeDrawnAndOnlyWhereFreeCADIs() throws {
         let features = Bench.block + [.pad("plate", sketch: .rectangle(width: 20, height: 10), distance: 5)]
         let bench = try Bench(features: features)
@@ -348,6 +364,31 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(abs(volume(await bench.tree.edit(.at(0), of: "turned", to: "100", in: "block")) - kept) < 1e-12)
         #expect(try bench.step("turned").angle == 45 && bench.step("turned").at == [100, 0, 0])
         #expect(await bench.tree.edit(.step(0), of: "turned", to: "1", in: "block") == .rejected("У шага «turned» нет такого числа"))
+        await bench.builder.stop()
+    }
+
+    @Test func theBoxOfAChamferIsEditedByItsCornersAndTheChamferFollowsIt() async throws {
+        let rim = CADFeature(kind: .chamfer, id: "rim", base: "block", distance: 1, edges: "top", within: [[14, 5, -1], [26, 15, 11]])
+        let bench = try Bench(features: Bench.block + [rim])
+        // At the bore's mouth a chamfer takes a ring of material: the area of its cut, 0.5 mm2, round the circle its centre makes.
+        let rimOnly = Bench.blockVolume - 2 * Double.pi * (3.2 + 1.0 / 3) * 0.5 / 1e9
+        #expect(abs(volume(await bench.tree.edit(.within(1, 0), of: "rim", to: "30", in: "block")) - rimOnly) < 1e-12)
+        // A box over the whole top takes the four outer edges too, 60 - 4/3 mm3 of material between them.
+        let widen: [(FeatureTreeModel.Field, String)] = [(.within(0, 0), "-1"), (.within(0, 1), "-1"), (.within(1, 0), "41"), (.within(1, 1), "21")]
+        var last = FeatureTreeModel.Outcome.rejected("nothing was edited")
+        for (field, text) in widen { last = await bench.tree.edit(field, of: "rim", to: text, in: "block") }
+        #expect(abs(volume(last) - (rimOnly - (60 - 4.0 / 3) / 1e9)) < 1e-12, "\(volume(last))")
+        #expect(try bench.step("rim").within == [[-1, -1, -1], [41, 21, 11]])
+        // A box that holds no top edge is refused in the words of the engine, and the chamfer stays as it was.
+        let before = bench.store.graph
+        guard case .rejected(let why) = await bench.tree.edit(.within(1, 2), of: "rim", to: "-5", in: "block") else {
+            Issue.record("a box without an edge was applied")
+            return
+        }
+        #expect(why.contains("matches no edge") && bench.store.graph == before, "\(why)")
+        let none = FeatureTreeModel.Outcome.rejected("У шага «rim» нет такого числа")
+        #expect(await bench.tree.edit(.within(2, 0), of: "rim", to: "1", in: "block") == none)
+        #expect(await bench.tree.edit(.within(0, 3), of: "rim", to: "1", in: "block") == none)
         await bench.builder.stop()
     }
 

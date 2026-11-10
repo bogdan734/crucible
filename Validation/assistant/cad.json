@@ -3244,6 +3244,165 @@
      }
     }
    ]
+  },
+  {
+   "id": "corner",
+   "lang": "en",
+   "split": "tune",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Make a block 20 mm along x, 20 mm along y and 10 mm along z with its corner at the origin, as one CAD part, and round only its one vertical edge at the corner (20, 20) with a 5 mm radius; the other three vertical edges stay sharp."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "corner",
+         "features": [
+          {
+           "kind": "box",
+           "id": "block",
+           "size": [
+            20,
+            20,
+            10
+           ]
+          },
+          {
+           "kind": "fillet",
+           "id": "rounded",
+           "base": "block",
+           "radius": 5,
+           "edges": "vertical",
+           "within": [
+            [
+             19,
+             19,
+             -1
+            ],
+            [
+             21,
+             21,
+             11
+            ]
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       3.946349540849363e-06,
+       0.003
+      ],
+      "size": [
+       0.02,
+       0.02,
+       0.01
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "rim",
+   "lang": "en",
+   "split": "hidden",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Make a plate 50 mm along x, 50 mm along y and 8 mm along z with its corner at the origin, as one CAD part, with a round hole of 20 mm diameter through the middle (centre at 25, 25). Bevel only the top edge of the hole with a 2 mm chamfer; every other edge stays sharp."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "rim",
+         "features": [
+          {
+           "kind": "box",
+           "id": "plate",
+           "size": [
+            50,
+            50,
+            8
+           ]
+          },
+          {
+           "kind": "cylinder",
+           "id": "bore",
+           "diameter": 20,
+           "height": 10,
+           "at": [
+            25,
+            25,
+            -1
+           ]
+          },
+          {
+           "kind": "cut",
+           "id": "holed",
+           "base": "plate",
+           "tool": "bore"
+          },
+          {
+           "kind": "chamfer",
+           "id": "beveled",
+           "base": "holed",
+           "distance": 2,
+           "edges": "top",
+           "within": [
+            [
+             14,
+             14,
+             -1
+            ],
+            [
+             36,
+             36,
+             9
+            ]
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       1.7352684590575003e-05,
+       0.003
+      ],
+      "size": [
+       0.05,
+       0.05,
+       0.008
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    }
+   ]
   }
  ]
 }

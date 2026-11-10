@@ -111,7 +111,8 @@ def constraint_of(c):
     raise ValueError("unknown constraint %r" % kind)
 
 
-def pick_edges(shape, rule):
+def pick_edges(shape, rule, within=None):
+    """The edges the word `rule` names; of those, the ones lying wholly inside the box between two corners `within` when one is given."""
     box = tight_box(shape)
     tol = 1e-6
 
@@ -136,9 +137,23 @@ def pick_edges(shape, rule):
     if rule not in tests:
         raise ValueError("unknown edge rule %r" % rule)
     picked = [e for e in shape.Edges if tests[rule](e)]
+    where = ""
+    if within is not None:
+        if len(within) != 2 or any(len(corner) != 3 for corner in within):
+            raise ValueError("within must be two opposite corners [x, y, z] of a box")
+        low = [min(a, b) for a, b in zip(*within)]
+        high = [max(a, b) for a, b in zip(*within)]
+        picked = [e for e in picked if edge_inside(e, low, high, tol)]
+        where = " within the box from %s to %s" % (low, high)
     if not picked:
-        raise ValueError("edge rule %r matches no edge" % rule)
+        raise ValueError("edge rule %r matches no edge%s" % (rule, where))
     return picked
+
+
+def edge_inside(edge, low, high, tol):
+    box = edge.optimalBoundingBox(False, False)
+    near, far = (box.XMin, box.YMin, box.ZMin), (box.XMax, box.YMax, box.ZMax)
+    return all(low[i] - tol <= near[i] and far[i] <= high[i] + tol for i in range(3))
 
 
 MAX_COPIES = 200
@@ -375,7 +390,7 @@ def solid_of(feature, shapes, sketches, imports):
         return base.fuse(body).removeSplitter() if base else body
     if kind in ("fillet", "chamfer"):
         base = shapes[feature["base"]]
-        edges = pick_edges(base, feature.get("edges") or "all")
+        edges = pick_edges(base, feature.get("edges") or "all", feature.get("within"))
         size = feature["radius"] if kind == "fillet" else feature["distance"]
         return base.makeFillet(size, edges) if kind == "fillet" else base.makeChamfer(size, edges)
     if kind == "box":

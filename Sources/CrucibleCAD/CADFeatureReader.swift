@@ -11,7 +11,7 @@ public enum CADFeatureReader {
 
     private static let members = [
         "kind", "id", "size", "radius", "diameter", "height", "at", "base", "tool", "sketch", "distance", "angle", "axis", "edges",
-        "count", "step", "faces", "headRadius", "headDiameter", "sections", "ruled", "path",
+        "count", "step", "faces", "headRadius", "headDiameter", "sections", "ruled", "path", "within",
     ]
     private static let sketchShapes = ["rect", "circle", "diameter", "polygon"]
     private static let required: [CADFeature.Kind: [String]] = [
@@ -90,6 +90,10 @@ public enum CADFeatureReader {
         if let ruled = object["ruled"], ruled as? Bool == nil { throw Failure(description: "\(path).ruled must be true or false") }
         if kind != .sweep, object["path"] != nil { throw Failure(description: "\(path).path belongs to a sweep, not a \(kind.rawValue)") }
         if kind == .sweep { try points(of: object["path"], path: "\(path).path") }
+        if kind != .fillet, kind != .chamfer, object["within"] != nil {
+            throw Failure(description: "\(path).within belongs to a fillet or a chamfer, not a \(kind.rawValue)")
+        }
+        try box(of: object["within"], path: "\(path).within")
         var outlines: [CADSketch]?
         if kind == .loft {
             outlines = try sections(object["sections"], path: "\(path).sections")
@@ -115,7 +119,20 @@ public enum CADFeatureReader {
         guard let given = value as? [Any], given.count >= 2 else {
             throw Failure(description: "\(path) must be a list of at least two points like [[0, 0, 0], [0, 0, 50]]")
         }
-        for (index, point) in given.enumerated() where (point as? [Any])?.count != 3 {
+        try threeLengths(given, path: path)
+    }
+
+    /// Checks that `value`, when there is one, is the box a fillet or a chamfer is limited to: two corners, each three lengths.
+    private static func box(of value: Any?, path: String) throws(Failure) {
+        guard let value else { return }
+        guard let given = value as? [Any], given.count == 2 else {
+            throw Failure(description: "\(path) must be two opposite corners of a box like [[0, 0, 0], [10, 10, 10]]")
+        }
+        try threeLengths(given, path: path)
+    }
+
+    private static func threeLengths(_ points: [Any], path: String) throws(Failure) {
+        for (index, point) in points.enumerated() where (point as? [Any])?.count != 3 {
             throw Failure(description: "\(path)[\(index)] must be three lengths [x, y, z]")
         }
     }

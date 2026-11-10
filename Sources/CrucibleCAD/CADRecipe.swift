@@ -12,9 +12,9 @@ public struct CADFeature: Codable, Equatable, Sendable {
         case pocket
         /// Turns `sketch` by `angle` degrees about its own `axis` ("x" or "y"); joins `base` when named.
         case revolve
-        /// Rounds the `edges` of `base` with `radius`.
+        /// Rounds the `edges` of `base` with `radius`; only those inside the box `within` when one is given.
         case fillet
-        /// Bevels the `edges` of `base` by `distance`.
+        /// Bevels the `edges` of `base` by `distance`; only those inside the box `within` when one is given.
         case chamfer
         /// The solid of a STEP file the project keeps, named by `file` (see `CADSources`), in the frame the file draws it in.
         /// `cad_import` makes it; nobody writes one, since nobody knows the hash.
@@ -80,13 +80,17 @@ public struct CADFeature: Codable, Equatable, Sendable {
     public var ruled: Bool?
     /// The points a sweep follows, each [x, y, z].
     public var path: [[CADValue]]?
+    /// Two opposite corners [x, y, z] of a box, in mm and in either order: a fillet or a chamfer then takes only the edges of
+    /// the `edges` rule that lie wholly inside it. Without one it takes them all.
+    public var within: [[CADValue]]?
 
     public init(
         kind: Kind, id: String, size: [CADValue]? = nil, radius: CADValue? = nil, height: CADValue? = nil,
         at: [CADValue]? = nil, base: String? = nil, tool: String? = nil, sketch: CADSketch? = nil,
         distance: CADValue? = nil, angle: CADValue? = nil, axis: String? = nil, edges: String? = nil, file: String? = nil,
         count: CADValue? = nil, step: [CADValue]? = nil, faces: [String]? = nil,
-        headRadius: CADValue? = nil, sections: [CADSketch]? = nil, ruled: Bool? = nil, path: [[CADValue]]? = nil
+        headRadius: CADValue? = nil, sections: [CADSketch]? = nil, ruled: Bool? = nil, path: [[CADValue]]? = nil,
+        within: [[CADValue]]? = nil
     ) {
         self.kind = kind
         self.id = id
@@ -109,6 +113,7 @@ public struct CADFeature: Codable, Equatable, Sendable {
         self.sections = sections
         self.ruled = ruled
         self.path = path
+        self.within = within
     }
 
     public static func box(_ id: String, size: [CADValue], at: [CADValue] = [0, 0, 0]) -> CADFeature {

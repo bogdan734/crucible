@@ -28,6 +28,8 @@ public final class FeatureTreeModel {
         case sectionDimension(Int, Int)
         /// One coordinate (x, y or z, as 0, 1 or 2) of the sweep's path point at the first index.
         case pathPoint(Int, Int)
+        /// One coordinate (x, y or z, as 0, 1 or 2) of corner 0 or 1 of the box a fillet or a chamfer is limited to.
+        case within(Int, Int)
     }
 
     public struct Number: Equatable, Sendable, Identifiable {
@@ -234,6 +236,10 @@ public final class FeatureTreeModel {
             guard var path = feature.path, path.indices.contains(point), path[point].indices.contains(axis) else { return nil }
             path[point][axis] = value
             changed.path = path
+        case .within(let corner, let axis):
+            guard var box = feature.within, box.indices.contains(corner), box[corner].indices.contains(axis) else { return nil }
+            box[corner][axis] = value
+            changed.within = box
         }
         return changed
     }
@@ -271,8 +277,12 @@ public final class FeatureTreeModel {
         case .pad: add(.distance, "высота", feature.distance)
         case .pocket: add(.distance, "глубина", feature.distance)
         case .revolve: add(.angle, "угол", feature.angle)
-        case .fillet: add(.radius, "радиус", feature.radius)
-        case .chamfer: add(.distance, "размер фаски", feature.distance)
+        case .fillet:
+            add(.radius, "радиус", feature.radius)
+            addBox(of: feature, to: add)
+        case .chamfer:
+            add(.distance, "размер фаски", feature.distance)
+            addBox(of: feature, to: add)
         case .linearArray:
             add(.count, "число копий", feature.count)
             for (index, axis) in ["x", "y", "z"].enumerated() { add(.step(index), "шаг \(axis)", feature.step?[safe: index]) }
@@ -323,6 +333,13 @@ public final class FeatureTreeModel {
             let nth = counted[label, default: 0] + 1
             counted[label] = nth
             add(dimension(index), prefix + (dimensions.filter { $0.1 == label }.count > 1 ? "\(label) \(nth)" : label), value)
+        }
+    }
+
+    /// The corners of the box a fillet or a chamfer is limited to.
+    private static func addBox(of feature: CADFeature, to add: (Field, String, CADValue?) -> Void) {
+        for (corner, coordinates) in (feature.within ?? []).enumerated() {
+            for (axis, name) in ["x", "y", "z"].enumerated() { add(.within(corner, axis), "рамка · угол \(corner + 1) · \(name)", coordinates[safe: axis]) }
         }
     }
 
@@ -379,8 +396,8 @@ public final class FeatureTreeModel {
         case .pocket: return "\(sketch), на \(shown(feature.distance)) мм из «\(base)»"
         case .revolve:
             return "\(sketch), на \(shown(feature.angle))° вокруг \(feature.axis ?? "x")" + (feature.base.map { ", к «\($0)»" } ?? "")
-        case .fillet: return "«\(base)», радиус \(shown(feature.radius)) мм, рёбра: \(edges(feature.edges))"
-        case .chamfer: return "«\(base)», фаска \(shown(feature.distance)) мм, рёбра: \(edges(feature.edges))"
+        case .fillet: return "«\(base)», радиус \(shown(feature.radius)) мм, рёбра: \(edges(of: feature))"
+        case .chamfer: return "«\(base)», фаска \(shown(feature.distance)) мм, рёбра: \(edges(of: feature))"
         case .import: return "тело из файла STEP"
         case .linearArray:
             return "«\(base)» × \(shown(feature.count)), шаг \((feature.step ?? []).map(text(of:)).joined(separator: "; ")) мм"
@@ -411,6 +428,10 @@ public final class FeatureTreeModel {
     private static func facings(_ named: [String]?) -> String {
         let words = ["top": "верх", "bottom": "низ", "left": "лево", "right": "право", "front": "перед", "back": "зад"]
         return (named ?? []).map { words[$0] ?? $0 }.joined(separator: ", ")
+    }
+
+    private static func edges(of feature: CADFeature) -> String {
+        edges(feature.edges) + (feature.within == nil ? "" : " в рамке")
     }
 
     private static func edges(_ named: String?) -> String {
