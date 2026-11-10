@@ -115,7 +115,8 @@ public struct CADAssembly: Sendable {
         return String(decoding: try encoder.encode(spec), as: UTF8.self)
     }
 
-    private static func spec(of node: Component) throws -> CADAssemblySpec {
+    /// The mates a group stores; none while it stores nothing.
+    public static func spec(of node: Component) throws -> CADAssemblySpec {
         guard case .text(let text)? = node.values["assembly"], !text.isEmpty else { return CADAssemblySpec() }
         do {
             return try JSONDecoder().decode(CADAssemblySpec.self, from: Data(text.utf8))

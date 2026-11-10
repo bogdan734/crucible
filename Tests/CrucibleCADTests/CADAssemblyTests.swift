@@ -58,6 +58,20 @@ private let engineIsThere = CADEngine.isAvailable()
         await engine.stop()
     }
 
+    @Test func aPartThatStartsFarAwayStillGoesToItsMates() async throws {
+        // The solver iterates from where the parts are. A pin that is exactly upright, level with its hole across the
+        // block and half a metre away along it gave the solver nowhere to go (code -1) before the parts were brought near.
+        let block = try await part("block", Self.block)
+        let pin = try await part("pin", Self.pin, at: [0.5, 0.01, 0.3])
+        let solution = try await engine.assemble([block, pin], mates: [
+            CADMate(.concentric, .init(part: "block", axis: "z"), .init(part: "pin", axis: "z")),
+            CADMate(.coincident, .init(part: "block", face: "bottom"), .init(part: "pin", face: "bottom"), flush: true),
+        ])
+        let box = try #require(solution.bounds["pin"])
+        #expect(close(box.min, [0.017, 0.007, 0]) && close(box.max, [0.023, 0.013, 0.030]), "\(box)")
+        await engine.stop()
+    }
+
     @Test func facesLieAgainstEachOtherWhicheverWayTheyStart() async throws {
         let block = try await part("block", Self.block)
         let flipped = try await part("plate", Self.plate, at: [0.05, 0.05, 0.2], turned: [.pi, 0, 0])

@@ -335,9 +335,11 @@ def turned_about(placement, centre, turn):
     return FreeCAD.Placement(centre - turn.multVec(centre), turn) * placement
 
 
-def pre_orient(number, mate, objs, held, grounded):
-    """The solver keeps the side a part starts on: faces that should lie against each other start facing each other,
-    axes start parallel, and angles start away from the parallel."""
+def pre_place(number, mate, objs, held, grounded):
+    """The solver iterates from where the parts are: it keeps the side a part starts on, and it gives up on a start that is far
+    from the answer or exactly aligned in a way that leaves it nowhere to go. So the part is brought near first: faces that
+    should lie against each other face each other, axes are parallel, angles start away from the parallel, and the part is
+    moved until its axis is on the other's and its face is the asked distance from the other's."""
     kind = mate["kind"]
     if kind not in ("coincident", "distance", "concentric", "angle"):
         return
@@ -361,6 +363,15 @@ def pre_orient(number, mate, objs, held, grounded):
     elif want is None and za.cross(zb).Length < 1e-3:
         side = za.cross(FreeCAD.Vector(1, 0, 0) if abs(za.x) < 0.9 else FreeCAD.Vector(0, 1, 0))
         objs[name_b].Placement = turned_about(objs[name_b].Placement, frame_b.Base, FreeCAD.Rotation(side, 10))
+    if kind == "angle":
+        return
+    frame_b = objs[name_b].Placement * held_b.frame
+    apart = frame_b.Base - frame_a.Base
+    if kind == "concentric":
+        move = apart - za * apart.dot(za)  # across the axis only; where the part sits along it is for the other mates
+    else:
+        move = za * (apart.dot(za) - (mate["value"] if kind == "distance" else 0))
+    objs[name_b].Placement = FreeCAD.Placement(move * -1, FreeCAD.Rotation()) * objs[name_b].Placement
 
 
 def make_joint(group, joint_module, mate, objs, held, starts):
@@ -486,7 +497,7 @@ def assemble(request):
         settings.SetBool("SolveInJointCreation", False)
         try:
             for number, mate in enumerate(mates):
-                pre_orient(number, mate, objs, held[number], grounded)
+                pre_place(number, mate, objs, held[number], grounded)
                 make_joint(group, JointObject, mate, objs, held[number], starts)
         finally:
             settings.SetBool("SolveInJointCreation", solving_as_joints_are_made)
