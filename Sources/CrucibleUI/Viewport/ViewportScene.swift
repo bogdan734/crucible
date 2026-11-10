@@ -8,7 +8,8 @@ public struct ViewportScene: Equatable, Sendable {
     public let selection: ComponentID?
     public let section: ViewportSection?
     public let ruler: Ruler?
-    /// Arrows on the selected shape node; none while measuring.
+    /// Arrows on the selected shape node; none while measuring, and none while the graph given is one with its parts pulled
+    /// apart: an arrow drag would write where a part is drawn into the model.
     let gizmo: MoveGizmo?
 
     public init(shapes: ShapeProgram? = nil, selection: ComponentID? = nil, section: ViewportSection? = nil, ruler: Ruler? = nil) {
@@ -19,7 +20,10 @@ public struct ViewportScene: Equatable, Sendable {
         gizmo = nil
     }
 
-    public init(graph: ModelGraph, registry: ComponentRegistry, selection: ComponentID?, section: ViewportSection? = nil, ruler: Ruler? = nil) {
+    public init(
+        graph: ModelGraph, registry: ComponentRegistry, selection: ComponentID?, section: ViewportSection? = nil, ruler: Ruler? = nil,
+        pulledApart: Bool = false
+    ) {
         do {
             shapes = try ShapeCompiler.compile(graph, bodies: ShapeCompiler.roots(in: graph), registry: registry)
         } catch {
@@ -28,6 +32,6 @@ public struct ViewportScene: Equatable, Sendable {
         self.selection = selection
         self.section = section
         self.ruler = ruler
-        gizmo = ruler == nil ? selection.flatMap { MoveGizmo(node: $0, graph: graph, registry: registry) } : nil
+        gizmo = ruler == nil && !pulledApart ? selection.flatMap { MoveGizmo(node: $0, graph: graph, registry: registry) } : nil
     }
 }

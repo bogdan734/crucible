@@ -70,18 +70,6 @@ public struct CADAssembly: Sendable {
         public var pose: CADPose
     }
 
-    public enum Axis: String, CaseIterable, Sendable {
-        case x, y, z
-
-        var direction: SIMD3<Double> {
-            switch self {
-            case .x: [1, 0, 0]
-            case .y: [0, 1, 0]
-            case .z: [0, 0, 1]
-            }
-        }
-    }
-
     public let group: ComponentID
     public let spec: CADAssemblySpec
     /// The ground part first, then the others by id.
@@ -229,18 +217,5 @@ public struct CADAssembly: Sendable {
             lines.append(CADBillLine(name: part.name, count: 1, ids: [part.id], volume: built.volume))
         }
         return lines
-    }
-
-    /// How far each part moves in an exploded view: away from the middle of the assembly along `axis`, by `factor` times its
-    /// own distance from the middle along it. Metres in the group's frame; the model itself stays assembled.
-    public func exploded(_ solution: CADAssemblySolution, along axis: Axis, factor: Double) -> [ComponentID: SIMD3<Double>] {
-        let whole = solution.extent
-        let direction = axis.direction
-        var offsets: [ComponentID: SIMD3<Double>] = [:]
-        for part in parts {
-            guard let box = solution.bounds[part.id.raw] else { continue }
-            offsets[part.id] = factor * simd_dot(box.center - whole.center, direction) * direction
-        }
-        return offsets
     }
 }

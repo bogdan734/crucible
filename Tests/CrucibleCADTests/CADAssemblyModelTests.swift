@@ -125,22 +125,6 @@ private func message(_ work: () throws -> Void) -> String? {
                 + "free it first with {\"op\": \"set\", \"part\": \"pin\", \"formulas\": {\"x\": \"\"}}", "\(said)")
     }
 
-    @Test func explodedViewMovesAlongTheAxis() throws {
-        let bench = Bench()
-        try bench.setUp(morePins: ["pin2"])
-        func box(_ low: Double, _ high: Double) -> AABB { AABB(min: [low, 0, 0], max: [high, 0.02, 0.01]) }
-        // Centres at x = 20, 40 and 120 mm in a box 0 to 140 mm: the middle of the assembly is at 70.
-        let solution = CADAssemblySolution(
-            poses: [:], bounds: ["block": box(0, 0.04), "pin2": box(0.02, 0.06), "pin": box(0.10, 0.14)], interferences: [])
-        let assembly = try bench.read()
-        let half = assembly.exploded(solution, along: .x, factor: 0.5)
-        let wanted: [ComponentID: SIMD3<Double>] = ["block": [-0.025, 0, 0], "pin2": [-0.015, 0, 0], "pin": [0.025, 0, 0]]
-        #expect(Set(half.keys) == Set(wanted.keys))
-        for (id, offset) in wanted { #expect(simd_length(half[id]! - offset) < 1e-12, "\(id.raw): \(half[id]!)") }
-        #expect(assembly.exploded(solution, along: .x, factor: 0).values.allSatisfy { $0 == .zero }, "factor 0 is the assembled view")
-        #expect(assembly.exploded(solution, along: .z, factor: 2).values.allSatisfy { $0 == .zero }, "nothing lies apart along z")
-    }
-
     @Test func partsNoMateReachesAreUnmated() throws {
         let bench = Bench()
         try bench.setUp(morePins: ["spare"])

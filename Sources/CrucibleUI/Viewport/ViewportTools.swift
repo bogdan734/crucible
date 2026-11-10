@@ -3,12 +3,15 @@ import CrucibleGeometry
 import Observation
 import SwiftUI
 
-/// What the person has switched on over the 3D view: the section that cuts the model open, and the ruler.
+/// What the person has switched on over the 3D view: the section that cuts the model open, the ruler, and the view that pulls a
+/// group apart.
 @MainActor @Observable
 final class ViewportTools {
     var section: ViewportSection?
     /// Nil while the ruler is off; with no point in it, it waits for the first click.
     private(set) var ruler: Ruler?
+    /// Nil while the model is shown as it stands.
+    var explosion: Explosion?
     /// The axis the section used last, so that switching it off and on again comes back to it.
     private(set) var lastAxis = ViewportSection.Axis.z
 
@@ -45,6 +48,21 @@ final class ViewportTools {
     /// Forgets the points but leaves the ruler on.
     func restartRuler() {
         if ruler != nil { ruler = Ruler() }
+    }
+
+    /// Pulls `group` apart, or puts it back; with no group to take, a view that is off stays off.
+    func toggleExplosion(of group: ComponentID?) {
+        explosion = explosion == nil ? group.map { Explosion(group: $0) } : nil
+    }
+
+    /// The group the switch takes: the selected one, or the nearest above the selected part, as long as it has two parts or more.
+    static func group(for selection: ComponentID?, in graph: ModelGraph, registry: ComponentRegistry) -> ComponentID? {
+        var current = selection
+        while let id = current {
+            if !Explosion.parts(of: id, in: graph, registry: registry).isEmpty { return id }
+            current = graph.components[id]?.parent
+        }
+        return nil
     }
 
     /// Across the middle of the model. The view starts at +x, −y and above, so the side that goes is the one it faces, and the cut

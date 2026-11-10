@@ -1,13 +1,10 @@
+import CrucibleGeometry
 import simd
 
 /// A plane that cuts the model on one side: what lies beyond it is not drawn, and where the plane meets a solid the solid
 /// shows a hatched face. The plane is perpendicular to a world axis.
 public struct ViewportSection: Equatable, Sendable {
-    public enum Axis: Int, CaseIterable, Sendable {
-        case x, y, z
-
-        public var letter: String { ["X", "Y", "Z"][rawValue] }
-    }
+    public typealias Axis = WorldAxis
 
     public var axis: Axis
     /// Where the plane stands on its axis, world metres.

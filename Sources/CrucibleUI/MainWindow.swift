@@ -45,13 +45,15 @@ public struct MainWindow: View {
                 .navigationSplitViewColumnWidth(min: 180, ideal: 220, max: 320)
         } detail: {
             let scene = ViewportScene(
-                graph: shownGraph, registry: store.registry, selection: selection, section: tools.section, ruler: tools.ruler)
+                graph: shownGraph, registry: store.registry, selection: selection, section: tools.section, ruler: tools.ruler,
+                pulledApart: tools.explosion != nil)
             ViewportView(
                 scene: scene, overlay: live.isOn ? live.overlay : flow.overlay,
                 onSelect: { selection = $0 }, onPreview: { preview = $0 }, onCommit: perform, onMeasure: tools.place)
                 .overlay(alignment: .topLeading) { FlowHUD(flow: flow, live: live) }
                 .overlay(alignment: .bottomLeading) {
                     VStack(alignment: .leading, spacing: 8) {
+                        ExplodeControl(tools: tools, group: ViewportTools.group(for: selection, in: store.graph, registry: store.registry))
                         RulerControl(tools: tools)
                         SectionControl(tools: tools, bounds: scene.shapes?.bounds)
                     }
@@ -228,10 +230,13 @@ public struct MainWindow: View {
         live.start(graph: store.graph, tunnel: tunnel)
     }
 
-    /// The model with an arrow drag shown on top, while one is going on.
+    /// The model as the viewport draws it: with an arrow drag shown on top while one is going on, and with the parts of a group
+    /// pulled apart while the view is exploded. Only the picture is changed, never the model.
     private var shownGraph: ModelGraph {
-        guard let preview, let applied = try? store.graph.applying(preview, registry: store.registry) else { return store.graph }
-        return applied.graph
+        var graph = store.graph
+        if let preview, let applied = try? graph.applying(preview, registry: store.registry) { graph = applied.graph }
+        guard let explosion = tools.explosion, let moved = try? explosion.moved(graph, registry: store.registry) else { return graph }
+        return moved
     }
 
     private func addShape(_ kind: String) {
