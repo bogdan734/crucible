@@ -50,6 +50,11 @@ private let engineIsThere = CADEngine.isAvailable()
         // The clamped face holds the sides in, so the largest stress is at its edges and above F / A (it grows as the mesh is made finer).
         #expect((100e6...150e6).contains(stress.maxVonMises), "F / A at least, and what the clamp adds: \(stress.maxVonMises / 1e6) MPa")
         #expect(stress.vonMisesFromSupport < 2 * stress.meshSize / 1000, "the peak sits at the clamp, \(stress.vonMisesFromSupport * 1000) mm from it")
+        // Two elements from the clamp the bar carries what the pull says, however fine the mesh.
+        #expect(abs(stress.maxVonMisesAway - 100e6) < 5e6, "away from the clamp: \(stress.maxVonMisesAway / 1e6) MPa")
+        #expect(stress.vonMisesAwayAt.x > 2 * stress.meshSize / 1000, "at \(stress.vonMisesAwayAt)")
+        let limit = try material("steel").yieldStrength
+        #expect(abs(stress.safetyFactorAway - limit / stress.maxVonMisesAway) < 1e-9 && stress.safetyFactorAway > stress.safetyFactor)
         await engine.stop()
     }
 
@@ -93,6 +98,7 @@ private let engineIsThere = CADEngine.isAvailable()
         let fromHoleAxis = hypot(stress.vonMisesAt.x - 0.05, stress.vonMisesAt.y - 0.02)
         #expect(abs(fromHoleAxis - 0.004) < 1e-4, "the peak is on the wall of the hole: \(stress.vonMisesAt)")
         #expect(stress.vonMisesFromSupport > 0.04, "and well away from the clamp: \(stress.vonMisesFromSupport * 1000) mm")
+        #expect(stress.maxVonMisesAway == stress.maxVonMises && stress.vonMisesAwayAt == stress.vonMisesAt, "so the stress away from supports is the peak")
         await engine.stop()
     }
 

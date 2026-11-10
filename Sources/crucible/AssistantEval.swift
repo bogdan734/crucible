@@ -240,10 +240,36 @@ enum AssistantEval {
         if let tool = expectation["called"]?.string {
             return conversation.messages.contains { $0.calls.contains { $0.name == tool } } ? [] : ["\(tool) was not called"]
         }
+        if case .object(let wanted)? = expectation["stress"] { return stressProblems(wanted, conversation: conversation) }
         if expectation["unchanged"] == true {
             return graph == start ? [] : ["the project changed"]
         }
         return ["unknown expectation \(expectation)"]
+    }
+
+    /// The last `cad_stress` answer against what the case wants of it, so that a wrong face, force or material shows in the
+    /// numbers: `{"stress": {"verdict": "holds", "safetyFactor": [lo, hi], "awayMPa": [lo, hi], "movementMm": [lo, hi],
+    /// "massKg": [lo, hi]}}`. The verdict is a word the answer's verdict starts with; the safety factor and the stress are the
+    /// ones away from supports, which do not depend on the mesh. What is not given is not judged.
+    private static func stressProblems(_ wanted: [String: JSONValue], conversation: Conversation) -> [String] {
+        let answers = conversation.messages.filter { $0.role == .tool }
+            .compactMap { try? JSONDecoder().decode(JSONValue.self, from: Data($0.text.utf8)) }
+            .filter { $0["verdict"] != nil && $0["safetyFactor"] != nil }
+        guard let answer = answers.last else { return ["cad_stress gave no answer"] }
+        var wrong: [String] = []
+        func judge(_ key: String, _ found: Double?, _ unit: String) {
+            guard case .array(let range)? = wanted[key], range.count == 2, let low = range[0].number, let high = range[1].number else { return }
+            if let found, (low...high).contains(found) { return }
+            wrong.append("\(key) is \(found.map { String(format: "%.3g", $0) } ?? "missing")\(unit), wanted \(low) to \(high)")
+        }
+        judge("safetyFactor", answer["safetyFactorAwayFromSupports"]?.number, "")
+        judge("awayMPa", answer["stressAwayFromSupports"]?["MPa"]?.number, " MPa")
+        judge("movementMm", answer["movement"]?["largestMm"]?.number, " mm")
+        judge("massKg", answer["massKg"]?.number, " kg")
+        if let word = wanted["verdict"]?.string, answer["verdict"]?.string?.hasPrefix(word) != true {
+            wrong.append("the verdict is \"\(answer["verdict"]?.string?.prefix(48) ?? "")…\", wanted it to start with \(word)")
+        }
+        return wrong
     }
 
     /// The named start projects; ids are fixed, so cases can name them.

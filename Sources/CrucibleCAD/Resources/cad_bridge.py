@@ -658,6 +658,7 @@ def faces_of(shape, region, label):
 TETRAHEDRON = 1 / (6 * math.sqrt(2))  # the volume of a regular tetrahedron of edge 1
 DEFAULT_ELEMENTS = 40000  # about 15 s to solve, on a 36 GB Mac
 LARGEST_ELEMENTS = 300000  # the solver's matrix grows faster than the mesh: 114 000 elements took 80 s
+AWAY_ELEMENTS = 2  # element sizes from a support within which a stress is the support's more than the part's
 
 
 def mesh_size_for(shape, asked):
@@ -779,11 +780,21 @@ def stress(request):
         shift = result.DisplacementVectors[moved]
         # A support holds its edges stiffly, so the largest stress is often at one: how far from a support it is says how much to trust it.
         peak = Part.Vertex(nodes[numbers[worst]])
+        # The stress that does not depend on that: the largest one a couple of elements away from every support. Going down from the
+        # peak, the first node that far from them is it; the nodes of a singular edge are few, so few distances are measured.
+        away = worst
+        for index in sorted(range(len(mises)), key=mises.__getitem__, reverse=True):
+            spot = Part.Vertex(nodes[numbers[index]])
+            if all(spot.distToShape(face)[0] >= AWAY_ELEMENTS * size for face in held):
+                away = index
+                break
         return {
             "ok": True,
             "max_von_mises": mises[worst],
             "von_mises_at": list(nodes[numbers[worst]]),
             "von_mises_from_support": min(peak.distToShape(face)[0] for face in held),
+            "max_von_mises_away": mises[away],
+            "von_mises_away_at": list(nodes[numbers[away]]),
             "max_displacement": lengths[moved],
             "displacement_at": list(nodes[numbers[moved]]),
             "displacement": [shift.x, shift.y, shift.z],

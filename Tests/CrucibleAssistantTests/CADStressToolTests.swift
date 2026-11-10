@@ -1,0 +1,97 @@
+import CrucibleCAD
+import CrucibleCore
+import CrucibleFlow
+import CrucibleGeometry
+import Foundation
+import Testing
+
+@testable import CrucibleAssistant
+
+private let engineIsThere = CADEngine.isAvailable()
+
+/// `cad_stress` over a wind-tunnel project; FreeCAD builds the solid and CalculiX solves it, so the suite waits for
+/// `vendor/FreeCAD.app`.
+@MainActor @Suite(.serialized, .enabled(if: engineIsThere, "vendor/FreeCAD.app is not installed")) struct CADStressToolTests {
+    private let store = ProjectStore(registry: FlowKinds.registry)
+    private let builder = CADPartBuilder()
+    private let tools: ToolBox
+
+    init() throws {
+        try store.apply(.add(Component(id: "tunnel", kind: "wind_tunnel", name: "Труба")), origin: .user)
+        tools = ToolBox(store: store, presets: [], library: nil, runner: nil, scene: try SceneProbe(), cad: builder)
+    }
+
+    private func call(_ name: String, _ arguments: JSONValue) async -> ToolOutcome {
+        await tools.call(ToolCall(id: "call", name: name, arguments: arguments), turn: UUID())
+    }
+
+    private func make(_ id: String, _ feature: JSONValue) async {
+        _ = await call("cad_build", ["parts": [["id": .string(id), "features": [feature]]]])
+    }
+
+    private static func box(_ size: [JSONValue]) -> JSONValue { ["kind": "box", "id": "body", "size": .array(size)] }
+
+    private let held: JSONValue = [["face": "left"]]
+    private func pushed(_ force: [JSONValue]) -> JSONValue { [["region": ["face": "right"], "force": .array(force)]] }
+
+    private func number(_ value: JSONValue?) -> Double { value?.number ?? .nan }
+
+    @Test func aBeamThatHoldsIsAnsweredInMillimetresAndMegapascals() async throws {
+        await make("beam", Self.box([100, 10, 10]))
+        let outcome = await call("cad_stress", ["part": "beam", "material": "steel", "supports": held, "loads": pushed([0, 0, -100])])
+        let result = outcome.result
+        #expect(result["error"] == nil, "\(result)")
+        #expect(result["verdict"]?.string?.hasPrefix("holds:") == true, "\(result["verdict"] ?? "none")")
+        // Root stress M c / I = 60 MPa, tip F L^3 / (3 E I) = 0.1905 mm.
+        #expect((3.5...4.5).contains(number(result["safetyFactor"])), "\(number(result["safetyFactor"]))")
+        #expect((53...66).contains(number(result["peakStress"]?["MPa"])), "\(number(result["peakStress"]?["MPa"]))")
+        #expect((53...62).contains(number(result["stressAwayFromSupports"]?["MPa"])), "\(number(result["stressAwayFromSupports"]?["MPa"]))")
+        #expect(abs(number(result["movement"]?["largestMm"]) - 0.1905) < 0.006, "\(number(result["movement"]?["largestMm"])) mm")
+        guard case .array(let direction)? = result["movement"]?["directionMm"], direction.count == 3 else {
+            Issue.record("no direction: \(result)")
+            return
+        }
+        #expect(number(direction[2]) < 0, "down: \(direction)")
+        #expect(abs(number(result["massKg"]) - 0.0785) < 1e-4 && result["material"]?["name"]?.string == "steel" && number(result["material"]?["yieldMPa"]) == 235)
+        #expect(number(result["mesh"]?["elements"]) > 1000 && outcome.edits.isEmpty, "the model is not changed")
+        await builder.stop()
+    }
+
+    @Test func aPartThatYieldsOnlyAtTheSupportIsToldSoAndJudgedAwayFromIt() async throws {
+        await make("bar", Self.box([100, 10, 5]))
+        // 5 kN on 50 mm2 is 100 MPa. The clamp's edges show 139 MPa and more on finer meshes: a figure of the mesh.
+        let soft: JSONValue = [
+            "part": "bar", "material": "soft steel", "youngsGPa": 210, "poisson": 0.3, "densityKgM3": 7850, "yieldMPa": 120,
+            "supports": held, "loads": pushed([5000, 0, 0]),
+        ]
+        let result = await call("cad_stress", soft).result
+        #expect(result["error"] == nil, "\(result)")
+        #expect(result["verdict"]?.string?.hasPrefix("yields only at a support") == true, "\(result["verdict"] ?? "none")")
+        #expect(number(result["safetyFactor"]) < 1 && number(result["safetyFactorAwayFromSupports"]) > 1, "\(result["safetyFactor"] ?? "none") \(result["safetyFactorAwayFromSupports"] ?? "none")")
+        #expect(result["material"]?["name"]?.string == "soft steel" && number(result["material"]?["yieldMPa"]) == 120)
+        await builder.stop()
+    }
+
+    @Test func aPartThatYieldsAwayFromTheSupportsIsToldWhere() async throws {
+        await make("bar", Self.box([100, 10, 5]))
+        let result = await call("cad_stress", ["part": "bar", "material": "ABS", "supports": held, "loads": pushed([5000, 0, 0])]).result
+        #expect(result["verdict"]?.string?.hasPrefix("yields:") == true, "\(result["verdict"] ?? "none")")
+        #expect(number(result["safetyFactorAwayFromSupports"]) < 1 && abs(number(result["stressAwayFromSupports"]?["MPa"]) - 100) < 5)
+        await builder.stop()
+    }
+
+    @Test func aMistakeIsAnsweredWithItsPlaceAndWhatWouldWork() async throws {
+        await make("rod", ["kind": "cylinder", "id": "rod", "radius": 5, "height": 50])
+        let unknown = await call("cad_stress", ["part": "rod", "material": "brass", "supports": held, "loads": pushed([0, 0, -1])]).result["error"]?.string
+        #expect(unknown?.contains("brass") == true && unknown?.contains("youngsGPa") == true, "\(unknown ?? "none")")
+        let nowhere = await call("cad_stress", ["part": "rod", "material": "steel", "supports": held, "loads": [["region": ["face": "top"], "force": [0, 0, -1]]]]).result["error"]?.string
+        #expect(nowhere?.hasPrefix("supports[0]") == true && nowhere?.contains("no flat face looking left") == true, "\(nowhere ?? "none")")
+        let notAPart = await call("cad_stress", ["part": "tunnel", "material": "steel", "supports": held, "loads": pushed([0, 0, -1])]).result["error"]?.string
+        #expect(notAPart?.contains("wind_tunnel") == true, "\(notAPart ?? "none")")
+        let nothing = await call("cad_stress", ["part": "ghost", "material": "steel", "supports": held, "loads": pushed([0, 0, -1])]).result["error"]?.string
+        #expect(nothing?.contains("no component ghost") == true, "\(nothing ?? "none")")
+        let noLoads = await call("cad_stress", ["part": "rod", "material": "steel", "supports": held]).result["error"]?.string
+        #expect(noLoads?.contains("loads is required") == true, "\(noLoads ?? "none")")
+        await builder.stop()
+    }
+}

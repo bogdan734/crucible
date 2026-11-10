@@ -26,12 +26,15 @@ extension CADEngine {
             return SIMD3(values[0], values[1], values[2]) * scale
         }
         let largest = try number("max_von_mises") * 1e6
+        let away = try number("max_von_mises_away") * 1e6
         let volume = try number("volume") / 1e9
         return CADStress(
             maxVonMises: largest, vonMisesAt: try point("von_mises_at", in: 1e-3), vonMisesFromSupport: try number("von_mises_from_support") / 1000,
+            maxVonMisesAway: away, vonMisesAwayAt: try point("von_mises_away_at", in: 1e-3),
             maxDisplacement: try number("max_displacement") / 1000, displacementAt: try point("displacement_at", in: 1e-3),
             displacement: try point("displacement", in: 1e-3),
             safetyFactor: largest > 0 ? study.material.yieldStrength / largest : .infinity,
+            safetyFactorAway: away > 0 ? study.material.yieldStrength / away : .infinity,
             volume: volume, mass: volume * study.material.density,
             nodes: reply["nodes"] as? Int ?? 0, elements: reply["elements"] as? Int ?? 0,
             meshSize: try number("mesh_size"), seconds: try number("seconds"))

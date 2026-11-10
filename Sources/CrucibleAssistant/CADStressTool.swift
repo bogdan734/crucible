@@ -1,0 +1,126 @@
+import CrucibleCAD
+import CrucibleCore
+import Foundation
+import simd
+
+/// The tool that asks whether a CAD part holds: held somewhere, pushed somewhere else, solved on its exact solid.
+extension ToolBox {
+    static let cadStressTool = Tool(
+        spec: ToolSpec(
+            name: "cad_stress",
+            description: """
+                Check whether a CAD part holds a load: FreeCAD meshes the exact solid with tetrahedra and CalculiX solves \
+                it, linear elastic, in seconds to a minute. part: a CAD part. material: steel, stainless steel, aluminium, \
+                titanium or ABS; for any other give youngsGPa, poisson, densityKgM3 and yieldMPa with it (material then \
+                names it). supports: the regions that hold the part still, fixed so that they do not move at all. loads: \
+                what pushes, each {region, force} or {region, pressure}; force [fx, fy, fz] in N is spread over the region, \
+                pressure in MPa is positive when it presses into the face and negative when it pulls. A region is {face} or \
+                {axis}, with near? and radius?: face is how a flat face looks in the part's own drawing frame: top (+z), \
+                bottom (-z), left (-x), right (+x), front (-y), back (+y), or +x … -z; axis (x, y or z) is every face of a \
+                hole or shaft along it, a bolt hole to hold or a bore to press. Where a part has several, near: [x, y, z] \
+                (mm, a point of the part in its own frame) or radius (mm) picks one; the error lists the candidates. \
+                Directions and points are in the part's own frame, lengths in mm. meshSize: the element size in mm; leave \
+                it out and the engine chooses one (about 40 000 elements).
+                Example, a bracket bolted down through its hole and loaded at its far end: {"part": "bracket", "material": \
+                "steel", "supports": [{"axis": "z"}], "loads": [{"region": {"face": "right"}, "force": [0, 0, -500]}]}.
+                The answer: verdict (holds, or where it yields), safetyFactor (yield strength over the largest stress; below \
+                1 the material yields), the peak stress and where, the largest stress away from supports, how far the part \
+                moves, its mass and the mesh. A rigid support makes the stress right at it grow as the mesh gets finer, so \
+                when the verdict says the part yields only at a support, judge it by the stress away from supports. The \
+                model is not changed.
+                """,
+            parameters: schema(
+                ["part": "id of a CAD part", "material": "steel, stainless steel, aluminium, titanium, ABS, or the name of a material given by the four numbers"],
+                required: ["part", "supports", "loads"],
+                extra: [
+                    "supports": ["type": "array", "description": "regions that hold the part still, like [{\"face\": \"left\"}]", "items": ["type": "object"]],
+                    "loads": [
+                        "type": "array", "description": "what pushes: [{region: {face or axis}, force: [fx, fy, fz]} or {region, pressure}]",
+                        "items": ["type": "object"],
+                    ],
+                    "youngsGPa": ["type": "number", "description": "Young's modulus in GPa, for a material of your own"],
+                    "poisson": ["type": "number", "description": "Poisson's ratio, for a material of your own"],
+                    "densityKgM3": ["type": "number", "description": "density in kg/m3, for a material of your own"],
+                    "yieldMPa": ["type": "number", "description": "yield strength in MPa, for a material of your own"],
+                    "meshSize": ["type": "number", "description": "element size in mm; leave out to let the engine choose"],
+                ]))
+    ) { box, arguments, _ in
+        try await box.stress(arguments)
+    }
+
+    private func stress(_ arguments: JSONValue) async throws -> JSONValue {
+        guard let cad else { throw Failure("there is no FreeCAD here, so no strength can be checked") }
+        let target = try component(arguments, "part")
+        guard target.kind == CADPart.kind else { throw Failure("\(target.id.raw) is a \(target.kind); the strength of a CAD part can be checked") }
+        guard case .object(var members) = arguments else { throw Failure("the arguments must be an object like {\"part\": …, \"material\": …, \"supports\": […], \"loads\": […]}") }
+        members["part"] = nil
+        let object = try Self.foundation(.object(members)) as? [String: Any] ?? [:]
+        let study: CADStudy
+        do {
+            study = try CADStudyReader.study(from: object)
+        } catch {
+            throw Failure(error.description)
+        }
+        let found: CADStress
+        do {
+            found = try await cad.stress(target.id, in: store.graph, registry: store.registry, study: study)
+        } catch {
+            throw Failure(Self.describeStress(error, of: target.id.raw))
+        }
+        return Self.stressAnswer(found, study: study)
+    }
+
+    /// An engine failure as the model reads it: the engine counts supports and loads from 1 (`support 2 has …`), a call from 0.
+    static func describeStress(_ error: Error, of place: String) -> String {
+        guard case CADError.failed(let message) = error else { return describeCAD(error, of: place) }
+        for (word, list) in [("support ", "supports"), ("load ", "loads")] where message.hasPrefix(word) {
+            let rest = message.dropFirst(word.count)
+            if let number = Int(rest.prefix(while: \.isNumber)) { return "\(list)[\(number - 1)]" + rest.drop(while: \.isNumber) }
+        }
+        return message
+    }
+
+    /// What a study found, in millimetres, megapascals and kilograms, and in words: whether the part holds.
+    static func stressAnswer(_ stress: CADStress, study: CADStudy) -> JSONValue {
+        func millimetres(_ point: SIMD3<Double>) -> JSONValue { .array([point.x, point.y, point.z].map { .number(Digits.significant($0 * 1000)) }) }
+        func megapascals(_ pascals: Double) -> JSONValue { .number(Digits.significant(pascals / 1e6)) }
+        let yieldMPa = study.material.yieldStrength / 1e6
+        return [
+            "verdict": .string(verdict(stress, yieldMPa: yieldMPa)),
+            "safetyFactor": .number(Digits.significant(stress.safetyFactor)),
+            "safetyFactorAwayFromSupports": .number(Digits.significant(stress.safetyFactorAway)),
+            "peakStress": [
+                "MPa": megapascals(stress.maxVonMises), "atMm": millimetres(stress.vonMisesAt),
+                "mmFromNearestSupport": .number(Digits.significant(stress.vonMisesFromSupport * 1000)),
+            ],
+            "stressAwayFromSupports": ["MPa": megapascals(stress.maxVonMisesAway), "atMm": millimetres(stress.vonMisesAwayAt)],
+            "movement": [
+                "largestMm": .number(Digits.significant(stress.maxDisplacement * 1000)), "atMm": millimetres(stress.displacementAt),
+                "directionMm": millimetres(stress.displacement),
+            ],
+            "material": ["name": .string(study.material.name), "yieldMPa": .number(Digits.significant(yieldMPa))],
+            "massKg": .number(Digits.significant(stress.mass)),
+            "mesh": [
+                "elementMm": .number(Digits.significant(stress.meshSize)), "elements": .number(Double(stress.elements)),
+                "seconds": .number(Digits.significant(stress.seconds)),
+            ],
+        ]
+    }
+
+    private static func verdict(_ stress: CADStress, yieldMPa: Double) -> String {
+        func number(_ value: Double) -> String { String(format: "%.3g", value) }
+        func place(_ point: SIMD3<Double>) -> String { "(\(number(point.x * 1000)), \(number(point.y * 1000)), \(number(point.z * 1000))) mm" }
+        let limit = "the yield strength of \(number(yieldMPa)) MPa"
+        if stress.safetyFactor >= 1 {
+            return "holds: the largest stress, \(number(stress.maxVonMises / 1e6)) MPa, stays below \(limit); safety factor \(number(stress.safetyFactor))"
+        }
+        if stress.safetyFactorAway >= 1 {
+            return "yields only at a support: there the stress reaches \(number(stress.maxVonMises / 1e6)) MPa at \(place(stress.vonMisesAt)), "
+                + "\(number(stress.vonMisesFromSupport * 1000)) mm from it, above \(limit), but a rigid support makes it grow as the mesh gets finer. "
+                + "Away from supports the largest stress is \(number(stress.maxVonMisesAway / 1e6)) MPa, safety factor \(number(stress.safetyFactorAway)): "
+                + "the part holds there. Check how the real joint spreads the load."
+        }
+        return "yields: the stress reaches \(number(stress.maxVonMisesAway / 1e6)) MPa at \(place(stress.vonMisesAwayAt)), above \(limit); "
+            + "safety factor \(number(stress.safetyFactorAway)). The solver is linear, so past the yield the figure only says the part is overloaded"
+    }
+}

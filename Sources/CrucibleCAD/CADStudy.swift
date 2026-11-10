@@ -101,12 +101,19 @@ public struct CADStress: Equatable, Sendable {
     /// How far that node is from the nearest support, metres. A support holds the edges of its face stiffly, so a peak that sits
     /// within an element or two of one is a stress of the support more than of the part: read it as a floor, not a figure.
     public var vonMisesFromSupport: Double
+    /// The largest von Mises stress among the nodes at least two element sizes from every support, Pa, and where it is, metres:
+    /// the figure that does not depend on how a support is idealized. It is the peak itself when the peak is that far from a support,
+    /// and when no node is.
+    public var maxVonMisesAway: Double
+    public var vonMisesAwayAt: SIMD3<Double>
     /// How far the most moved node goes, metres; where it stood (metres) and which way it went.
     public var maxDisplacement: Double
     public var displacementAt: SIMD3<Double>
     public var displacement: SIMD3<Double>
     /// Yield strength over `maxVonMises`; below 1 the material yields somewhere.
     public var safetyFactor: Double
+    /// Yield strength over `maxVonMisesAway`.
+    public var safetyFactorAway: Double
     /// Cubic metres and kilograms of the whole part.
     public var volume: Double
     public var mass: Double

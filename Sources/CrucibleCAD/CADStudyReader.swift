@@ -1,0 +1,118 @@
+import Foundation
+
+/// Reads a strength study the way a model writes it, `{"material": "steel", "supports": [{"face": "left"}], "loads": [{"region":
+/// {"face": "right"}, "force": [0, 0, -100]}]}`, and names what is wrong with it before any solver sees it.
+public enum CADStudyReader {
+    public struct Failure: Error, Equatable, CustomStringConvertible {
+        public let description: String
+    }
+
+    private static let numbers = ["youngsGPa", "poisson", "densityKgM3", "yieldMPa"]
+    private static let members = ["material", "supports", "loads", "meshSize"] + numbers
+    private static let regionMembers = ["face", "axis", "near", "radius"]
+    private static let loadMembers = ["region", "force", "pressure"]
+
+    /// The study `object` says; the part it is about is the caller's.
+    public static func study(from object: [String: Any]) throws(Failure) -> CADStudy {
+        for member in object.keys.sorted() where !members.contains(member) {
+            throw Failure(description: "\(member) is no member of a study; the members are \(members.joined(separator: ", "))")
+        }
+        var supports: [CADRegion] = []
+        for (index, item) in try list(object["supports"], name: "supports", hint: "regions that hold the part still, like [{\"face\": \"left\"}]").enumerated() {
+            supports.append(try region(item, path: "supports[\(index)]"))
+        }
+        var loads: [CADLoad] = []
+        for (index, item) in try list(object["loads"], name: "loads", hint: "loads like [{\"region\": {\"face\": \"right\"}, \"force\": [0, 0, -100]}]").enumerated() {
+            loads.append(try load(item, path: "loads[\(index)]"))
+        }
+        var size: Double?
+        if let given = object["meshSize"] {
+            guard let number = given as? Double else { throw Failure(description: "meshSize must be a number, the element size in mm") }
+            size = number
+        }
+        let study = CADStudy(material: try material(object), supports: supports, loads: loads, meshSize: size)
+        if let problem = study.problem() { throw Failure(description: problem) }
+        return study
+    }
+
+    /// A material of the table by its name, or one of their own when all four numbers come with it.
+    private static func material(_ object: [String: Any]) throws(Failure) -> CADMaterial {
+        var name: String?
+        if let given = object["material"] {
+            guard let text = given as? String else { throw Failure(description: "material must be text, like steel") }
+            name = text
+        }
+        let known = CADMaterials.all.map(\.name).joined(separator: ", ")
+        guard numbers.contains(where: { object[$0] != nil }) else {
+            guard let name else { throw Failure(description: "material is required: one of \(known)") }
+            guard let found = CADMaterials.named(name) else {
+                throw Failure(description: "material \(name) is none of \(known); for another one give \(numbers.joined(separator: ", ")) with it")
+            }
+            return found
+        }
+        let missing = numbers.filter { object[$0] == nil }
+        guard missing.isEmpty else {
+            throw Failure(description: "a material of your own needs \(numbers.joined(separator: ", ")) together; missing \(missing.joined(separator: ", "))")
+        }
+        var value: [String: Double] = [:]
+        for member in numbers {
+            guard let number = object[member] as? Double else { throw Failure(description: "\(member) must be a number") }
+            value[member] = number
+        }
+        let own = CADMaterial(
+            name: name ?? "custom", youngs: value["youngsGPa", default: 0] * 1e9, poisson: value["poisson", default: 0],
+            density: value["densityKgM3", default: 0], yieldStrength: value["yieldMPa", default: 0] * 1e6)
+        if let problem = own.problem() { throw Failure(description: problem) }
+        return own
+    }
+
+    private static func list(_ value: Any?, name: String, hint: String) throws(Failure) -> [Any] {
+        guard let items = value as? [Any], !items.isEmpty else { throw Failure(description: "\(name) is required: \(hint)") }
+        return items
+    }
+
+    private static func region(_ value: Any?, path: String) throws(Failure) -> CADRegion {
+        guard let given = value as? [String: Any] else {
+            throw Failure(description: "\(path) must be a region like {\"face\": \"left\"} or {\"axis\": \"z\"}")
+        }
+        for member in given.keys.sorted() where !regionMembers.contains(member) {
+            throw Failure(description: "\(path).\(member) is no member of a region; the members are \(regionMembers.joined(separator: ", "))")
+        }
+        var region = CADRegion()
+        for member in ["face", "axis"] where given[member] != nil {
+            guard let text = given[member] as? String else { throw Failure(description: "\(path).\(member) must be text") }
+            if member == "face" { region.face = text } else { region.axis = text }
+        }
+        if let near = given["near"] {
+            guard let point = near as? [Double] else { throw Failure(description: "\(path).near must be a list of numbers, a point [x, y, z] in mm") }
+            region.near = point
+        }
+        if let radius = given["radius"] {
+            guard let number = radius as? Double else { throw Failure(description: "\(path).radius must be a number in mm") }
+            region.radius = number
+        }
+        if let problem = region.problem() { throw Failure(description: "\(path): \(problem)") }
+        return region
+    }
+
+    private static func load(_ value: Any, path: String) throws(Failure) -> CADLoad {
+        guard let given = value as? [String: Any] else {
+            throw Failure(description: "\(path) must be a load like {\"region\": {\"face\": \"right\"}, \"force\": [0, 0, -100]}")
+        }
+        for member in given.keys.sorted() where !loadMembers.contains(member) {
+            throw Failure(description: "\(path).\(member) is no member of a load; the members are \(loadMembers.joined(separator: ", ")); \(member) goes in region")
+        }
+        guard given["region"] != nil else { throw Failure(description: "\(path).region is required: where the load acts, like {\"face\": \"right\"}") }
+        var load = CADLoad(region: try region(given["region"], path: "\(path).region"))
+        if let force = given["force"] {
+            guard let components = force as? [Double] else { throw Failure(description: "\(path).force must be a list of numbers, [fx, fy, fz] in N") }
+            load.force = components
+        }
+        if let pressure = given["pressure"] {
+            guard let number = pressure as? Double else { throw Failure(description: "\(path).pressure must be a number in MPa") }
+            load.pressure = number
+        }
+        if let problem = load.problem() { throw Failure(description: "\(path): \(problem)") }
+        return load
+    }
+}

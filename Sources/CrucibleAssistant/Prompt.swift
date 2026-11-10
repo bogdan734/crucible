@@ -50,6 +50,10 @@ enum Prompt {
         - A STEP file from another CAD program comes in with `cad_import`: one solid is a part, several are a group \
         of parts standing where the file puts them. The part's first step, body, reads the file; `cad_edit` adds \
         steps after it.
+        - Whether a part holds is asked with `cad_stress`: name the material, the faces or holes that hold it still \
+        (supports) and where it is pushed (a force in N or a pressure in MPa); the answer says if it holds and with what \
+        safety factor, the largest stress away from supports and how far the part moves. A stress right at a support \
+        depends on the mesh: judge the part by the one away from supports.
 
         """
 

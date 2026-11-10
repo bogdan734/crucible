@@ -1,0 +1,75 @@
+import Foundation
+import Testing
+
+@testable import CrucibleCAD
+
+/// A strength study as a model writes it, read and checked before any solver sees it; no FreeCAD.
+@Suite struct CADStudyReaderTests {
+    private func read(_ json: String) throws -> CADStudy {
+        let object = try #require(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
+        return try CADStudyReader.study(from: object)
+    }
+
+    /// What reading `json` says is wrong with it, or nil when it reads.
+    private func complaint(_ json: String) throws -> String? {
+        do {
+            _ = try read(json)
+            return nil
+        } catch let failure as CADStudyReader.Failure {
+            return failure.description
+        }
+    }
+
+    private let held = #""supports": [{"face": "left"}]"#
+    private let pushed = #""loads": [{"region": {"face": "right"}, "force": [0, 0, -100]}]"#
+
+    @Test func aStudyIsReadTheWayAModelWritesIt() throws {
+        let study = try read(#"{"material": "Steel", \#(held), \#(pushed), "meshSize": 2}"#)
+        #expect(study.material.name == "steel" && study.material.yieldStrength == 235e6)
+        #expect(study.supports == [CADRegion(face: "left")])
+        #expect(study.loads == [CADLoad(region: CADRegion(face: "right"), force: [0, 0, -100])])
+        #expect(study.meshSize == 2)
+        let bolted = try read(#"{"material": "aluminium", "supports": [{"axis": "z", "radius": 4}, {"face": "bottom", "near": [10, 5, 0]}], "loads": [{"region": {"axis": "x"}, "pressure": 5}]}"#)
+        #expect(bolted.supports == [CADRegion(axis: "z", radius: 4), CADRegion(face: "bottom", near: [10, 5, 0])])
+        #expect(bolted.loads == [CADLoad(region: CADRegion(axis: "x"), pressure: 5)] && bolted.meshSize == nil)
+    }
+
+    @Test func aMaterialOfTheirOwnComesInGigapascalsAndMegapascals() throws {
+        let brass = try read(#"{"material": "brass", "youngsGPa": 100, "poisson": 0.34, "densityKgM3": 8500, "yieldMPa": 200, \#(held), \#(pushed)}"#)
+        #expect(brass.material == CADMaterial(name: "brass", youngs: 100e9, poisson: 0.34, density: 8500, yieldStrength: 200e6))
+        let unnamed = try read(#"{"youngsGPa": 3.5, "poisson": 0.36, "densityKgM3": 1250, "yieldMPa": 50, \#(held), \#(pushed)}"#)
+        #expect(unnamed.material.name == "custom")
+    }
+
+    @Test func aMaterialThatIsNotKnownOrNotWhollyGivenIsNamed() throws {
+        let unknown = try #require(try complaint(#"{"material": "brass", \#(held), \#(pushed)}"#))
+        #expect(unknown.contains("brass") && unknown.contains("steel, stainless steel, aluminium, titanium, ABS") && unknown.contains("youngsGPa"), "\(unknown)")
+        let half = try #require(try complaint(#"{"material": "brass", "youngsGPa": 100, "poisson": 0.34, \#(held), \#(pushed)}"#))
+        #expect(half.contains("densityKgM3") && half.contains("yieldMPa") && !half.contains("missing youngsGPa"), "\(half)")
+        let none = try #require(try complaint(#"{\#(held), \#(pushed)}"#))
+        #expect(none.contains("material is required"), "\(none)")
+        let absurd = try #require(try complaint(#"{"youngsGPa": 100, "poisson": 0.7, "densityKgM3": 8500, "yieldMPa": 200, \#(held), \#(pushed)}"#))
+        #expect(absurd.contains("Poisson"), "\(absurd)")
+    }
+
+    @Test func aMistakeIsNamedWithItsPlace() throws {
+        let noSupports = try #require(try complaint(#"{"material": "steel", \#(pushed)}"#))
+        #expect(noSupports.contains("supports is required"), "\(noSupports)")
+        let noLoads = try #require(try complaint(#"{"material": "steel", \#(held)}"#))
+        #expect(noLoads.contains("loads is required"), "\(noLoads)")
+        let badFace = try #require(try complaint(#"{"material": "steel", "supports": [{"face": "left"}, {"face": "up"}], \#(pushed)}"#))
+        #expect(badFace.hasPrefix("supports[1].face") || badFace.hasPrefix("supports[1]:"), "\(badFace)")
+        let flat = try #require(try complaint(#"{"material": "steel", \#(held), "loads": [{"face": "right", "force": [0, 0, -1]}]}"#))
+        #expect(flat.contains("loads[0].face is no member of a load") && flat.contains("region"), "\(flat)")
+        let shortForce = try #require(try complaint(#"{"material": "steel", \#(held), "loads": [{"region": {"face": "right"}, "force": [0, 1]}]}"#))
+        #expect(shortForce.hasPrefix("loads[0]:") && shortForce.contains("[fx, fy, fz]"), "\(shortForce)")
+        let noRegion = try #require(try complaint(#"{"material": "steel", \#(held), "loads": [{"force": [0, 0, -1]}]}"#))
+        #expect(noRegion.contains("loads[0].region"), "\(noRegion)")
+        let stray = try #require(try complaint(#"{"material": "steel", \#(held), \#(pushed), "thickness": 3}"#))
+        #expect(stray.contains("thickness is no member of a study"), "\(stray)")
+        let text = try #require(try complaint(#"{"material": "steel", "supports": ["left"], \#(pushed)}"#))
+        #expect(text.contains("supports[0] must be a region"), "\(text)")
+        let size = try #require(try complaint(#"{"material": "steel", \#(held), \#(pushed), "meshSize": -1}"#))
+        #expect(size.contains("mesh size"), "\(size)")
+    }
+}
