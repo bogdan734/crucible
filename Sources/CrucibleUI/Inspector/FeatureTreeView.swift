@@ -203,6 +203,8 @@ extension CADFeature.Kind {
         case .hole: "circle.dashed"
         case .loft: "square.stack.3d.up"
         case .sweep: "point.topleft.down.curvedto.point.bottomright.up"
+        case .move: "arrow.up.and.down.and.arrow.left.and.right"
+        case .rotate: "rotate.right"
         }
     }
 }

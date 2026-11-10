@@ -339,6 +339,22 @@ def sweep_of(feature, shapes, sketches):
     return solid.Solids[0] if len(solid.Solids) == 1 else solid
 
 
+def moved_of(feature, base):
+    """A copy of `base` moved by `step`."""
+    shape = base.copy()
+    shape.translate(vec(feature["step"]))
+    return shape
+
+
+def turned_of(feature, base):
+    """A copy of `base` turned by `angle` degrees about the axis through `at`."""
+    if feature["axis"] not in AXES:
+        raise ValueError("axis must be x, y or z, not %r" % feature["axis"])
+    shape = base.copy()
+    shape.rotate(vec(feature.get("at")), FreeCAD.Vector(*AXES[feature["axis"]]), feature["angle"])
+    return shape
+
+
 def solid_of(feature, shapes, sketches, imports):
     kind = feature["kind"]
     if kind == "import":
@@ -379,6 +395,10 @@ def solid_of(feature, shapes, sketches, imports):
         return loft_of(feature, sketches)
     if kind == "sweep":
         return sweep_of(feature, shapes, sketches)
+    if kind == "move":
+        return moved_of(feature, shapes[feature["base"]])
+    if kind == "rotate":
+        return turned_of(feature, shapes[feature["base"]])
     base, tool = shapes[feature["base"]], shapes[feature["tool"]]
     if kind == "cut":
         return base.cut(tool)

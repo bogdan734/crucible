@@ -3104,6 +3104,146 @@
      }
     }
    ]
+  },
+  {
+   "id": "tilt",
+   "lang": "en",
+   "split": "tune",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Make a plate 80 mm along x, 40 mm along y and 5 mm thick, with its corner at the origin, as one CAD part, and then tilt it: turn it 30 degrees about the x axis through the origin, so that its far (+y) edge rises."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "tilt",
+         "features": [
+          {
+           "kind": "box",
+           "id": "flat",
+           "size": [
+            80,
+            40,
+            5
+           ]
+          },
+          {
+           "kind": "rotate",
+           "id": "tilted",
+           "base": "flat",
+           "axis": "x",
+           "angle": 30
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       1.6e-05,
+       0.01
+      ],
+      "size": [
+       0.08,
+       0.037141016,
+       0.024330127
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "slanted-hole",
+   "lang": "en",
+   "split": "hidden",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Make a plate 60 mm along x, 40 mm along y and 10 mm along z with its corner at the origin, as one CAD part, with an 8 mm round hole drilled right through it at 45 degrees: the hole's axis lies in the x-z plane at y = 20, passes through the middle of the plate (30, 20, 5) and leans 45 degrees from the vertical."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "slanted-hole",
+         "features": [
+          {
+           "kind": "box",
+           "id": "plate",
+           "size": [
+            60,
+            40,
+            10
+           ]
+          },
+          {
+           "kind": "cylinder",
+           "id": "drill",
+           "diameter": 8,
+           "height": 40,
+           "at": [
+            30,
+            20,
+            -15
+           ]
+          },
+          {
+           "kind": "rotate",
+           "id": "slant",
+           "base": "drill",
+           "axis": "y",
+           "angle": 45,
+           "at": [
+            30,
+            20,
+            5
+           ]
+          },
+          {
+           "kind": "cut",
+           "id": "holed",
+           "base": "plate",
+           "tool": "slant"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       2.328913872989466e-05,
+       0.01
+      ],
+      "size": [
+       0.06,
+       0.04,
+       0.01
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    }
+   ]
   }
  ]
 }

@@ -123,6 +123,22 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(try #require(rows.last).numbers.first?.field == .pathPoint(0, 0), "a straight path has no bend")
     }
 
+    @Test func aMoveShowsItsStepAndATurnItsAngleAndItsAxisThroughTheOriginByDefault() throws {
+        let bench = try Bench(features: Bench.block + [
+            .move("away", base: "block", step: [5, "wall", -2]), .rotate("tilt", base: "away", axis: "y", angle: 30),
+            .rotate("far", base: "tilt", axis: "x", angle: "wall * 10", at: [0, 7, 8]),
+        ])
+        let rows = bench.tree.rows(of: "block")
+        let away = try #require(rows.first { $0.id == "away" }), tilt = try #require(rows.first { $0.id == "tilt" }), far = try #require(rows.first { $0.id == "far" })
+        #expect(away.title == "Перемещение" && away.summary == "«block» на 5; wall; -2 мм" && away.uses == ["block"])
+        #expect(away.numbers.map(\.field) == [.step(0), .step(1), .step(2)] && away.numbers.map(\.label) == ["сдвиг x", "сдвиг y", "сдвиг z"])
+        #expect(away.numbers.map(\.text) == ["5", "wall", "-2"])
+        #expect(tilt.title == "Поворот" && tilt.summary == "«away» на 30° вокруг оси y")
+        #expect(tilt.numbers.map(\.field) == [.angle, .at(0), .at(1), .at(2)] && tilt.numbers.map(\.text) == ["30", "0", "0", "0"], "the origin is the default, and is shown")
+        #expect(tilt.numbers.map(\.label) == ["угол", "ось через x", "ось через y", "ось через z"])
+        #expect(far.numbers.map(\.text) == ["wall * 10", "0", "7", "8"])
+    }
+
     @Test func onlyAStepWithASketchCanBeDrawnAndOnlyWhereFreeCADIs() throws {
         let features = Bench.block + [.pad("plate", sketch: .rectangle(width: 20, height: 10), distance: 5)]
         let bench = try Bench(features: features)
@@ -321,6 +337,17 @@ private let engineIsThere = CADEngine.isAvailable()
             return
         }
         #expect(why.contains("point 2") && why.contains("smaller radius") && bench.store.graph == before, "\(why)")
+        await bench.builder.stop()
+    }
+
+    @Test func aTurnedPartIsEditedByItsAngleAndItsAxisPoint() async throws {
+        let bench = try Bench(features: [.box("body", size: [40, 20, 10]), .rotate("turned", base: "body", axis: "z", angle: 90)])
+        // The volume does not depend on the turn; the box does, and the part's own size shows it.
+        let kept = 40.0 * 20 * 10 / 1e9
+        #expect(abs(volume(await bench.tree.edit(.angle, of: "turned", to: "45", in: "block")) - kept) < 1e-12)
+        #expect(abs(volume(await bench.tree.edit(.at(0), of: "turned", to: "100", in: "block")) - kept) < 1e-12)
+        #expect(try bench.step("turned").angle == 45 && bench.step("turned").at == [100, 0, 0])
+        #expect(await bench.tree.edit(.step(0), of: "turned", to: "1", in: "block") == .rejected("У шага «turned» нет такого числа"))
         await bench.builder.stop()
     }
 

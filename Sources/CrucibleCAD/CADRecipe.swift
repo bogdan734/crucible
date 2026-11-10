@@ -43,6 +43,11 @@ public struct CADFeature: Codable, Equatable, Sendable {
         /// Pushes the outline `sketch` along `path`, a line of points (x, y, z) that starts on the sketch's plane, square to it:
         /// the pipe, rail or handle that follows it. Each corner of the path is bent to `radius` mm, which a path with corners needs.
         case sweep
+        /// `base` moved by `step` (dx, dy, dz) mm. The solid it names stays where it was for the steps that use it too.
+        case move
+        /// `base` turned by `angle` degrees about the axis `axis` (x, y or z) through `at` (the origin when not given),
+        /// counterclockwise seen from the positive end of the axis. A part along an axis is turned to lie off it.
+        case rotate
     }
 
     public var kind: Kind
@@ -161,6 +166,14 @@ public struct CADFeature: Codable, Equatable, Sendable {
 
     public static func sweep(_ id: String, sketch: CADSketch, path: [[CADValue]], radius: CADValue? = nil) -> CADFeature {
         CADFeature(kind: .sweep, id: id, radius: radius, sketch: sketch, path: path)
+    }
+
+    public static func move(_ id: String, base: String, step: [CADValue]) -> CADFeature {
+        CADFeature(kind: .move, id: id, base: base, step: step)
+    }
+
+    public static func rotate(_ id: String, base: String, axis: String, angle: CADValue, at: [CADValue]? = nil) -> CADFeature {
+        CADFeature(kind: .rotate, id: id, at: at, base: base, angle: angle, axis: axis)
     }
 
     public static func mirror(_ id: String, base: String, axis: String, at: [CADValue]? = nil) -> CADFeature {

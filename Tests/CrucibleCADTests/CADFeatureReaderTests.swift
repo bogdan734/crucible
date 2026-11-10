@@ -170,6 +170,17 @@ import Testing
         #expect(try problem(#"{"kind": "box", "id": "b", "size": [1, 2, 3], "path": [[0, 0, 0], [0, 0, 5]]}"#) == "f.path belongs to a sweep, not a box")
     }
 
+    @Test func aMoveAndATurnAreReadWithTheirStepOrTheirAxis() throws {
+        #expect(try read(#"{"kind": "move", "id": "m", "base": "b", "step": [5, "w", -2]}"#) == .move("m", base: "b", step: [5, "w", -2]))
+        #expect(try read(#"{"kind": "rotate", "id": "r", "base": "b", "axis": "y", "angle": 30, "at": [1, 2, 3]}"#) == .rotate("r", base: "b", axis: "y", angle: 30, at: [1, 2, 3]))
+        #expect(try read(#"{"kind": "rotate", "id": "r", "base": "b", "axis": "z", "angle": "a"}"#).at == nil, "the axis through the origin is the default")
+        #expect(try problem(#"{"kind": "move", "id": "m", "base": "b"}"#) == "f.step is required for a move")
+        #expect(try problem(#"{"kind": "move", "id": "m", "base": "b", "step": [1, 2]}"#) == "f.step must be three lengths [dx, dy, dz]")
+        #expect(try problem(#"{"kind": "rotate", "id": "r", "base": "b", "angle": 30}"#) == "f.axis is required for a rotate")
+        #expect(try problem(#"{"kind": "rotate", "id": "r", "base": "b", "axis": "w", "angle": 30}"#) == "f.axis must be x, y or z for a rotate")
+        #expect(try problem(#"{"kind": "rotate", "id": "r", "base": "b", "axis": "x"}"#) == "f.angle is required for a rotate")
+    }
+
     @Test func anImportIsMadeByTheImportToolAndNeverWrittenByHand() throws {
         // The step holds the hash of a file in the project, which only the import knows; writing one would be inventing it.
         #expect(

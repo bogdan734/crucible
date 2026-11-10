@@ -246,7 +246,7 @@ public final class FeatureTreeModel {
         case .circularArray:
             filled.at = feature.at ?? [0, 0, 0]
             filled.angle = feature.angle ?? 360
-        case .mirror:
+        case .mirror, .rotate:
             filled.at = feature.at ?? [0, 0, 0]
         default:
             break
@@ -282,6 +282,11 @@ public final class FeatureTreeModel {
             addPosition(of: feature, label: "ось через", to: add)
         case .shell: add(.distance, "толщина стенки", feature.distance)
         case .mirror: addPosition(of: feature, label: "плоскость через", to: add)
+        case .move:
+            for (index, axis) in ["x", "y", "z"].enumerated() { add(.step(index), "сдвиг \(axis)", feature.step?[safe: index]) }
+        case .rotate:
+            add(.angle, "угол", feature.angle)
+            addPosition(of: feature, label: "ось через", to: add)
         case .hole:
             add(.radius, "радиус", feature.radius)
             add(.distance, "глубина", feature.distance)
@@ -352,6 +357,8 @@ public final class FeatureTreeModel {
         case .circularArray: "Круговой массив"
         case .shell: "Оболочка"
         case .mirror: "Зеркало"
+        case .move: "Перемещение"
+        case .rotate: "Поворот"
         case .hole: "Отверстие"
         case .loft: "По сечениям"
         case .sweep: "По траектории"
@@ -382,6 +389,8 @@ public final class FeatureTreeModel {
             return "«\(base)» × \(shown(feature.count)) вокруг \(feature.axis ?? "z")\(sweep)"
         case .shell: return "«\(base)», стенка \(shown(feature.distance)) мм, открыто: \(facings(feature.faces))"
         case .mirror: return "«\(base)» + отражение, плоскость ⟂ \(feature.axis ?? "x")"
+        case .move: return "«\(base)» на \((feature.step ?? []).map(text(of:)).joined(separator: "; ")) мм"
+        case .rotate: return "«\(base)» на \(shown(feature.angle))° вокруг оси \(feature.axis ?? "z")"
         case .hole:
             var head = ""
             if let radius = feature.headRadius {

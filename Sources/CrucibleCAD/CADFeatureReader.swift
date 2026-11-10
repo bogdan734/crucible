@@ -21,6 +21,7 @@ public enum CADFeatureReader {
         .linearArray: ["base", "count", "step"], .circularArray: ["base", "count", "axis"],
         .shell: ["base", "distance", "faces"], .mirror: ["base", "axis"],
         .hole: ["base", "at", "axis", "radius", "distance"], .loft: ["sections"], .sweep: ["sketch", "path"],
+        .move: ["base", "step"], .rotate: ["base", "axis", "angle"],
     ]
 
     /// The feature `object` says; `path` names it in a failure.
@@ -59,7 +60,7 @@ public enum CADFeatureReader {
         if kind == .box, (object["size"] as? [Any])?.count != 3 { throw Failure(description: "\(path).size must be three lengths [x, y, z]") }
         if let at = object["at"], (at as? [Any])?.count != 3 { throw Failure(description: "\(path).at must be three lengths [x, y, z]") }
         if let step = object["step"], (step as? [Any])?.count != 3 { throw Failure(description: "\(path).step must be three lengths [dx, dy, dz]") }
-        if kind == .circularArray || kind == .mirror || kind == .hole, let axis = object["axis"] as? String, !CADMate.axes.contains(axis) {
+        if kind == .circularArray || kind == .mirror || kind == .hole || kind == .rotate, let axis = object["axis"] as? String, !CADMate.axes.contains(axis) {
             throw Failure(description: "\(path).axis must be x, y or z for a \(kind.rawValue)")
         }
         if object["headRadius"] != nil, kind != .hole {

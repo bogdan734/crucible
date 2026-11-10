@@ -60,6 +60,10 @@ extension ToolBox {
                 where the path starts. Each corner of the path is bent to radius, which a path with corners needs; a bend of \
                 that radius takes radius x tan(turn / 2) of straight path on each side of the corner, and a path too short \
                 for it is an error. A pipe is two sweeps, the outside and the bore, and a cut.
+                - move {base, step: [dx, dy, dz]}: base moved by step. rotate {base, axis: 'x', 'y' or 'z', angle, at?: [x, y, z]}: \
+                base turned by angle degrees about that axis through at (the origin when not given), counterclockwise seen from \
+                the axis's positive end. Each makes a new solid and leaves base as it was. Cylinders, holes and sketches lie \
+                along x, y or z: make a tilted plate, a slanted arm or the tool of an angled hole along an axis and rotate it.
                 sketch: {plane?: xy|xz|yz, offset?, and one of rect: [w, h] with at: [x, y] for its corner, circle: radius \
                 or diameter: d with at: [x, y] for its centre, polygon: [[x, y], …] a closed outline}; points are mm in \
                 the plane of the sketch. A sketch can also be written out as {plane, elements, constraints}.
