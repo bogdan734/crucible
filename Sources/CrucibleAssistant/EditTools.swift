@@ -34,6 +34,7 @@ extension ToolBox {
         guard ops.count <= maxEditOps else { throw Failure("too many ops: at most \(maxEditOps) in one call, and then the rest") }
         var plan = EditPlan(box: box)
         for (index, op) in ops.enumerated() { try await plan.run(op, path: "ops[\(index)]") }
+        try await plan.keepAssembled()
         if let first = plan.first, !plan.commands.isEmpty {
             try box.apply(.batch(plan.commands), turn: turn, component: first, note: "Правок: \(plan.steps.count)")
         }
@@ -55,7 +56,9 @@ struct EditPlan {
     /// The part the first op was about; the chip names it.
     var first: ComponentID?
     /// Parts the answer lists, in the order the ops reached them.
-    private var touched: [ComponentID] = []
+    private(set) var touched: [ComponentID] = []
+    /// What the solver did to each assembly the ops reached: the parts it moved, what overlaps, what no mate reaches.
+    var assemblies: [JSONValue] = []
 
     /// An edit that starts from `graph`, the model as it stands when none is given.
     init(box: ToolBox, from graph: ModelGraph? = nil) {
@@ -66,7 +69,7 @@ struct EditPlan {
     private static let aliases = ["delete": "remove", "copy": "duplicate", "clone": "duplicate", "change": "set", "update": "set", "edit": "set"]
     private static let basicVerbs = ["set", "remove", "duplicate", "move", "place"]
     /// The verbs this edit reads: the steps of a CAD part only where there is FreeCAD to rebuild it.
-    private var verbs: [String] { Self.basicVerbs + (box.cad == nil ? [] : Self.featureVerbs) }
+    private var verbs: [String] { Self.basicVerbs + (box.cad == nil ? [] : Self.featureVerbs + Self.mateVerbs) }
     private static let floorWords: Set<String> = ["floor", "ground", "road"]
     private static let idHint = "; the id of a part cannot be changed"
     /// Which face of the other part a part goes to: the axis, and whether it stands on the high side.
@@ -87,7 +90,8 @@ struct EditPlan {
         case "duplicate": try duplicate(given, path: path)
         case "move": try move(given, path: path)
         case "place": try await place(given, path: path)
-        case _ where verbs.contains(word): try feature(word, given, path: path)
+        case _ where verbs.contains(word):
+            if Self.mateVerbs.contains(word) { try mate(word, given, path: path) } else { try feature(word, given, path: path) }
         default: throw Failure("\(path).op: no op \(word); the ops are \(verbs.joined(separator: ", "))")
         }
     }
@@ -99,6 +103,7 @@ struct EditPlan {
         let (rows, leftOut) = standing.rows(touched) { id in solids[id].map { ["solid": ToolBox.solidRow($0)] } ?? [:] }
         var answer: [String: JSONValue] = ["edited": .number(Double(steps.count)), "ops": .array(steps), "parts": .array(rows)]
         if leftOut > 0 { answer["more"] = .string("\(leftOut) more parts were changed and are not listed here; scene lists them all") }
+        if !assemblies.isEmpty { answer["assemblies"] = .array(assemblies) }
         standing.add(to: &answer)
         return .object(answer)
     }
@@ -122,6 +127,12 @@ struct EditPlan {
         steps.append(["op": "remove", "part": .string(target.id.raw), "removed": .array(doomed.map { .string($0.raw) })])
         first = first ?? target.id
         touched.removeAll { doomed.contains($0) }
+        touchAssembly(target.parent)
+    }
+
+    /// An assembly that loses a part is solved again without it, so it counts as reached.
+    private mutating func touchAssembly(_ id: ComponentID?) {
+        if let id, let node = working.components[id], CADAssembly.isAssembly(node) { touch(id) }
     }
 
     private mutating func duplicate(_ given: [String: JSONValue], path: String) throws {
@@ -155,6 +166,7 @@ struct EditPlan {
         try run(.move(target.id, parent: parent), path: path)
         steps.append(["op": "move", "part": .string(target.id.raw), "into": parent.map { .string($0.raw) } ?? .null])
         touch(target.id)
+        touchAssembly(target.parent)
     }
 
     private mutating func place(_ given: [String: JSONValue], path: String) async throws {

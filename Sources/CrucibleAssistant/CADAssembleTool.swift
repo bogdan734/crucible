@@ -19,8 +19,9 @@ extension ToolBox {
                 the others move. mates replaces the list of mates, each {kind, a, b, value?, flush?}; a and b are the two \
                 ends {part, face or axis, near?, radius?}. The kinds:
                 - coincident: two faces lie against each other; flush: true puts them on one plane looking the same way \
-                (two tops level). distance: the faces are value mm apart. angle: the faces are value degrees from lying \
-                flat against each other (90 is a right angle).
+                (two tops level). distance: the faces are value mm apart, on the outward side of a's face; flush: true when \
+                they look the same way (two bottoms, b sticking out below a). angle: the faces are value degrees from \
+                lying flat against each other (90 is a right angle).
                 - concentric: a hole and a shaft (or two holes) share an axis; each end names the axis along which its \
                 round feature runs. fixed: b keeps its place on a, as they are now; no face or axis.
                 face is how it looks in the part's own drawing frame: top (+z), bottom (-z), left (-x), right (+x), front \
@@ -70,25 +71,21 @@ extension ToolBox {
         guard let ground = spec.ground else { throw Failure("ground is required: the id of the part that stays where it is") }
         try plan.run(.set(group, "assembly", .text(try CADAssembly.text(of: spec))), path: "assembly")
 
-        let assembly: CADAssembly
-        do {
-            assembly = try CADAssembly.read(group, in: plan.working, registry: store.registry)
-        } catch let error as CADAssemblyError {
-            if case .unknownGround = error { throw Failure("ground: \(error)") }
-            throw Failure("\(error)")
-        }
         // The solids and the bill come before anything is kept, so that a part that does not build is named and nothing changes.
-        let solids = try await buildCADParts(in: plan.working)
+        let assembly: CADAssembly
+        let solids: [ComponentID: CADResult]
         let solution: CADAssemblySolution
         let bill: [CADBillLine]
         do {
+            assembly = try CADAssembly.read(group, in: plan.working, registry: store.registry)
+            solids = try await buildCADParts(in: plan.working)
             solution = try await assembly.solve(builder: cad)
             try plan.run(try assembly.commands(for: solution), path: "assembly")
             bill = try await assembly.bom(builder: cad)
-        } catch let error as CADAssemblyError {
-            throw Failure("\(error)")
+        } catch let failure as Failure {
+            throw failure
         } catch {
-            throw Failure(Self.describeMate(error, of: group.raw))
+            throw Failure(Self.describeAssembly(error, of: group))
         }
 
         let note = "Сборка: деталей \(assembly.parts.count), сопряжений \(spec.mates.count)"
@@ -149,7 +146,7 @@ extension ToolBox {
         }
     }
 
-    private static func mate(_ value: JSONValue, path: String) throws -> CADMate {
+    static func mate(_ value: JSONValue, path: String) throws -> CADMate {
         guard case .object = value, let object = try foundation(value) as? [String: Any] else {
             throw Failure("\(path) must be an object like {\"kind\": \"coincident\", \"a\": {\"part\": \"block\", \"face\": \"top\"}, …}")
         }
@@ -161,6 +158,18 @@ extension ToolBox {
     }
 
     // MARK: What the solver says
+
+    /// What is wrong with an assembly or its mates, as the model reads it.
+    static func describeAssembly(_ error: Error, of group: ComponentID) -> String {
+        guard let error = error as? CADAssemblyError else { return describeMate(error, of: group.raw) }
+        if case .unknownGround = error { return "ground: \(error)" }
+        return "\(error)"
+    }
+
+    /// The pairs of parts that share volume, in cubic metres; none means the parts only touch.
+    static func interferenceRows(_ solution: CADAssemblySolution) -> [JSONValue] {
+        solution.interferences.map { .object(["a": .string($0.a), "b": .string($0.b), "volume": .number(Digits.significant($0.volume))]) }
+    }
 
     /// An engine failure as the model reads it. A mate the solver cannot hold says `mate 1 (distance a to b): …`; the call
     /// calls the list `mates`, so the same place is written `mates[1]`.
@@ -179,10 +188,6 @@ extension ToolBox {
         let (rows, leftOut) = standing.rows([group] + assembly.parts.map(\.id)) { id in
             solids[id].map { ["solid": Self.solidRow($0)] } ?? [:]
         }
-        var overlaps: [JSONValue] = []
-        for found in solution.interferences {
-            overlaps.append(.object(["a": .string(found.a), "b": .string(found.b), "volume": .number(Digits.significant(found.volume))]))
-        }
         var lines: [JSONValue] = []
         for line in bill {
             let ids = line.ids.map { JSONValue.string($0.raw) }
@@ -190,11 +195,9 @@ extension ToolBox {
         }
         var answer: [String: JSONValue] = [
             "assembled": .string(group.raw), "ground": .string(ground), "mates": .number(Double(mates.count)), "parts": .array(rows),
-            "interferences": .array(overlaps), "bom": .array(lines),
+            "interferences": .array(Self.interferenceRows(solution)), "bom": .array(lines),
         ]
-        let reached = Set(mates.flatMap { [$0.a.part, $0.b.part] } + [ground])
-        let loose = assembly.parts.map(\.id.raw).filter { !reached.contains($0) }
-        if !loose.isEmpty { answer["unmated"] = .array(loose.map { .string($0) }) }
+        if !assembly.unmated.isEmpty { answer["unmated"] = .array(assembly.unmated.map { .string($0.raw) }) }
         if leftOut > 0 { answer["more"] = .string("\(leftOut) more parts are not listed here; scene lists them all") }
         standing.add(to: &answer)
         return .object(answer)

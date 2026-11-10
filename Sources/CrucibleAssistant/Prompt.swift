@@ -41,7 +41,9 @@ enum Prompt {
         `cad_edit`, and read the exact volume, size and diagnosis in the answer.
         - Parts that fit together (a pin in a hole, a cover on a body) are made first, then put together by one \
         `cad_assemble` call: name the part that stays (ground) and the mates (faces against each other, a shaft in a \
-        hole, a gap, an angle); the answer says where each part ended, what overlaps and what no mate reaches.
+        hole, a gap, an angle); the answer says where each part ended, what overlaps and what no mate reaches. An \
+        assembly stays assembled: `cad_edit` and `edit` solve it again after a part in it changes, and `cad_edit` adds \
+        and takes out mates (addMate, removeMate).
 
         """
 

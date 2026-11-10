@@ -115,6 +115,12 @@ public struct CADAssembly: Sendable {
         return String(decoding: try encoder.encode(spec), as: UTF8.self)
     }
 
+    /// Whether a group stores mates, which is what makes it an assembly and not only a group.
+    public static func isAssembly(_ node: Component) -> Bool {
+        guard node.kind == ShapeKinds.group.kind, case .text(let text)? = node.values["assembly"] else { return false }
+        return !text.isEmpty
+    }
+
     /// The mates a group stores; none while it stores nothing.
     public static func spec(of node: Component) throws -> CADAssemblySpec {
         guard case .text(let text)? = node.values["assembly"], !text.isEmpty else { return CADAssemblySpec() }
@@ -141,12 +147,27 @@ public struct CADAssembly: Sendable {
 
     /// Builds every part, then has FreeCAD's solver place them so that every mate holds. The ground part stays where it is.
     public func solve(builder: CADPartBuilder) async throws -> CADAssemblySolution {
+        try await builder.engine.assemble(try await placed(builder), mates: spec.mates)
+    }
+
+    /// The parts where they stand now, with the box round each and the pairs that overlap; no mate is solved.
+    public func measure(builder: CADPartBuilder) async throws -> CADAssemblySolution {
+        try await builder.engine.assemble(try await placed(builder), mates: [])
+    }
+
+    private func placed(_ builder: CADPartBuilder) async throws -> [CADAssemblyPart] {
         var placed: [CADAssemblyPart] = []
         for part in parts {
             let built = try await builder.build(part.id, in: graph, registry: registry)
             placed.append(CADAssemblyPart(name: part.id.raw, step: built.step, pose: part.pose))
         }
-        return try await builder.engine.assemble(placed, mates: spec.mates)
+        return placed
+    }
+
+    /// The parts no mate reaches, which stay where they started; the ground part counts as reached.
+    public var unmated: [ComponentID] {
+        let reached = Set(spec.mates.flatMap { [$0.a.part, $0.b.part] } + parts.prefix(1).map(\.id.raw))
+        return parts.map(\.id).filter { !reached.contains($0.raw) }
     }
 
     /// The command that puts the parts where the solver left them: one `set` for each number that changed, so one undo.
@@ -208,8 +229,7 @@ public struct CADAssembly: Sendable {
     /// How far each part moves in an exploded view: away from the middle of the assembly along `axis`, by `factor` times its
     /// own distance from the middle along it. Metres in the group's frame; the model itself stays assembled.
     public func exploded(_ solution: CADAssemblySolution, along axis: Axis, factor: Double) -> [ComponentID: SIMD3<Double>] {
-        var whole = AABB.empty
-        for box in solution.bounds.values { whole = whole.union(box) }
+        let whole = solution.extent
         let direction = axis.direction
         var offsets: [ComponentID: SIMD3<Double>] = [:]
         for part in parts {

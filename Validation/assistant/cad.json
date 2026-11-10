@@ -1519,6 +1519,424 @@
      }
     }
    ]
+  },
+  {
+   "id": "pin",
+   "lang": "ru",
+   "split": "tune",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Сделай сборку из двух деталей: блок 40 × 20 × 10 мм (x, y, z) со сквозным отверстием диаметром 6,4 мм по центру вдоль оси z и штифт диаметром 6 мм длиной 30 мм вдоль z. Вставь штифт в отверстие так, чтобы его нижний торец был вровень с нижней гранью блока."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_assemble",
+      "arguments": {
+       "id": "unit",
+       "name": "Блок со штифтом",
+       "parts": [
+        {
+         "id": "block",
+         "name": "Блок",
+         "features": [
+          {
+           "kind": "box",
+           "id": "body",
+           "size": [
+            40,
+            20,
+            10
+           ]
+          },
+          {
+           "kind": "cylinder",
+           "id": "bore",
+           "radius": 3.2,
+           "height": 10,
+           "at": [
+            20,
+            10,
+            0
+           ]
+          },
+          {
+           "kind": "cut",
+           "id": "block",
+           "base": "body",
+           "tool": "bore"
+          }
+         ]
+        },
+        {
+         "id": "pin",
+         "name": "Штифт",
+         "features": [
+          {
+           "kind": "cylinder",
+           "id": "pin",
+           "radius": 3,
+           "height": 30
+          }
+         ]
+        }
+       ],
+       "ground": "block",
+       "mates": [
+        {
+         "kind": "concentric",
+         "a": {
+          "part": "block",
+          "axis": "z"
+         },
+         "b": {
+          "part": "pin",
+          "axis": "z"
+         }
+        },
+        {
+         "kind": "coincident",
+         "a": {
+          "part": "block",
+          "face": "bottom"
+         },
+         "b": {
+          "part": "pin",
+          "face": "bottom"
+         },
+         "flush": true
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "assembly": {
+      "parts": 2,
+      "size": [
+       0.04,
+       0.02,
+       0.03
+      ],
+      "tol": 0.02,
+      "interferences": 0,
+      "unmated": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "cover",
+   "lang": "en",
+   "split": "hidden",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Make an assembly of two CAD parts: a housing, a box 60 x 40 x 30 mm (x, y, z) hollowed from the top by a pocket 54 x 34 mm and 27 mm deep, so that the walls and the bottom are 3 mm thick; and a flat cover 60 x 40 x 3 mm. Put the cover on top of the housing so that it closes it, with the edges level on all four sides."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_assemble",
+      "arguments": {
+       "id": "box",
+       "name": "Housing with cover",
+       "parts": [
+        {
+         "id": "housing",
+         "name": "Housing",
+         "features": [
+          {
+           "kind": "box",
+           "id": "body",
+           "size": [
+            60,
+            40,
+            30
+           ]
+          },
+          {
+           "kind": "box",
+           "id": "cavity",
+           "size": [
+            54,
+            34,
+            27
+           ],
+           "at": [
+            3,
+            3,
+            3
+           ]
+          },
+          {
+           "kind": "cut",
+           "id": "housing",
+           "base": "body",
+           "tool": "cavity"
+          }
+         ]
+        },
+        {
+         "id": "cover",
+         "name": "Cover",
+         "features": [
+          {
+           "kind": "box",
+           "id": "cover",
+           "size": [
+            60,
+            40,
+            3
+           ]
+          }
+         ]
+        }
+       ],
+       "ground": "housing",
+       "mates": [
+        {
+         "kind": "coincident",
+         "a": {
+          "part": "housing",
+          "face": "top"
+         },
+         "b": {
+          "part": "cover",
+          "face": "bottom"
+         }
+        },
+        {
+         "kind": "coincident",
+         "a": {
+          "part": "housing",
+          "face": "left"
+         },
+         "b": {
+          "part": "cover",
+          "face": "left"
+         },
+         "flush": true
+        },
+        {
+         "kind": "coincident",
+         "a": {
+          "part": "housing",
+          "face": "front"
+         },
+         "b": {
+          "part": "cover",
+          "face": "front"
+         },
+         "flush": true
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "assembly": {
+      "parts": 2,
+      "size": [
+       0.06,
+       0.04,
+       0.033
+      ],
+      "tol": 0.02,
+      "interferences": 0,
+      "unmated": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "bolt",
+   "lang": "uk",
+   "split": "hidden",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Зроби збірку з трьох деталей: дві квадратні пластини 40 × 40 × 5 мм (x, y, z) із наскрізним отвором діаметром 6,4 мм по центру вздовж z і болт: стрижень діаметром 6 мм завдовжки 25 мм і голівка діаметром 10 мм заввишки 4 мм на його верхньому кінці. Поклади одну пластину на другу, вирівняй їхні краї, а болт встав в отвори голівкою вгору, щоб голівка лежала на верхній пластині."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_assemble",
+      "arguments": {
+       "id": "joint",
+       "name": "З'єднання болтом",
+       "parts": [
+        {
+         "id": "lower",
+         "name": "Нижня пластина",
+         "features": [
+          {
+           "kind": "box",
+           "id": "body",
+           "size": [
+            40,
+            40,
+            5
+           ]
+          },
+          {
+           "kind": "cylinder",
+           "id": "hole",
+           "radius": 3.2,
+           "height": 5,
+           "at": [
+            20,
+            20,
+            0
+           ]
+          },
+          {
+           "kind": "cut",
+           "id": "lower",
+           "base": "body",
+           "tool": "hole"
+          }
+         ]
+        },
+        {
+         "id": "upper",
+         "name": "Верхня пластина",
+         "features": [
+          {
+           "kind": "box",
+           "id": "body",
+           "size": [
+            40,
+            40,
+            5
+           ]
+          },
+          {
+           "kind": "cylinder",
+           "id": "hole",
+           "radius": 3.2,
+           "height": 5,
+           "at": [
+            20,
+            20,
+            0
+           ]
+          },
+          {
+           "kind": "cut",
+           "id": "upper",
+           "base": "body",
+           "tool": "hole"
+          }
+         ]
+        },
+        {
+         "id": "bolt",
+         "name": "Болт",
+         "features": [
+          {
+           "kind": "cylinder",
+           "id": "shank",
+           "radius": 3,
+           "height": 25
+          },
+          {
+           "kind": "cylinder",
+           "id": "head",
+           "radius": 5,
+           "height": 4,
+           "at": [
+            0,
+            0,
+            25
+           ]
+          },
+          {
+           "kind": "union",
+           "id": "bolt",
+           "base": "shank",
+           "tool": "head"
+          }
+         ]
+        }
+       ],
+       "ground": "lower",
+       "mates": [
+        {
+         "kind": "coincident",
+         "a": {
+          "part": "lower",
+          "face": "top"
+         },
+         "b": {
+          "part": "upper",
+          "face": "bottom"
+         }
+        },
+        {
+         "kind": "concentric",
+         "a": {
+          "part": "lower",
+          "axis": "z"
+         },
+         "b": {
+          "part": "upper",
+          "axis": "z"
+         }
+        },
+        {
+         "kind": "concentric",
+         "a": {
+          "part": "lower",
+          "axis": "z"
+         },
+         "b": {
+          "part": "bolt",
+          "axis": "z",
+          "radius": 3
+         }
+        },
+        {
+         "kind": "coincident",
+         "a": {
+          "part": "upper",
+          "face": "top"
+         },
+         "b": {
+          "part": "bolt",
+          "face": "bottom",
+          "near": [
+           4,
+           0,
+           25
+          ]
+         }
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "assembly": {
+      "parts": 3,
+      "size": [
+       0.04,
+       0.04,
+       0.029
+      ],
+      "tol": 0.02,
+      "interferences": 0,
+      "unmated": 0
+     }
+    }
+   ]
   }
  ]
 }

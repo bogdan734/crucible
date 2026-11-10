@@ -38,11 +38,12 @@ private let engineIsThere = CADEngine.isAvailable()
     private static let pin: JSONValue = ["id": "pin", "features": [["kind": "cylinder", "id": "pin", "radius": 3, "height": 30]]]
     private static func cube(_ id: String) -> JSONValue { ["id": .string(id), "features": [["kind": "box", "id": "cube", "size": [10, 10, 10]]]] }
 
-    /// The pin stands in the hole with its foot level with the block's.
-    private static let pinInTheHole: JSONValue = [
-        ["kind": "concentric", "a": ["part": "block", "axis": "z"], "b": ["part": "pin", "axis": "z"]],
-        ["kind": "coincident", "a": ["part": "block", "face": "bottom"], "b": ["part": "pin", "face": "bottom"], "flush": true],
+    private static let holeMate: JSONValue = ["kind": "concentric", "a": ["part": "block", "axis": "z"], "b": ["part": "pin", "axis": "z"]]
+    private static let footMate: JSONValue = [
+        "kind": "coincident", "a": ["part": "block", "face": "bottom"], "b": ["part": "pin", "face": "bottom"], "flush": true,
     ]
+    /// The pin stands in the hole with its foot level with the block's.
+    private static let pinInTheHole: JSONValue = [holeMate, footMate]
 
     private func position(of id: ComponentID) throws -> SIMD3<Double> {
         func number(_ key: ParamKey) throws -> Double {
@@ -90,7 +91,8 @@ private let engineIsThere = CADEngine.isAvailable()
 
     @Test func anAssemblyThatExistsIsSolvedAgainFromItsOwnMates() async throws {
         _ = await call("cad_assemble", ["id": "unit", "parts": [Self.block, Self.pin], "ground": "block", "mates": Self.pinInTheHole])
-        _ = await call("edit", ["ops": [["op": "set", "part": "pin", "values": ["x": "0.5 m", "z": "0.3 m"]]]])
+        // Dragged out of the hole in the inspector, which solves nothing.
+        try store.apply(.batch([.set("pin", "x", .number(0.5)), .set("pin", "z", .number(0.3))]), origin: .user)
         #expect(try position(of: "pin").x > 0.4, "the pin is out of the hole")
         let outcome = await call("cad_assemble", ["assembly": "unit"])
         #expect(outcome.result["error"] == nil && outcome.result["assembled"] == "unit", "\(outcome.result)")
@@ -138,5 +140,126 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(await said(["parts": [Self.block, Self.pin], "ground": "block", "mates": glue]) == "mates[0].kind must be one of fixed, coincident, concentric, distance, angle")
         #expect(await said(["assembly": "tunnel"]) == "assembly: tunnel is a wind_tunnel, not a group of CAD parts; name an assembly, or leave it out and give parts")
         #expect(store.graph == before)
+    }
+
+    // MARK: cad_edit keeps an assembly assembled
+
+    private func assembleThePin(mates: JSONValue = Self.pinInTheHole) async {
+        let outcome = await call("cad_assemble", ["id": "unit", "parts": [Self.block, Self.pin], "ground": "block", "mates": mates])
+        #expect(outcome.result["error"] == nil, "\(outcome.result)")
+    }
+
+    /// The answer's note on the assembly `unit`: what the solver moved, and what overlaps.
+    private func note(_ outcome: ToolOutcome) -> (moved: JSONValue?, interferences: JSONValue?)? {
+        guard case .array(let rows)? = outcome.result["assemblies"], rows.count == 1, rows[0]["assembly"] == "unit" else { return nil }
+        return (rows[0]["moved"], rows[0]["interferences"])
+    }
+
+    @Test func addingAMateSolvesTheAssemblyAgain() async throws {
+        await assembleThePin(mates: [Self.holeMate])
+        let before = store.graph
+        // The foot of the pin 5 mm below the block's: a gap along the outward side of the block's bottom.
+        let sticking: JSONValue = [
+            "kind": "distance", "a": ["part": "block", "face": "bottom"], "b": ["part": "pin", "face": "bottom"], "value": 5, "flush": true,
+        ]
+        let outcome = await call("cad_edit", ["ops": [["op": "addMate", "part": "unit", "mate": sticking]]])
+        #expect(outcome.result["error"] == nil, "\(outcome.result)")
+        let apart = try position(of: "pin") - position(of: "block")
+        #expect(simd_length(apart - [0.02, 0.01, -0.005]) < 1e-6, "\(apart)")
+        let told = try #require(note(outcome), "\(outcome.result)")
+        #expect(told.moved == ["pin"] && told.interferences == [], "\(outcome.result)")
+        #expect(try CADAssembly.spec(of: #require(store.graph.components["unit"])).mates.count == 2)
+        #expect(outcome.edits.count == 1, "\(outcome.edits)")
+        _ = await call("undo", [:])
+        #expect(store.graph == before, "one call, one undo")
+        await builder.stop()
+    }
+
+    @Test func takingAMateOutLeavesThePartsWhereTheyAre() async throws {
+        await assembleThePin()
+        let outcome = await call("cad_edit", ["ops": [["op": "removeMate", "part": "unit", "mate": 1]]])
+        #expect(outcome.result["error"] == nil, "\(outcome.result)")
+        let spec = try CADAssembly.spec(of: #require(store.graph.components["unit"]))
+        #expect(spec.mates.count == 1 && spec.mates[0].kind == .concentric, "the foot mate is gone")
+        try expectPinInTheHole()
+        #expect(note(outcome)?.moved == [], "nothing had to move: \(outcome.result)")
+        let again = await call("cad_edit", ["ops": [["op": "removeMate", "part": "unit", "mate": 5]]])
+        #expect(again.result["error"] == "ops[0].mate: there is no mate 5; the mates are numbered 0 to 0", "\(again.result)")
+        await builder.stop()
+    }
+
+    @Test func aPartThatChangesMovesTheMatedPartsAlong() async throws {
+        await assembleThePin()
+        let before = store.graph
+        // The hole goes to x = 10 mm of the block, and the pin goes with it.
+        let outcome = await call("cad_edit", ["ops": [["op": "editFeature", "part": "block", "feature": "bore", "set": ["at": [10, 10, 0]]]]])
+        #expect(outcome.result["error"] == nil, "\(outcome.result)")
+        let apart = try position(of: "pin") - position(of: "block")
+        #expect(simd_length(apart - [0.01, 0.01, 0]) < 1e-6, "\(apart)")
+        #expect(note(outcome)?.moved == ["pin"], "\(outcome.result)")
+        _ = await call("undo", [:])
+        #expect(store.graph == before, "the part and the pin go back together")
+        await builder.stop()
+    }
+
+    @Test func aMatedPartIsPulledBackAndTheRestFollowsTheGround() async throws {
+        await assembleThePin()
+        let pulled = await call("edit", ["ops": [["op": "set", "part": "pin", "values": ["x": "0.5 m"]]]])
+        try expectPinInTheHole()
+        #expect(note(pulled)?.moved == ["pin"], "the mates hold it, and the answer says it moved: \(pulled.result)")
+        let carried = await call("edit", ["ops": [["op": "set", "part": "block", "values": ["x": "0.3 m"]]]])
+        #expect(try position(of: "block").x == 0.3)
+        try expectPinInTheHole()
+        #expect(note(carried)?.moved == ["pin"], "\(carried.result)")
+        await builder.stop()
+    }
+
+    @Test func aPartThatMatesNameCannotLeaveUntilTheMatesDo() async throws {
+        await assembleThePin()
+        let before = store.graph
+        let refused = await call("cad_edit", ["ops": [["op": "remove", "part": "pin"]]])
+        #expect(
+            refused.result["error"] == "mates[0] (concentric): pin is not a part of the assembly (the parts are block)", "\(refused.result)")
+        #expect(store.graph == before)
+        let ops: JSONValue = [
+            ["op": "remove", "part": "pin"], ["op": "removeMate", "part": "unit", "mate": 1], ["op": "removeMate", "part": "unit", "mate": 0],
+        ]
+        let outcome = await call("cad_edit", ["ops": ops])
+        #expect(outcome.result["error"] == nil, "\(outcome.result)")
+        #expect(store.graph.components["pin"] == nil)
+        #expect(try CADAssembly.spec(of: #require(store.graph.components["unit"])).mates.isEmpty)
+        await builder.stop()
+    }
+
+    @Test func anEditOutsideAnAssemblyLeavesItsAnswerAlone() async throws {
+        _ = await call("cad_build", ["parts": [Self.cube("loose")]])
+        let outcome = await call("cad_edit", ["ops": [["op": "set", "part": "loose", "values": ["x": "0.2 m"]]]])
+        #expect(outcome.result["error"] == nil && outcome.result["assemblies"] == nil, "\(outcome.result)")
+        await builder.stop()
+    }
+
+    @Test func mateOpsNameWhatIsWrong() async throws {
+        await assembleThePin()
+        let before = store.graph
+        func said(_ op: JSONValue) async -> String? { await call("cad_edit", ["ops": [op]]).result["error"]?.string }
+        #expect(
+            await said(["op": "addMate", "part": "block", "mate": Self.holeMate])
+                == "ops[0].part: block is not an assembly; addMate changes the mates of one that cad_assemble made")
+        #expect(await said(["op": "addMate", "part": "unit"]) == "ops[0].mate is required: {kind, a, b, …} as in cad_assemble")
+        #expect(
+            await said(["op": "addMate", "part": "unit", "mate": ["kind": "glue", "a": ["part": "block", "face": "top"], "b": ["part": "pin", "face": "bottom"]]])
+                == "ops[0].mate.kind must be one of fixed, coincident, concentric, distance, angle")
+        #expect(
+            await said(["op": "addMate", "part": "unit", "mate": Self.holeMate, "at": 3])
+                == "ops[0].at: the assembly has 2 mates, so at is 0 to 2")
+        #expect(await said(["op": "removeMate", "part": "unit"]) == "ops[0].mate is required: the number of the mate to take out, from 0, as an error names it: mates[1]")
+        #expect(
+            await said(["op": "removeMate", "part": "unit", "mate": 0, "at": 1])
+                == "ops[0].at is no member of removeMate; it reads mate, op, part")
+        #expect(
+            await said(["op": "addMate", "part": "unit", "mate": ["kind": "coincident", "a": ["part": "block", "face": "top"], "b": ["part": "ghost", "face": "bottom"]]])
+                == "mates[2] (coincident): ghost is not a part of the assembly (the parts are block, pin)")
+        #expect(store.graph == before)
+        await builder.stop()
     }
 }

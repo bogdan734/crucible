@@ -41,6 +41,9 @@ public struct CADAssemblySolution: Equatable, Sendable {
     /// The box round each part where it ended, in metres.
     public var bounds: [String: AABB]
     public var interferences: [Interference]
+
+    /// The box round all the parts.
+    public var extent: AABB { bounds.values.reduce(AABB.empty) { $0.union($1) } }
 }
 
 /// A solid read back from a STEP file.

@@ -141,6 +141,32 @@ private func message(_ work: () throws -> Void) -> String? {
         #expect(assembly.exploded(solution, along: .z, factor: 2).values.allSatisfy { $0 == .zero }, "nothing lies apart along z")
     }
 
+    @Test func partsNoMateReachesAreUnmated() throws {
+        let bench = Bench()
+        try bench.setUp(morePins: ["spare"])
+        #expect(try bench.read().unmated == ["spare"], "the block is the ground and the pin is mated")
+        try bench.store.apply(.set("asm", "assembly", .text(try CADAssembly.text(of: CADAssemblySpec(ground: "block")))), origin: .cli)
+        #expect(try bench.read().unmated == ["pin", "spare"], "with no mate at all only the ground is reached")
+    }
+
+    @Test func onlyAGroupThatRemembersMatesIsAnAssembly() throws {
+        let bench = Bench()
+        try bench.setUp()
+        #expect(bench.store.graph.components["asm"].map(CADAssembly.isAssembly) == true)
+        #expect(bench.store.graph.components["block"].map(CADAssembly.isAssembly) == false, "a part is no assembly")
+        try bench.store.apply(.add(Component(id: "plain", kind: "group", name: "Plain", parent: "tunnel")), origin: .cli)
+        #expect(bench.store.graph.components["plain"].map(CADAssembly.isAssembly) == false, "a group that stores no mates is only a group")
+    }
+
+    @Test func theExtentIsTheBoxRoundAllTheParts() {
+        let solution = CADAssemblySolution(
+            poses: [:],
+            bounds: ["a": AABB(min: [0, 0, 0], max: [0.04, 0.02, 0.01]), "b": AABB(min: [0.01, 0.005, 0], max: [0.02, 0.015, 0.03])],
+            interferences: [])
+        #expect(solution.extent.min == [0, 0, 0] && solution.extent.max == [0.04, 0.02, 0.03], "\(solution.extent)")
+        #expect(CADAssemblySolution(poses: [:], bounds: [:], interferences: []).extent.isEmpty)
+    }
+
     @Test func theBillOpensAsACSVFile() {
         let lines = [
             CADBillLine(name: "Block", count: 1, ids: ["block"], volume: 7.6783e-6),
@@ -171,6 +197,18 @@ private func message(_ work: () throws -> Void) -> String? {
 
         bench.store.undo()
         #expect(bench.store.graph == before, "one undo puts every part back")
+        await bench.builder.stop()
+    }
+
+    @Test func measuringTakesThePartsWhereTheyStand() async throws {
+        let bench = Bench()
+        try bench.setUp()
+        // The pin lies tilted off to one side of the block, and no mate is solved.
+        let solution = try await bench.read().measure(builder: bench.builder)
+        let pin = try #require(solution.poses["pin"])
+        #expect(simd_length(pin.position - [0.007, 0.008, 0.009]) < 1e-9, "no mate moved it: \(pin)")
+        #expect(solution.poses["block"]?.position == [0.1, 0, 0])
+        #expect(abs(solution.extent.max.x - 0.14) < 1e-9 && solution.extent.min.x < 0.1, "the box takes both parts: \(solution.extent)")
         await bench.builder.stop()
     }
 

@@ -73,6 +73,11 @@ extension ToolBox {
                 sketch is given whole.
                 - removeFeature: feature (its id); one that other features build on cannot go.
                 - reorderFeature: feature (its id) and to (its new place in the list).
+                - addMate: part (an assembly made by cad_assemble), mate {kind, a, b, …} written as in cad_assemble, at? its \
+                number in the list, last by default. removeMate: part (the assembly) and mate, its number from 0, as an \
+                error names it (mates[1] is 1). Every assembly an op reaches, a part in it included, is solved again at the \
+                end, so its parts follow what changed; the answer lists them as assemblies: what moved, what overlaps. A \
+                part cannot leave an assembly while a mate names it: remove the mate in the same call.
                 The ops of edit work here too: set changes a part's own numbers (values {w: '80 mm'}), formulas, x, y, z or \
                 name; place stands a part on the floor; remove, duplicate and move work on whole parts. The answer says \
                 what each op did, gives the exact solid of each CAD part it changed and says what is wrong with the model.
@@ -88,6 +93,7 @@ extension ToolBox {
         var plan = EditPlan(box: box)
         for (index, op) in ops.enumerated() { try await plan.run(op, path: "ops[\(index)]") }
         let solids = try await box.buildCADParts(in: plan.working)
+        try await plan.keepAssembled()
         if let first = plan.first, !plan.commands.isEmpty {
             try box.apply(.batch(plan.commands), turn: turn, component: first, note: "Правок: \(plan.steps.count)")
         }
@@ -303,7 +309,7 @@ extension EditPlan {
         try JSONDecoder().decode([String: JSONValue].self, from: JSONSerialization.data(withJSONObject: object))
     }
 
-    private static func position(_ value: JSONValue?, path: String) throws -> Int? {
+    static func position(_ value: JSONValue?, path: String) throws -> Int? {
         guard let value else { return nil }
         guard let number = value.number, number == number.rounded(), number >= 0 else { throw Failure("\(path) must be a whole number, 0 or more") }
         return Int(number)

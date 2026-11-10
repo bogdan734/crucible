@@ -17,6 +17,9 @@ import simd
 /// - `{"cad": {"volume": [cubic metres, tol], "size": [x, y, z], "tol": 0.02, "faces": [least, most], "valid": true}}`: the
 ///   biggest new CAD part by what FreeCAD says of it, exact and not measured on the GPU. The sizes are judged as a set, since
 ///   a request seldom says which way the part lies.
+/// - `{"assembly": {"parts": 2, "size": [x, y, z], "tol": 0.02, "interferences": 0, "unmated": 0}}`: the new assembly with the
+///   most parts, as the chat left it and FreeCAD measures it: how many parts it holds, the box round all of them (the sizes as
+///   a set, as for `cad`), how many pairs of parts overlap and how many parts no mate reaches. What is not given is not judged.
 @MainActor
 struct Caliper {
     let probe: SceneProbe
@@ -27,10 +30,12 @@ struct Caliper {
     let cad: CADPartBuilder
     /// The CAD parts that were not in the project before the case.
     let newCADParts: [ComponentID]
+    /// The assemblies that were not in the project before the case.
+    let newAssemblies: [ComponentID]
 
     /// Whether `expectation` is one the caliper judges.
     static func measures(_ expectation: JSONValue) -> Bool {
-        ["bounds", "volume", "solid", "empty", "cad"].contains { expectation[$0] != nil }
+        ["bounds", "volume", "solid", "empty", "cad", "assembly"].contains { expectation[$0] != nil }
     }
 
     enum Failure: Error, CustomStringConvertible {
@@ -49,6 +54,7 @@ struct Caliper {
         self.probe = probe
         self.cad = cad
         newCADParts = store.graph.components.values.filter { $0.kind == CADPart.kind && start.components[$0.id] == nil }.map(\.id).sorted()
+        newAssemblies = store.graph.components.values.filter { CADAssembly.isAssembly($0) && start.components[$0.id] == nil }.map(\.id).sorted()
         graph = store.graph
         registry = store.registry
         let extents = try probe.extents(graph, registry: registry)
@@ -60,6 +66,7 @@ struct Caliper {
     func problems(of expectation: JSONValue) async throws -> [String]? {
         if case .object(let wanted)? = expectation["bounds"] { return try bounds(wanted) }
         if case .object(let wanted)? = expectation["cad"] { return try await solid(wanted) }
+        if case .object(let wanted)? = expectation["assembly"] { return try await assembly(wanted) }
         if case .array(let args)? = expectation["volume"], args.count == 2, let wanted = args[0].number, let tolerance = args[1].number {
             let found = try probe.volume(in: graph, registry: registry)
             return abs(found - wanted) <= tolerance * wanted ? [] : [String(format: "volume %.1f cm³, wanted %.1f cm³", found * 1e6, wanted * 1e6)]
@@ -91,15 +98,7 @@ struct Caliper {
         {
             wrong.append(String(format: "volume %.2f cm³, wanted %.2f cm³", solid.volume * 1e6, target * 1e6))
         }
-        if let sizes = wanted["size"], let axes = try Self.axes(sizes) {
-            let tolerance = wanted["tol"]?.number ?? 0.02
-            let wantedSizes = axes.compactMap { $0 }.sorted()
-            let found = [solid.bounds.size.x, solid.bounds.size.y, solid.bounds.size.z].sorted()
-            // A `null` axis is not judged, so only as many of the sorted sizes are compared as are given.
-            if wantedSizes.count == 3, zip(wantedSizes, found).contains(where: { abs($0 - $1) > tolerance * $0 + 1e-4 }) {
-                wrong.append("size " + found.map { String(format: "%.1f", $0 * 1e3) }.joined(separator: " × ") + " mm, wanted " + wantedSizes.map { String(format: "%.1f", $0 * 1e3) }.joined(separator: " × ") + " mm (any order)")
-            }
-        }
+        if let problem = try Self.sizeProblem(wanted, found: solid.bounds.size) { wrong.append(problem) }
         if case .array(let range)? = wanted["faces"], range.count == 2, let least = range[0].number, let most = range[1].number,
             Double(solid.faces) < least || Double(solid.faces) > most
         {
@@ -107,6 +106,39 @@ struct Caliper {
         }
         if wanted["valid"] == true, !solid.valid { wrong.append("the solid is not valid") }
         return wrong
+    }
+
+    /// The new assembly with the most parts against what the case wants of it.
+    private func assembly(_ wanted: [String: JSONValue]) async throws -> [String] {
+        var made: [CADAssembly] = []
+        for id in newAssemblies { made.append(try CADAssembly.read(id, in: graph, registry: registry)) }
+        guard let assembly = made.max(by: { $0.parts.count < $1.parts.count }) else { return ["no assembly was made"] }
+        let solution = try await assembly.measure(builder: cad)
+        var wrong: [String] = []
+        if let count = wanted["parts"]?.number, Int(count) != assembly.parts.count {
+            wrong.append("\(assembly.parts.count) parts, wanted \(Int(count))")
+        }
+        if let problem = try Self.sizeProblem(wanted, found: solution.extent.size) { wrong.append(problem) }
+        if let count = wanted["interferences"]?.number, Int(count) != solution.interferences.count {
+            let pairs = solution.interferences.map { "\($0.a) and \($0.b)" }.joined(separator: ", ")
+            wrong.append("\(solution.interferences.count) pairs of parts overlap (\(pairs)), wanted \(Int(count))")
+        }
+        if let count = wanted["unmated"]?.number, Int(count) != assembly.unmated.count {
+            wrong.append("\(assembly.unmated.count) parts no mate reaches (\(assembly.unmated.map(\.raw).joined(separator: ", "))), wanted \(Int(count))")
+        }
+        return wrong
+    }
+
+    /// The size of a box against `wanted["size"]`, judged as a set since a request seldom says which way a part lies.
+    private static func sizeProblem(_ wanted: [String: JSONValue], found size: SIMD3<Double>) throws -> String? {
+        guard let sizes = wanted["size"], let axes = try axes(sizes) else { return nil }
+        let tolerance = wanted["tol"]?.number ?? 0.02
+        let wantedSizes = axes.compactMap { $0 }.sorted()
+        let found = [size.x, size.y, size.z].sorted()
+        // A `null` axis is not judged, so only a full set of three is compared.
+        guard wantedSizes.count == 3, zip(wantedSizes, found).contains(where: { abs($0 - $1) > tolerance * $0 + 1e-4 }) else { return nil }
+        func shown(_ sizes: [Double]) -> String { sizes.map { String(format: "%.1f", $0 * 1e3) }.joined(separator: " × ") }
+        return "size \(shown(found)) mm, wanted \(shown(wantedSizes)) mm (any order)"
     }
 
     private func bounds(_ wanted: [String: JSONValue]) throws -> [String] {
