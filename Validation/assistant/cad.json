@@ -3403,6 +3403,128 @@
      }
     }
    ]
+  },
+  {
+   "id": "draft",
+   "lang": "en",
+   "split": "tune",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Make a mould core as one CAD part: a block 40 mm by 40 mm at its base and 20 mm tall, with the corner of its base at the origin, whose four walls lean inward by 5 degrees going up (draft, so it pulls out of the mould), which makes the top face smaller than the base."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "draft",
+         "features": [
+          {
+           "kind": "pad",
+           "id": "core",
+           "sketch": {
+            "rect": [
+             40,
+             40
+            ]
+           },
+           "distance": 20,
+           "taper": 5
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       2.9282008273789655e-05,
+       0.01
+      ],
+      "size": [
+       0.04,
+       0.04,
+       0.02
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "dimple",
+   "lang": "en",
+   "split": "hidden",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Make a plate 60 mm along x, 60 mm along y and 20 mm along z with its corner at the origin, as one CAD part, with a round pocket in its top face: 30 mm in diameter at the top, centred at (30, 30), 15 mm deep, and its wall leaning inward by 10 degrees going down, so the pocket narrows toward the bottom."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "dimple",
+         "features": [
+          {
+           "kind": "box",
+           "id": "plate",
+           "size": [
+            60,
+            60,
+            20
+           ]
+          },
+          {
+           "kind": "pocket",
+           "id": "dished",
+           "base": "plate",
+           "sketch": {
+            "circle": 15,
+            "at": [
+             30,
+             30
+            ],
+            "offset": 20
+           },
+           "distance": -15,
+           "taper": 10
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       6.315681238023152e-05,
+       0.01
+      ],
+      "size": [
+       0.06,
+       0.06,
+       0.02
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    }
+   ]
   }
  ]
 }

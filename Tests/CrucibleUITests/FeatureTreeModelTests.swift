@@ -155,6 +155,23 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(every.numbers.map(\.field) == [.radius], "no box, no corners")
     }
 
+    @Test func aPadOrAPocketShowsItsTaperOnlyWhenItsWallsLean() throws {
+        let bench = try Bench(features: [
+            .pad("post", sketch: .rectangle(width: 20, height: 20), distance: 10, taper: "wall"),
+            .pad("straight", sketch: .rectangle(width: 20, height: 20), distance: 10),
+            .pocket("dimple", sketch: .circle(radius: 5), distance: -4, base: "post", taper: 10),
+        ])
+        let rows = bench.tree.rows(of: "block")
+        let post = try #require(rows.first { $0.id == "post" }), straight = try #require(rows.first { $0.id == "straight" })
+        let dimple = try #require(rows.first { $0.id == "dimple" })
+        #expect(post.summary == "эскиз на XY, на 10 мм, уклон wall°" && straight.summary == "эскиз на XY, на 10 мм")
+        #expect(dimple.summary == "эскиз на XY, на -4 мм, уклон 10° из «post»")
+        #expect(post.numbers.prefix(2).map(\.field) == [.distance, .taper] && post.numbers.prefix(2).map(\.label) == ["высота", "уклон"])
+        #expect(post.numbers.prefix(2).map(\.text) == ["10", "wall"])
+        #expect(!straight.numbers.map(\.field).contains(.taper), "no taper, no number for it")
+        #expect(dimple.numbers.prefix(2).map(\.label) == ["глубина", "уклон"])
+    }
+
     @Test func onlyAStepWithASketchCanBeDrawnAndOnlyWhereFreeCADIs() throws {
         let features = Bench.block + [.pad("plate", sketch: .rectangle(width: 20, height: 10), distance: 5)]
         let bench = try Bench(features: features)
@@ -389,6 +406,30 @@ private let engineIsThere = CADEngine.isAvailable()
         let none = FeatureTreeModel.Outcome.rejected("У шага «rim» нет такого числа")
         #expect(await bench.tree.edit(.within(2, 0), of: "rim", to: "1", in: "block") == none)
         #expect(await bench.tree.edit(.within(0, 3), of: "rim", to: "1", in: "block") == none)
+        await bench.builder.stop()
+    }
+
+    @Test func theTaperOfAPadIsEditedAndTheSolidFollowsIt() async throws {
+        let bench = try Bench(features: [.pad("post", sketch: .rectangle(width: 20, height: 20), distance: 10, taper: 5)])
+        func frustum(_ degrees: Double) -> Double {
+            let top = 20 - 2 * 10 * tan(degrees * Double.pi / 180)
+            return 10.0 / 3 * (400 + top * top + 20 * top) / 1e9
+        }
+        #expect(abs(volume(await bench.tree.edit(.taper, of: "post", to: "10", in: "block")) - frustum(10)) < 1e-12)
+        #expect(try bench.step("post").taper == 10)
+        // A taper that takes more than the outline has is refused in the words of the engine, and the pad stays as it was.
+        let before = bench.store.graph
+        guard case .rejected(let why) = await bench.tree.edit(.taper, of: "post", to: "80", in: "block") else {
+            Issue.record("a taper that left nothing was applied")
+            return
+        }
+        #expect(why.contains("more than the outline has") && bench.store.graph == before, "\(why)")
+        await bench.builder.stop()
+    }
+
+    @Test func aPadWithoutATaperHasNoNumberForOne() async throws {
+        let bench = try Bench(features: [.pad("post", sketch: .rectangle(width: 20, height: 20), distance: 10)])
+        #expect(await bench.tree.edit(.taper, of: "post", to: "5", in: "block") == .rejected("У шага «post» нет такого числа"))
         await bench.builder.stop()
     }
 

@@ -11,7 +11,7 @@ public enum CADFeatureReader {
 
     private static let members = [
         "kind", "id", "size", "radius", "diameter", "height", "at", "base", "tool", "sketch", "distance", "angle", "axis", "edges",
-        "count", "step", "faces", "headRadius", "headDiameter", "sections", "ruled", "path", "within",
+        "count", "step", "faces", "headRadius", "headDiameter", "sections", "ruled", "path", "within", "taper",
     ]
     private static let sketchShapes = ["rect", "circle", "diameter", "polygon"]
     private static let required: [CADFeature.Kind: [String]] = [
@@ -94,6 +94,9 @@ public enum CADFeatureReader {
             throw Failure(description: "\(path).within belongs to a fillet or a chamfer, not a \(kind.rawValue)")
         }
         try box(of: object["within"], path: "\(path).within")
+        if kind != .pad, kind != .pocket, object["taper"] != nil {
+            throw Failure(description: "\(path).taper belongs to a pad or a pocket, not a \(kind.rawValue)")
+        }
         var outlines: [CADSketch]?
         if kind == .loft {
             outlines = try sections(object["sections"], path: "\(path).sections")

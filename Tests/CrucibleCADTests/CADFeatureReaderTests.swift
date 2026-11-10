@@ -187,6 +187,16 @@ import Testing
         #expect(try problem(#"{"kind": "box", "id": "b", "size": [1, 2, 3], "within": [[0, 0, 0], [1, 1, 1]]}"#) == "f.within belongs to a fillet or a chamfer, not a box")
     }
 
+    @Test func aPadOrAPocketMayLeanItsWalls() throws {
+        let pad = try read(#"{"kind": "pad", "id": "p", "distance": 10, "taper": 5, "sketch": {"rect": [20, 20]}}"#)
+        #expect(pad.taper == 5 && pad.kind == .pad)
+        let pocket = try read(#"{"kind": "pocket", "id": "p", "base": "b", "distance": -15, "taper": "a * 2", "sketch": {"circle": 5}}"#)
+        #expect(pocket.taper == "a * 2")
+        #expect(try read(#"{"kind": "pad", "id": "p", "distance": 10, "sketch": {"rect": [20, 20]}}"#).taper == nil, "a straight pad has none")
+        #expect(try problem(#"{"kind": "box", "id": "b", "size": [1, 2, 3], "taper": 5}"#) == "f.taper belongs to a pad or a pocket, not a box")
+        #expect(try problem(#"{"kind": "pad", "id": "p", "distance": 10, "taper": [5], "sketch": {"rect": [20, 20]}}"#)?.hasPrefix("f.taper") == true)
+    }
+
     @Test func aMoveAndATurnAreReadWithTheirStepOrTheirAxis() throws {
         #expect(try read(#"{"kind": "move", "id": "m", "base": "b", "step": [5, "w", -2]}"#) == .move("m", base: "b", step: [5, "w", -2]))
         #expect(try read(#"{"kind": "rotate", "id": "r", "base": "b", "axis": "y", "angle": 30, "at": [1, 2, 3]}"#) == .rotate("r", base: "b", axis: "y", angle: 30, at: [1, 2, 3]))

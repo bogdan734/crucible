@@ -30,6 +30,8 @@ public final class FeatureTreeModel {
         case pathPoint(Int, Int)
         /// One coordinate (x, y or z, as 0, 1 or 2) of corner 0 or 1 of the box a fillet or a chamfer is limited to.
         case within(Int, Int)
+        /// How many degrees the walls of a pad or a pocket lean.
+        case taper
     }
 
     public struct Number: Equatable, Sendable, Identifiable {
@@ -240,6 +242,9 @@ public final class FeatureTreeModel {
             guard var box = feature.within, box.indices.contains(corner), box[corner].indices.contains(axis) else { return nil }
             box[corner][axis] = value
             changed.within = box
+        case .taper:
+            guard feature.taper != nil else { return nil }
+            changed.taper = value
         }
         return changed
     }
@@ -274,8 +279,12 @@ public final class FeatureTreeModel {
             add(.radius, "радиус", feature.radius)
             add(.height, "высота", feature.height)
             addPosition(of: feature, to: add)
-        case .pad: add(.distance, "высота", feature.distance)
-        case .pocket: add(.distance, "глубина", feature.distance)
+        case .pad:
+            add(.distance, "высота", feature.distance)
+            add(.taper, "уклон", feature.taper)
+        case .pocket:
+            add(.distance, "глубина", feature.distance)
+            add(.taper, "уклон", feature.taper)
         case .revolve: add(.angle, "угол", feature.angle)
         case .fillet:
             add(.radius, "радиус", feature.radius)
@@ -392,8 +401,8 @@ public final class FeatureTreeModel {
         case .cut: return "«\(base)» минус «\(tool)»"
         case .union: return "«\(base)» + «\(tool)»"
         case .common: return "«\(base)» ∩ «\(tool)»"
-        case .pad: return "\(sketch), на \(shown(feature.distance)) мм" + (feature.base.map { ", к «\($0)»" } ?? "")
-        case .pocket: return "\(sketch), на \(shown(feature.distance)) мм из «\(base)»"
+        case .pad: return "\(sketch), на \(shown(feature.distance)) мм\(leaning(feature))" + (feature.base.map { ", к «\($0)»" } ?? "")
+        case .pocket: return "\(sketch), на \(shown(feature.distance)) мм\(leaning(feature)) из «\(base)»"
         case .revolve:
             return "\(sketch), на \(shown(feature.angle))° вокруг \(feature.axis ?? "x")" + (feature.base.map { ", к «\($0)»" } ?? "")
         case .fillet: return "«\(base)», радиус \(shown(feature.radius)) мм, рёбра: \(edges(of: feature))"
@@ -428,6 +437,11 @@ public final class FeatureTreeModel {
     private static func facings(_ named: [String]?) -> String {
         let words = ["top": "верх", "bottom": "низ", "left": "лево", "right": "право", "front": "перед", "back": "зад"]
         return (named ?? []).map { words[$0] ?? $0 }.joined(separator: ", ")
+    }
+
+    /// ", уклон 5°" for a pad or a pocket whose walls lean.
+    private static func leaning(_ feature: CADFeature) -> String {
+        feature.taper.map { ", уклон \(text(of: $0))°" } ?? ""
     }
 
     private static func edges(of feature: CADFeature) -> String {

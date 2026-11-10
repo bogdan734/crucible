@@ -6,9 +6,9 @@ public struct CADFeature: Codable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable, CaseIterable {
         case box, cylinder
         case cut, union, common
-        /// Extrudes `sketch` by `distance` along its normal; joins `base` when one is named.
+        /// Extrudes `sketch` by `distance` along its normal; joins `base` when one is named. With a `taper` the walls lean.
         case pad
-        /// Cuts `base` with `sketch` extruded by `distance`.
+        /// Cuts `base` with `sketch` extruded by `distance`; with a `taper` the walls of the cut lean.
         case pocket
         /// Turns `sketch` by `angle` degrees about its own `axis` ("x" or "y"); joins `base` when named.
         case revolve
@@ -83,6 +83,9 @@ public struct CADFeature: Codable, Equatable, Sendable {
     /// Two opposite corners [x, y, z] of a box, in mm and in either order: a fillet or a chamfer then takes only the edges of
     /// the `edges` rule that lie wholly inside it. Without one it takes them all.
     public var within: [[CADValue]]?
+    /// Degrees the walls of a pad or a pocket lean in along the push, from the sketch to the far end: the draft of a moulded or
+    /// cast part. Outward when negative; none (a straight push) when absent or zero. The sketch is one outline without holes.
+    public var taper: CADValue?
 
     public init(
         kind: Kind, id: String, size: [CADValue]? = nil, radius: CADValue? = nil, height: CADValue? = nil,
@@ -90,7 +93,7 @@ public struct CADFeature: Codable, Equatable, Sendable {
         distance: CADValue? = nil, angle: CADValue? = nil, axis: String? = nil, edges: String? = nil, file: String? = nil,
         count: CADValue? = nil, step: [CADValue]? = nil, faces: [String]? = nil,
         headRadius: CADValue? = nil, sections: [CADSketch]? = nil, ruled: Bool? = nil, path: [[CADValue]]? = nil,
-        within: [[CADValue]]? = nil
+        within: [[CADValue]]? = nil, taper: CADValue? = nil
     ) {
         self.kind = kind
         self.id = id
@@ -114,6 +117,7 @@ public struct CADFeature: Codable, Equatable, Sendable {
         self.ruled = ruled
         self.path = path
         self.within = within
+        self.taper = taper
     }
 
     public static func box(_ id: String, size: [CADValue], at: [CADValue] = [0, 0, 0]) -> CADFeature {
@@ -132,12 +136,12 @@ public struct CADFeature: Codable, Equatable, Sendable {
         CADFeature(kind: .union, id: id, base: base, tool: tool)
     }
 
-    public static func pad(_ id: String, sketch: CADSketch, distance: CADValue, base: String? = nil) -> CADFeature {
-        CADFeature(kind: .pad, id: id, base: base, sketch: sketch, distance: distance)
+    public static func pad(_ id: String, sketch: CADSketch, distance: CADValue, base: String? = nil, taper: CADValue? = nil) -> CADFeature {
+        CADFeature(kind: .pad, id: id, base: base, sketch: sketch, distance: distance, taper: taper)
     }
 
-    public static func pocket(_ id: String, sketch: CADSketch, distance: CADValue, base: String) -> CADFeature {
-        CADFeature(kind: .pocket, id: id, base: base, sketch: sketch, distance: distance)
+    public static func pocket(_ id: String, sketch: CADSketch, distance: CADValue, base: String, taper: CADValue? = nil) -> CADFeature {
+        CADFeature(kind: .pocket, id: id, base: base, sketch: sketch, distance: distance, taper: taper)
     }
 
     public static func fillet(_ id: String, base: String, radius: CADValue, edges: String = "all") -> CADFeature {

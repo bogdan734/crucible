@@ -156,6 +156,24 @@ def edge_inside(edge, low, high, tol):
     return all(low[i] - tol <= near[i] and far[i] <= high[i] + tol for i in range(3))
 
 
+def tapered(face, normal, distance, angle):
+    """`face` pushed out by `distance` along `normal` with its walls leaning in by `angle` degrees (out when negative): the far end
+    is the outline moved in by distance x tan(angle) on each side, and the walls run straight between the two."""
+    if abs(angle) >= 90:
+        raise ValueError("taper must be between -90 and 90 degrees, not %g" % angle)
+    if len(face.Wires) != 1:
+        raise ValueError("a taper needs one closed outline, not %d outlines: taper the outline and cut the hole in another step" % len(face.Wires))
+    shrink = abs(distance) * math.tan(math.radians(angle))
+    try:
+        far = face.makeOffset2D(-shrink, 2)
+    except Exception as err:  # the kernel's words for an outline with nothing left are "offset result has no wires"
+        raise ValueError("a taper of %g degrees over %g mm takes %.4g mm off each side, more than the outline has (%s)" % (angle, abs(distance), shrink, err)) from None
+    if len(far.Faces) != 1 or len(far.Wires) != 1:
+        raise ValueError("a taper of %g degrees over %g mm breaks the outline into pieces: use a smaller taper or distance" % (angle, abs(distance)))
+    far.translate(normal * distance)
+    return Part.makeLoft([face.OuterWire, far.Wires[0]], True, True)
+
+
 MAX_COPIES = 200
 
 
@@ -382,6 +400,8 @@ def solid_of(feature, shapes, sketches, imports):
             axis = rotation.multVec(FreeCAD.Vector(*((1, 0, 0) if feature.get("axis") == "x" else (0, 1, 0))))
             origin = normal * feature["sketch"]["offset"]
             body = face.revolve(origin, axis, feature["angle"])
+        elif feature.get("taper"):
+            body = tapered(face, normal, feature["distance"], feature["taper"])
         else:
             body = face.extrude(normal * feature["distance"])
         base = shapes[feature["base"]] if feature.get("base") else None
