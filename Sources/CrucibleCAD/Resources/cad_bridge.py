@@ -224,6 +224,15 @@ class FeatureError(Exception):
         self.index, self.name, self.message = index, name, message
 
 
+def write_whole(path, write):
+    """Engines of one app may build the same part at once and so write the same files, which another may be reading. Each writes a
+    file of its own, named by its process, and renames it over the shared one, so that what is there is always a whole file."""
+    root, extension = os.path.splitext(path)
+    part = "%s.%d%s" % (root, os.getpid(), extension)
+    write(part)
+    os.replace(part, path)
+
+
 def answer(request):
     sketches = Sketches()
     try:
@@ -232,9 +241,9 @@ def answer(request):
         loose = sketches.loose
         sketches.close()
     stem = request["out"]
-    shape.exportStep(stem + ".step")
+    write_whole(stem + ".step", shape.exportStep)
     mesh = MeshPart.meshFromShape(shape, LinearDeflection=request.get("deflection", 0.05))
-    mesh.write(stem + ".stl")
+    write_whole(stem + ".stl", mesh.write)
     box = shape.BoundBox
     return {
         "ok": True,

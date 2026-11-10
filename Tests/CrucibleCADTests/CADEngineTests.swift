@@ -1,3 +1,4 @@
+import CrucibleGeometry
 import Foundation
 import Testing
 
@@ -90,5 +91,53 @@ private let engineIsThere = CADEngine.isAvailable()
     @Test func theSameRecipeHasTheSameHash() {
         #expect(plate.hash == CADRecipe(features: plate.features).hash)
         #expect(plate.hash != CADRecipe(features: [.box("plate", size: [40, 20, 11])]).hash)
+    }
+}
+
+/// Each engine runs a FreeCAD of its own, but they name the files they write after what they build and share one folder, so the
+/// same part built by several is written by all of them; a file that is already there must never be seen half written.
+@Suite(.serialized, .enabled(if: engineIsThere, "vendor/FreeCAD.app is not installed")) struct CADEngineSharedFolderTests {
+    private final class Flag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var set = false
+        var isSet: Bool { lock.withLock { set } }
+        func raise() { lock.withLock { set = true } }
+    }
+
+    @Test func aPartBuiltAgainByOtherEnginesIsNeverSeenHalfWritten() async throws {
+        let work = FileManager.default.temporaryDirectory.appendingPathComponent("crucible-cad-shared-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: work) }
+        let recipe = CADRecipe(features: [.cylinder("pin", radius: 3, height: 30)])
+        let first = CADEngine(work: work)
+        let built = try await first.run(recipe)
+        await first.stop()
+        func size(_ file: URL) -> Int { (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? -1 }
+        // The same recipe gives the same bytes but for the stamp, which is as long each time.
+        let whole = (step: size(built.step), stl: size(built.stl))
+        #expect(whole.step > 0 && whole.stl > 0)
+
+        // Engines that start now build the very same part, each writing both files again, while the files are watched.
+        let done = Flag()
+        let watcher = Task.detached { () -> [String] in
+            var seen: [String] = []
+            while !done.isSet {
+                let now = (step: size(built.step), stl: size(built.stl))
+                if now != whole { seen.append("step \(now.step) of \(whole.step), stl \(now.stl) of \(whole.stl)") }
+            }
+            return seen
+        }
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for _ in 0..<4 {
+                group.addTask {
+                    let engine = CADEngine(work: work)
+                    _ = try await engine.run(recipe)
+                    await engine.stop()
+                }
+            }
+            try await group.waitForAll()
+        }
+        done.raise()
+        let seen = await watcher.value
+        #expect(seen.isEmpty, "\(seen.count) looks found a file half written: \(seen.prefix(3))")
     }
 }
