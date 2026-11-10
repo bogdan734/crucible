@@ -22,6 +22,10 @@ public final class FeatureTreeModel {
         case count
         /// The move from one copy of a linear array to the next along x, y or z.
         case step(Int)
+        /// How far the plane of the loft's section at this index stands from the origin.
+        case sectionOffset(Int)
+        /// The number of the constraint at the second index of the loft's section at the first (a length, a radius, a diameter).
+        case sectionDimension(Int, Int)
     }
 
     public struct Number: Equatable, Sendable, Identifiable {
@@ -214,6 +218,16 @@ public final class FeatureTreeModel {
             guard var step = feature.step, step.indices.contains(index) else { return nil }
             step[index] = value
             changed.step = step
+        case .sectionOffset(let number):
+            guard var sections = feature.sections, sections.indices.contains(number) else { return nil }
+            sections[number].offset = value
+            changed.sections = sections
+        case .sectionDimension(let number, let index):
+            guard var sections = feature.sections, sections.indices.contains(number), sections[number].constraints.indices.contains(index),
+                sections[number].constraints[index].value != nil
+            else { return nil }
+            sections[number].constraints[index].value = value
+            changed.sections = sections
         }
         return changed
     }
@@ -269,22 +283,31 @@ public final class FeatureTreeModel {
             add(.headRadius, "радиус головки", feature.headRadius)
             add(.height, "глубина цековки", feature.height)
             add(.angle, "угол зенковки", feature.angle)
-        case .cut, .union, .common, .import: break
+        case .cut, .union, .common, .import, .loft: break
         }
-        if let sketch = feature.sketch {
-            add(.offset, "сдвиг плоскости", sketch.offset)
-            let dimensions = sketch.constraints.enumerated().compactMap { index, constraint in
-                constraint.value.map { (index, Self.label(of: constraint.kind), $0) }
-            }
-            var counted: [String: Int] = [:]
-            for (index, label, value) in dimensions {
-                // Several of one kind are told apart by their order: "длина 1", "длина 2".
-                let nth = counted[label, default: 0] + 1
-                counted[label] = nth
-                add(.dimension(index), dimensions.filter { $0.1 == label }.count > 1 ? "\(label) \(nth)" : label, value)
-            }
+        if let sketch = feature.sketch { addSketch(sketch, offset: .offset, dimension: { .dimension($0) }, to: add) }
+        for (number, section) in (feature.sections ?? []).enumerated() {
+            addSketch(
+                section, prefix: "сечение \(number + 1) · ", offset: .sectionOffset(number), dimension: { .sectionDimension(number, $0) }, to: add)
         }
         return found
+    }
+
+    /// The numbers of a sketch: how far its plane stands from the origin, and each of its dimensions.
+    private static func addSketch(
+        _ sketch: CADSketch, prefix: String = "", offset: Field, dimension: (Int) -> Field, to add: (Field, String, CADValue?) -> Void
+    ) {
+        add(offset, prefix + "сдвиг плоскости", sketch.offset)
+        let dimensions = sketch.constraints.enumerated().compactMap { index, constraint in
+            constraint.value.map { (index, Self.label(of: constraint.kind), $0) }
+        }
+        var counted: [String: Int] = [:]
+        for (index, label, value) in dimensions {
+            // Several of one kind are told apart by their order: "длина 1", "длина 2".
+            let nth = counted[label, default: 0] + 1
+            counted[label] = nth
+            add(dimension(index), prefix + (dimensions.filter { $0.1 == label }.count > 1 ? "\(label) \(nth)" : label), value)
+        }
     }
 
     private static func addPosition(of feature: CADFeature, label: String = "положение", to add: (Field, String, CADValue?) -> Void) {
@@ -319,6 +342,7 @@ public final class FeatureTreeModel {
         case .shell: "Оболочка"
         case .mirror: "Зеркало"
         case .hole: "Отверстие"
+        case .loft: "По сечениям"
         }
     }
 
@@ -356,6 +380,8 @@ public final class FeatureTreeModel {
                 }
             }
             return "«\(base)», радиус \(shown(feature.radius)), на \(shown(feature.distance)) мм вдоль \(feature.axis ?? "z")\(head)"
+        case .loft:
+            return "сечений: \(feature.sections?.count ?? 0), " + (feature.ruled == true ? "прямыми линиями" : "плавно")
         }
     }
 

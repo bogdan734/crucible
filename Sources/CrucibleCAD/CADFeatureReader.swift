@@ -11,7 +11,7 @@ public enum CADFeatureReader {
 
     private static let members = [
         "kind", "id", "size", "radius", "diameter", "height", "at", "base", "tool", "sketch", "distance", "angle", "axis", "edges",
-        "count", "step", "faces", "headRadius", "headDiameter",
+        "count", "step", "faces", "headRadius", "headDiameter", "sections", "ruled",
     ]
     private static let sketchShapes = ["rect", "circle", "diameter", "polygon"]
     private static let required: [CADFeature.Kind: [String]] = [
@@ -20,7 +20,7 @@ public enum CADFeatureReader {
         .fillet: ["base", "radius"], .chamfer: ["base", "distance"],
         .linearArray: ["base", "count", "step"], .circularArray: ["base", "count", "axis"],
         .shell: ["base", "distance", "faces"], .mirror: ["base", "axis"],
-        .hole: ["base", "at", "axis", "radius", "distance"],
+        .hole: ["base", "at", "axis", "radius", "distance"], .loft: ["sections"],
     ]
 
     /// The feature `object` says; `path` names it in a failure.
@@ -83,6 +83,16 @@ public enum CADFeatureReader {
             }
         }
 
+        if kind != .loft, object["sections"] != nil || object["ruled"] != nil {
+            throw Failure(description: "\(path).sections and \(path).ruled belong to a loft, not a \(kind.rawValue)")
+        }
+        if let ruled = object["ruled"], ruled as? Bool == nil { throw Failure(description: "\(path).ruled must be true or false") }
+        var outlines: [CADSketch]?
+        if kind == .loft {
+            outlines = try sections(object["sections"], path: "\(path).sections")
+            object["sections"] = nil
+        }
+
         var drawn: CADSketch?
         if let sketch = object["sketch"] {
             guard let given = sketch as? [String: Any] else { throw Failure(description: "\(path).sketch must be an object like {\"rect\": [80, 40]}") }
@@ -93,7 +103,25 @@ public enum CADFeatureReader {
         }
         var step = try decode(CADFeature.self, object, path: path)
         if let drawn { step.sketch = drawn }
+        if let outlines { step.sections = outlines }
         return step
+    }
+
+    /// The outlines a loft runs through, each short or in full.
+    private static func sections(_ value: Any?, path: String) throws(Failure) -> [CADSketch] {
+        guard let given = value as? [Any] else {
+            throw Failure(description: "\(path) must be a list of at least two outlines like [{\"circle\": 10}, {\"rect\": [20, 20], \"offset\": 30}]")
+        }
+        guard given.count >= 2 else { throw Failure(description: "\(path) must hold at least two outlines, not \(given.count)") }
+        var outlines: [CADSketch] = []
+        for (index, item) in given.enumerated() {
+            let place = "\(path)[\(index)]"
+            guard let outline = item as? [String: Any] else {
+                throw Failure(description: "\(place) must be an object like {\"circle\": 10, \"offset\": 30}")
+            }
+            outlines.append(sketchShapes.contains(where: { outline[$0] != nil }) ? try shorthand(outline, path: place) : try decode(CADSketch.self, outline, path: place))
+        }
+        return outlines
     }
 
     private static func shorthand(_ given: [String: Any], path: String) throws(Failure) -> CADSketch {

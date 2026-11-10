@@ -48,6 +48,12 @@ extension ToolBox {
                 distance; a negative distance goes the other way, and one longer than the part goes through. headRadius with \
                 a height is a counterbore (a wider hole that deep), with an angle a countersink (a cone of that included \
                 angle, 90 for a metric screw, narrowing from that radius to the hole).
+                - loft {sections: [outline, outline, …], ruled?}: one solid through two or more closed outlines in order, each \
+                written like a sketch with its own plane and offset: {circle: 20} then {rect: [40, 40], at: [-20, -20], offset: \
+                50}. Stack the outlines on one plane at growing offsets and the body grows along that plane's normal from one \
+                outline to the next: a funnel, a fuselage, a duct from round to square. The surface runs smoothly through the \
+                outlines; ruled: true joins them with straight lines. An outline is one closed shape: a ring or an open line is \
+                an error.
                 sketch: {plane?: xy|xz|yz, offset?, and one of rect: [w, h] with at: [x, y] for its corner, circle: radius \
                 or diameter: d with at: [x, y] for its centre, polygon: [[x, y], …] a closed outline}; points are mm in \
                 the plane of the sketch. A sketch can also be written out as {plane, elements, constraints}.

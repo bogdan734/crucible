@@ -2806,6 +2806,132 @@
      }
     }
    ]
+  },
+  {
+   "id": "duct",
+   "lang": "en",
+   "split": "tune",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Make a transition duct as one CAD part, solid: a round end 40 mm across at z = 0 and a square end 40 mm on a side at z = 50, both centred on the z axis, with the body running smoothly from the circle to the square."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "duct",
+         "features": [
+          {
+           "kind": "loft",
+           "id": "run",
+           "sections": [
+            {
+             "circle": 20
+            },
+            {
+             "rect": [
+              40,
+              40
+             ],
+             "at": [
+              -20,
+              -20
+             ],
+             "offset": 50
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       7.161905278421113e-05,
+       0.01
+      ],
+      "size": [
+       0.04,
+       0.04,
+       0.05
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "spindle",
+   "lang": "en",
+   "split": "hidden",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Make a spindle as one CAD part, solid, along the x axis from x = 0 to x = 80: 20 mm across at x = 0, 50 mm across at x = 40 and 20 mm across at x = 80, round all the way, one smooth body through the three sections."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "spindle",
+         "features": [
+          {
+           "kind": "loft",
+           "id": "body",
+           "sections": [
+            {
+             "diameter": 20,
+             "plane": "yz"
+            },
+            {
+             "diameter": 50,
+             "plane": "yz",
+             "offset": 40
+            },
+            {
+             "diameter": 20,
+             "plane": "yz",
+             "offset": 80
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       0.00010555751351567808,
+       0.01
+      ],
+      "size": [
+       0.08,
+       0.05,
+       0.05
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    }
+   ]
   }
  ]
 }

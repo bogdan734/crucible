@@ -81,6 +81,29 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(plate.numbers.map(\.label) == ["высота", "сдвиг плоскости", "длина 1", "длина 2"])
     }
 
+    @Test func aLoftShowsItsSectionsAndTheNumbersOfEach() throws {
+        let sections: [CADSketch] = [.circle(radius: 10), .rectangle(width: 20, height: 10, at: [-10, -5], plane: .xy, offset: 30)]
+        let bench = try Bench(features: [.loft("smooth", sections: sections), .loft("straight", sections: sections, ruled: true)])
+        let rows = bench.tree.rows(of: "block")
+        #expect(rows.map(\.title) == ["По сечениям", "По сечениям"])
+        #expect(rows.map(\.summary) == ["сечений: 2, плавно", "сечений: 2, прямыми линиями"])
+        #expect(rows.map(\.hasSketch) == [false, false], "the sketch editor opens one sketch, and a loft has several")
+        // The circle's constraints are its radius and the two distances of its centre; the rectangle's are eight of shape, the two
+        // distances of its corner and its two sizes. Only those with a number are numbers.
+        let numbers = try #require(rows.first).numbers
+        #expect(
+            numbers.map(\.field) == [
+                .sectionOffset(0), .sectionDimension(0, 0), .sectionDimension(0, 1), .sectionDimension(0, 2),
+                .sectionOffset(1), .sectionDimension(1, 8), .sectionDimension(1, 9), .sectionDimension(1, 10), .sectionDimension(1, 11),
+            ], "\(numbers.map(\.field))")
+        #expect(
+            numbers.map(\.label) == [
+                "сечение 1 · сдвиг плоскости", "сечение 1 · радиус", "сечение 1 · расстояние по x", "сечение 1 · расстояние по y",
+                "сечение 2 · сдвиг плоскости", "сечение 2 · расстояние по x", "сечение 2 · расстояние по y", "сечение 2 · длина 1", "сечение 2 · длина 2",
+            ], "\(numbers.map(\.label))")
+        #expect(numbers.map(\.text) == ["0", "10", "0", "0", "30", "-10", "-5", "20", "10"])
+    }
+
     @Test func onlyAStepWithASketchCanBeDrawnAndOnlyWhereFreeCADIs() throws {
         let features = Bench.block + [.pad("plate", sketch: .rectangle(width: 20, height: 10), distance: 5)]
         let bench = try Bench(features: features)
@@ -243,6 +266,20 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(abs(volume(await bench.tree.edit(.distance, of: "plate", to: "2", in: "block")) - 30 * 10 * 2 / 1e9) < 1e-12)
         // A constraint with no number to edit is not a dimension.
         #expect(await bench.tree.edit(.dimension(8), of: "plate", to: "1", in: "block") == .rejected("У шага «plate» нет такого числа"))
+        await bench.builder.stop()
+    }
+
+    @Test func aNumberOfALoftSectionChangesTheSolid() async throws {
+        let square: (Double) -> CADSketch = { .rectangle(width: 20, height: 20, at: [-10, -10], plane: .xy, offset: .number($0)) }
+        let bench = try Bench(features: [.loft("body", sections: [square(0), square(30)])])
+        #expect(abs(volume(await bench.tree.edit(.sectionOffset(1), of: "body", to: "40", in: "block")) - 20 * 20 * 40 / 1e9) < 1e-12)
+        // The second section's width, 20 to 10 along x, 20 deep all through: the area falls from 400 to 200 in a straight line.
+        #expect(abs(volume(await bench.tree.edit(.sectionDimension(1, 10), of: "body", to: "10", in: "block")) - 300 * 40 / 1e9) < 1e-12)
+        #expect(try bench.step("body").sections?[1].offset == 40)
+        // A section that is not there, a constraint that carries no number, and a step that has no sections are no numbers.
+        let none = FeatureTreeModel.Outcome.rejected("У шага «body» нет такого числа")
+        #expect(await bench.tree.edit(.sectionOffset(2), of: "body", to: "1", in: "block") == none)
+        #expect(await bench.tree.edit(.sectionDimension(1, 0), of: "body", to: "1", in: "block") == none)
         await bench.builder.stop()
     }
 

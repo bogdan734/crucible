@@ -36,6 +36,10 @@ public struct CADFeature: Codable, Equatable, Sendable {
         /// With `headRadius` the mouth is widened: to a counterbore of `height` mm, or to a countersink, a cone of the included
         /// `angle` degrees that narrows to the hole.
         case hole
+        /// The solid that runs through the outlines of `sections`, two or more, in the order given: each a closed outline on its own
+        /// plane, so that stacking them along a plane's normal grows a body from its cross-sections. The surface between them is
+        /// smooth, or made of straight lines when `ruled`.
+        case loft
     }
 
     public var kind: Kind
@@ -62,13 +66,17 @@ public struct CADFeature: Codable, Equatable, Sendable {
     public var faces: [String]?
     /// The radius of the counterbore or the countersink at the mouth of a hole.
     public var headRadius: CADValue?
+    /// The outlines a loft runs through, in order.
+    public var sections: [CADSketch]?
+    /// A loft with straight lines between its sections instead of a smooth surface.
+    public var ruled: Bool?
 
     public init(
         kind: Kind, id: String, size: [CADValue]? = nil, radius: CADValue? = nil, height: CADValue? = nil,
         at: [CADValue]? = nil, base: String? = nil, tool: String? = nil, sketch: CADSketch? = nil,
         distance: CADValue? = nil, angle: CADValue? = nil, axis: String? = nil, edges: String? = nil, file: String? = nil,
         count: CADValue? = nil, step: [CADValue]? = nil, faces: [String]? = nil,
-        headRadius: CADValue? = nil
+        headRadius: CADValue? = nil, sections: [CADSketch]? = nil, ruled: Bool? = nil
     ) {
         self.kind = kind
         self.id = id
@@ -88,6 +96,8 @@ public struct CADFeature: Codable, Equatable, Sendable {
         self.step = step
         self.faces = faces
         self.headRadius = headRadius
+        self.sections = sections
+        self.ruled = ruled
     }
 
     public static func box(_ id: String, size: [CADValue], at: [CADValue] = [0, 0, 0]) -> CADFeature {
@@ -137,6 +147,10 @@ public struct CADFeature: Codable, Equatable, Sendable {
         CADFeature(
             kind: .hole, id: id, radius: radius, height: height, at: at, base: base, distance: distance, angle: angle, axis: axis,
             headRadius: headRadius)
+    }
+
+    public static func loft(_ id: String, sections: [CADSketch], ruled: Bool = false) -> CADFeature {
+        CADFeature(kind: .loft, id: id, sections: sections, ruled: ruled ? true : nil)
     }
 
     public static func mirror(_ id: String, base: String, axis: String, at: [CADValue]? = nil) -> CADFeature {

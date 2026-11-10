@@ -128,6 +128,30 @@ import Testing
         #expect(try problem(#"{"kind": "box", "id": "b", "size": [1, 2, 3], "headDiameter": 6}"#)?.contains("only a hole takes headDiameter") == true)
     }
 
+    @Test func aLoftIsReadFromItsSectionsShortOrFull() throws {
+        let body = try read(
+            #"{"kind": "loft", "id": "body", "ruled": true, "sections": [{"circle": 10}, {"rect": [20, 10], "at": [-10, -5], "offset": "h"}, {"diameter": 8, "plane": "yz", "offset": 60}]}"#)
+        #expect(
+            body == .loft(
+                "body",
+                sections: [
+                    .circle(radius: 10), .rectangle(width: 20, height: 10, at: [-10, -5], plane: .xy, offset: "h"),
+                    .circle(radius: 4, plane: .yz, offset: 60),
+                ], ruled: true))
+        let full = try read(#"{"kind": "loft", "id": "l", "sections": [{"circle": 3}, {"offset": 5, "elements": [{"kind": "circle", "points": [[0, 0]], "radius": 4}]}]}"#)
+        #expect(full.sections?.last == CADSketch(offset: 5, elements: [.circle(center: [0, 0], radius: 4)]) && full.ruled == nil, "smooth is the default")
+    }
+
+    @Test func aLoftThatCannotBeReadIsToldWhatItNeeds() throws {
+        #expect(try problem(#"{"kind": "loft", "id": "l"}"#) == "f.sections is required for a loft")
+        #expect(try problem(#"{"kind": "loft", "id": "l", "sections": {"circle": 3}}"#)?.hasPrefix("f.sections must be a list of at least two outlines") == true)
+        #expect(try problem(#"{"kind": "loft", "id": "l", "sections": [{"circle": 3}]}"#) == "f.sections must hold at least two outlines, not 1")
+        #expect(try problem(#"{"kind": "loft", "id": "l", "sections": [{"circle": 3}, 7]}"#)?.hasPrefix("f.sections[1] must be an object like") == true)
+        #expect(try problem(#"{"kind": "loft", "id": "l", "sections": [{"circle": 3}, {"circle": 3, "rect": [1, 2]}]}"#)?.hasPrefix("f.sections[1]: draw one of rect, circle, diameter or polygon") == true)
+        #expect(try problem(#"{"kind": "loft", "id": "l", "ruled": "yes", "sections": [{"circle": 3}, {"circle": 2, "offset": 5}]}"#) == "f.ruled must be true or false")
+        #expect(try problem(#"{"kind": "box", "id": "b", "size": [1, 2, 3], "ruled": true}"#) == "f.sections and f.ruled belong to a loft, not a box")
+    }
+
     @Test func anImportIsMadeByTheImportToolAndNeverWrittenByHand() throws {
         // The step holds the hash of a file in the project, which only the import knows; writing one would be inventing it.
         #expect(

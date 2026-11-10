@@ -24,6 +24,12 @@ def vec(point):
     return FreeCAD.Vector(*(point or (0, 0, 0)))
 
 
+def tight_box(shape):
+    """The box round a solid as small as it goes. `BoundBox` reaches out to the control points of a spline surface, so for a
+    lofted or swept body it is wider than the body (20.45 mm for 20, in a probe)."""
+    return shape.optimalBoundingBox(False, False)
+
+
 PLANES = {
     "xy": FreeCAD.Rotation(),
     "xz": FreeCAD.Rotation(FreeCAD.Vector(1, 0, 0), 90),
@@ -106,7 +112,7 @@ def constraint_of(c):
 
 
 def pick_edges(shape, rule):
-    box = shape.BoundBox
+    box = tight_box(shape)
     tol = 1e-6
 
     def axis_parallel(edge, axis):
@@ -180,7 +186,7 @@ def open_faces(shape, names):
 def widest_wall(shape, names):
     """The wall at which no cavity is left: half of each side of the box round the solid, the whole of a side that is open at one
     end, nothing of a side that is open at both. Past it FreeCAD may answer with a solid that is wrong and yet valid."""
-    box = shape.BoundBox
+    box = tight_box(shape)
     ends = {}
     for name in names:
         direction = FACINGS[name]
@@ -251,6 +257,21 @@ def mirror_of(feature, base):
     return base.fuse(image).removeSplitter()
 
 
+def loft_of(feature, sketches):
+    """The solid through the outlines of `sections`, in order: smooth, or ruled with straight lines between them."""
+    sections = feature["sections"]
+    if len(sections) < 2:
+        raise ValueError("a loft needs at least two sections, not %d" % len(sections))
+    outlines = []
+    for number, section in enumerate(sections, 1):
+        sketch, _ = sketches.solve(feature["id"], section)
+        wires = sketch.Shape.Wires
+        if len(wires) != 1 or not wires[0].isClosed():
+            raise ValueError("section %d must be one closed outline, not %d outlines" % (number, len(wires)))
+        outlines.append(wires[0])
+    return Part.makeLoft(outlines, True, bool(feature.get("ruled")))
+
+
 def solid_of(feature, shapes, sketches, imports):
     kind = feature["kind"]
     if kind == "import":
@@ -287,6 +308,8 @@ def solid_of(feature, shapes, sketches, imports):
         return mirror_of(feature, shapes[feature["base"]])
     if kind == "hole":
         return hole_of(feature, shapes[feature["base"]])
+    if kind == "loft":
+        return loft_of(feature, sketches)
     base, tool = shapes[feature["base"]], shapes[feature["tool"]]
     if kind == "cut":
         return base.cut(tool)
@@ -300,7 +323,7 @@ def solid_of(feature, shapes, sketches, imports):
 def step_of(feature, shape, volumes):
     """What a step made, read back from its solid: the volume and the box round it, and the solid it worked on with the volume
     that step reported, so a step that changed nothing shows the very same number."""
-    box = shape.BoundBox
+    box = tight_box(shape)
     step = {
         "id": feature["id"], "kind": feature["kind"], "volume": volumes[feature["id"]],
         "min": [box.XMin, box.YMin, box.ZMin], "max": [box.XMax, box.YMax, box.ZMax],
@@ -367,7 +390,7 @@ def answer(request):
     write_whole(stem + ".step", shape.exportStep)
     mesh = MeshPart.meshFromShape(shape, LinearDeflection=request.get("deflection", 0.05))
     write_whole(stem + ".stl", mesh.write)
-    box = shape.BoundBox
+    box = tight_box(shape)
     return {
         "ok": True,
         "volume": shape.Volume,

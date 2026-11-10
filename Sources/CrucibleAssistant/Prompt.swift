@@ -46,7 +46,8 @@ enum Prompt {
         - A hollow part (a cup, a box with its lid off, a tube) is one solid and a shell step that names the faces left \
         open: not a second, smaller solid cut out of it. A symmetric part is half of it, modelled against the plane of \
         symmetry, and a mirror step. One hole, with its counterbore or countersink if it has one, is a hole step: not a \
-        cylinder and a cut.
+        cylinder and a cut. A body whose cross-section changes along its length (a funnel, a fuselage, a duct from round \
+        to square) is a loft step through its cross-sections: not a stack of pads.
         - Parts that fit together (a pin in a hole, a cover on a body) are made first, then put together by one \
         `cad_assemble` call: name the part that stays (ground) and the mates (faces against each other, a shaft in a \
         hole, a gap, an angle); the answer says where each part ended, what overlaps and what no mate reaches. An \
