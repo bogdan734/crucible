@@ -19,7 +19,7 @@ public enum CADFeatureReader {
         .pad: ["sketch", "distance"], .pocket: ["sketch", "distance", "base"], .revolve: ["sketch", "angle", "axis"],
         .fillet: ["base", "radius"], .chamfer: ["base", "distance"],
         .linearArray: ["base", "count", "step"], .circularArray: ["base", "count", "axis"],
-        .shell: ["base", "distance", "faces"],
+        .shell: ["base", "distance", "faces"], .mirror: ["base", "axis"],
     ]
 
     /// The feature `object` says; `path` names it in a failure.
@@ -53,8 +53,8 @@ public enum CADFeatureReader {
         if kind == .box, (object["size"] as? [Any])?.count != 3 { throw Failure(description: "\(path).size must be three lengths [x, y, z]") }
         if let at = object["at"], (at as? [Any])?.count != 3 { throw Failure(description: "\(path).at must be three lengths [x, y, z]") }
         if let step = object["step"], (step as? [Any])?.count != 3 { throw Failure(description: "\(path).step must be three lengths [dx, dy, dz]") }
-        if kind == .circularArray, let axis = object["axis"] as? String, !["x", "y", "z"].contains(axis) {
-            throw Failure(description: "\(path).axis must be x, y or z for a circular_array")
+        if kind == .circularArray || kind == .mirror, let axis = object["axis"] as? String, !CADMate.axes.contains(axis) {
+            throw Failure(description: "\(path).axis must be x, y or z for a \(kind.rawValue)")
         }
         if let faces = object["faces"] {
             guard let names = faces as? [Any] else { throw Failure(description: "\(path).faces must be a list of the faces to leave open, like [\"top\"]") }

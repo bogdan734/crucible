@@ -213,13 +213,19 @@ public final class FeatureTreeModel {
         return changed
     }
 
-    /// A circular array with what it leaves out written in, so that it can be changed: the axis through the origin, a full
-    /// circle.
+    /// A circular array or a mirror with what it leaves out written in, so that it can be changed: the axis or the plane through
+    /// the origin, and for the array a full circle.
     private static func filled(_ feature: CADFeature) -> CADFeature {
-        guard feature.kind == .circularArray else { return feature }
         var filled = feature
-        filled.at = feature.at ?? [0, 0, 0]
-        filled.angle = feature.angle ?? 360
+        switch feature.kind {
+        case .circularArray:
+            filled.at = feature.at ?? [0, 0, 0]
+            filled.angle = feature.angle ?? 360
+        case .mirror:
+            filled.at = feature.at ?? [0, 0, 0]
+        default:
+            break
+        }
         return filled
     }
 
@@ -250,6 +256,7 @@ public final class FeatureTreeModel {
             add(.angle, "угол", feature.angle)
             addPosition(of: feature, label: "ось через", to: add)
         case .shell: add(.distance, "толщина стенки", feature.distance)
+        case .mirror: addPosition(of: feature, label: "плоскость через", to: add)
         case .cut, .union, .common, .import: break
         }
         if let sketch = feature.sketch {
@@ -298,6 +305,7 @@ public final class FeatureTreeModel {
         case .linearArray: "Линейный массив"
         case .circularArray: "Круговой массив"
         case .shell: "Оболочка"
+        case .mirror: "Зеркало"
         }
     }
 
@@ -324,6 +332,7 @@ public final class FeatureTreeModel {
             let sweep = feature.angle.flatMap { $0 == .number(360) ? nil : ", \(text(of: $0))°" } ?? ""
             return "«\(base)» × \(shown(feature.count)) вокруг \(feature.axis ?? "z")\(sweep)"
         case .shell: return "«\(base)», стенка \(shown(feature.distance)) мм, открыто: \(facings(feature.faces))"
+        case .mirror: return "«\(base)» + отражение, плоскость ⟂ \(feature.axis ?? "x")"
         }
     }
 

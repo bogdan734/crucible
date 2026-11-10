@@ -44,7 +44,8 @@ enum Prompt {
         - Holes or bosses that repeat (a row, a bolt circle) are made once, repeated by a linear_array or circular_array \
         step, and cut from or joined to the part: not a pocket for each.
         - A hollow part (a cup, a box with its lid off, a tube) is one solid and a shell step that names the faces left \
-        open: not a second, smaller solid cut out of it.
+        open: not a second, smaller solid cut out of it. A symmetric part is half of it, modelled against the plane of \
+        symmetry, and a mirror step.
         - Parts that fit together (a pin in a hole, a cover on a body) are made first, then put together by one \
         `cad_assemble` call: name the part that stays (ground) and the mates (faces against each other, a shaft in a \
         hole, a gap, an angle); the answer says where each part ended, what overlaps and what no mate reaches. An \

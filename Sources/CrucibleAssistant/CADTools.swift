@@ -40,6 +40,9 @@ extension ToolBox {
                 outside keeps its size; the faces named (top, bottom, left, right, front, back) are left open, each one every \
                 flat face that looks that way at the outermost level. A cup is a cylinder shelled with the top open; a wall \
                 too thick for the part is an error.
+                - mirror {base, axis: 'x', 'y' or 'z', at?: [x, y, z]}: base joined to its mirror image in the plane through \
+                at (the origin when not given) that stands square to axis. Model half of a symmetric part against the plane \
+                and mirror it; a half that does not touch the plane leaves two solids.
                 sketch: {plane?: xy|xz|yz, offset?, and one of rect: [w, h] with at: [x, y] for its corner, circle: radius \
                 or diameter: d with at: [x, y] for its centre, polygon: [[x, y], …] a closed outline}; points are mm in \
                 the plane of the sketch. A sketch can also be written out as {plane, elements, constraints}.
@@ -202,6 +205,9 @@ extension ToolBox {
                 found.append("noEffect: \(what) added nothing to '\(base)': what it adds lies inside it")
             case "fillet", "chamfer":
                 found.append("noEffect: \(what) changed nothing on '\(base)': check the edges it names")
+            case "mirror":
+                found.append(
+                    "noEffect: \(what) added nothing to '\(base)': it is symmetric about that plane already, or the plane (axis, at) is not where it was meant")
             default:
                 break
             }

@@ -75,6 +75,10 @@ import Testing
         #expect(FeatureAddition.shell.features(for: block, in: thick) == [.shell("shell1", base: "block", distance: 2, faces: ["top"])], "at most 2 mm")
     }
 
+    @Test func aMirrorStandsAtTheRightEndOfThePart() {
+        #expect(features(.mirror) == [.mirror("mirror1", base: "block", axis: "x", at: [40, 0, 0])])
+    }
+
     @Test func smallPartsGetSmallFeaturesAndNamesAreNeverTaken() {
         let small = AABB(min: [0, 0, 0], max: [0.006, 0.004, 0.002])
         #expect(FeatureAddition.box.features(for: block, in: small).first == .box("box1", size: [3, 3, 3], at: [1.5, 0.5, 2]))

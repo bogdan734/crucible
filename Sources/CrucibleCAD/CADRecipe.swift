@@ -28,6 +28,9 @@ public struct CADFeature: Codable, Equatable, Sendable {
         /// Hollows `base` to a wall of `distance` mm that grows inward, so that the outside keeps its size. The `faces` named are
         /// left open: for each, every flat face that looks that way at the outermost level.
         case shell
+        /// `base` joined to its mirror image in the plane through `at` (the origin when not given) that stands square to `axis`
+        /// (x, y or z). A half modelled against the plane becomes the whole; a half that does not touch it leaves two solids.
+        case mirror
     }
 
     public var kind: Kind
@@ -116,6 +119,10 @@ public struct CADFeature: Codable, Equatable, Sendable {
 
     public static func shell(_ id: String, base: String, distance: CADValue, faces: [String]) -> CADFeature {
         CADFeature(kind: .shell, id: id, base: base, distance: distance, faces: faces)
+    }
+
+    public static func mirror(_ id: String, base: String, axis: String, at: [CADValue]? = nil) -> CADFeature {
+        CADFeature(kind: .mirror, id: id, at: at, base: base, axis: axis)
     }
 
     public static func circularArray(

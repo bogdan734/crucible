@@ -94,6 +94,15 @@ import Testing
         #expect(try problem(#"{"kind": "shell", "id": "s", "base": "b", "distance": 2, "faces": "top"}"#)?.hasPrefix("f.faces must be a list") == true)
     }
 
+    @Test func aMirrorIsReadWithItsAxisAndItsPlane() throws {
+        let whole = try read(#"{"kind": "mirror", "id": "whole", "base": "half", "axis": "x", "at": [5, 0, "w"]}"#)
+        #expect(whole == .mirror("whole", base: "half", axis: "x", at: [5, 0, "w"]))
+        #expect(try read(#"{"kind": "mirror", "id": "m", "base": "h", "axis": "z"}"#).at == nil, "the plane through the origin is the default")
+        #expect(try problem(#"{"kind": "mirror", "id": "m", "axis": "x"}"#) == "f.base is required for a mirror")
+        #expect(try problem(#"{"kind": "mirror", "id": "m", "base": "h"}"#) == "f.axis is required for a mirror")
+        #expect(try problem(#"{"kind": "mirror", "id": "m", "base": "h", "axis": "q"}"#) == "f.axis must be x, y or z for a mirror")
+    }
+
     @Test func anImportIsMadeByTheImportToolAndNeverWrittenByHand() throws {
         // The step holds the hash of a file in the project, which only the import knows; writing one would be inventing it.
         #expect(

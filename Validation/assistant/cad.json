@@ -2414,6 +2414,81 @@
      }
     }
    ]
+  },
+  {
+   "id": "mirror",
+   "lang": "en",
+   "split": "tune",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Make a symmetric part as one CAD part. Model only the half on the positive side: a block 30 mm along x, 40 mm along y and 20 mm along z with a corner at the origin, and a 10 mm hole through it along z, centred at x = 15, y = 20. Then complete the part by mirroring that half across the plane x = 0, so that the two halves share the face on that plane."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "mirror",
+         "features": [
+          {
+           "kind": "box",
+           "id": "half",
+           "size": [
+            30,
+            40,
+            20
+           ]
+          },
+          {
+           "kind": "cylinder",
+           "id": "bore",
+           "diameter": 10,
+           "height": 20,
+           "at": [
+            15,
+            20,
+            0
+           ]
+          },
+          {
+           "kind": "cut",
+           "id": "drilled",
+           "base": "half",
+           "tool": "bore"
+          },
+          {
+           "kind": "mirror",
+           "id": "whole",
+           "base": "drilled",
+           "axis": "x"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       4.485840734641021e-05,
+       0.01
+      ],
+      "size": [
+       0.06,
+       0.04,
+       0.02
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    }
+   ]
   }
  ]
 }

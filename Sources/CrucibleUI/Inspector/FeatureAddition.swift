@@ -5,7 +5,7 @@ import Foundation
 /// A step the window adds with one click. The numbers fit the part as it stands, on its top and at its middle, and the person
 /// changes them in the tree afterwards.
 public enum FeatureAddition: Hashable, Sendable {
-    case box, cylinder, extrude, cut, hole, holeRow, holeCircle, fillet, chamfer, shell
+    case box, cylinder, extrude, cut, hole, holeRow, holeCircle, fillet, chamfer, shell, mirror
 
     var title: String {
         switch self {
@@ -19,6 +19,7 @@ public enum FeatureAddition: Hashable, Sendable {
         case .fillet: "Скруглить"
         case .chamfer: "Фаска"
         case .shell: "Оболочка"
+        case .mirror: "Зеркало"
         }
     }
 
@@ -94,6 +95,9 @@ public enum FeatureAddition: Hashable, Sendable {
             // A wall of a tenth of the thinnest side, at most 2 mm, with the top open.
             let wall = Swift.min(2, Swift.min(size.x, size.y, size.z) / 10)
             return [.shell(fresh("shell"), base: result, distance: mm(wall), faces: ["top"])]
+        case .mirror:
+            // The plane is the part's right end, so that the copy stands beside it and shares that face.
+            return [.mirror(fresh("mirror"), base: result, axis: "x", at: [mm(high.x), 0, 0])]
         }
     }
 }

@@ -43,6 +43,12 @@ import Testing
         #expect(found[2].contains("'d' (fillet) changed nothing on 'c'") && found[3].contains("'e' (chamfer) changed nothing on 'd'"), "\(found)")
     }
 
+    @Test func aMirrorThatAddedNothingSaysTheSolidIsSymmetricAlreadyOrThePlaneIsWrong() {
+        let found = ToolBox.stepDiagnoses(result([step("half", "box", 6e-6), step("whole", "mirror", 6e-6, base: "half", from: 6e-6)]))
+        #expect(found.count == 1 && found[0].contains("'whole' (mirror) added nothing to 'half'"), "\(found)")
+        #expect(found[0].contains("symmetric about that plane already") && found[0].contains("axis, at"), "\(found)")
+    }
+
     @Test func stepsThatChangedTheVolumeAndKindsWithNoBaseToJudgeAreLeftAlone() {
         let found = ToolBox.stepDiagnoses(
             result([

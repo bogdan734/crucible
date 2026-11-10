@@ -213,6 +213,14 @@ def shell_of(feature, base):
     return shell
 
 
+def mirror_of(feature, base):
+    """`base` joined to its mirror image in the plane through `at` that stands square to `axis`."""
+    if feature["axis"] not in AXES:
+        raise ValueError("axis must be x, y or z, not %r" % feature["axis"])
+    image = base.mirror(vec(feature.get("at")), FreeCAD.Vector(*AXES[feature["axis"]]))
+    return base.fuse(image).removeSplitter()
+
+
 def solid_of(feature, shapes, sketches, imports):
     kind = feature["kind"]
     if kind == "import":
@@ -245,6 +253,8 @@ def solid_of(feature, shapes, sketches, imports):
         return array_of(feature, shapes[feature["base"]])
     if kind == "shell":
         return shell_of(feature, shapes[feature["base"]])
+    if kind == "mirror":
+        return mirror_of(feature, shapes[feature["base"]])
     base, tool = shapes[feature["base"]], shapes[feature["tool"]]
     if kind == "cut":
         return base.cut(tool)

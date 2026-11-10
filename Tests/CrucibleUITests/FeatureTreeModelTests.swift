@@ -121,6 +121,16 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(cup.numbers.map(\.field) == [.distance] && cup.numbers.map(\.label) == ["толщина стенки"] && cup.numbers.map(\.text) == ["wall"])
     }
 
+    @Test func aMirrorShowsItsAxisAndTheDefaultsOfItsPlane() throws {
+        let bench = try Bench(features: Bench.block + [.mirror("both", base: "block", axis: "y"), .mirror("far", base: "both", axis: "x", at: [4, "wall", 0])])
+        let rows = bench.tree.rows(of: "block")
+        let both = try #require(rows.first { $0.id == "both" }), far = try #require(rows.first { $0.id == "far" })
+        #expect(both.title == "Зеркало" && both.summary == "«block» + отражение, плоскость ⟂ y" && both.uses == ["block"])
+        #expect(both.numbers.map(\.field) == [.at(0), .at(1), .at(2)] && both.numbers.map(\.text) == ["0", "0", "0"], "the origin is the default, and is shown")
+        #expect(both.numbers.map(\.label) == ["плоскость через x", "плоскость через y", "плоскость через z"])
+        #expect(far.numbers.map(\.text) == ["4", "wall", "0"])
+    }
+
     @Test func aPartThatIsNotOneHasNoRows() throws {
         #expect(try Bench().tree.rows(of: "tunnel").isEmpty && Bench().tree.rows(of: "nowhere").isEmpty)
     }
@@ -390,6 +400,13 @@ private let engineIsThere = CADEngine.isAvailable()
     @Test func shellingHollowsTheBlockFromTheTop() async throws {
         let bench = try Bench(features: Self.plain)
         #expect(abs(volume(await bench.tree.add(.shell, to: "block")) - (8000 - 38 * 18 * 9) / 1e9) < 1e-12)
+        await bench.builder.stop()
+    }
+
+    /// The block of 40 × 20 × 10 mm and its image across its right end: twice the volume.
+    @Test func mirroringStandsACopyBesideTheBlockAtItsRightEnd() async throws {
+        let bench = try Bench(features: Self.plain)
+        #expect(abs(volume(await bench.tree.add(.mirror, to: "block")) - 16000 / 1e9) < 1e-12)
         await bench.builder.stop()
     }
 

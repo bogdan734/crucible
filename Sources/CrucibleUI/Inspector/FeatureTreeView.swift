@@ -81,6 +81,7 @@ struct FeatureTreeView: View {
                 item(.fillet)
                 item(.chamfer)
                 item(.shell)
+                item(.mirror)
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
@@ -176,6 +177,7 @@ extension FeatureAddition {
         case .fillet: "rectangle.roundedtop"
         case .chamfer: "square.split.diagonal"
         case .shell: "cube.transparent"
+        case .mirror: "flip.horizontal"
         }
     }
 }
@@ -197,6 +199,7 @@ extension CADFeature.Kind {
         case .linearArray: "rectangle.split.3x1"
         case .circularArray: "circle.dotted"
         case .shell: "cube.transparent"
+        case .mirror: "flip.horizontal"
         }
     }
 }
