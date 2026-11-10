@@ -87,7 +87,7 @@ public actor CADEngine {
     }
 
     /// Puts the STEP files the recipe's `import` steps read where the bridge looks for them, one file for each hash.
-    private func stageImports(of recipe: CADRecipe) throws -> URL {
+    func stageImports(of recipe: CADRecipe) throws -> URL {
         let folder = work.appendingPathComponent("imports")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         for (index, feature) in recipe.features.enumerated() where feature.kind == .import {

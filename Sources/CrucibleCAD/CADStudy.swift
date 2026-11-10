@@ -1,0 +1,118 @@
+import Foundation
+import simd
+
+/// A place on a part, named as an end of a mate is: a flat face by the way it looks in the part's own frame (`top`, `bottom`,
+/// `left`, `right`, `front`, `back`, or `+x` to `-z`), or a hole or shaft by its axis (`x`, `y`, `z`; every face of it).
+/// Where a part has several, `near` (a point in the part's frame, millimetres) or `radius` picks one.
+public struct CADRegion: Codable, Equatable, Sendable {
+    public var face: String?
+    public var axis: String?
+    public var near: [Double]?
+    public var radius: Double?
+
+    public init(face: String? = nil, axis: String? = nil, near: [Double]? = nil, radius: Double? = nil) {
+        self.face = face
+        self.axis = axis
+        self.near = near
+        self.radius = radius
+    }
+
+    /// What is wrong with the region before the engine looks for it; nil when it can be tried.
+    public func problem() -> String? {
+        if face != nil && axis != nil { return "name a face or an axis, not both" }
+        if let near, near.count != 3 || near.contains(where: { !$0.isFinite }) { return "near must be a point [x, y, z] in mm" }
+        if let radius, !(radius > 0 && radius.isFinite) { return "radius must be a positive length in mm" }
+        if let face {
+            if radius != nil { return "radius picks a hole or shaft; a face is picked with near" }
+            return CADMate.facings.contains(face) ? nil : "face must be one of \(CADMate.facings.joined(separator: ", "))"
+        }
+        if let axis { return CADMate.axes.contains(axis) ? nil : "axis must be one of \(CADMate.axes.joined(separator: ", "))" }
+        return "name a face or an axis, like {\"face\": \"top\"}"
+    }
+}
+
+/// What pushes on a region: a force spread over it, or a pressure.
+public struct CADLoad: Codable, Equatable, Sendable {
+    public var region: CADRegion
+    /// [fx, fy, fz] in newtons, in the part's frame.
+    public var force: [Double]?
+    /// Megapascals, positive pressing into the face.
+    public var pressure: Double?
+
+    public init(region: CADRegion, force: [Double]? = nil, pressure: Double? = nil) {
+        self.region = region
+        self.force = force
+        self.pressure = pressure
+    }
+
+    public func problem() -> String? {
+        if let problem = region.problem() { return problem }
+        switch (force, pressure) {
+        case (nil, nil): return "a load needs a force or a pressure"
+        case (.some, .some): return "a load is a force or a pressure, not both"
+        case (let force?, nil):
+            guard force.count == 3, force.allSatisfy(\.isFinite) else { return "force must be [fx, fy, fz] in N" }
+            return force.allSatisfy({ $0 == 0 }) ? "the force has no size" : nil
+        case (nil, let pressure?):
+            guard pressure.isFinite else { return "pressure must be a finite number of MPa" }
+            return pressure == 0 ? "the pressure has no size" : nil
+        }
+    }
+}
+
+/// One part held somewhere and pushed somewhere else.
+public struct CADStudy: Equatable, Sendable {
+    public var material: CADMaterial
+    /// Regions that hold the part still.
+    public var supports: [CADRegion]
+    public var loads: [CADLoad]
+    /// The longest edge of a mesh element, millimetres; nil lets the engine choose from the size of the part.
+    public var meshSize: Double?
+
+    public init(material: CADMaterial, supports: [CADRegion], loads: [CADLoad], meshSize: Double? = nil) {
+        self.material = material
+        self.supports = supports
+        self.loads = loads
+        self.meshSize = meshSize
+    }
+
+    /// What is wrong with the study before any solver sees it; nil when it can be tried.
+    public func problem() -> String? {
+        if let problem = material.problem() { return problem }
+        if supports.isEmpty { return "a study needs at least one support: a face that holds the part still" }
+        if loads.isEmpty { return "a study needs at least one load: a force or a pressure on a face" }
+        for (index, support) in supports.enumerated() {
+            if let problem = support.problem() { return "support \(index + 1): \(problem)" }
+        }
+        for (index, load) in loads.enumerated() {
+            if let problem = load.problem() { return "load \(index + 1): \(problem)" }
+        }
+        if let meshSize, !(meshSize > 0 && meshSize.isFinite) { return "mesh size must be a positive length in mm" }
+        return nil
+    }
+}
+
+/// What a study found, in the part's own frame.
+public struct CADStress: Equatable, Sendable {
+    /// The largest von Mises stress at any node of the mesh, Pa, and where it is, metres. At a support or a sharp inner corner
+    /// it is a number of the mesh as much as of the part: it grows as the mesh is made finer.
+    public var maxVonMises: Double
+    public var vonMisesAt: SIMD3<Double>
+    /// How far that node is from the nearest support, metres. A support holds the edges of its face stiffly, so a peak that sits
+    /// within an element or two of one is a stress of the support more than of the part: read it as a floor, not a figure.
+    public var vonMisesFromSupport: Double
+    /// How far the most moved node goes, metres; where it stood (metres) and which way it went.
+    public var maxDisplacement: Double
+    public var displacementAt: SIMD3<Double>
+    public var displacement: SIMD3<Double>
+    /// Yield strength over `maxVonMises`; below 1 the material yields somewhere.
+    public var safetyFactor: Double
+    /// Cubic metres and kilograms of the whole part.
+    public var volume: Double
+    public var mass: Double
+    public var nodes: Int
+    public var elements: Int
+    /// The element size the mesh was made with, millimetres.
+    public var meshSize: Double
+    public var seconds: Double
+}

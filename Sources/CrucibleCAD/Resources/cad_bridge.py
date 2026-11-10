@@ -1,12 +1,15 @@
 """Crucible's CAD bridge: runs inside FreeCAD's `freecadcmd`, one JSON request per line on stdin.
 
-FreeCAD prints its own progress to stdout, so every reply is one line that starts with MARK.
+FreeCAD prints its own progress to stdout, so every reply is one line of its own that starts with MARK.
 The bridge keeps no state between requests: a recipe in, a solid (STEP, STL, numbers) out.
 """
 import json
 import math
 import os
+import shutil
 import sys
+import tempfile
+import time
 import traceback
 
 import FreeCAD
@@ -233,13 +236,19 @@ def write_whole(path, write):
     os.replace(part, path)
 
 
-def answer(request):
+def built(request):
+    """The solid the recipe of a request makes, and the sketches that still have freedom."""
     sketches = Sketches()
     try:
         shape = build(request["recipe"], sketches, request.get("imports"))
     finally:
         loose = sketches.loose
         sketches.close()
+    return shape, loose
+
+
+def answer(request):
+    shape, loose = built(request)
     stem = request["out"]
     write_whole(stem + ".step", shape.exportStep)
     mesh = MeshPart.meshFromShape(shape, LinearDeflection=request.get("deflection", 0.05))
@@ -631,7 +640,162 @@ def inspect_step(request):
         FreeCAD.closeDocument(doc.Name)
 
 
-OPS = {"build": answer, "assemble": assemble, "inspect_step": inspect_step, "sketch": solve_sketch}
+def faces_of(shape, region, label):
+    """The faces a region names, as FreeCAD calls them: one flat face, or every face of one hole or shaft."""
+    if region.get("face"):
+        return ["Face%d" % pick_face(shape, region, label)[0]]
+    _, _, surface = pick_axis(shape, region, label)
+    return [
+        "Face%d" % index
+        for index, face in enumerate(shape.Faces, 1)
+        if face.Surface.TypeId == "Part::GeomCylinder"
+        and abs(face.Surface.Axis.dot(surface.Axis)) > PARALLEL
+        and abs(face.Surface.Radius - surface.Radius) < 1e-6
+        and (face.Surface.Center - surface.Center).cross(surface.Axis).Length < 1e-6
+    ]
+
+
+TETRAHEDRON = 1 / (6 * math.sqrt(2))  # the volume of a regular tetrahedron of edge 1
+DEFAULT_ELEMENTS = 40000  # about 15 s to solve, on a 36 GB Mac
+LARGEST_ELEMENTS = 300000  # the solver's matrix grows faster than the mesh: 114 000 elements took 80 s
+
+
+def mesh_size_for(shape, asked):
+    """The element size to mesh with: what the person asked for, if the mesh stays within reason, or a quarter of the thinnest
+    side or a twentieth of the longest, whichever is less, and never so fine that the mesh passes DEFAULT_ELEMENTS."""
+    if asked:
+        guess = shape.Volume / (TETRAHEDRON * asked ** 3)
+        if guess > LARGEST_ELEMENTS:
+            raise Refused("elements of %.4g mm would make about %d tetrahedra and take minutes; use a size of at least %.2g mm" % (
+                asked, guess, (shape.Volume / (TETRAHEDRON * LARGEST_ELEMENTS)) ** (1 / 3)))
+        return asked
+    box = shape.BoundBox
+    thin, _, long = sorted([box.XLength, box.YLength, box.ZLength])
+    return max(min(thin / 4, long / 20), (shape.Volume / (TETRAHEDRON * DEFAULT_ELEMENTS)) ** (1 / 3))
+
+
+def stress(request):
+    """One part held and pushed, solved by CalculiX on a mesh of second-order tetrahedra that gmsh makes; both are run by
+    FreeCAD's FEM module. Millimetres, newtons and megapascals throughout. The direction of a force is the line from the
+    origin to the force: FreeCAD would take it from an edge, and an edge points as its curve does, not as its vertices run."""
+    import ObjectsFem
+    from femmesh.gmshtools import GmshTools
+    from femtools import ccxtools
+
+    started = time.time()
+    shape, _ = built(request)
+    # FreeCAD looks for ccx and gmsh on the PATH; its own bin folder holds both.
+    binaries = os.path.join(FreeCAD.getHomePath(), "bin")
+    os.environ["PATH"] = binaries + os.pathsep + os.environ.get("PATH", "")
+    work = tempfile.mkdtemp(prefix="crucible-fem-")
+    doc = FreeCAD.newDocument("crucible_stress")
+    try:
+        part = doc.addObject("Part::Feature", "Part")
+        part.Shape = shape
+        analysis = ObjectsFem.makeAnalysis(doc, "Analysis")
+
+        material = ObjectsFem.makeMaterialSolid(doc, "Material")
+        given = request["material"]
+        values = material.Material
+        values["Name"] = "Material"
+        values["YoungsModulus"] = "%.12g MPa" % given["youngs"]
+        values["PoissonRatio"] = "%.12g" % given["poisson"]
+        values["Density"] = "%.12g kg/m^3" % given["density"]
+        material.Material = values
+        analysis.addObject(material)
+
+        solver = ObjectsFem.makeSolverCalculiXCcxTools(doc, "Solver")
+        solver.WorkingDir = work
+        solver.SplitInputWriter = False
+        solver.AnalysisType = "static"
+        solver.GeometricalNonlinearity = "linear"
+        solver.ThermoMechSteadyState = False
+        solver.MatrixSolverType = "default"
+        solver.IterationsControlParameterTimeUse = False
+        analysis.addObject(solver)
+
+        held = []
+        for number, region in enumerate(request["supports"], 1):
+            names = faces_of(shape, region, "support %d" % number)
+            held += [shape.Faces[int(name[4:]) - 1] for name in names]
+            fixed = ObjectsFem.makeConstraintFixed(doc, "Support%d" % number)
+            fixed.References = [(part, name) for name in names]
+            analysis.addObject(fixed)
+        for number, load in enumerate(request["loads"], 1):
+            names = faces_of(shape, load["region"], "load %d" % number)
+            if load.get("force"):
+                newtons = math.sqrt(sum(item * item for item in load["force"]))
+                push = ObjectsFem.makeConstraintForce(doc, "Load%d" % number)
+                push.References = [(part, name) for name in names]
+                push.Force = "%.12g N" % newtons
+                way = doc.addObject("Part::Feature", "Way%d" % number)
+                way.Shape = Part.makeLine(FreeCAD.Vector(0, 0, 0), vec([item / newtons for item in load["force"]]))
+                push.Direction = (way, ["Edge1"])
+                push.Reversed = False
+                analysis.addObject(push)
+            else:
+                press = ObjectsFem.makeConstraintPressure(doc, "Load%d" % number)
+                press.References = [(part, name) for name in names]
+                press.Pressure = "%.12g MPa" % load["pressure"]
+                press.Reversed = False
+                analysis.addObject(press)
+
+        size = mesh_size_for(shape, request.get("mesh_size"))
+        mesh = analysis.addObject(ObjectsFem.makeMeshGmsh(doc, "Mesh"))[0]
+        mesh.Shape = part
+        mesh.ElementOrder = "2nd"
+        mesh.SecondOrderLinear = False
+        mesh.CharacteristicLengthMax = "%.12g mm" % size
+        mesh.CharacteristicLengthMin = "%.12g mm" % (size / 4)
+        if not GmshTools(mesh).run(blocking=True):
+            raise Refused("the mesher could not mesh this part with elements of %.4g mm; try a larger or a smaller mesh size" % size)
+        doc.recompute()
+
+        fea = ccxtools.FemToolsCcx(analysis, solver)
+        fea.update_objects()
+        fea.setup_working_dir()
+        fea.setup_ccx()
+        problem = fea.check_prerequisites()
+        if problem:
+            raise Refused("the solver cannot start: %s" % problem.strip())
+        fea.purge_results()
+        fea.write_inp_file()
+        code = fea.ccx_run()
+        if code != 0:
+            tail = " ".join((fea.ccx_stderr or fea.ccx_stdout or "").split()[-40:])
+            raise Refused("CalculiX stopped with code %s: %s" % (code, tail))
+        fea.load_results()
+        found = [item for item in analysis.Group if item.isDerivedFrom("Fem::FemResultObject")]
+        if not found:
+            raise Refused("CalculiX gave no result")
+        result = found[0]
+        mises, lengths, numbers = list(result.vonMises), list(result.DisplacementLengths), list(result.NodeNumbers)
+        nodes = mesh.FemMesh.Nodes
+        worst = max(range(len(mises)), key=mises.__getitem__)
+        moved = max(range(len(lengths)), key=lengths.__getitem__)
+        shift = result.DisplacementVectors[moved]
+        # A support holds its edges stiffly, so the largest stress is often at one: how far from a support it is says how much to trust it.
+        peak = Part.Vertex(nodes[numbers[worst]])
+        return {
+            "ok": True,
+            "max_von_mises": mises[worst],
+            "von_mises_at": list(nodes[numbers[worst]]),
+            "von_mises_from_support": min(peak.distToShape(face)[0] for face in held),
+            "max_displacement": lengths[moved],
+            "displacement_at": list(nodes[numbers[moved]]),
+            "displacement": [shift.x, shift.y, shift.z],
+            "volume": shape.Volume,
+            "nodes": mesh.FemMesh.NodeCount,
+            "elements": mesh.FemMesh.VolumeCount,
+            "mesh_size": size,
+            "seconds": time.time() - started,
+        }
+    finally:
+        FreeCAD.closeDocument(doc.Name)
+        shutil.rmtree(work, ignore_errors=True)
+
+
+OPS = {"build": answer, "assemble": assemble, "inspect_step": inspect_step, "sketch": solve_sketch, "stress": stress}
 
 
 def main():
@@ -650,7 +814,8 @@ def main():
         except Exception as error:
             reply = {"ok": False, "error": "%s: %s" % (type(error).__name__, error), "trace": traceback.format_exc()}
         reply["id"] = request["id"]
-        print(MARK + json.dumps(reply), flush=True)
+        # FreeCAD's progress text has no newline of its own and would glue onto the start of the reply.
+        print("\n" + MARK + json.dumps(reply), flush=True)
 
 
 main()
