@@ -1,0 +1,127 @@
+import Foundation
+import simd
+
+extension CADSheet {
+    static let textHeight = 3.5
+    private static let arrowLength = 2.5
+    /// How far a dimension line stands from the view it measures.
+    private static let offset = 9.0
+
+    private enum Axis { case width, height, depth }
+
+    /// What a view shows along the sheet's horizontal and vertical.
+    private static func axes(of side: CADDrawing.Side) -> (horizontal: Axis?, vertical: Axis?) {
+        switch side {
+        case .front, .back: (.width, .height)
+        case .top, .bottom: (.width, .depth)
+        case .left, .right: (.depth, .height)
+        case .iso: (nil, nil)
+        }
+    }
+
+    /// The sizes of the part and of its round holes, as lines and texts beside the views. Each size is written once: the width,
+    /// the height and the depth on the first view in the order front, top, left, right, back, bottom that shows it, then each
+    /// diameter on the view where the hole is a circle, the largest first, with the count when there are several of one size.
+    /// A round hole also gets centre lines. `placed` are the views of the grid, not the isometric one.
+    static func dimensions(of placed: [Placed]) -> (items: [Item], written: [String]) {
+        let order: [CADDrawing.Side] = [.front, .top, .left, .right, .back, .bottom]
+        let views = order.compactMap { side in placed.first { $0.view.side == side } }
+        var items: [Item] = []
+        var texts: [String] = []
+
+        for axis in [Axis.width, .height, .depth] {
+            for view in views {
+                let shown = axes(of: view.view.side)
+                if shown.horizontal == axis {
+                    let text = written(view.bounds.size.x)
+                    items += horizontal(view.low, view.high, text: text)
+                    texts.append(text)
+                } else if shown.vertical == axis {
+                    let text = written(view.bounds.size.y)
+                    items += vertical(view.low, view.high, text: text)
+                    texts.append(text)
+                } else {
+                    continue
+                }
+                break
+            }
+        }
+
+        for view in views {
+            let circles = view.view.visible.compactMap { stroke -> (centre: SIMD2<Double>, radius: Double)? in
+                if case .circle(let centre, let radius) = stroke { (centre, radius) } else { nil }
+            }
+            for circle in circles { items += centreLines(at: view.point(circle.centre), radius: circle.radius * view.scale.factor) }
+            // Circles of one size, found by their radius to a thousandth of a millimetre, largest first.
+            let sizes = Set(circles.map { ($0.radius * 1000).rounded() }).sorted(by: >)
+            var annotated: [SIMD2<Double>] = []
+            for size in sizes {
+                let same = circles.filter { ($0.radius * 1000).rounded() == size }
+                // The one farthest up and to the right: its leader runs out clear of the others.
+                guard let chosen = same.max(by: { $0.centre.x + $0.centre.y < $1.centre.x + $1.centre.y }) else { continue }
+                let text = (same.count > 1 ? "\(same.count)× " : "") + "Ø" + written(2 * chosen.radius)
+                // Rings round one centre, as a counterbore round its hole, leave at different angles.
+                let ring = annotated.filter { simd_distance($0, chosen.centre) < 0.5 }.count
+                annotated.append(chosen.centre)
+                items += leader(
+                    from: view.point(chosen.centre), radius: chosen.radius * view.scale.factor, angle: [45.0, -45, 135, -135][ring % 4], text: text)
+                texts.append(text)
+            }
+        }
+        return (items, texts)
+    }
+
+    /// A size across, under the box `low`…`high`: extension lines, the dimension line with an arrow at each end, the number above.
+    private static func horizontal(_ low: SIMD2<Double>, _ high: SIMD2<Double>, text: String) -> [Item] {
+        let y = low.y - offset
+        return [
+            .polyline([[low.x, low.y - 1], [low.x, y - 2]], .dimension), .polyline([[high.x, low.y - 1], [high.x, y - 2]], .dimension),
+            .polyline([[low.x, y], [high.x, y]], .dimension),
+            arrow(at: [low.x, y], toward: [1, 0]), arrow(at: [high.x, y], toward: [-1, 0]),
+            .text(text, at: [(low.x + high.x) / 2, y + 1.2], height: textHeight, anchor: .centre),
+        ]
+    }
+
+    /// A size up and down, left of the box: the number stands left of the line, upright.
+    private static func vertical(_ low: SIMD2<Double>, _ high: SIMD2<Double>, text: String) -> [Item] {
+        let x = low.x - offset
+        return [
+            .polyline([[low.x - 1, low.y], [x - 2, low.y]], .dimension), .polyline([[low.x - 1, high.y], [x - 2, high.y]], .dimension),
+            .polyline([[x, low.y], [x, high.y]], .dimension),
+            arrow(at: [x, low.y], toward: [0, 1]), arrow(at: [x, high.y], toward: [0, -1]),
+            .text(text, at: [x - 1.5, (low.y + high.y) / 2 - textHeight / 2], height: textHeight, anchor: .right),
+        ]
+    }
+
+    /// The leader of a diameter: from the circle at `angle` degrees out to an elbow and along a shoulder that carries the text.
+    private static func leader(from centre: SIMD2<Double>, radius: Double, angle: Double, text: String) -> [Item] {
+        let direction = SIMD2(cos(angle * .pi / 180), sin(angle * .pi / 180))
+        let start = centre + direction * radius
+        let elbow = start + direction * 7
+        let side = direction.x >= 0 ? 1.0 : -1.0
+        // A capital is about 0.8 of its height wide; the shoulder runs under the whole text.
+        let shoulder = elbow + SIMD2(side * (2 + Double(text.count) * 0.8 * textHeight), 0)
+        return [
+            .polyline([start, elbow, shoulder], .dimension), arrow(at: start, toward: direction),
+            .text(text, at: [elbow.x + side, elbow.y + 0.8], height: textHeight, anchor: side > 0 ? .left : .right),
+        ]
+    }
+
+    private static func centreLines(at centre: SIMD2<Double>, radius: Double) -> [Item] {
+        let reach = radius + 2
+        return [
+            .polyline([[centre.x - reach, centre.y], [centre.x + reach, centre.y]], .centre),
+            .polyline([[centre.x, centre.y - reach], [centre.x, centre.y + reach]], .centre),
+        ]
+    }
+
+    /// An open arrowhead, two strokes 30 degrees apart, its tip at `tip` and its tail the way of `direction`.
+    private static func arrow(at tip: SIMD2<Double>, toward direction: SIMD2<Double>) -> Item {
+        func tail(_ turn: Double) -> SIMD2<Double> {
+            let c = cos(turn), s = sin(turn)
+            return tip + SIMD2(direction.x * c - direction.y * s, direction.x * s + direction.y * c) * arrowLength
+        }
+        let spread = 15.0 * .pi / 180
+        return .polyline([tail(spread), tip, tail(-spread)], .dimension)
+    }
+}

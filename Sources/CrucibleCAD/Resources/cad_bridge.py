@@ -1020,6 +1020,9 @@ def lines_of(shape, side):
 def drawing(request):
     """The lines of a part seen from each side asked for: millimetres, x to the right and y up, as on paper."""
     shape, _, _ = built(request)
+    # Faces that lie in one plane, such as the front of a wall and the front of the base it stands on, are one face on paper:
+    # without this the edge between them is drawn as a line across the part.
+    shape = shape.removeSplitter()
     return {"ok": True, "views": [lines_of(shape, side) for side in request["views"]]}
 
 

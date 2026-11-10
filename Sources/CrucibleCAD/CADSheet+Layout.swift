@@ -1,0 +1,142 @@
+import Foundation
+import simd
+
+extension CADSheet {
+    /// The frame, 10 mm from the edge of the paper, and the title block in its lower right corner.
+    static let frameBox = (low: SIMD2<Double>(10, 10), high: SIMD2<Double>(287, 200))
+    static let titleBlock = (low: SIMD2<Double>(167, 10), high: SIMD2<Double>(287, 34))
+    /// The room for views and their sizes: inside the frame, above the title block, and 10 mm down from the top of the frame.
+    static let area = (low: SIMD2<Double>(frameBox.low.x, titleBlock.high.y), high: SIMD2<Double>(frameBox.high.x, frameBox.high.y - 10))
+    /// Room left of the first view for the number of a vertical size, and between views for a size and its number.
+    static let edge = 22.0
+    static let gap = 24.0
+    /// Room under the last row for the width written below it.
+    static let bottomRoom = 12.0
+    /// The smallest corner the isometric view may be put in, and the margin and caption inside it.
+    static let isoRoom = SIMD2<Double>(45, 40)
+    static let isoMargin = 4.0
+    static let isoCaption = 6.0
+
+    /// The scales of GOST 2.302, largest first: from memory, not checked against the standard.
+    static let scales: [Scale] = [
+        (100, 1), (50, 1), (40, 1), (20, 1), (10, 1), (5, 1), (4, 1), (2.5, 1), (2, 1), (1, 1), (1, 2), (1, 2.5), (1, 4), (1, 5), (1, 10),
+        (1, 15), (1, 20), (1, 25), (1, 40), (1, 50), (1, 75), (1, 100), (1, 200), (1, 400), (1, 500), (1, 800), (1, 1000),
+    ].map { Scale(drawing: $0.0, part: $0.1) }
+
+    /// First-angle projection: across, the right view, the front, the left view and the back; the bottom view above the front, the
+    /// top view below it. The isometric view is put in the corner that is left, below the left view, at a scale of its own, so
+    /// the grid does not take it.
+    private static func cell(of side: CADDrawing.Side) -> (column: Int, row: Int) {
+        switch side {
+        case .bottom: (1, 0)
+        case .right: (0, 1)
+        case .front: (1, 1)
+        case .left: (2, 1)
+        case .back: (3, 1)
+        case .top: (1, 2)
+        case .iso: (2, 2)
+        }
+    }
+
+    /// A view on the paper: `origin` is where the lower left corner of its box stands.
+    struct Placed {
+        var view: CADDrawing.View
+        var bounds: CADDrawing.Bounds
+        var scale: Scale
+        var origin: SIMD2<Double>
+
+        var low: SIMD2<Double> { origin }
+        var high: SIMD2<Double> { origin + bounds.size * scale.factor }
+
+        func point(_ point: SIMD2<Double>) -> SIMD2<Double> { origin + (point - bounds.low) * scale.factor }
+
+        func items() -> [Item] {
+            // What is behind comes first, so that what is seen is drawn over it. The isometric view shows what is seen.
+            var sets: [(strokes: [CADDrawing.Stroke], style: Style)] = [(view.smooth, .smooth), (view.visible, .visible)]
+            if view.side != .iso { sets.insert((view.hidden, .hidden), at: 0) }
+            return sets.flatMap { set in
+                set.strokes.map { stroke -> Item in
+                    switch stroke {
+                    case .line(let points): .polyline(points.map(point), set.style)
+                    case .circle(let centre, let radius): .circle(centre: point(centre), radius: radius * scale.factor, set.style)
+                    }
+                }
+            }
+        }
+    }
+
+    struct Layout {
+        var scale: Scale
+        var placed: [Placed]
+
+        /// The largest scale of the series at which the views stand in their places, with their sizes beside them, and the
+        /// isometric view, if there is one, has its corner.
+        init(_ views: [CADDrawing.View]) throws {
+            let orthographic = views.filter { $0.side != .iso }
+            for scale in CADSheet.scales {
+                guard let grid = Self.arrange(orthographic, at: scale, corner: views.count > orthographic.count) else { continue }
+                var placed = grid.placed
+                if let iso = views.first(where: { $0.side == .iso }), let corner = grid.corner {
+                    placed.append(try Self.fit(iso, in: corner, atMost: scale))
+                }
+                self.scale = scale
+                self.placed = placed
+                return
+            }
+            throw CADSheetError.doesNotFit
+        }
+
+        private static func arrange(
+            _ views: [CADDrawing.View], at scale: Scale, corner wanted: Bool
+        ) -> (placed: [Placed], corner: (low: SIMD2<Double>, high: SIMD2<Double>)?)? {
+            let area = CADSheet.area, gap = CADSheet.gap
+            let cells = views.map { (view: $0, bounds: $0.bounds, at: CADSheet.cell(of: $0.side)) }
+            let columns = Set(cells.map(\.at.column)).sorted(), rows = Set(cells.map(\.at.row)).sorted()
+            func width(of column: Int) -> Double { (cells.filter { $0.at.column == column }.map { $0.bounds.size.x }.max() ?? 0) * scale.factor }
+            func height(of row: Int) -> Double { (cells.filter { $0.at.row == row }.map { $0.bounds.size.y }.max() ?? 0) * scale.factor }
+
+            var left: [Int: Double] = [:], top: [Int: Double] = [:]
+            var x = area.low.x + CADSheet.edge, y = area.high.y
+            for column in columns {
+                left[column] = x
+                x += width(of: column) + gap
+            }
+            for row in rows {
+                top[row] = y
+                y -= height(of: row) + gap
+            }
+            // x and y are one gap past the last column and row.
+            guard x - gap <= area.high.x, y + gap - CADSheet.bottomRoom >= area.low.y else { return nil }
+
+            let placed = cells.map { cell in
+                let column = cell.at.column, row = cell.at.row
+                let room = SIMD2(width(of: column), height(of: row)), size = cell.bounds.size * scale.factor
+                let origin = SIMD2(left[column, default: 0], top[row, default: 0] - room.y) + (room - size) / 2
+                return Placed(view: cell.view, bounds: cell.bounds, scale: scale, origin: origin)
+            }
+            guard wanted else { return (placed, nil) }
+            // The corner of the isometric view: right of the front's column and the top view, below the front's row.
+            let beside = columns.filter { $0 <= 1 }.map { left[$0, default: 0] + width(of: $0) + gap }.max() ?? area.low.x
+            let under = rows.filter { $0 <= 1 }.map { top[$0, default: 0] - height(of: $0) - gap }.min() ?? area.high.y
+            let corner = (low: SIMD2(beside, area.low.y), high: SIMD2(area.high.x, under))
+            let room = corner.high - corner.low
+            guard room.x >= CADSheet.isoRoom.x, room.y >= CADSheet.isoRoom.y else { return nil }
+            return (placed, corner)
+        }
+
+        /// The isometric view at the largest scale that is no larger than `limit` and lets it stand in `corner`, with its caption.
+        private static func fit(_ view: CADDrawing.View, in corner: (low: SIMD2<Double>, high: SIMD2<Double>), atMost limit: Scale) throws -> Placed {
+            let bounds = view.bounds
+            let margin = CADSheet.isoMargin
+            let room = SIMD2(corner.high.x - corner.low.x - 2 * margin, corner.high.y - corner.low.y - 2 * margin - CADSheet.isoCaption)
+            guard
+                let scale = CADSheet.scales.first(where: {
+                    $0.factor <= limit.factor && bounds.size.x * $0.factor <= room.x && bounds.size.y * $0.factor <= room.y
+                })
+            else { throw CADSheetError.doesNotFit }
+            let size = bounds.size * scale.factor
+            let origin = SIMD2(corner.low.x + margin, corner.low.y + margin + CADSheet.isoCaption) + (room - size) / 2
+            return Placed(view: view, bounds: bounds, scale: scale, origin: origin)
+        }
+    }
+}
