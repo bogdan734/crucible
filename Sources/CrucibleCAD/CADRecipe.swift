@@ -40,6 +40,9 @@ public struct CADFeature: Codable, Equatable, Sendable {
         /// plane, so that stacking them along a plane's normal grows a body from its cross-sections. The surface between them is
         /// smooth, or made of straight lines when `ruled`.
         case loft
+        /// Pushes the outline `sketch` along `path`, a line of points (x, y, z) that starts on the sketch's plane, square to it:
+        /// the pipe, rail or handle that follows it. Each corner of the path is bent to `radius` mm, which a path with corners needs.
+        case sweep
     }
 
     public var kind: Kind
@@ -70,13 +73,15 @@ public struct CADFeature: Codable, Equatable, Sendable {
     public var sections: [CADSketch]?
     /// A loft with straight lines between its sections instead of a smooth surface.
     public var ruled: Bool?
+    /// The points a sweep follows, each [x, y, z].
+    public var path: [[CADValue]]?
 
     public init(
         kind: Kind, id: String, size: [CADValue]? = nil, radius: CADValue? = nil, height: CADValue? = nil,
         at: [CADValue]? = nil, base: String? = nil, tool: String? = nil, sketch: CADSketch? = nil,
         distance: CADValue? = nil, angle: CADValue? = nil, axis: String? = nil, edges: String? = nil, file: String? = nil,
         count: CADValue? = nil, step: [CADValue]? = nil, faces: [String]? = nil,
-        headRadius: CADValue? = nil, sections: [CADSketch]? = nil, ruled: Bool? = nil
+        headRadius: CADValue? = nil, sections: [CADSketch]? = nil, ruled: Bool? = nil, path: [[CADValue]]? = nil
     ) {
         self.kind = kind
         self.id = id
@@ -98,6 +103,7 @@ public struct CADFeature: Codable, Equatable, Sendable {
         self.headRadius = headRadius
         self.sections = sections
         self.ruled = ruled
+        self.path = path
     }
 
     public static func box(_ id: String, size: [CADValue], at: [CADValue] = [0, 0, 0]) -> CADFeature {
@@ -151,6 +157,10 @@ public struct CADFeature: Codable, Equatable, Sendable {
 
     public static func loft(_ id: String, sections: [CADSketch], ruled: Bool = false) -> CADFeature {
         CADFeature(kind: .loft, id: id, sections: sections, ruled: ruled ? true : nil)
+    }
+
+    public static func sweep(_ id: String, sketch: CADSketch, path: [[CADValue]], radius: CADValue? = nil) -> CADFeature {
+        CADFeature(kind: .sweep, id: id, radius: radius, sketch: sketch, path: path)
     }
 
     public static func mirror(_ id: String, base: String, axis: String, at: [CADValue]? = nil) -> CADFeature {

@@ -272,6 +272,73 @@ def loft_of(feature, sketches):
     return Part.makeLoft(outlines, True, bool(feature.get("ruled")))
 
 
+def swept_path(points, radius):
+    """The wire through `points`: straight lines, and at each corner an arc of `radius` that touches both lines."""
+    tol = 1e-6
+    count = len(points)
+    for number in range(1, count):
+        if (points[number] - points[number - 1]).Length < tol:
+            raise ValueError("point %d of the path repeats the point before it" % (number + 1))
+    if (points[-1] - points[0]).Length < tol:
+        raise ValueError("the path must not close on itself: its last point is its first")
+    lengths = [(points[number + 1] - points[number]).Length for number in range(count - 1)]
+    directions = [(points[number + 1] - points[number]) * (1 / lengths[number]) for number in range(count - 1)]
+    # How far before a corner the straight part stops: r tan(turn / 2), the turn being the angle the path bends through.
+    stops = [0.0] * count
+    for number in range(1, count - 1):
+        turn = math.acos(max(-1.0, min(1.0, directions[number - 1].dot(directions[number]))))
+        if turn < 1e-6:
+            # Straight on: three points on one slanted line differ in the last digit of the dot product, which is a turn of 1e-8.
+            continue
+        if turn > math.pi - 1e-6:
+            raise ValueError("the path turns back on itself at point %d" % (number + 1))
+        if not radius or radius <= 0:
+            raise ValueError("the path turns at point %d: give a radius to bend it to" % (number + 1))
+        stops[number] = radius * math.tan(turn / 2)
+    for number in range(count - 1):
+        need = stops[number] + stops[number + 1]
+        if need > lengths[number] + 1e-9:
+            if stops[number] > 0 and stops[number + 1] > 0:
+                raise ValueError("the bends at points %d and %d need %g mm of the %g mm between them: use a smaller radius"
+                                 % (number + 1, number + 2, need, lengths[number]))
+            raise ValueError("the bend at point %d needs %g mm of the %g mm segment next to it: use a smaller radius"
+                             % (number + 2 if stops[number + 1] > 0 else number + 1, need, lengths[number]))
+    edges = []
+    for number in range(count - 1):
+        start = points[number] + directions[number] * stops[number]
+        end = points[number + 1] - directions[number] * stops[number + 1]
+        if (end - start).Length > tol:
+            edges.append(Part.LineSegment(start, end).toShape())
+        corner = number + 1
+        if corner < count - 1 and stops[corner] > 0:
+            turn = math.acos(max(-1.0, min(1.0, directions[number].dot(directions[corner]))))
+            inward = directions[corner] - directions[number]
+            inward.normalize()
+            middle = points[corner] + inward * (radius / math.cos(turn / 2) - radius)
+            edges.append(Part.Arc(end, middle, points[corner] + directions[corner] * stops[corner]).toShape())
+    return Part.Wire(edges)
+
+
+def sweep_of(feature, shapes, sketches):
+    """The outline of the sketch pushed along `path`, bent to `radius` at its corners."""
+    points = [vec(point) for point in feature["path"]]
+    if len(points) < 2:
+        raise ValueError("a sweep needs a path of at least two points, not %d" % len(points))
+    path = swept_path(points, feature.get("radius"))
+    face, normal = sketches.face_of(feature, shapes)
+    plane, offset = feature["sketch"]["plane"], feature["sketch"]["offset"]
+    first = points[1] - points[0]
+    if first.cross(normal).Length > 1e-6 * first.Length:
+        raise ValueError("the sketch plane %s must stand square to the first segment of the path, which runs (%g, %g, %g); "
+                         "the normal of that plane is (%g, %g, %g)" % (plane, first.x, first.y, first.z, normal.x, normal.y, normal.z))
+    apart = abs((points[0] - normal * offset).dot(normal))
+    if apart > 1e-6:
+        raise ValueError("the sketch must lie on a plane through the first point of the path: plane %s with offset %g is %g mm from it"
+                         % (plane, offset, apart))
+    solid = path.makePipe(face)
+    return solid.Solids[0] if len(solid.Solids) == 1 else solid
+
+
 def solid_of(feature, shapes, sketches, imports):
     kind = feature["kind"]
     if kind == "import":
@@ -310,6 +377,8 @@ def solid_of(feature, shapes, sketches, imports):
         return hole_of(feature, shapes[feature["base"]])
     if kind == "loft":
         return loft_of(feature, sketches)
+    if kind == "sweep":
+        return sweep_of(feature, shapes, sketches)
     base, tool = shapes[feature["base"]], shapes[feature["tool"]]
     if kind == "cut":
         return base.cut(tool)

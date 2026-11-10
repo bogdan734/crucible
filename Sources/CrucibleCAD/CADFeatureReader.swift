@@ -11,7 +11,7 @@ public enum CADFeatureReader {
 
     private static let members = [
         "kind", "id", "size", "radius", "diameter", "height", "at", "base", "tool", "sketch", "distance", "angle", "axis", "edges",
-        "count", "step", "faces", "headRadius", "headDiameter", "sections", "ruled",
+        "count", "step", "faces", "headRadius", "headDiameter", "sections", "ruled", "path",
     ]
     private static let sketchShapes = ["rect", "circle", "diameter", "polygon"]
     private static let required: [CADFeature.Kind: [String]] = [
@@ -20,7 +20,7 @@ public enum CADFeatureReader {
         .fillet: ["base", "radius"], .chamfer: ["base", "distance"],
         .linearArray: ["base", "count", "step"], .circularArray: ["base", "count", "axis"],
         .shell: ["base", "distance", "faces"], .mirror: ["base", "axis"],
-        .hole: ["base", "at", "axis", "radius", "distance"], .loft: ["sections"],
+        .hole: ["base", "at", "axis", "radius", "distance"], .loft: ["sections"], .sweep: ["sketch", "path"],
     ]
 
     /// The feature `object` says; `path` names it in a failure.
@@ -87,6 +87,8 @@ public enum CADFeatureReader {
             throw Failure(description: "\(path).sections and \(path).ruled belong to a loft, not a \(kind.rawValue)")
         }
         if let ruled = object["ruled"], ruled as? Bool == nil { throw Failure(description: "\(path).ruled must be true or false") }
+        if kind != .sweep, object["path"] != nil { throw Failure(description: "\(path).path belongs to a sweep, not a \(kind.rawValue)") }
+        if kind == .sweep { try points(of: object["path"], path: "\(path).path") }
         var outlines: [CADSketch]?
         if kind == .loft {
             outlines = try sections(object["sections"], path: "\(path).sections")
@@ -105,6 +107,16 @@ public enum CADFeatureReader {
         if let drawn { step.sketch = drawn }
         if let outlines { step.sections = outlines }
         return step
+    }
+
+    /// Checks that `value` is the path of a sweep: two or more points, each three lengths.
+    private static func points(of value: Any?, path: String) throws(Failure) {
+        guard let given = value as? [Any], given.count >= 2 else {
+            throw Failure(description: "\(path) must be a list of at least two points like [[0, 0, 0], [0, 0, 50]]")
+        }
+        for (index, point) in given.enumerated() where (point as? [Any])?.count != 3 {
+            throw Failure(description: "\(path)[\(index)] must be three lengths [x, y, z]")
+        }
     }
 
     /// The outlines a loft runs through, each short or in full.

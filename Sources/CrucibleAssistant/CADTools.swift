@@ -54,6 +54,12 @@ extension ToolBox {
                 outline to the next: a funnel, a fuselage, a duct from round to square. The surface runs smoothly through the \
                 outlines; ruled: true joins them with straight lines. An outline is one closed shape: a ring or an open line is \
                 an error.
+                - sweep {sketch, path: [[x, y, z], …], radius?}: pushes the sketch along the path, a line through points, for a \
+                pipe, a rail or a handle. The sketch lies on a plane through the path's first point and square to its first \
+                segment: a path that starts going along z is for plane xy, along y for xz, along x for yz, with the offset \
+                where the path starts. Each corner of the path is bent to radius, which a path with corners needs; a bend of \
+                that radius takes radius x tan(turn / 2) of straight path on each side of the corner, and a path too short \
+                for it is an error. A pipe is two sweeps, the outside and the bore, and a cut.
                 sketch: {plane?: xy|xz|yz, offset?, and one of rect: [w, h] with at: [x, y] for its corner, circle: radius \
                 or diameter: d with at: [x, y] for its centre, polygon: [[x, y], …] a closed outline}; points are mm in \
                 the plane of the sketch. A sketch can also be written out as {plane, elements, constraints}.

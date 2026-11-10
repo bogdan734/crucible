@@ -152,6 +152,24 @@ import Testing
         #expect(try problem(#"{"kind": "box", "id": "b", "size": [1, 2, 3], "ruled": true}"#) == "f.sections and f.ruled belong to a loft, not a box")
     }
 
+    @Test func aSweepIsReadWithItsOutlineItsPathAndItsBend() throws {
+        let bent = try read(#"{"kind": "sweep", "id": "rail", "sketch": {"diameter": 10}, "path": [[0, 0, 0], [0, 0, "h"], [50, 0, "h"]], "radius": 20}"#)
+        #expect(bent == .sweep("rail", sketch: .circle(radius: 5), path: [[0, 0, 0], [0, 0, "h"], [50, 0, "h"]], radius: 20))
+        let straight = try read(#"{"kind": "sweep", "id": "rod", "sketch": {"rect": [4, 6], "plane": "xz"}, "path": [[0, 0, 0], [0, 30, 0]]}"#)
+        #expect(straight.radius == nil && straight.path?.count == 2 && straight.sketch?.plane == .xz, "no bend radius when the path has no corner")
+    }
+
+    @Test func aSweepThatLacksSomethingIsToldWhatItNeeds() throws {
+        #expect(try problem(#"{"kind": "sweep", "id": "s", "path": [[0, 0, 0], [0, 0, 5]]}"#) == "f.sketch is required for a sweep")
+        #expect(try problem(#"{"kind": "sweep", "id": "s", "sketch": {"circle": 2}}"#) == "f.path is required for a sweep")
+        #expect(try problem(#"{"kind": "sweep", "id": "s", "sketch": {"circle": 2}, "path": {"to": 5}}"#)?.hasPrefix("f.path must be a list of at least two points") == true)
+        #expect(try problem(#"{"kind": "sweep", "id": "s", "sketch": {"circle": 2}, "path": [0, 0, 5]}"#) == "f.path[0] must be three lengths [x, y, z]", "a list of numbers is not a list of points")
+        #expect(try problem(#"{"kind": "sweep", "id": "s", "sketch": {"circle": 2}, "path": [[0, 0, 0]]}"#)?.hasPrefix("f.path must be a list of at least two points") == true)
+        #expect(try problem(#"{"kind": "sweep", "id": "s", "sketch": {"circle": 2}, "path": [[0, 0, 0], [0, 5]]}"#) == "f.path[1] must be three lengths [x, y, z]")
+        #expect(try problem(#"{"kind": "sweep", "id": "s", "sketch": {"circle": 2}, "path": [[0, 0, 0], [0, 5, true]]}"#)?.hasPrefix("f.path[1][2]") == true)
+        #expect(try problem(#"{"kind": "box", "id": "b", "size": [1, 2, 3], "path": [[0, 0, 0], [0, 0, 5]]}"#) == "f.path belongs to a sweep, not a box")
+    }
+
     @Test func anImportIsMadeByTheImportToolAndNeverWrittenByHand() throws {
         // The step holds the hash of a file in the project, which only the import knows; writing one would be inventing it.
         #expect(

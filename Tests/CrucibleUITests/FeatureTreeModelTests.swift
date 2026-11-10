@@ -104,6 +104,25 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(numbers.map(\.text) == ["0", "10", "0", "0", "30", "-10", "-5", "20", "10"])
     }
 
+    @Test func aSweepShowsItsBendItsPointsAndItsOutline() throws {
+        let bench = try Bench(features: [
+            .sweep("rail", sketch: .circle(radius: 5), path: [[0, 0, 0], [0, 0, "wall"], [50, 0, 50]], radius: 20),
+            .sweep("rod", sketch: .circle(radius: 5), path: [[0, 0, 0], [0, 0, 50]]),
+        ])
+        let rows = bench.tree.rows(of: "block")
+        #expect(rows.map(\.title) == ["По траектории", "По траектории"])
+        #expect(rows.map(\.summary) == ["эскиз на XY по пути из 3 точек, изгиб радиус 20 мм", "эскиз на XY по пути из 2 точек"])
+        #expect(rows.map(\.hasSketch) == [true, true], "the outline can be drawn")
+        let rail = try #require(rows.first)
+        var fields: [FeatureTreeModel.Field] = [.radius]
+        for point in 0..<3 { for axis in 0..<3 { fields.append(.pathPoint(point, axis)) } }
+        fields += [.offset, .dimension(0), .dimension(1), .dimension(2)]
+        #expect(rail.numbers.map(\.field) == fields, "\(rail.numbers.map(\.field))")
+        #expect(rail.numbers.map(\.text) == ["20", "0", "0", "0", "0", "0", "wall", "50", "0", "50", "0", "5", "0", "0"], "\(rail.numbers.map(\.text))")
+        #expect(rail.numbers.prefix(5).map(\.label) == ["радиус изгиба", "точка 1 · x", "точка 1 · y", "точка 1 · z", "точка 2 · x"])
+        #expect(try #require(rows.last).numbers.first?.field == .pathPoint(0, 0), "a straight path has no bend")
+    }
+
     @Test func onlyAStepWithASketchCanBeDrawnAndOnlyWhereFreeCADIs() throws {
         let features = Bench.block + [.pad("plate", sketch: .rectangle(width: 20, height: 10), distance: 5)]
         let bench = try Bench(features: features)
@@ -280,6 +299,28 @@ private let engineIsThere = CADEngine.isAvailable()
         let none = FeatureTreeModel.Outcome.rejected("У шага «body» нет такого числа")
         #expect(await bench.tree.edit(.sectionOffset(2), of: "body", to: "1", in: "block") == none)
         #expect(await bench.tree.edit(.sectionDimension(1, 0), of: "body", to: "1", in: "block") == none)
+        await bench.builder.stop()
+    }
+
+    @Test func aPathPointAndTheBendChangeThePipe() async throws {
+        let bench = try Bench(features: [.sweep("rail", sketch: .circle(radius: 5), path: [[0, 0, 0], [0, 0, 50], [50, 0, 50]], radius: 20)])
+        // The centre line of a pipe is its straight parts and one quarter circle at the corner; the volume is the area times it.
+        func pipe(along: Double, radius: Double) -> Double {
+            Double.pi * 25 * ((50 - radius) + Double.pi / 2 * radius + (along - radius)) / 1e9
+        }
+        #expect(abs(volume(await bench.tree.edit(.pathPoint(2, 0), of: "rail", to: "60", in: "block")) - pipe(along: 60, radius: 20)) < 1e-11)
+        #expect(abs(volume(await bench.tree.edit(.radius, of: "rail", to: "10", in: "block")) - pipe(along: 60, radius: 10)) < 1e-11)
+        #expect(try bench.step("rail").path == [[0, 0, 0], [0, 0, 50], [60, 0, 50]] && bench.step("rail").radius == 10)
+        let none = FeatureTreeModel.Outcome.rejected("У шага «rail» нет такого числа")
+        #expect(await bench.tree.edit(.pathPoint(3, 0), of: "rail", to: "1", in: "block") == none)
+        #expect(await bench.tree.edit(.pathPoint(0, 3), of: "rail", to: "1", in: "block") == none)
+        // A bend too wide for the straight parts is refused in the words of the engine, and the pipe stays as it was.
+        let before = bench.store.graph
+        guard case .rejected(let why) = await bench.tree.edit(.radius, of: "rail", to: "80", in: "block") else {
+            Issue.record("a bend wider than its segments was applied")
+            return
+        }
+        #expect(why.contains("point 2") && why.contains("smaller radius") && bench.store.graph == before, "\(why)")
         await bench.builder.stop()
     }
 

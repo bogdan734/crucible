@@ -26,6 +26,8 @@ public final class FeatureTreeModel {
         case sectionOffset(Int)
         /// The number of the constraint at the second index of the loft's section at the first (a length, a radius, a diameter).
         case sectionDimension(Int, Int)
+        /// One coordinate (x, y or z, as 0, 1 or 2) of the sweep's path point at the first index.
+        case pathPoint(Int, Int)
     }
 
     public struct Number: Equatable, Sendable, Identifiable {
@@ -228,6 +230,10 @@ public final class FeatureTreeModel {
             else { return nil }
             sections[number].constraints[index].value = value
             changed.sections = sections
+        case .pathPoint(let point, let axis):
+            guard var path = feature.path, path.indices.contains(point), path[point].indices.contains(axis) else { return nil }
+            path[point][axis] = value
+            changed.path = path
         }
         return changed
     }
@@ -283,6 +289,11 @@ public final class FeatureTreeModel {
             add(.headRadius, "радиус головки", feature.headRadius)
             add(.height, "глубина цековки", feature.height)
             add(.angle, "угол зенковки", feature.angle)
+        case .sweep:
+            add(.radius, "радиус изгиба", feature.radius)
+            for (point, coordinates) in (feature.path ?? []).enumerated() {
+                for (axis, name) in ["x", "y", "z"].enumerated() { add(.pathPoint(point, axis), "точка \(point + 1) · \(name)", coordinates[safe: axis]) }
+            }
         case .cut, .union, .common, .import, .loft: break
         }
         if let sketch = feature.sketch { addSketch(sketch, offset: .offset, dimension: { .dimension($0) }, to: add) }
@@ -343,6 +354,7 @@ public final class FeatureTreeModel {
         case .mirror: "Зеркало"
         case .hole: "Отверстие"
         case .loft: "По сечениям"
+        case .sweep: "По траектории"
         }
     }
 
@@ -382,6 +394,8 @@ public final class FeatureTreeModel {
             return "«\(base)», радиус \(shown(feature.radius)), на \(shown(feature.distance)) мм вдоль \(feature.axis ?? "z")\(head)"
         case .loft:
             return "сечений: \(feature.sections?.count ?? 0), " + (feature.ruled == true ? "прямыми линиями" : "плавно")
+        case .sweep:
+            return "\(sketch) по пути из \(feature.path?.count ?? 0) точек" + (feature.radius.map { ", изгиб радиус \(text(of: $0)) мм" } ?? "")
         }
     }
 

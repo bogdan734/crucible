@@ -202,6 +202,7 @@ extension CADFeature.Kind {
         case .mirror: "flip.horizontal"
         case .hole: "circle.dashed"
         case .loft: "square.stack.3d.up"
+        case .sweep: "point.topleft.down.curvedto.point.bottomright.up"
         }
     }
 }
