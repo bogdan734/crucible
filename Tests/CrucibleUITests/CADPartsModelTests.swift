@@ -98,7 +98,8 @@ private let engineIsThere = CADEngine.isAvailable()
         let desk = try Desk()
         let file = try await desk.writeUnit()
         let before = desk.store.graph
-        #expect(await desk.parts.importSTEP(file, into: nil) == .done("unit"))
+        let outcome = await desk.parts.importSTEP(file, into: nil)
+        #expect(outcome == .done("unit"), "\(outcome)")
         let graph = desk.store.graph
         #expect(graph.components["unit"]?.kind == ShapeKinds.group.kind)
         #expect(["block", "pin"].allSatisfy { graph.components[ComponentID($0)]?.parent == "unit" && graph.components[ComponentID($0)]?.kind == CADPart.kind })
