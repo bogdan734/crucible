@@ -1,3 +1,4 @@
+import CrucibleCAD
 import CrucibleCore
 import CrucibleFlow
 import CrucibleGeometry
@@ -67,16 +68,22 @@ public final class ProjectDocument: ReferenceFileDocument, @unchecked Sendable {
         try ProjectPackage.write(snapshot.graph, snapshot.journal, runs: snapshot.runs, assets: Self.meshFiles(of: snapshot.graph))
     }
 
-    /// Puts a package's mesh files in the shared store. A CAD part's mesh is named by its recipe's key, not by its content.
+    /// Puts a package's files in the shared stores: the STEP files that imported parts read, and the meshes. A CAD part's mesh
+    /// is named by its recipe's key, not by its content.
     static func register(assets: [String: Data]) throws {
         for (name, data) in assets {
+            if (name as NSString).pathExtension.lowercased() == "step" {
+                CADSources.shared.add(data)
+                continue
+            }
             let hash = try MeshStore.shared.add(data: data, name: name)
             let stem = (name as NSString).deletingPathExtension
             if stem != hash { MeshStore.shared.alias(stem, to: hash) }
         }
     }
 
-    /// The mesh files the model uses, named `<hash>.<extension>`: imported files by their content, CAD parts by their recipe's key.
+    /// The files the model uses, named `<hash>.<extension>`: imported meshes by their content, CAD parts by their recipe's key,
+    /// and the STEP files that imported CAD parts read, by their content.
     static func meshFiles(of graph: ModelGraph) -> [String: Data] {
         var files: [String: Data] = [:]
         for component in graph.components.values {
@@ -92,6 +99,11 @@ public final class ProjectDocument: ReferenceFileDocument, @unchecked Sendable {
             }
             guard let file = MeshStore.shared.file(name) else { continue }
             files["\(name).\((file.name as NSString).pathExtension.lowercased())"] = file.data
+        }
+        for component in graph.components.values where component.kind == CADPart.kind {
+            for hash in (try? CADPart.recipe(of: component))?.files ?? [] {
+                if let data = CADSources.shared.data(hash) { files["\(hash).step"] = data }
+            }
         }
         return files
     }

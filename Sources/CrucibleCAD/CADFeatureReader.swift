@@ -21,11 +21,15 @@ public enum CADFeatureReader {
 
     /// The feature `object` says; `path` names it in a failure.
     public static func feature(from object: [String: Any], path: String) throws(Failure) -> CADFeature {
+        // The step holds the hash of a file in the project, which only the import knows; writing one would be inventing it.
+        if object["kind"] as? String == CADFeature.Kind.import.rawValue {
+            throw Failure(description: "\(path).kind: import is made by cad_import from a STEP file and is not written by hand; write the steps after it")
+        }
         for member in object.keys.sorted() where !members.contains(member) {
             throw Failure(description: "\(path).\(member) is no member of a feature; the members are \(members.joined(separator: ", "))")
         }
         guard let name = object["kind"] as? String, let kind = CADFeature.Kind(rawValue: name) else {
-            let kinds = CADFeature.Kind.allCases.map(\.rawValue).joined(separator: ", ")
+            let kinds = CADFeature.Kind.allCases.filter { $0 != .import }.map(\.rawValue).joined(separator: ", ")
             throw Failure(description: "\(path).kind must be one of \(kinds)")
         }
         guard let id = object["id"] as? String, !id.isEmpty else { throw Failure(description: "\(path).id is required: a short name later features can use") }

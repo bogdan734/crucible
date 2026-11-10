@@ -53,6 +53,8 @@ public struct CADImportedPart: Equatable, Sendable {
     /// Cubic metres.
     public var volume: Double
     public var bounds: AABB
+    /// The solid alone in its own frame, as a STEP file; only when the call asked for the solids to be written.
+    public var file: URL?
 }
 
 extension CADEngine {
@@ -82,13 +84,22 @@ extension CADEngine {
             })
     }
 
-    /// The solids a STEP file holds, with their names, poses and volumes.
-    public func inspectSTEP(_ file: URL) async throws -> [CADImportedPart] {
-        let reply = try await request(["op": "inspect_step", "step": file.path])
+    /// The solids a STEP file holds, with their names, poses (where the file stands each, groups inside groups counted) and
+    /// volumes. With `folder` each solid is also written there as a file of its own, in its own frame: the pose is where
+    /// to stand it.
+    public func inspectSTEP(_ file: URL, writingSolidsTo folder: URL? = nil) async throws -> [CADImportedPart] {
+        var body: [String: Any] = ["op": "inspect_step", "step": file.path]
+        if let folder {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            body["out"] = folder.path
+        }
+        let reply = try await request(body)
         guard let parts = reply["parts"] as? [[String: Any]] else { throw CADError.failed("the engine's reply lacks parts") }
         return try parts.map { part in
             guard let name = part["name"] as? String, let volume = part["volume"] as? Double else { throw CADError.failed("a part of the reply lacks its name or volume") }
-            return CADImportedPart(name: name, pose: try Self.pose(from: part), volume: volume / 1e9, bounds: try Self.box(from: part))
+            return CADImportedPart(
+                name: name, pose: try Self.pose(from: part), volume: volume / 1e9, bounds: try Self.box(from: part),
+                file: (part["file"] as? String).map { URL(fileURLWithPath: $0) })
         }
     }
 

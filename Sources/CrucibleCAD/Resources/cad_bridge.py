@@ -5,6 +5,7 @@ The bridge keeps no state between requests: a recipe in, a solid (STEP, STL, num
 """
 import json
 import math
+import os
 import sys
 import traceback
 
@@ -126,8 +127,11 @@ def pick_edges(shape, rule):
     return picked
 
 
-def solid_of(feature, shapes, sketches):
+def solid_of(feature, shapes, sketches, imports):
     kind = feature["kind"]
+    if kind == "import":
+        shape = Part.read(os.path.join(imports, feature["file"] + ".step"))
+        return shape.Solids[0] if len(shape.Solids) == 1 else shape
     if kind in ("pad", "pocket", "revolve"):
         face, normal = sketches.face_of(feature, shapes)
         if kind == "revolve":
@@ -161,12 +165,12 @@ def solid_of(feature, shapes, sketches):
     raise ValueError("unknown feature kind %r" % kind)
 
 
-def build(recipe, sketches):
+def build(recipe, sketches, imports):
     shapes = {}
     last = None
     for index, feature in enumerate(recipe["features"]):
         try:
-            shape = solid_of(feature, shapes, sketches)
+            shape = solid_of(feature, shapes, sketches, imports)
         except Exception as error:
             raise FeatureError(index, feature["id"], str(error))
         if shape.isNull() or not shape.isValid():
@@ -189,7 +193,7 @@ class FeatureError(Exception):
 def answer(request):
     sketches = Sketches()
     try:
-        shape = build(request["recipe"], sketches)
+        shape = build(request["recipe"], sketches, request.get("imports"))
     finally:
         loose = sketches.loose
         sketches.close()
@@ -526,7 +530,8 @@ def assemble(request):
 
 
 def inspect_step(request):
-    """The solids of a STEP file with their names, poses and volumes."""
+    """The solids of a STEP file with their names, poses (where the file stands each, the groups it nests counted) and
+    volumes. With `out`, each is also written there alone, in its own frame."""
     import Import
 
     doc = FreeCAD.newDocument("crucible_step")
@@ -536,9 +541,17 @@ def inspect_step(request):
         for obj in doc.Objects:
             shape = getattr(obj, "Shape", None)
             if obj.TypeId == "Part::Feature" and shape is not None and not shape.isNull() and shape.Volume > 0:
+                stands = obj.getGlobalPlacement()
+                alone = shape.copy()
+                alone.Placement = FreeCAD.Placement()
+                placed = alone.copy()
+                placed.Placement = stands
                 part = {"name": obj.Label, "volume": shape.Volume}
-                part.update(pose_json(obj.Placement))
-                part.update(box_json(shape.BoundBox))
+                part.update(pose_json(stands))
+                part.update(box_json(placed.BoundBox))
+                if request.get("out"):
+                    part["file"] = os.path.join(request["out"], "%d.step" % len(parts))
+                    alone.exportStep(part["file"])
                 parts.append(part)
         return {"ok": True, "parts": parts}
     finally:

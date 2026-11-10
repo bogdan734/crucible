@@ -51,6 +51,9 @@ public enum CADPartEdit: Equatable, Sendable {
 }
 
 extension CADPartRecipe {
+    /// The STEP files the recipe reads, by hash, in the order its steps come.
+    public var files: [String] { features.compactMap { $0.kind == .import ? $0.file : nil } }
+
     /// What is wrong with the features before any solid is built: a name used twice, a feature that builds on one that
     /// does not come before it, a result that is none.
     public func problem() -> CADPartError? {

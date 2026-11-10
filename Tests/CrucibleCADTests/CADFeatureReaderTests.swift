@@ -62,6 +62,14 @@ import Testing
         #expect(sketch.plane == .xy && sketch.offset == 0 && sketch.constraints.isEmpty && sketch.elements[0].construction == false)
     }
 
+    @Test func anImportIsMadeByTheImportToolAndNeverWrittenByHand() throws {
+        // The step holds the hash of a file in the project, which only the import knows; writing one would be inventing it.
+        #expect(
+            try problem(#"{"kind": "import", "id": "body", "file": "abc"}"#)
+                == "f.kind: import is made by cad_import from a STEP file and is not written by hand; write the steps after it")
+        #expect(try problem(#"{"kind": "hole", "id": "x"}"#)?.contains("import") == false, "the kinds a person may write do not list it")
+    }
+
     @Test func mistakesAreNamedWhereTheyAre() throws {
         #expect(try problem(#"{"kind": "pad", "id": "base", "sketch": {"rect": [80, 40]}}"#) == "f.distance is required for a pad")
         #expect(try problem(#"{"kind": "hole", "id": "x"}"#)?.hasPrefix("f.kind must be one of box, cylinder, cut") == true)

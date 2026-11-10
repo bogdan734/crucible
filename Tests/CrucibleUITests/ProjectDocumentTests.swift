@@ -1,6 +1,8 @@
+import CrucibleCAD
 import CrucibleCore
 import CrucibleFlow
 import CrucibleGeometry
+import CryptoKit
 import Foundation
 import Testing
 
@@ -92,6 +94,28 @@ import Testing
         #expect(MeshStore.shared.report(key) != nil)
         #expect(MeshStore.shared.volume(key, scale: 0.001, cells: 32) != nil)
         #expect(ProjectDocument.meshFiles(of: graph).keys.contains("\(key).stl"))
+    }
+
+    /// An imported part saves the STEP file its step reads, named by the file's hash, and opens it again, so the part builds
+    /// from the project alone. A part that imports nothing saves none.
+    @Test func aStepFileTravelsWithTheProject() throws {
+        let registry = FlowKinds.registry
+        let bytes = Data("ISO-10303-21; \(UUID())".utf8)  // a file no other test has kept
+        let hash = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+        #expect(CADSources.shared.data(hash) == nil)
+        func part(_ id: String, _ features: [CADFeature]) throws -> Component {
+            Component(id: ComponentID(id), kind: CADPart.kind, name: id, values: ["recipe": .text(try CADPart.text(of: CADPartRecipe(features: features)))])
+        }
+        let graph = try ModelGraph().applying(
+            .batch([.add(try part("imported", [.imported("body", file: hash)])), .add(try part("drawn", [.box("a", size: [1, 2, 3])]))]),
+            registry: registry
+        ).graph
+
+        #expect(ProjectDocument.meshFiles(of: graph).keys.filter { $0.hasSuffix(".step") }.isEmpty, "the file is not at hand yet")
+        try ProjectDocument.register(assets: ["\(hash).step": bytes])
+        #expect(CADSources.shared.data(hash) == bytes)
+        let saved = ProjectDocument.meshFiles(of: graph).filter { $0.key.hasSuffix(".step") }
+        #expect(saved == ["\(hash).step": bytes], "the imported part's file is saved, and no other")
     }
 }
 

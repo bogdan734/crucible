@@ -110,14 +110,7 @@ extension ToolBox {
         }
         guard hasParts else { throw Failure("give the parts of a new assembly in parts, or the id of an assembly in assembly") }
         let parent = try arguments["parent"]?.string.map { _ in try component(arguments, "parent").id } ?? ShapePlacement.tunnel(in: store.graph)
-        let id = plan.uniqueID(requested: arguments["id"]?.string, kind: ShapeKinds.group.kind)
-        guard case .add(let start) = ShapePlacement.addition(kind: ShapeKinds.group.kind, into: parent, graph: plan.working).command else {
-            preconditionFailure("a new shape is an addition")
-        }
-        let number = plan.working.components.values.filter { $0.kind == ShapeKinds.group.kind }.count + 1
-        let label = arguments["name"]?.string ?? "\(name(of: ShapeKinds.group)) \(number)"
-        let group = Component(id: id, kind: ShapeKinds.group.kind, name: label, parent: start.parent, values: start.values)
-        try plan.run(.add(group), path: "assembly")
+        let id = try plan.addGroup(id: arguments["id"]?.string, name: arguments["name"]?.string, parent: parent, path: "assembly")
         return (id, CADAssemblySpec())
     }
 
@@ -201,5 +194,20 @@ extension ToolBox {
         if leftOut > 0 { answer["more"] = .string("\(leftOut) more parts are not listed here; scene lists them all") }
         standing.add(to: &answer)
         return .object(answer)
+    }
+}
+
+extension BuildPlan {
+    /// A new group under `parent`, where the window would put a new shape.
+    mutating func addGroup(id requested: String?, name: String?, parent: ComponentID?, path: String) throws -> ComponentID {
+        let kind = ShapeKinds.group.kind
+        let id = uniqueID(requested: requested, kind: kind)
+        guard case .add(let start) = ShapePlacement.addition(kind: kind, into: parent, graph: working).command else {
+            preconditionFailure("a new shape is an addition")
+        }
+        let number = working.components.values.filter { $0.kind == kind }.count + 1
+        let label = name ?? "\(box.name(of: ShapeKinds.group)) \(number)"
+        try run(.add(Component(id: id, kind: kind, name: label, parent: start.parent, values: start.values)), path: path)
+        return id
     }
 }

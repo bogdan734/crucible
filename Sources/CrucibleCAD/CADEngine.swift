@@ -80,10 +80,24 @@ public actor CADEngine {
         let key = recipe.hash
         if let hit = cache[key], FileManager.default.fileExists(atPath: hit.step.path) { return hit }
         let stem = work.appendingPathComponent(key)
-        let reply = try await request(["out": stem.path, "recipe": try recipe.resolvedJSON()])
+        let reply = try await request(["out": stem.path, "imports": try stageImports(of: recipe).path, "recipe": try recipe.resolvedJSON()])
         let result = try Self.result(from: reply, stem: stem)
         cache[key] = result
         return result
+    }
+
+    /// Puts the STEP files the recipe's `import` steps read where the bridge looks for them, one file for each hash.
+    private func stageImports(of recipe: CADRecipe) throws -> URL {
+        let folder = work.appendingPathComponent("imports")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for (index, feature) in recipe.features.enumerated() where feature.kind == .import {
+            guard let hash = feature.file, let bytes = CADSources.shared.data(hash) else {
+                throw CADError.feature(index: index, name: feature.id, message: "its STEP file is not in the project")
+            }
+            let file = folder.appendingPathComponent("\(hash).step")
+            if !FileManager.default.fileExists(atPath: file.path) { try bytes.write(to: file, options: .atomic) }
+        }
+        return folder
     }
 
     /// One request to the bridge and its answer. A reply that says it failed becomes an error; an engine that died

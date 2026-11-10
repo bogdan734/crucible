@@ -16,6 +16,9 @@ public struct CADFeature: Codable, Equatable, Sendable {
         case fillet
         /// Bevels the `edges` of `base` by `distance`.
         case chamfer
+        /// The solid of a STEP file the project keeps, named by `file` (see `CADSources`), in the frame the file draws it in.
+        /// `cad_import` makes it; nobody writes one, since nobody knows the hash.
+        case `import`
     }
 
     public var kind: Kind
@@ -32,11 +35,13 @@ public struct CADFeature: Codable, Equatable, Sendable {
     public var axis: String?
     /// "all", "vertical", "top", "bottom" or "parallel-x" / "-y" / "-z".
     public var edges: String?
+    /// The content hash of the STEP file an `import` reads.
+    public var file: String?
 
     public init(
         kind: Kind, id: String, size: [CADValue]? = nil, radius: CADValue? = nil, height: CADValue? = nil,
         at: [CADValue]? = nil, base: String? = nil, tool: String? = nil, sketch: CADSketch? = nil,
-        distance: CADValue? = nil, angle: CADValue? = nil, axis: String? = nil, edges: String? = nil
+        distance: CADValue? = nil, angle: CADValue? = nil, axis: String? = nil, edges: String? = nil, file: String? = nil
     ) {
         self.kind = kind
         self.id = id
@@ -51,6 +56,7 @@ public struct CADFeature: Codable, Equatable, Sendable {
         self.angle = angle
         self.axis = axis
         self.edges = edges
+        self.file = file
     }
 
     public static func box(_ id: String, size: [CADValue], at: [CADValue] = [0, 0, 0]) -> CADFeature {
@@ -75,6 +81,10 @@ public struct CADFeature: Codable, Equatable, Sendable {
 
     public static func fillet(_ id: String, base: String, radius: CADValue, edges: String = "all") -> CADFeature {
         CADFeature(kind: .fillet, id: id, radius: radius, base: base, edges: edges)
+    }
+
+    public static func imported(_ id: String, file: String) -> CADFeature {
+        CADFeature(kind: .import, id: id, file: file)
     }
 }
 

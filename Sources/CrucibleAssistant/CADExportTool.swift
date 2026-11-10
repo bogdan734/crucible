@@ -51,13 +51,18 @@ extension ToolBox {
         return ["exported": .string(file.path), "parts": .number(Double(count)), "bytes": .number(Double(bytes))]
     }
 
-    /// The STEP file a call names: an absolute path ending in .step or .stp, in a folder that exists. A file that is there is
-    /// kept unless the call says to replace it.
-    private func stepFile(_ arguments: JSONValue) throws -> URL {
+    /// The STEP file a call names: an absolute path ending in .step or .stp.
+    func stepPath(_ arguments: JSONValue) throws -> URL {
         let path = try string(arguments, "path")
         guard path.hasPrefix("/") else { throw Failure("path must be absolute, like /Users/you/Desktop/unit.step") }
         let file = URL(fileURLWithPath: path)
         guard ["step", "stp"].contains(file.pathExtension.lowercased()) else { throw Failure("path must end in .step or .stp") }
+        return file
+    }
+
+    /// The file a STEP export writes: in a folder that exists. A file that is there is kept unless the call says to replace it.
+    private func stepFile(_ arguments: JSONValue) throws -> URL {
+        let file = try stepPath(arguments)
         let folder = file.deletingLastPathComponent()
         var isFolder: ObjCBool = false
         guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &isFolder), isFolder.boolValue else {
