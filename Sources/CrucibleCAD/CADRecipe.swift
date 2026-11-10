@@ -3,7 +3,7 @@ import Foundation
 
 /// One step of a solid's recipe. Lengths are millimetres, angles degrees; a number may be a formula.
 public struct CADFeature: Codable, Equatable, Sendable {
-    public enum Kind: String, Codable, Sendable {
+    public enum Kind: String, Codable, Sendable, CaseIterable {
         case box, cylinder
         case cut, union, common
         /// Extrudes `sketch` by `distance` along its normal; joins `base` when one is named.

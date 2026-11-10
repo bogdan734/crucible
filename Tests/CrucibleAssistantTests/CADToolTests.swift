@@ -1,0 +1,177 @@
+import CrucibleCAD
+import CrucibleCore
+import CrucibleFlow
+import CrucibleGeometry
+import Foundation
+import Testing
+
+@testable import CrucibleAssistant
+
+private let engineIsThere = CADEngine.isAvailable()
+
+/// The CAD tools over a wind-tunnel project; FreeCAD builds the solids, so the suite waits for `vendor/FreeCAD.app`.
+@MainActor @Suite(.serialized, .enabled(if: engineIsThere, "vendor/FreeCAD.app is not installed")) struct CADToolTests {
+    private let store = ProjectStore(registry: FlowKinds.registry)
+    private let builder = CADPartBuilder()
+    private let tools: ToolBox
+
+    init() throws {
+        try store.apply(.add(Component(id: "tunnel", kind: "wind_tunnel", name: "Труба")), origin: .user)
+        tools = ToolBox(store: store, presets: [], library: nil, runner: nil, scene: try SceneProbe(), cad: builder)
+    }
+
+    private func call(_ name: String, _ arguments: JSONValue) async -> ToolOutcome {
+        await tools.call(ToolCall(id: "call", name: name, arguments: arguments), turn: UUID())
+    }
+
+    private static let pad: JSONValue = ["kind": "pad", "id": "base", "sketch": ["rect": [80, 40]], "distance": 5]
+
+    /// A plate 80 x 40 x 5 mm with a 6 mm hole, or the same with `features` of its own.
+    private static func plate(_ id: String = "plate", features: [JSONValue]? = nil) -> JSONValue {
+        let hole: JSONValue = ["kind": "pocket", "id": "holed", "base": "base", "sketch": ["diameter": 6, "at": [10, 20]], "distance": 5]
+        return ["id": .string(id), "features": .array(features ?? [pad, hole])]
+    }
+
+    /// A block 100 x 60 x 40 mm whose sizes are its own numbers.
+    private static let block: JSONValue = [
+        [
+            "id": "block",
+            "parameters": [["name": "w", "unit": "mm", "value": 100], ["name": "d", "unit": "mm", "value": 60], ["name": "t", "unit": "mm", "value": 40]],
+            "features": [["kind": "pad", "id": "base", "sketch": ["rect": ["w", "d"]], "distance": "t"]],
+        ]
+    ]
+
+    private func solid(_ outcome: ToolOutcome, _ index: Int = 0) -> JSONValue? {
+        guard case .array(let rows)? = outcome.result["parts"], rows.indices.contains(index) else { return nil }
+        return rows[index]["solid"]
+    }
+
+    private func close(_ found: Double?, _ wanted: Double, within share: Double = 1e-3) -> Bool {
+        abs((found ?? .nan) - wanted) <= share * wanted
+    }
+
+    @Test func buildsAPlateWithAHoleInOneCall() async throws {
+        let before = store.graph
+        let outcome = await call("cad_build", ["parts": [Self.plate()]])
+        #expect(outcome.result["error"] == nil, "\(outcome.result)")
+        let row = try #require(solid(outcome), "\(outcome.result)")
+        #expect(close(row["volume"]?.number, (80 * 40 * 5 - Double.pi * 9 * 5) * 1e-9))
+        #expect(row["size"] == [0.08, 0.04, 0.005] && row["faces"]?.number == 7 && row["valid"] == true && row["diagnosis"] == nil)
+        #expect(store.graph.components["plate"]?.kind == "cad_part" && store.graph.components["plate"]?.parent == "tunnel")
+        #expect(outcome.edits.count == 1 && outcome.edits[0].note?.contains("1") == true, "\(outcome.edits)")
+        _ = await call("undo", [:])
+        #expect(store.graph == before, "one call, one undo")
+        await builder.stop()
+    }
+
+    @Test func aBrokenFeatureIsNamedAndNothingIsKept() async throws {
+        let before = store.graph
+        // Two radii for one circle: only FreeCAD finds out that the sketch cannot be solved.
+        let contradiction: JSONValue = [
+            "elements": [["kind": "circle", "points": [[10, 20]], "radius": 3]],
+            "constraints": [
+                ["kind": "radius", "first": ["element": 0, "point": 0], "value": 3], ["kind": "radius", "first": ["element": 0, "point": 0], "value": 4],
+            ],
+        ]
+        let bad: JSONValue = ["kind": "pocket", "id": "bad", "base": "base", "sketch": contradiction, "distance": 5]
+        let outcome = await call("cad_build", ["parts": [Self.plate(), Self.plate("other", features: [Self.pad, bad])]])
+        let message = try #require(outcome.result["error"]?.string, "\(outcome.result)")
+        #expect(message.hasPrefix("parts[1].features[1] (bad): overConstrained: "), "\(message)")
+        #expect(store.graph == before, "the first part is not kept either")
+        await builder.stop()
+    }
+
+    @Test func mistakesAreNamedBeforeFreeCADIsAsked() async throws {
+        func error(_ parts: JSONValue) async -> String? { await call("cad_build", ["parts": parts]).result["error"]?.string }
+        #expect(await error([["features": [["kind": "pad", "id": "base", "sketch": ["rect": [80, 40]]]]]]) == "parts[0].features[0].distance is required for a pad")
+        #expect(await error([["features": [["kind": "cut", "id": "c", "base": "nothing", "tool": "x"]]]]) == "parts[0]: feature c builds on nothing, which no feature before it makes")
+        #expect(await error([["id": "p"]])?.hasPrefix("parts[0].features must be a list of features") == true)
+        #expect(await error([["features": [["kind": "box", "id": "b", "size": [1, 2, 3]]], "size": 4]])?.contains("parts[0].size is no member of a part") == true)
+        await builder.stop()
+    }
+
+    @Test func ownNumbersAndFormulasDriveTheFeatures() async throws {
+        let built = await call("cad_build", ["parts": Self.block])
+        #expect(close(solid(built)?["volume"]?.number, 100 * 60 * 40 * 1e-9), "\(built.result)")
+        let wider = await call("cad_edit", ["ops": [["op": "set", "part": "block", "values": ["w": "150 mm"]]]])
+        #expect(wider.result["error"] == nil, "\(wider.result)")
+        #expect(close(solid(wider)?["volume"]?.number, 150 * 60 * 40 * 1e-9), "\(wider.result)")
+        await builder.stop()
+    }
+
+    @Test func featuresAreAddedEditedAndRemovedAllOrNothing() async throws {
+        _ = await call("cad_build", ["parts": [Self.plate()]])
+        let exact = { (holes: Int, diameter: Double) in (80 * 40 * 5 - Double(holes) * Double.pi * diameter * diameter / 4 * 5) * 1e-9 }
+
+        let added = await call("cad_edit", ["ops": [
+            ["op": "addFeature", "part": "plate", "feature": ["kind": "pocket", "id": "second", "base": "holed", "sketch": ["diameter": 6, "at": [30, 20]], "distance": 5]]
+        ]])
+        #expect(added.result["error"] == nil && close(solid(added)?["volume"]?.number, exact(2, 6)), "\(added.result)")
+
+        let wider = await call("cad_edit", ["ops": [["op": "editFeature", "part": "plate", "feature": "second", "set": ["sketch": ["diameter": 10, "at": [30, 20]]]]]])
+        #expect(close(solid(wider)?["volume"]?.number, exact(1, 6) - Double.pi * 25 * 5 * 1e-9), "\(wider.result)")
+
+        let before = store.graph
+        let broken = await call("cad_edit", ["ops": [
+            ["op": "removeFeature", "part": "plate", "feature": "second"],
+            ["op": "addFeature", "part": "plate", "feature": ["kind": "cut", "id": "none", "base": "holed", "tool": "nothing"]],
+        ]])
+        #expect(broken.result["error"]?.string == "ops[1]: feature none builds on nothing, which no feature before it makes", "\(broken.result)")
+        #expect(store.graph == before, "the first op is not kept either")
+
+        let removed = await call("cad_edit", ["ops": [["op": "removeFeature", "part": "plate", "feature": "second"]]])
+        #expect(close(solid(removed)?["volume"]?.number, exact(1, 6)), "\(removed.result)")
+        _ = await call("undo", [:])
+        _ = await call("undo", [:])
+        _ = await call("undo", [:])
+        #expect(try CADPart.recipe(of: try #require(store.graph.components["plate"])).features.map(\.id) == ["base", "holed"], "each call undoes as one")
+        await builder.stop()
+    }
+
+    @Test func aFeatureThatDoesNotBuildIsNamedAndKeepsTheModel() async throws {
+        _ = await call("cad_build", ["parts": [Self.plate()]])
+        let before = store.graph
+        let outcome = await call("cad_edit", ["ops": [
+            ["op": "editFeature", "part": "plate", "feature": "holed", "set": ["sketch": ["elements": [["kind": "circle", "points": [[10, 20]], "radius": 3]],
+                "constraints": [["kind": "radius", "first": ["element": 0, "point": 0], "value": 3], ["kind": "radius", "first": ["element": 0, "point": 0], "value": 4]]]]]
+        ]])
+        #expect(outcome.result["error"]?.string?.hasPrefix("plate.features[1] (holed): overConstrained: ") == true, "\(outcome.result)")
+        #expect(store.graph == before)
+        await builder.stop()
+    }
+
+    @Test func theSceneBuildsWhatWasChangedWithEditInstead() async throws {
+        _ = await call("cad_build", ["parts": Self.block])
+        let edited = await call("edit", ["ops": [["op": "set", "part": "block", "values": ["w": "200 mm"]]]])
+        #expect(edited.result["error"] == nil && edited.result["warning"] == nil, "\(edited.result)")
+        guard case .array(let rows)? = edited.result["parts"], let volume = rows.first?["volume"]?.number else {
+            Issue.record("no measured volume in \(edited.result)")
+            return
+        }
+        #expect(close(volume, 200 * 60 * 40 * 1e-9, within: 0.02), "\(volume)")
+        await builder.stop()
+    }
+}
+
+/// What the model is offered: the CAD tools only where FreeCAD can answer them.
+@MainActor @Suite struct CADToolOfferTests {
+    private func names(_ cad: CADPartBuilder?) -> Set<String> {
+        Set(ToolBox(store: ProjectStore(registry: FlowKinds.registry), presets: [], library: nil, runner: nil, cad: cad).specs.map(\.name))
+    }
+
+    @Test func theToolsAreOfferedWithABuilderOnly() {
+        #expect(names(nil).isDisjoint(with: ["cad_build", "cad_edit"]))
+        #expect(names(CADPartBuilder()).isSuperset(of: ["cad_build", "cad_edit", "build", "edit"]))
+    }
+
+    @Test func editReadsTheFeatureVerbsOnlyWithABuilder() async throws {
+        let store = ProjectStore(registry: FlowKinds.registry)
+        try store.apply(.add(Component(id: "tunnel", kind: "wind_tunnel", name: "Труба")), origin: .user)
+        let without = ToolBox(store: store, presets: [], library: nil, runner: nil)
+        let refused = await without.call(ToolCall(id: "c", name: "edit", arguments: ["ops": [["op": "addFeature", "part": "tunnel"]]]), turn: UUID())
+        #expect(refused.result["error"]?.string == "ops[0].op: no op addFeature; the ops are set, remove, duplicate, move, place")
+        let with = ToolBox(store: store, presets: [], library: nil, runner: nil, cad: CADPartBuilder())
+        let notAPart = await with.call(ToolCall(id: "c", name: "edit", arguments: ["ops": [["op": "addFeature", "part": "tunnel"]]]), turn: UUID())
+        #expect(notAPart.result["error"]?.string?.hasPrefix("ops[0].part: tunnel is a wind_tunnel, not a CAD part") == true, "\(notAPart.result)")
+    }
+}

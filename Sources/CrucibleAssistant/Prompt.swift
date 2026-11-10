@@ -5,9 +5,10 @@ enum Prompt {
     /// Components listed at most; the rest the model reads with get_component.
     static let listed = 60
 
-    /// The system prompt, fixed for the whole conversation, with the project as it was at the start.
+    /// The system prompt, fixed for the whole conversation, with the project as it was at the start. `cad` says the CAD
+    /// tools are offered.
     @MainActor
-    static func system(for store: ProjectStore) -> String {
+    static func system(for store: ProjectStore, cad: Bool = false) -> String {
         """
         You are the assistant inside Crucible, the owner's engineering sandbox on a Mac: wind tunnel, parts built \
         from scratch, and later engines, cars and more. You help them build and test by talking.
@@ -25,13 +26,21 @@ enum Prompt {
         - To make a model, describe all of it in one `build` call (parts inside parts; `place` stands a part on the \
         floor or against another one), then read the answer. To change one, put all the changes in one `edit` call \
         (set, remove, duplicate, move, place).
-        - Chemistry: no ways to make weapons, explosives or drugs. Rockets and drones: flight and propulsion only, \
+        \(cad ? cadRule : "")- Chemistry: no ways to make weapons, explosives or drugs. Rockets and drones: flight and propulsion only, \
         no warheads, damage zones or targeting.
         - When the project changes shape, a system note gives the new tree.
 
         \(tree(of: store))
         """
     }
+
+    /// How to make a part that needs exact sizes; told only where FreeCAD is at hand.
+    private static let cadRule = """
+        - A part with exact sizes, holes, rounded edges or a drawing with dimensions is made as CAD features: describe \
+        all of it in one `cad_build` call (its own numbers as parameters, the features in order), change it with \
+        `cad_edit`, and read the exact volume, size and diagnosis in the answer.
+
+        """
 
     /// The project's components, indented under their parents.
     @MainActor

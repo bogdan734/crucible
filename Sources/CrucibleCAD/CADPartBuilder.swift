@@ -17,8 +17,10 @@ public final class CADPartBuilder: Sendable {
     public func build(_ id: ComponentID, in graph: ModelGraph, registry: ComponentRegistry) async throws -> CADResult {
         guard let key = ShapeKinds.cadPartKey(of: id, in: graph, registry: registry) else { throw CADPartError.parameterDoesNotEvaluate(id) }
         let result = try await engine.run(try CADPart.engineRecipe(of: id, in: graph, registry: registry))
-        let hash = try MeshStore.shared.add(data: try Data(contentsOf: result.stl), name: "\(key).stl")
-        MeshStore.shared.alias(key, to: hash)
+        if MeshStore.shared.report(key) == nil {
+            let hash = try MeshStore.shared.add(data: try Data(contentsOf: result.stl), name: "\(key).stl")
+            MeshStore.shared.alias(key, to: hash)
+        }
         return result
     }
 
@@ -33,16 +35,20 @@ public final class CADPartBuilder: Sendable {
         return result
     }
 
-    /// Builds every part whose mesh is not at hand, as after a project is opened or a change is undone to a state
-    /// not built in this session.
-    @MainActor
-    public func buildMissing(in store: ProjectStore) async throws {
-        for id in store.graph.components.keys.sorted() {
-            guard let part = store.graph.components[id], part.kind == CADPart.kind, !(try CADPart.recipe(of: part)).features.isEmpty,
-                let key = ShapeKinds.cadPartKey(of: id, in: store.graph, registry: store.registry),
+    /// Builds every part of `graph` whose mesh is not at hand, as after a project is opened or a change is undone to a
+    /// state not built in this session. A part with no features yet has nothing to build.
+    public func buildMissing(in graph: ModelGraph, registry: ComponentRegistry) async throws {
+        for id in graph.components.keys.sorted() {
+            guard let part = graph.components[id], part.kind == CADPart.kind, !(try CADPart.recipe(of: part)).features.isEmpty,
+                let key = ShapeKinds.cadPartKey(of: id, in: graph, registry: registry),
                 MeshStore.shared.report(key) == nil
             else { continue }
-            try await build(id, in: store.graph, registry: store.registry)
+            try await build(id, in: graph, registry: registry)
         }
+    }
+
+    @MainActor
+    public func buildMissing(in store: ProjectStore) async throws {
+        try await buildMissing(in: store.graph, registry: store.registry)
     }
 }

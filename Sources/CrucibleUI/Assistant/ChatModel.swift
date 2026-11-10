@@ -1,4 +1,5 @@
 import CrucibleAssistant
+import CrucibleCAD
 import CrucibleCore
 import CrucibleFlow
 import CrucibleGeometry
@@ -30,6 +31,8 @@ public final class ChatModel {
     private let store: ProjectStore
     private let runner: ToolBox.Runner?
     private let library: PartLibrary?
+    /// Draws CAD parts with FreeCAD; nil where it is not installed, and then the chat has no CAD tools.
+    private let cad: CADPartBuilder?
     /// The provider to send with now, or nil when it is not set up (no key).
     private let makeProvider: @Sendable () -> (any LLMProvider)?
     private var preparing = false
@@ -37,11 +40,13 @@ public final class ChatModel {
 
     public init(
         store: ProjectStore, runner: ToolBox.Runner?, library: PartLibrary?,
+        cad: CADPartBuilder? = CADEngine.isAvailable() ? CADPartBuilder() : nil,
         makeProvider: @escaping @Sendable () -> (any LLMProvider)?
     ) {
         self.store = store
         self.runner = runner
         self.library = library
+        self.cad = cad
         self.makeProvider = makeProvider
     }
 
@@ -96,7 +101,7 @@ public final class ChatModel {
     private func newSession(provider: any LLMProvider) -> AssistantSession {
         let tools = ToolBox(
             store: store, presets: ShapePresets.all, library: library, runner: runner, scene: try? SceneProbe(),
-            cell: { [weak self] body, fidelity in self?.cellSize(of: body, at: fidelity) })
+            cell: { [weak self] body, fidelity in self?.cellSize(of: body, at: fidelity) }, cad: cad)
         return AssistantSession(provider: provider, tools: tools)
     }
 

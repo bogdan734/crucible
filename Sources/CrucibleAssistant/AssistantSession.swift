@@ -33,7 +33,7 @@ public final class AssistantSession {
         self.provider = provider
         self.tools = tools
         self.maxRounds = maxRounds
-        conversation = Conversation(system: Prompt.system(for: tools.store))
+        conversation = Conversation(system: Prompt.system(for: tools.store, cad: tools.cad != nil))
         shownTree = Prompt.tree(of: tools.store)
     }
 

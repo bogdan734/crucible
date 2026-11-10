@@ -23,6 +23,7 @@ public enum CADPartError: Error, Equatable, CustomStringConvertible {
     case duplicateFeature(String)
     case featureInUse(String, by: String)
     case positionOutOfRange(Int, count: Int)
+    case dangling(String, uses: String)
 
     public var description: String {
         switch self {
@@ -34,6 +35,7 @@ public enum CADPartError: Error, Equatable, CustomStringConvertible {
         case .duplicateFeature(let name): "a feature named \(name) exists already"
         case .featureInUse(let name, let user): "feature \(name) is used by \(user)"
         case .positionOutOfRange(let position, let count): "position \(position) is outside 0...\(count)"
+        case .dangling(let name, let used): "feature \(name) builds on \(used), which no feature before it makes"
         }
     }
 }
@@ -46,6 +48,23 @@ public enum CADPartEdit: Equatable, Sendable {
     case editFeature(CADFeature)
     case removeFeature(String)
     case reorderFeature(String, to: Int)
+}
+
+extension CADPartRecipe {
+    /// What is wrong with the features before any solid is built: a name used twice, a feature that builds on one that
+    /// does not come before it, a result that is none.
+    public func problem() -> CADPartError? {
+        var known: Set<String> = []
+        for feature in features {
+            if known.contains(feature.id) { return .duplicateFeature(feature.id) }
+            if let missing = [feature.base, feature.tool].compactMap({ $0 }).first(where: { !known.contains($0) }) {
+                return .dangling(feature.id, uses: missing)
+            }
+            known.insert(feature.id)
+        }
+        if let result, !known.contains(result) { return .unknownFeature(result) }
+        return nil
+    }
 }
 
 public enum CADPart {
@@ -119,11 +138,12 @@ public enum CADPart {
             guard (0..<next.features.count).contains(position) else { throw .positionOutOfRange(position, count: next.features.count - 1) }
             next.features.insert(next.features.remove(at: at), at: position)
         }
+        if let problem = next.problem() { throw problem }
         return next
     }
 
     /// Sorted keys, so the same steps are always the same text and the same mesh key.
-    private static func text(of recipe: CADPartRecipe) throws -> String {
+    public static func text(of recipe: CADPartRecipe) throws -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         return String(decoding: try encoder.encode(recipe), as: UTF8.self)

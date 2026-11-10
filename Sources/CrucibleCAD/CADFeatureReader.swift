@@ -1,0 +1,121 @@
+import Foundation
+
+/// Reads a feature the way a person or a model writes it, and names what is wrong with it. A sketch may be short, with
+/// `plane` and `offset` beside it: `{"rect": [w, h], "at": [x, y]}`, `{"circle": radius, "at": [x, y]}`,
+/// `{"diameter": d, "at": [x, y]}` or `{"polygon": [[x, y], …]}`; it becomes the elements and constraints the engine
+/// solves. A cylinder may give `diameter` for `radius`.
+public enum CADFeatureReader {
+    public struct Failure: Error, Equatable, CustomStringConvertible {
+        public let description: String
+    }
+
+    private static let members = [
+        "kind", "id", "size", "radius", "diameter", "height", "at", "base", "tool", "sketch", "distance", "angle", "axis", "edges",
+    ]
+    private static let sketchShapes = ["rect", "circle", "diameter", "polygon"]
+    private static let required: [CADFeature.Kind: [String]] = [
+        .box: ["size"], .cylinder: ["radius", "height"], .cut: ["base", "tool"], .union: ["base", "tool"], .common: ["base", "tool"],
+        .pad: ["sketch", "distance"], .pocket: ["sketch", "distance", "base"], .revolve: ["sketch", "angle", "axis"],
+        .fillet: ["base", "radius"], .chamfer: ["base", "distance"],
+    ]
+
+    /// The feature `object` says; `path` names it in a failure.
+    public static func feature(from object: [String: Any], path: String) throws(Failure) -> CADFeature {
+        for member in object.keys.sorted() where !members.contains(member) {
+            throw Failure(description: "\(path).\(member) is no member of a feature; the members are \(members.joined(separator: ", "))")
+        }
+        guard let name = object["kind"] as? String, let kind = CADFeature.Kind(rawValue: name) else {
+            let kinds = CADFeature.Kind.allCases.map(\.rawValue).joined(separator: ", ")
+            throw Failure(description: "\(path).kind must be one of \(kinds)")
+        }
+        guard let id = object["id"] as? String, !id.isEmpty else { throw Failure(description: "\(path).id is required: a short name later features can use") }
+        var object = object
+        if let diameter = object["diameter"] {
+            guard kind == .cylinder, object["radius"] == nil else {
+                throw Failure(description: "\(path).diameter: give the radius of a \(kind.rawValue); only a cylinder takes diameter, and not beside radius")
+            }
+            switch try decode(CADValue.self, diameter, path: "\(path).diameter") {
+            case .number(let number): object["radius"] = number / 2
+            case .formula(let text): object["radius"] = "(\(text)) / 2"
+            }
+            object["diameter"] = nil
+        }
+        for member in required[kind] ?? [] where object[member] == nil {
+            throw Failure(description: "\(path).\(member) is required for a \(kind.rawValue)")
+        }
+        if kind == .box, (object["size"] as? [Any])?.count != 3 { throw Failure(description: "\(path).size must be three lengths [x, y, z]") }
+        if let at = object["at"], (at as? [Any])?.count != 3 { throw Failure(description: "\(path).at must be three lengths [x, y, z]") }
+
+        var drawn: CADSketch?
+        if let sketch = object["sketch"] {
+            guard let given = sketch as? [String: Any] else { throw Failure(description: "\(path).sketch must be an object like {\"rect\": [80, 40]}") }
+            if sketchShapes.contains(where: { given[$0] != nil }) {
+                drawn = try shorthand(given, path: "\(path).sketch")
+                object["sketch"] = nil
+            }
+        }
+        var step = try decode(CADFeature.self, object, path: path)
+        if let drawn { step.sketch = drawn }
+        return step
+    }
+
+    private static func shorthand(_ given: [String: Any], path: String) throws(Failure) -> CADSketch {
+        let allowed = Set(["plane", "offset", "at"]).union(sketchShapes)
+        if let stray = given.keys.sorted().first(where: { !allowed.contains($0) }) {
+            let hint = stray == "elements" || stray == "constraints" ? ": give either a short form or elements, not both" : ""
+            throw Failure(description: "\(path).\(stray) does not go with a short sketch; the members are \(allowed.sorted().joined(separator: ", "))\(hint)")
+        }
+        let shapes = sketchShapes.filter { given[$0] != nil }
+        guard shapes.count == 1 else { throw Failure(description: "\(path): draw one of rect, circle, diameter or polygon, not \(shapes.count)") }
+        let plane = try optional(CADSketch.Plane.self, given["plane"], path: "\(path).plane") ?? .xy
+        let offset = try optional(CADValue.self, given["offset"], path: "\(path).offset") ?? 0
+        let at = try optional([CADValue].self, given["at"], path: "\(path).at") ?? [0, 0]
+        guard at.count == 2 else { throw Failure(description: "\(path).at must be two lengths [x, y] in the sketch's plane") }
+        switch shapes[0] {
+        case "rect":
+            let size = try decode([CADValue].self, given["rect"] ?? [], path: "\(path).rect")
+            guard size.count == 2 else { throw Failure(description: "\(path).rect must be [width, height]") }
+            return .rectangle(width: size[0], height: size[1], at: at, plane: plane, offset: offset)
+        case "polygon":
+            let points = try decode([[CADValue]].self, given["polygon"] ?? [], path: "\(path).polygon")
+            guard points.count >= 3, points.allSatisfy({ $0.count == 2 }) else {
+                throw Failure(description: "\(path).polygon must be at least three points [[x, y], …]")
+            }
+            return .polygon(points, plane: plane, offset: offset)
+        default:
+            let circle = shapes[0] == "circle"
+            var radius = try decode(CADValue.self, given[shapes[0]] ?? 0, path: "\(path).\(shapes[0])")
+            if !circle { radius = half(radius) }
+            return .circle(radius: radius, at: at, plane: plane, offset: offset)
+        }
+    }
+
+    private static func half(_ value: CADValue) -> CADValue {
+        switch value {
+        case .number(let number): .number(number / 2)
+        case .formula(let text): .formula("(\(text)) / 2")
+        }
+    }
+
+    private static func optional<T: Decodable>(_ type: T.Type, _ value: Any?, path: String) throws(Failure) -> T? {
+        guard let value else { return nil }
+        return try decode(type, value, path: path)
+    }
+
+    private static func decode<T: Decodable>(_ type: T.Type, _ value: Any, path: String) throws(Failure) -> T {
+        do {
+            let data = try JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed])
+            return try JSONDecoder().decode(type, from: data)
+        } catch let error as DecodingError {
+            let context: DecodingError.Context
+            switch error {
+            case .typeMismatch(_, let found), .valueNotFound(_, let found), .keyNotFound(_, let found), .dataCorrupted(let found): context = found
+            @unknown default: throw Failure(description: "\(path) cannot be read")
+            }
+            let place = context.codingPath.map { $0.intValue.map { "[\($0)]" } ?? ".\($0.stringValue)" }.joined()
+            throw Failure(description: "\(path)\(place): a number or a formula text was expected here (\(context.debugDescription))")
+        } catch {
+            throw Failure(description: "\(path) cannot be read: \(error)")
+        }
+    }
+}

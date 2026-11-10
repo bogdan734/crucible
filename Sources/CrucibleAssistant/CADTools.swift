@@ -1,0 +1,311 @@
+import CrucibleCAD
+import CrucibleCore
+import CrucibleGeometry
+import Foundation
+
+/// The tools that make and change parts drawn as CAD features: FreeCAD builds the solid, the wind tunnel sees its mesh.
+extension ToolBox {
+    static var cadTools: [Tool] { [cadBuildTool, cadEditTool] }
+
+    private static let cadBuildTool = Tool(
+        spec: ToolSpec(
+            name: "cad_build",
+            description: """
+                Make parts as CAD solids (FreeCAD): exact sizes, holes, rounded edges. All or nothing, one undo; an error \
+                names the feature that failed. parts is a list of {id?, name?, parameters?, values?, formulas?, features, \
+                result?, place?}. id: a short slug; name: what the part is, in the user's words. parameters: the part's own \
+                numbers [{name, unit, value}], e.g. {name: w, unit: mm, value: 80}; features use them by name in formulas \
+                ('w / 2'); change one later with cad_edit. values, formulas and place are as in build: x, y, z put the \
+                origin of the drawing in the parent, place: {on: 'floor'} stands the part on the floor.
+                features: the steps, in order, each {kind, id, …}; a later one names an earlier one by its id; the result is \
+                the last one, or `result`. Lengths are in mm, angles in degrees, and any number may be a formula over the \
+                parameters. The kinds:
+                - box {size: [x, y, z], at?: [x, y, z]}: a corner at `at`. cylinder {radius or diameter, height, at?}: its \
+                axis along z from `at`.
+                - cut {base, tool}: base minus tool. union {base, tool}. common {base, tool}: what they share.
+                - pad {sketch, distance, base?}: pushes the sketch out along its plane's normal (xy: +z, xz: -y, yz: +x); \
+                joins base when one is named. pocket {sketch, distance, base}: cuts base with the pushed-out sketch. A \
+                negative distance goes the other way.
+                - revolve {sketch, angle, axis: 'x' or 'y', base?}: turns the sketch about its own x or y axis; for a lathe \
+                part draw half the profile on xz, x the radius and y the height, and turn it 360 about y.
+                - fillet {base, radius, edges?}, chamfer {base, distance, edges?}: edges is all, vertical, top, bottom, \
+                parallel-x, parallel-y or parallel-z.
+                sketch: {plane?: xy|xz|yz, offset?, and one of rect: [w, h] with at: [x, y] for its corner, circle: radius \
+                or diameter: d with at: [x, y] for its centre, polygon: [[x, y], …] a closed outline}; points are mm in \
+                the plane of the sketch. A sketch can also be written out as {plane, elements, constraints}.
+                Example, a plate 80 x 40 x 5 with a 6 mm hole: {"parts": [{"id": "plate", "features": [{"kind": "pad", "id": \
+                "base", "sketch": {"rect": [80, 40]}, "distance": 5}, {"kind": "pocket", "id": "holed", "base": "base", \
+                "sketch": {"diameter": 6, "at": [10, 20]}, "distance": 5}]}]}.
+                The answer gives each part's exact solid (volume in m3, size in metres, faces, edges) and a diagnosis. \
+                overConstrained, notClosed and invalidSolid fail the call; underConstrained is a warning: that sketch can \
+                still move, so give it a dimension.
+                """,
+            parameters: schema(
+                ["parent": "shape to build inside; the wind tunnel when not given"], required: ["parts"],
+                extra: ["parts": ["type": "array", "description": "the CAD parts to make", "items": ["type": "object"]]]))
+    ) { box, arguments, turn in
+        let parent = try arguments["parent"]?.string.map { _ in try box.component(arguments, "parent").id }
+            ?? ShapePlacement.tunnel(in: box.store.graph)
+        guard case .array(let parts)? = arguments["parts"], !parts.isEmpty else {
+            throw Failure("parts must be a list of {features, …}; there is none")
+        }
+        var plan = BuildPlan(box: box)
+        for (index, part) in parts.enumerated() { try plan.addCAD(part, path: "parts[\(index)]", parent: parent) }
+        try plan.finishFormulas()
+        // The solids come before the placements, which measure them, and before anything is kept.
+        let solids = try await plan.buildSolids()
+        try await plan.finishPlacements()
+        guard let first = plan.created.first else { throw Failure("parts must be a list of {features, …}; there is none") }
+        try box.apply(.batch(plan.commands), turn: turn, component: first.id, note: "Собрано деталей: \(plan.created.count)")
+        return await plan.answer(solids: solids)
+    }
+
+    private static let cadEditTool = Tool(
+        spec: ToolSpec(
+            name: "cad_edit",
+            description: """
+                Change CAD parts in one call, all or nothing, with one undo. The solids are rebuilt before anything is \
+                kept, so a feature that does not build is named and the model stays as it was. ops is a list run in order, \
+                each {op, part, …}:
+                - addFeature: feature {kind, id, …} written as in cad_build; at? its place in the list, 0 first, last by \
+                default.
+                - editFeature: feature (its id) and set {member: value, …}: changes only those members of that feature; a \
+                sketch is given whole.
+                - removeFeature: feature (its id); one that other features build on cannot go.
+                - reorderFeature: feature (its id) and to (its new place in the list).
+                The ops of edit work here too: set changes a part's own numbers (values {w: '80 mm'}), formulas, x, y, z or \
+                name; place stands a part on the floor; remove, duplicate and move work on whole parts. The answer says \
+                what each op did, gives the exact solid of each CAD part it changed and says what is wrong with the model.
+                """,
+            parameters: schema(
+                [:], required: ["ops"],
+                extra: ["ops": ["type": "array", "description": "the operations, run in order", "items": ["type": "object"]]]))
+    ) { box, arguments, turn in
+        guard case .array(let ops)? = arguments["ops"], !ops.isEmpty else {
+            throw Failure("ops must be a list of {op, part, …}; there is none")
+        }
+        guard ops.count <= maxEditOps else { throw Failure("too many ops: at most \(maxEditOps) in one call, and then the rest") }
+        var plan = EditPlan(box: box)
+        for (index, op) in ops.enumerated() { try await plan.run(op, path: "ops[\(index)]") }
+        let solids = try await box.buildCADParts(in: plan.working)
+        if let first = plan.first, !plan.commands.isEmpty {
+            try box.apply(.batch(plan.commands), turn: turn, component: first, note: "Правок: \(plan.steps.count)")
+        }
+        return await plan.answer(solids: solids)
+    }
+
+    // MARK: Solids
+
+    /// Builds the solid of each CAD part of `graph` that has features, so that its mesh is at hand. The engine
+    /// remembers a solid by its recipe, so a part built before costs nothing. A failure names the part and the feature.
+    @discardableResult
+    func buildCADParts(in graph: ModelGraph) async throws -> [ComponentID: CADResult] {
+        guard let cad else { return [:] }
+        var solids: [ComponentID: CADResult] = [:]
+        for id in graph.components.keys.sorted() {
+            guard let part = graph.components[id], part.kind == CADPart.kind else { continue }
+            do {
+                guard !(try CADPart.recipe(of: part)).features.isEmpty else { continue }
+                solids[id] = try await cad.build(id, in: graph, registry: store.registry)
+            } catch {
+                throw Failure(Self.describeCAD(error, of: id.raw))
+            }
+        }
+        return solids
+    }
+
+    /// An engine failure as the model reads it: the place, the feature, and a word for what is wrong when there is one.
+    static func describeCAD(_ error: Error, of place: String) -> String {
+        switch error {
+        case CADError.feature(let index, let name, let message):
+            let word = diagnosis(of: message).map { "\($0): " } ?? ""
+            return "\(place).features[\(index)] (\(name)): \(word)\(message)"
+        case CADError.engineDied:
+            return "the CAD engine stopped answering; send the call again"
+        case let failure as Failure:
+            return failure.message
+        default:
+            return "\(place): \(error)"
+        }
+    }
+
+    private static func diagnosis(of message: String) -> String? {
+        if message.contains("over-constrained") { return "overConstrained" }
+        if message.contains("no closed outline") { return "notClosed" }
+        if message.contains("not a valid solid") { return "invalidSolid" }
+        return nil
+    }
+
+    /// What FreeCAD says of a solid, in the units of the other rows: metres and cubic metres.
+    static func solidRow(_ solid: CADResult) -> JSONValue {
+        let size = solid.bounds.size
+        var row: [String: JSONValue] = [
+            "volume": .number(Digits.significant(solid.volume)),
+            "size": .array([.number(Digits.metres(size.x)), .number(Digits.metres(size.y)), .number(Digits.metres(size.z))]),
+            "faces": .number(Double(solid.faces)), "edges": .number(Double(solid.edges)), "valid": .bool(solid.valid),
+        ]
+        let loose = solid.looseSketches.map {
+            JSONValue.string("underConstrained: the sketch of \($0.feature) can still move (\($0.freedom) degrees of freedom); give it a dimension")
+        }
+        if !loose.isEmpty { row["diagnosis"] = .array(loose) }
+        return .object(row)
+    }
+
+    // MARK: Reading features
+
+    /// `value` as the plain objects and numbers `CADFeatureReader` reads.
+    static func foundation(_ value: JSONValue) throws -> Any {
+        try JSONSerialization.jsonObject(with: JSONEncoder().encode(value), options: [.fragmentsAllowed])
+    }
+
+    func cadFeature(_ value: JSONValue?, path: String) throws -> CADFeature {
+        guard let value, case .object = value, let object = try Self.foundation(value) as? [String: Any] else {
+            throw Failure("\(path) must be an object like {\"kind\": \"pad\", \"id\": \"base\", …}")
+        }
+        do {
+            return try CADFeatureReader.feature(from: object, path: path)
+        } catch let failure as CADFeatureReader.Failure {
+            throw Failure(failure.description)
+        }
+    }
+
+    /// The features a call lists, checked against each other before FreeCAD sees them.
+    func cadRecipe(_ items: [JSONValue], result: String?, path: String) throws -> CADPartRecipe {
+        let features = try items.enumerated().map { try cadFeature($0.element, path: "\(path).features[\($0.offset)]") }
+        let recipe = CADPartRecipe(features: features, result: result)
+        if let problem = recipe.problem() { throw Failure("\(path): \(problem)") }
+        return recipe
+    }
+}
+
+extension BuildPlan {
+    /// Adds a part drawn as CAD features. Its solid is built once every part and formula is in.
+    mutating func addCAD(_ part: JSONValue, path: String, parent: ComponentID?) throws {
+        guard case .object(let given) = part else {
+            throw Failure("\(path) must be an object like {\"features\": [{\"kind\": \"pad\", …}]}")
+        }
+        guard created.count < ToolBox.maxBuiltParts else {
+            throw Failure("too many parts: build at most \(ToolBox.maxBuiltParts) in one call")
+        }
+        let kind = CADPart.kind
+        guard let spec = box.store.registry.spec(kind) else { throw Failure("there is no kind \(kind) here") }
+        let id = uniqueID(requested: given["id"]?.string, kind: kind)
+        guard case .add(let start) = ShapePlacement.addition(kind: kind, into: parent, graph: working).command else {
+            preconditionFailure("a new shape is an addition")
+        }
+        let number = working.components.values.filter { $0.kind == kind }.count + 1
+        var component = Component(id: id, kind: kind, name: "\(box.name(of: spec)) \(number)", parent: start.parent, values: start.values)
+        let settings = try PartSettings(
+            given, path: path, of: component, allowed: ["id", "features", "result", "place"], hint: "; the steps go in features", box: box)
+        if let name = settings.name { component.name = name }
+        component.values.merge(settings.values) { _, new in new }
+        guard case .array(let items)? = given["features"], !items.isEmpty else {
+            throw Failure("\(path).features must be a list of features like {\"kind\": \"pad\", \"id\": \"base\", …}; there is none")
+        }
+        component.values["recipe"] = .text(try CADPart.text(of: try box.cadRecipe(items, result: given["result"]?.string, path: path)))
+        try run(.add(component), path: path)
+        created.append((id, path))
+        try attach(settings, to: id, given: given, path: path)
+    }
+
+    /// FreeCAD's answer for each CAD part made here, built on the model as it will stand: numbers and formulas are in.
+    func buildSolids() async throws -> [ComponentID: CADResult] {
+        guard let cad = box.cad else { throw Failure("there is no FreeCAD here, so no CAD parts can be built") }
+        var solids: [ComponentID: CADResult] = [:]
+        for (id, path) in created where working.components[id]?.kind == CADPart.kind {
+            do {
+                solids[id] = try await cad.build(id, in: working, registry: box.store.registry)
+            } catch {
+                throw Failure(ToolBox.describeCAD(error, of: path))
+            }
+        }
+        return solids
+    }
+}
+
+extension EditPlan {
+    static let featureVerbs = ["addFeature", "editFeature", "removeFeature", "reorderFeature"]
+
+    /// Changes the features of a CAD part. The recipe is text in the model, so each op becomes one `set` of it.
+    mutating func feature(_ word: String, _ given: [String: JSONValue], path: String) throws {
+        guard box.cad != nil else { throw Failure("\(path).op: \(word) needs FreeCAD, which is not installed here") }
+        let target = try component(given, path: path)
+        guard target.kind == CADPart.kind else {
+            throw Failure("\(path).part: \(target.id.raw) is a \(target.kind), not a CAD part; \(word) changes the features of a CAD part")
+        }
+        let reads: Set<String>
+        switch word {
+        case "addFeature": reads = ["op", "part", "feature", "at"]
+        case "editFeature": reads = ["op", "part", "feature", "set"]
+        case "removeFeature": reads = ["op", "part", "feature"]
+        default: reads = ["op", "part", "feature", "to"]
+        }
+        for member in given.keys.sorted() where !reads.contains(member) {
+            throw Failure("\(path).\(member) is no member of \(word); it reads \(reads.sorted().joined(separator: ", "))")
+        }
+
+        let edit: CADPartEdit
+        let name: String
+        switch word {
+        case "addFeature":
+            let step = try box.cadFeature(given["feature"], path: "\(path).feature")
+            (edit, name) = (.addFeature(step, at: try Self.position(given["at"], path: "\(path).at")), step.id)
+        case "editFeature":
+            name = try featureName(given, path: path)
+            guard case .object(let changes)? = given["set"], !changes.isEmpty else {
+                throw Failure("\(path).set is required: {member: value} to change in \(name)")
+            }
+            edit = .editFeature(try changed(name, by: changes, in: target, path: path))
+        case "removeFeature":
+            name = try featureName(given, path: path)
+            edit = .removeFeature(name)
+        default:
+            name = try featureName(given, path: path)
+            guard let place = try Self.position(given["to"], path: "\(path).to") else { throw Failure("\(path).to is required: the new place in the list") }
+            edit = .reorderFeature(name, to: place)
+        }
+        let command: Command
+        do {
+            command = try CADPart.command(edit, on: target.id, in: working)
+        } catch {
+            throw Failure("\(path): \(error)")
+        }
+        try run(command, path: path)
+        steps.append(["op": .string(word), "part": .string(target.id.raw), "feature": .string(name)])
+        touch(target.id)
+    }
+
+    private func featureName(_ given: [String: JSONValue], path: String) throws -> String {
+        guard let name = given["feature"]?.string, !name.isEmpty else { throw Failure("\(path).feature is required: the id of a feature") }
+        return name
+    }
+
+    /// The feature `name` with `changes` laid over it, read again like a new one so that a short sketch or a diameter works.
+    private func changed(_ name: String, by changes: [String: JSONValue], in part: Component, path: String) throws -> CADFeature {
+        let recipe: CADPartRecipe
+        do {
+            recipe = try CADPart.recipe(of: part)
+        } catch {
+            throw Failure("\(path): \(error)")
+        }
+        guard let current = recipe.features.first(where: { $0.id == name }) else {
+            throw Failure("\(path).feature: no feature named \(name); the features are \(recipe.features.map(\.id).joined(separator: ", "))")
+        }
+        guard var object = try JSONSerialization.jsonObject(with: JSONEncoder().encode(current)) as? [String: Any] else {
+            throw Failure("\(path): the feature cannot be read")
+        }
+        if changes["diameter"] != nil { object["radius"] = nil }
+        for (member, value) in changes { object[member] = try ToolBox.foundation(value) }
+        return try box.cadFeature(.object(try Self.written(object)), path: "\(path).set")
+    }
+
+    private static func written(_ object: [String: Any]) throws -> [String: JSONValue] {
+        try JSONDecoder().decode([String: JSONValue].self, from: JSONSerialization.data(withJSONObject: object))
+    }
+
+    private static func position(_ value: JSONValue?, path: String) throws -> Int? {
+        guard let value else { return nil }
+        guard let number = value.number, number == number.rounded(), number >= 0 else { throw Failure("\(path) must be a whole number, 0 or more") }
+        return Int(number)
+    }
+}

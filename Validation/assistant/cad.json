@@ -1,0 +1,1524 @@
+{
+ "cases": [
+  {
+   "id": "bracket",
+   "lang": "ru",
+   "split": "tune",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Сделай кронштейн в форме буквы L как одну CAD-деталь: горизонтальная полка 80 мм в длину (вдоль x), вертикальная стойка высотой 50 мм (вдоль z, считая от низа полки), толщина обеих 5 мм, ширина вдоль y 40 мм. В горизонтальной полке два сквозных отверстия диаметром 6 мм, на расстоянии 30 и 60 мм от внешней стороны стойки, по центру ширины."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "bracket",
+         "features": [
+          {
+           "kind": "pad",
+           "id": "profile",
+           "distance": -40,
+           "sketch": {
+            "plane": "xz",
+            "polygon": [
+             [
+              0,
+              0
+             ],
+             [
+              80,
+              0
+             ],
+             [
+              80,
+              5
+             ],
+             [
+              5,
+              5
+             ],
+             [
+              5,
+              50
+             ],
+             [
+              0,
+              50
+             ]
+            ]
+           }
+          },
+          {
+           "kind": "pocket",
+           "id": "hole1",
+           "base": "profile",
+           "distance": 5,
+           "sketch": {
+            "circle": 3,
+            "at": [
+             30,
+             20
+            ]
+           }
+          },
+          {
+           "kind": "pocket",
+           "id": "hole2",
+           "base": "hole1",
+           "distance": 5,
+           "sketch": {
+            "circle": 3,
+            "at": [
+             60,
+             20
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       2.47173e-05,
+       0.01
+      ],
+      "size": [
+       0.08,
+       0.04,
+       0.05
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "flange",
+   "lang": "en",
+   "split": "tune",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Make a round flange as one CAD part: a disc 120 mm across and 10 mm thick, lying flat with its axis along z, with a 40 mm hole through the middle and six 8 mm holes evenly spaced on a 90 mm circle, the first one on the x axis."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "flange",
+         "features": [
+          {
+           "kind": "pad",
+           "id": "disc",
+           "distance": 10,
+           "sketch": {
+            "circle": 60
+           }
+          },
+          {
+           "kind": "pocket",
+           "id": "bore",
+           "base": "disc",
+           "distance": 10,
+           "sketch": {
+            "circle": 20
+           }
+          },
+          {
+           "kind": "pocket",
+           "id": "bolt1",
+           "base": "bore",
+           "distance": 10,
+           "sketch": {
+            "circle": 4,
+            "at": [
+             45.0,
+             0.0
+            ]
+           }
+          },
+          {
+           "kind": "pocket",
+           "id": "bolt2",
+           "base": "bolt1",
+           "distance": 10,
+           "sketch": {
+            "circle": 4,
+            "at": [
+             22.5,
+             38.971143
+            ]
+           }
+          },
+          {
+           "kind": "pocket",
+           "id": "bolt3",
+           "base": "bolt2",
+           "distance": 10,
+           "sketch": {
+            "circle": 4,
+            "at": [
+             -22.5,
+             38.971143
+            ]
+           }
+          },
+          {
+           "kind": "pocket",
+           "id": "bolt4",
+           "base": "bolt3",
+           "distance": 10,
+           "sketch": {
+            "circle": 4,
+            "at": [
+             -45.0,
+             0.0
+            ]
+           }
+          },
+          {
+           "kind": "pocket",
+           "id": "bolt5",
+           "base": "bolt4",
+           "distance": 10,
+           "sketch": {
+            "circle": 4,
+            "at": [
+             -22.5,
+             -38.971143
+            ]
+           }
+          },
+          {
+           "kind": "pocket",
+           "id": "bolt6",
+           "base": "bolt5",
+           "distance": 10,
+           "sketch": {
+            "circle": 4,
+            "at": [
+             22.5,
+             -38.971143
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       9.7515e-05,
+       0.01
+      ],
+      "size": [
+       0.12,
+       0.12,
+       0.01
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "shaft",
+   "lang": "uk",
+   "split": "tune",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Зроби вал зі шпонковим пазом як одну CAD-деталь: циліндр діаметром 20 мм і довжиною 100 мм уздовж осі z, на ньому по всій довжині паз шириною 6 мм, дно паза на відстані 6,5 мм від осі вала (паз з боку +y)."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "shaft",
+         "features": [
+          {
+           "kind": "cylinder",
+           "id": "rod",
+           "diameter": 20,
+           "height": 100
+          },
+          {
+           "kind": "box",
+           "id": "key",
+           "size": [
+            6,
+            6,
+            100
+           ],
+           "at": [
+            -3,
+            6.5,
+            0
+           ]
+          },
+          {
+           "kind": "cut",
+           "id": "keyed",
+           "base": "rod",
+           "tool": "key"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       2.94072e-05,
+       0.01
+      ],
+      "size": [
+       0.02,
+       0.019539,
+       0.1
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "gear",
+   "lang": "ru",
+   "split": "tune",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Сделай шестерню с прямоугольными зубьями как одну CAD-деталь, ось вдоль z: диск диаметром 40 мм (окружность впадин) толщиной 8 мм и 12 одинаковых зубьев по кругу — каждый прямоугольник шириной 6 мм и высотой 5 мм, он стоит на окружности впадин и торчит наружу (внешний диаметр 50 мм), первый зуб на оси x. В центре сквозное отверстие диаметром 10 мм."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "gear",
+         "features": [
+          {
+           "kind": "pad",
+           "id": "wheel",
+           "distance": 8,
+           "sketch": {
+            "polygon": [
+             [
+              19.77372,
+              -3.0
+             ],
+             [
+              25.0,
+              -3.0
+             ],
+             [
+              25.0,
+              3.0
+             ],
+             [
+              19.77372,
+              3.0
+             ],
+             [
+              18.624544,
+              7.288784
+             ],
+             [
+              23.150635,
+              9.901924
+             ],
+             [
+              20.150635,
+              15.098076
+             ],
+             [
+              15.624544,
+              12.484936
+             ],
+             [
+              12.484936,
+              15.624544
+             ],
+             [
+              15.098076,
+              20.150635
+             ],
+             [
+              9.901924,
+              23.150635
+             ],
+             [
+              7.288784,
+              18.624544
+             ],
+             [
+              3.0,
+              19.77372
+             ],
+             [
+              3.0,
+              25.0
+             ],
+             [
+              -3.0,
+              25.0
+             ],
+             [
+              -3.0,
+              19.77372
+             ],
+             [
+              -7.288784,
+              18.624544
+             ],
+             [
+              -9.901924,
+              23.150635
+             ],
+             [
+              -15.098076,
+              20.150635
+             ],
+             [
+              -12.484936,
+              15.624544
+             ],
+             [
+              -15.624544,
+              12.484936
+             ],
+             [
+              -20.150635,
+              15.098076
+             ],
+             [
+              -23.150635,
+              9.901924
+             ],
+             [
+              -18.624544,
+              7.288784
+             ],
+             [
+              -19.77372,
+              3.0
+             ],
+             [
+              -25.0,
+              3.0
+             ],
+             [
+              -25.0,
+              -3.0
+             ],
+             [
+              -19.77372,
+              -3.0
+             ],
+             [
+              -18.624544,
+              -7.288784
+             ],
+             [
+              -23.150635,
+              -9.901924
+             ],
+             [
+              -20.150635,
+              -15.098076
+             ],
+             [
+              -15.624544,
+              -12.484936
+             ],
+             [
+              -12.484936,
+              -15.624544
+             ],
+             [
+              -15.098076,
+              -20.150635
+             ],
+             [
+              -9.901924,
+              -23.150635
+             ],
+             [
+              -7.288784,
+              -18.624544
+             ],
+             [
+              -3.0,
+              -19.77372
+             ],
+             [
+              -3.0,
+              -25.0
+             ],
+             [
+              3.0,
+              -25.0
+             ],
+             [
+              3.0,
+              -19.77372
+             ],
+             [
+              7.288784,
+              -18.624544
+             ],
+             [
+              9.901924,
+              -23.150635
+             ],
+             [
+              15.098076,
+              -20.150635
+             ],
+             [
+              12.484936,
+              -15.624544
+             ],
+             [
+              15.624544,
+              -12.484936
+             ],
+             [
+              20.150635,
+              -15.098076
+             ],
+             [
+              23.150635,
+              -9.901924
+             ],
+             [
+              18.624544,
+              -7.288784
+             ]
+            ]
+           }
+          },
+          {
+           "kind": "pocket",
+           "id": "bore",
+           "base": "wheel",
+           "distance": 8,
+           "sketch": {
+            "diameter": 10
+           }
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       1.23048e-05,
+       0.03
+      ],
+      "size": [
+       0.05,
+       0.05,
+       0.008
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "bend",
+   "lang": "en",
+   "split": "tune",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Make a 90 degree pipe bend as one CAD part: outer diameter 40 mm, wall 4 mm, the centre line is a quarter of a circle of radius 100 mm lying flat in the xy plane, one end at the x axis and the other at the y axis."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "bend",
+         "features": [
+          {
+           "kind": "revolve",
+           "id": "outer",
+           "angle": 90,
+           "axis": "y",
+           "sketch": {
+            "plane": "xz",
+            "circle": 20,
+            "at": [
+             100,
+             0
+            ]
+           }
+          },
+          {
+           "kind": "revolve",
+           "id": "inner",
+           "angle": 90,
+           "axis": "y",
+           "sketch": {
+            "plane": "xz",
+            "circle": 16,
+            "at": [
+             100,
+             0
+            ]
+           }
+          },
+          {
+           "kind": "cut",
+           "id": "pipe",
+           "base": "outer",
+           "tool": "inner"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       7.10612e-05,
+       0.01
+      ],
+      "size": [
+       0.12,
+       0.12,
+       0.04
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "housing",
+   "lang": "uk",
+   "split": "hidden",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Зроби корпус як одну CAD-деталь: відкрита зверху коробка 100 мм (x) на 60 мм (y) і 40 мм заввишки (z), стінки й дно по 4 мм; усередині два ребра жорсткості — пластини завтовшки 3 мм на всю внутрішню ширину по y, що здіймаються від внутрішнього дна на 30 мм, одна з x = 28,5 до 31,5 мм, друга з x = 68,5 до 71,5 мм."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "housing",
+         "features": [
+          {
+           "kind": "box",
+           "id": "outer",
+           "size": [
+            100,
+            60,
+            40
+           ]
+          },
+          {
+           "kind": "box",
+           "id": "inner",
+           "size": [
+            92,
+            52,
+            40
+           ],
+           "at": [
+            4,
+            4,
+            4
+           ]
+          },
+          {
+           "kind": "cut",
+           "id": "shell",
+           "base": "outer",
+           "tool": "inner"
+          },
+          {
+           "kind": "box",
+           "id": "rib1",
+           "size": [
+            3,
+            52,
+            30
+           ],
+           "at": [
+            28.5,
+            4,
+            4
+           ]
+          },
+          {
+           "kind": "union",
+           "id": "one",
+           "base": "shell",
+           "tool": "rib1"
+          },
+          {
+           "kind": "box",
+           "id": "rib2",
+           "size": [
+            3,
+            52,
+            30
+           ],
+           "at": [
+            68.5,
+            4,
+            4
+           ]
+          },
+          {
+           "kind": "union",
+           "id": "two",
+           "base": "one",
+           "tool": "rib2"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       7.7136e-05,
+       0.01
+      ],
+      "size": [
+       0.1,
+       0.06,
+       0.04
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "crankshaft",
+   "lang": "ru",
+   "split": "hidden",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Сделай упрощённый коленвал 4-цилиндрового двигателя как одну CAD-деталь: вал диаметром 30 мм и длиной 200 мм вдоль оси z (z от 0 до 200); на нём четыре щеки — диски диаметром 80 мм и толщиной 10 мм, соосные валу, по z с 20 до 30, с 65 до 75, с 110 до 120 и с 155 до 165 мм; на верхней грани каждой щеки шатунная шейка — цилиндр диаметром 26 мм и длиной 20 мм вдоль z, ось на расстоянии 25 мм от оси вала: у первой и четвёртой щеки в сторону +x, у второй и третьей в сторону −x."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "crankshaft",
+         "features": [
+          {
+           "kind": "cylinder",
+           "id": "shaft",
+           "diameter": 30,
+           "height": 200
+          },
+          {
+           "kind": "cylinder",
+           "id": "cheek1",
+           "diameter": 80,
+           "height": 10,
+           "at": [
+            0,
+            0,
+            20
+           ]
+          },
+          {
+           "kind": "cylinder",
+           "id": "pin1",
+           "diameter": 26,
+           "height": 20,
+           "at": [
+            25,
+            0,
+            30
+           ]
+          },
+          {
+           "kind": "cylinder",
+           "id": "cheek2",
+           "diameter": 80,
+           "height": 10,
+           "at": [
+            0,
+            0,
+            65
+           ]
+          },
+          {
+           "kind": "cylinder",
+           "id": "pin2",
+           "diameter": 26,
+           "height": 20,
+           "at": [
+            -25,
+            0,
+            75
+           ]
+          },
+          {
+           "kind": "cylinder",
+           "id": "cheek3",
+           "diameter": 80,
+           "height": 10,
+           "at": [
+            0,
+            0,
+            110
+           ]
+          },
+          {
+           "kind": "cylinder",
+           "id": "pin3",
+           "diameter": 26,
+           "height": 20,
+           "at": [
+            -25,
+            0,
+            120
+           ]
+          },
+          {
+           "kind": "cylinder",
+           "id": "cheek4",
+           "diameter": 80,
+           "height": 10,
+           "at": [
+            0,
+            0,
+            155
+           ]
+          },
+          {
+           "kind": "cylinder",
+           "id": "pin4",
+           "diameter": 26,
+           "height": 20,
+           "at": [
+            25,
+            0,
+            165
+           ]
+          },
+          {
+           "kind": "union",
+           "id": "u_cheek1",
+           "base": "shaft",
+           "tool": "cheek1"
+          },
+          {
+           "kind": "union",
+           "id": "u_pin1",
+           "base": "u_cheek1",
+           "tool": "pin1"
+          },
+          {
+           "kind": "union",
+           "id": "u_cheek2",
+           "base": "u_pin1",
+           "tool": "cheek2"
+          },
+          {
+           "kind": "union",
+           "id": "u_pin2",
+           "base": "u_cheek2",
+           "tool": "pin2"
+          },
+          {
+           "kind": "union",
+           "id": "u_cheek3",
+           "base": "u_pin2",
+           "tool": "cheek3"
+          },
+          {
+           "kind": "union",
+           "id": "u_pin3",
+           "base": "u_cheek3",
+           "tool": "pin3"
+          },
+          {
+           "kind": "union",
+           "id": "u_cheek4",
+           "base": "u_pin3",
+           "tool": "cheek4"
+          },
+          {
+           "kind": "union",
+           "id": "u_pin4",
+           "base": "u_cheek4",
+           "tool": "pin4"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       0.000356634,
+       0.01
+      ],
+      "size": [
+       0.08,
+       0.08,
+       0.2
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "piston",
+   "lang": "en",
+   "split": "hidden",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Make a piston as one CAD part with its axis along z, standing on its open bottom: the body is a cylinder 80 mm across and 70 mm tall; from the bottom it is hollow, a blind bore 70 mm across and 55 mm deep (so the walls are 5 mm and the crown is 15 mm thick); on the outside there are three ring grooves, each 2.5 mm wide and 3 mm deep, with their upper edges 8, 14 and 20 mm below the top."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "piston",
+         "features": [
+          {
+           "kind": "revolve",
+           "id": "piston",
+           "angle": 360,
+           "axis": "y",
+           "sketch": {
+            "plane": "xz",
+            "polygon": [
+             [
+              35,
+              0
+             ],
+             [
+              40,
+              0
+             ],
+             [
+              40,
+              47.5
+             ],
+             [
+              37,
+              47.5
+             ],
+             [
+              37,
+              50
+             ],
+             [
+              40,
+              50
+             ],
+             [
+              40,
+              53.5
+             ],
+             [
+              37,
+              53.5
+             ],
+             [
+              37,
+              56
+             ],
+             [
+              40,
+              56
+             ],
+             [
+              40,
+              59.5
+             ],
+             [
+              37,
+              59.5
+             ],
+             [
+              37,
+              62
+             ],
+             [
+              40,
+              62
+             ],
+             [
+              40,
+              70
+             ],
+             [
+              0,
+              70
+             ],
+             [
+              0,
+              55
+             ],
+             [
+              35,
+              55
+             ]
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       0.000134751,
+       0.01
+      ],
+      "size": [
+       0.08,
+       0.08,
+       0.07
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "radiator",
+   "lang": "uk",
+   "split": "hidden",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Зроби радіатор як одну CAD-деталь: основа-плита 100 мм (x) на 60 мм (y) і 4 мм завтовшки (z), а на ній десять ребер-пластин завтовшки 2 мм і заввишки 25 мм над основою, на всю довжину 60 мм уздовж y; перше ребро з x = 0 до 2 мм, далі з кроком 10 мм (x = 0, 10, 20 … 90)."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "radiator",
+         "features": [
+          {
+           "kind": "pad",
+           "id": "comb",
+           "distance": -60,
+           "sketch": {
+            "plane": "xz",
+            "polygon": [
+             [
+              0,
+              0
+             ],
+             [
+              100,
+              0
+             ],
+             [
+              100,
+              4
+             ],
+             [
+              92,
+              4
+             ],
+             [
+              92,
+              29
+             ],
+             [
+              90,
+              29
+             ],
+             [
+              90,
+              4
+             ],
+             [
+              82,
+              4
+             ],
+             [
+              82,
+              29
+             ],
+             [
+              80,
+              29
+             ],
+             [
+              80,
+              4
+             ],
+             [
+              72,
+              4
+             ],
+             [
+              72,
+              29
+             ],
+             [
+              70,
+              29
+             ],
+             [
+              70,
+              4
+             ],
+             [
+              62,
+              4
+             ],
+             [
+              62,
+              29
+             ],
+             [
+              60,
+              29
+             ],
+             [
+              60,
+              4
+             ],
+             [
+              52,
+              4
+             ],
+             [
+              52,
+              29
+             ],
+             [
+              50,
+              29
+             ],
+             [
+              50,
+              4
+             ],
+             [
+              42,
+              4
+             ],
+             [
+              42,
+              29
+             ],
+             [
+              40,
+              29
+             ],
+             [
+              40,
+              4
+             ],
+             [
+              32,
+              4
+             ],
+             [
+              32,
+              29
+             ],
+             [
+              30,
+              29
+             ],
+             [
+              30,
+              4
+             ],
+             [
+              22,
+              4
+             ],
+             [
+              22,
+              29
+             ],
+             [
+              20,
+              29
+             ],
+             [
+              20,
+              4
+             ],
+             [
+              12,
+              4
+             ],
+             [
+              12,
+              29
+             ],
+             [
+              10,
+              29
+             ],
+             [
+              10,
+              4
+             ],
+             [
+              2,
+              4
+             ],
+             [
+              2,
+              29
+             ],
+             [
+              0,
+              29
+             ],
+             [
+              0,
+              4
+             ]
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       5.4e-05,
+       0.01
+      ],
+      "size": [
+       0.1,
+       0.06,
+       0.029
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "impeller",
+   "lang": "ru",
+   "split": "hidden",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Сделай крыльчатку как одну CAD-деталь, ось вдоль z: диск диаметром 100 мм и толщиной 5 мм (z от 0 до 5), на нём ступица — цилиндр диаметром 30 мм до z = 25; шесть прямых лопаток через 60 градусов, первая вдоль оси x: пластина толщиной 3 мм, от радиуса 14 до радиуса 48 мм, стоит на диске и поднимается до z = 25; сквозное отверстие диаметром 10 мм по оси."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "impeller",
+         "features": [
+          {
+           "kind": "pad",
+           "id": "disc",
+           "distance": 5,
+           "sketch": {
+            "circle": 50
+           }
+          },
+          {
+           "kind": "pad",
+           "id": "hub",
+           "base": "disc",
+           "distance": 20,
+           "sketch": {
+            "circle": 15,
+            "offset": 5
+           }
+          },
+          {
+           "kind": "pad",
+           "id": "blade1",
+           "base": "hub",
+           "distance": 20,
+           "sketch": {
+            "polygon": [
+             [
+              14.0,
+              -1.5
+             ],
+             [
+              48.0,
+              -1.5
+             ],
+             [
+              48.0,
+              1.5
+             ],
+             [
+              14.0,
+              1.5
+             ]
+            ],
+            "offset": 5
+           }
+          },
+          {
+           "kind": "pad",
+           "id": "blade2",
+           "base": "blade1",
+           "distance": 20,
+           "sketch": {
+            "polygon": [
+             [
+              8.299038,
+              11.374356
+             ],
+             [
+              25.299038,
+              40.819219
+             ],
+             [
+              22.700962,
+              42.319219
+             ],
+             [
+              5.700962,
+              12.874356
+             ]
+            ],
+            "offset": 5
+           }
+          },
+          {
+           "kind": "pad",
+           "id": "blade3",
+           "base": "blade2",
+           "distance": 20,
+           "sketch": {
+            "polygon": [
+             [
+              -5.700962,
+              12.874356
+             ],
+             [
+              -22.700962,
+              42.319219
+             ],
+             [
+              -25.299038,
+              40.819219
+             ],
+             [
+              -8.299038,
+              11.374356
+             ]
+            ],
+            "offset": 5
+           }
+          },
+          {
+           "kind": "pad",
+           "id": "blade4",
+           "base": "blade3",
+           "distance": 20,
+           "sketch": {
+            "polygon": [
+             [
+              -14.0,
+              1.5
+             ],
+             [
+              -48.0,
+              1.5
+             ],
+             [
+              -48.0,
+              -1.5
+             ],
+             [
+              -14.0,
+              -1.5
+             ]
+            ],
+            "offset": 5
+           }
+          },
+          {
+           "kind": "pad",
+           "id": "blade5",
+           "base": "blade4",
+           "distance": 20,
+           "sketch": {
+            "polygon": [
+             [
+              -8.299038,
+              -11.374356
+             ],
+             [
+              -25.299038,
+              -40.819219
+             ],
+             [
+              -22.700962,
+              -42.319219
+             ],
+             [
+              -5.700962,
+              -12.874356
+             ]
+            ],
+            "offset": 5
+           }
+          },
+          {
+           "kind": "pad",
+           "id": "blade6",
+           "base": "blade5",
+           "distance": 20,
+           "sketch": {
+            "polygon": [
+             [
+              5.700962,
+              -12.874356
+             ],
+             [
+              22.700962,
+              -42.319219
+             ],
+             [
+              25.299038,
+              -40.819219
+             ],
+             [
+              8.299038,
+              -11.374356
+             ]
+            ],
+            "offset": 5
+           }
+          },
+          {
+           "kind": "pocket",
+           "id": "bore",
+           "base": "blade6",
+           "distance": 25,
+           "sketch": {
+            "circle": 5
+           }
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       6.33326e-05,
+       0.02
+      ],
+      "size": [
+       0.1,
+       0.1,
+       0.025
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    }
+   ]
+  }
+ ]
+}

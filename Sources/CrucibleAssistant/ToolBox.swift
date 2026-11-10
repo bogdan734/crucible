@@ -1,3 +1,4 @@
+import CrucibleCAD
 import CrucibleCore
 import CrucibleGeometry
 import Foundation
@@ -44,6 +45,8 @@ public final class ToolBox {
     let scene: SceneProbe?
     /// The edge of one cell of the flow grid in metres for a body with this box at this fidelity; nil when unknown.
     let cell: (@MainActor (AABB, Fidelity) -> Double?)?
+    /// Builds the solids of CAD parts; nil where FreeCAD is not at hand, and then the CAD tools are not offered.
+    let cad: CADPartBuilder?
     /// The language of names and values in what the tools answer.
     let lang: Lang
     private var tools: [Tool] = []
@@ -54,7 +57,7 @@ public final class ToolBox {
 
     public init(
         store: ProjectStore, presets: [ShapePreset], library: PartLibrary?, runner: Runner?,
-        scene: SceneProbe? = nil, cell: (@MainActor (AABB, Fidelity) -> Double?)? = nil, lang: Lang = .ru
+        scene: SceneProbe? = nil, cell: (@MainActor (AABB, Fidelity) -> Double?)? = nil, cad: CADPartBuilder? = nil, lang: Lang = .ru
     ) {
         self.store = store
         self.presets = presets
@@ -62,8 +65,10 @@ public final class ToolBox {
         self.runner = runner
         self.scene = scene
         self.cell = cell
+        self.cad = cad
         self.lang = lang
         tools = Self.modelTools + Self.buildTools + Self.editTools + Self.shapeTools + Self.sceneTools + Self.runTools
+            + (cad == nil ? [] : Self.cadTools)
     }
 
     public var specs: [ToolSpec] {

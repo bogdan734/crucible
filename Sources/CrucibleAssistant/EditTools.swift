@@ -1,3 +1,4 @@
+import CrucibleCAD
 import CrucibleCore
 import CrucibleGeometry
 import Foundation
@@ -63,7 +64,9 @@ struct EditPlan {
     }
 
     private static let aliases = ["delete": "remove", "copy": "duplicate", "clone": "duplicate", "change": "set", "update": "set", "edit": "set"]
-    private static let verbs = ["set", "remove", "duplicate", "move", "place"]
+    private static let basicVerbs = ["set", "remove", "duplicate", "move", "place"]
+    /// The verbs this edit reads: the steps of a CAD part only where there is FreeCAD to rebuild it.
+    private var verbs: [String] { Self.basicVerbs + (box.cad == nil ? [] : Self.featureVerbs) }
     private static let floorWords: Set<String> = ["floor", "ground", "road"]
     private static let idHint = "; the id of a part cannot be changed"
     /// Which face of the other part a part goes to: the axis, and whether it stands on the high side.
@@ -77,21 +80,23 @@ struct EditPlan {
 
     mutating func run(_ op: JSONValue, path: String) async throws {
         guard case .object(let given) = op else { throw Failure("\(path) must be an object like {\"op\": \"set\", \"part\": \"body\", …}") }
-        guard let word = given["op"]?.string else { throw Failure("\(path).op is required: one of \(Self.verbs.joined(separator: ", "))") }
+        guard let word = given["op"]?.string else { throw Failure("\(path).op is required: one of \(verbs.joined(separator: ", "))") }
         switch Self.aliases[word] ?? word {
         case "set": try set(given, path: path)
         case "remove": try remove(given, path: path)
         case "duplicate": try duplicate(given, path: path)
         case "move": try move(given, path: path)
         case "place": try await place(given, path: path)
-        default: throw Failure("\(path).op: no op \(word); the ops are \(Self.verbs.joined(separator: ", "))")
+        case _ where verbs.contains(word): try feature(word, given, path: path)
+        default: throw Failure("\(path).op: no op \(word); the ops are \(verbs.joined(separator: ", "))")
         }
     }
 
-    /// Where the parts stand now and what is wrong with the model, when it can be measured.
-    func answer() async -> JSONValue {
+    /// Where the parts stand now and what is wrong with the model, when it can be measured; `solids` is what FreeCAD
+    /// says of the CAD parts.
+    func answer(solids: [ComponentID: CADResult] = [:]) async -> JSONValue {
         let standing = await Standing(box, after: "edited")
-        let (rows, leftOut) = standing.rows(touched)
+        let (rows, leftOut) = standing.rows(touched) { id in solids[id].map { ["solid": ToolBox.solidRow($0)] } ?? [:] }
         var answer: [String: JSONValue] = ["edited": .number(Double(steps.count)), "ops": .array(steps), "parts": .array(rows)]
         if leftOut > 0 { answer["more"] = .string("\(leftOut) more parts were changed and are not listed here; scene lists them all") }
         standing.add(to: &answer)
@@ -249,7 +254,7 @@ struct EditPlan {
     }
 
     /// The component the op names in `key`: by id, else by its exact name when that is unique.
-    private func component(_ given: [String: JSONValue], _ key: String = "part", path: String) throws -> Component {
+    func component(_ given: [String: JSONValue], _ key: String = "part", path: String) throws -> Component {
         guard let text = given[key]?.string, !text.isEmpty else { throw Failure("\(path).\(key) is required: the id of a part") }
         if let found = working.components[ComponentID(text)] { return found }
         let named = working.components.values.filter { $0.name.compare(text, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }
@@ -287,7 +292,7 @@ struct EditPlan {
 
     // MARK: Steps
 
-    private mutating func run(_ command: Command, path: String) throws {
+    mutating func run(_ command: Command, path: String) throws {
         working = try box.applying(command, to: working, path: path)
         commands.append(command)
     }
@@ -305,7 +310,7 @@ struct EditPlan {
         }
     }
 
-    private mutating func touch(_ id: ComponentID) {
+    mutating func touch(_ id: ComponentID) {
         first = first ?? id
         if !touched.contains(id) { touched.append(id) }
     }

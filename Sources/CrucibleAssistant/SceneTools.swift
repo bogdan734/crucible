@@ -33,6 +33,7 @@ extension ToolBox {
     func measured(_ graph: ModelGraph) async throws -> [ComponentID: PartExtent] {
         guard let probe = scene else { throw Failure("measuring is not available here") }
         let registry = store.registry
+        try await buildCADParts(in: graph)
         do {
             return try await Task.detached { try probe.extents(graph, registry: registry) }.value
         } catch {

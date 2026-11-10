@@ -1,0 +1,78 @@
+import Foundation
+import Testing
+
+@testable import CrucibleCAD
+
+@Suite struct CADFeatureReaderTests {
+    private func object(_ json: String) throws -> [String: Any] {
+        try #require(try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
+    }
+
+    private func read(_ json: String) throws -> CADFeature {
+        try CADFeatureReader.feature(from: try object(json), path: "f")
+    }
+
+    /// What the reader says is wrong with a feature; nil when it reads it.
+    private func problem(_ json: String) throws -> String? {
+        let given = try object(json)
+        do {
+            _ = try CADFeatureReader.feature(from: given, path: "f")
+            return nil
+        } catch let failure as CADFeatureReader.Failure {
+            return failure.description
+        }
+    }
+
+    @Test func aShortRectangleIsADimensionedSketch() throws {
+        let step = try read(#"{"kind": "pad", "id": "base", "distance": 5, "sketch": {"rect": [80, "h"], "at": [5, 6], "plane": "xz", "offset": 2}}"#)
+        let sketch = try #require(step.sketch)
+        #expect(sketch.plane == .xz && sketch.offset == 2 && sketch.elements.count == 4)
+        #expect(sketch.constraints.contains { $0.kind == .distance && $0.value == 80 })
+        #expect(sketch.constraints.contains { $0.kind == .distance && $0.value == "h" })
+        #expect(sketch.constraints.contains { $0.kind == .distanceX && $0.value == 5 } && sketch.constraints.contains { $0.kind == .distanceY && $0.value == 6 })
+        let atTheOrigin = try #require(try read(#"{"kind": "pad", "id": "b", "distance": 1, "sketch": {"rect": [2, 3]}}"#).sketch)
+        #expect(atTheOrigin.constraints.contains { $0.kind == .coincident && $0.second?.element == -1 })
+    }
+
+    @Test func aShortCircleTakesARadiusOrADiameter() throws {
+        let radius = try #require(try read(#"{"kind": "pocket", "id": "p", "base": "b", "distance": 5, "sketch": {"circle": 3, "at": [10, 20]}}"#).sketch)
+        #expect(radius.constraints.contains { $0.kind == .radius && $0.value == 3 })
+        #expect(radius.constraints.contains { $0.kind == .distanceX && $0.value == 10 } && radius.constraints.contains { $0.kind == .distanceY && $0.value == 20 })
+        let diameter = try #require(try read(#"{"kind": "pocket", "id": "p", "base": "b", "distance": 5, "sketch": {"diameter": 6}}"#).sketch)
+        #expect(diameter.constraints.contains { $0.kind == .radius && $0.value == 3 })
+        let formula = try #require(try read(#"{"kind": "pocket", "id": "p", "base": "b", "distance": 5, "sketch": {"diameter": "d"}}"#).sketch)
+        #expect(formula.constraints.contains { $0.kind == .radius && $0.value == "(d) / 2" })
+    }
+
+    @Test func aPolygonFixesEachOfItsPoints() throws {
+        let sketch = try #require(try read(#"{"kind": "pad", "id": "p", "distance": 2, "sketch": {"polygon": [[0, 0], [30, 0], [30, 10], [10, "w"]]}}"#).sketch)
+        #expect(sketch.elements.count == 4 && sketch.constraints.filter { $0.kind == .coincident }.count == 4)
+        let xs = sketch.constraints.filter { $0.kind == .distanceX }.map(\.value)
+        #expect(xs == [0, 30, 30, 10])
+        #expect(sketch.constraints.filter { $0.kind == .distanceY }.map(\.value) == [0, 0, 10, "w"])
+    }
+
+    @Test func aCylinderMayGiveItsDiameter() throws {
+        #expect(try read(#"{"kind": "cylinder", "id": "c", "diameter": 10, "height": 20}"#).radius == 5)
+        #expect(try read(#"{"kind": "cylinder", "id": "c", "diameter": "d", "height": 20}"#).radius == "(d) / 2")
+    }
+
+    @Test func aSketchWrittenOutMayLeaveOutItsDefaults() throws {
+        let sketch = try #require(try read(#"{"kind": "pocket", "id": "p", "base": "b", "distance": 5, "sketch": {"elements": [{"kind": "circle", "points": [[1, 2]], "radius": 3}]}}"#).sketch)
+        #expect(sketch.plane == .xy && sketch.offset == 0 && sketch.constraints.isEmpty && sketch.elements[0].construction == false)
+    }
+
+    @Test func mistakesAreNamedWhereTheyAre() throws {
+        #expect(try problem(#"{"kind": "pad", "id": "base", "sketch": {"rect": [80, 40]}}"#) == "f.distance is required for a pad")
+        #expect(try problem(#"{"kind": "hole", "id": "x"}"#)?.hasPrefix("f.kind must be one of box, cylinder, cut") == true)
+        #expect(try problem(#"{"kind": "box", "id": "x", "size": [1, 2]}"#) == "f.size must be three lengths [x, y, z]")
+        #expect(try problem(#"{"kind": "box", "id": "x", "size": [1, 2, 3], "width": 4}"#)?.hasPrefix("f.width is no member of a feature; the members are kind, id") == true)
+        #expect(try problem(#"{"kind": "box", "size": [1, 2, 3]}"#)?.hasPrefix("f.id is required") == true)
+        #expect(try problem(#"{"kind": "pad", "id": "b", "distance": 5, "sketch": {"rect": [1, 2], "circle": 3}}"#) == "f.sketch: draw one of rect, circle, diameter or polygon, not 2")
+        #expect(try problem(#"{"kind": "pad", "id": "b", "distance": 5, "sketch": {"rect": [1], "at": [0, 0]}}"#) == "f.sketch.rect must be [width, height]")
+        #expect(try problem(#"{"kind": "pad", "id": "b", "distance": 5, "sketch": {"polygon": [[0, 0], [1, 1]]}}"#) == "f.sketch.polygon must be at least three points [[x, y], …]")
+        #expect(try problem(#"{"kind": "pad", "id": "b", "distance": 5, "sketch": {"circle": 3, "elements": []}}"#)?.contains("give either a short form or elements") == true)
+        #expect(try problem(#"{"kind": "cylinder", "id": "c", "radius": 5, "diameter": 10, "height": 2}"#)?.contains("not beside radius") == true)
+        #expect(try problem(#"{"kind": "pad", "id": "b", "distance": [1], "sketch": {"rect": [1, 2]}}"#)?.hasPrefix("f.distance") == true)
+    }
+}

@@ -1,4 +1,5 @@
 import CrucibleAssistant
+import CrucibleCAD
 import CrucibleCore
 import CrucibleFlow
 import CrucibleGeometry
@@ -19,6 +20,9 @@ enum AssistantEval {
         let say: [String]
         let solution: [[Call]]
         let expect: [JSONValue]
+        /// The case is about CAD parts: the chat gets the CAD tools and FreeCAD builds what it draws. The sets on record
+        /// were measured without them and stay as they were.
+        let cad: Bool?
     }
 
     struct Call: Decodable {
@@ -40,6 +44,8 @@ enum AssistantEval {
         let meter = UsageMeter()
         // The chat in the window measures what it builds; so does the one under test. Without a GPU it cannot.
         let probe = try? SceneProbe()
+        let cad = CADPartBuilder()
+        if cases.contains(where: { $0.cad == true }), !CADEngine.isAvailable() { throw EvalError.noCAD }
         for item in cases {
             let provider: any LLMProvider
             switch name {
@@ -49,7 +55,7 @@ enum AssistantEval {
             default: provider = try claude(model, meter: meter)
             }
             let started = Date()
-            let result = try await outcome(of: item, provider: provider, trace: trace, rounds: rounds, probe: probe, keep: keep)
+            let result = try await outcome(of: item, provider: provider, trace: trace, rounds: rounds, probe: probe, cad: cad, keep: keep)
             let seconds = Date().timeIntervalSince(started)
             print(
                 "\(item.id) \(item.split) " + (result.problems.isEmpty ? "ok" : "FAIL: " + result.problems.joined(separator: "; "))
@@ -60,6 +66,7 @@ enum AssistantEval {
         for (split, count) in tally.sorted(by: { $0.key < $1.key }) {
             print(String(format: "%@: %d of %d (%.0f %%)", split, count.passed, count.total, 100 * Double(count.passed) / Double(count.total)))
         }
+        await cad.stop()
         if name == "claude" { print(meter.report(model: model ?? ClaudeProvider.defaultModel)) }
         if name == "scripted" { return tally.values.allSatisfy { $0.passed == $0.total } }
         guard let hidden = tally["hidden"] else { return true }
@@ -82,10 +89,12 @@ enum AssistantEval {
 
     enum EvalError: Error, CustomStringConvertible {
         case noKey
+        case noCAD
         case unknownStart(String)
         var description: String {
             switch self {
             case .noKey: "no Claude API key: save one in the app's settings or set ANTHROPIC_API_KEY"
+            case .noCAD: "the cases need FreeCAD at \(CADEngine.defaultApp.path); scripts/fetch-freecad puts it there"
             case .unknownStart(let name): "no start project \(name)"
             }
         }
@@ -100,7 +109,7 @@ enum AssistantEval {
     }
 
     private static func outcome(
-        of item: Case, provider: any LLMProvider, trace: Bool, rounds: Int, probe: SceneProbe?, keep: URL?
+        of item: Case, provider: any LLMProvider, trace: Bool, rounds: Int, probe: SceneProbe?, cad: CADPartBuilder, keep: URL?
     ) async throws -> Outcome {
         let (graph, runs) = try project(item.start)
         let store = ProjectStore(registry: FlowKinds.registry, graph: graph, runs: runs)
@@ -112,7 +121,8 @@ enum AssistantEval {
             return record
         }
         let session = AssistantSession(
-            provider: provider, tools: ToolBox(store: store, presets: ShapePresets.all, library: nil, runner: runner, scene: probe),
+            provider: provider,
+            tools: ToolBox(store: store, presets: ShapePresets.all, library: nil, runner: runner, scene: probe, cad: item.cad == true ? cad : nil),
             maxRounds: rounds)
         var found: [String] = []
         for text in item.say {
@@ -124,9 +134,10 @@ enum AssistantEval {
             }
         }
         if found.isEmpty {
-            let caliper = try item.expect.contains(where: Caliper.measures) ? Caliper(probe: probe, store: store, start: graph) : nil
-            found = try item.expect.flatMap {
-                try caliper?.problems(of: $0) ?? check($0, store: store, start: graph, startRuns: runs.count, conversation: session.conversation)
+            let caliper = try item.expect.contains(where: Caliper.measures) ? Caliper(probe: probe, cad: cad, store: store, start: graph) : nil
+            for expectation in item.expect {
+                let measured = try await caliper?.problems(of: expectation)
+                found += measured ?? check(expectation, store: store, start: graph, startRuns: runs.count, conversation: session.conversation)
             }
         }
         let rejected = session.conversation.messages.filter { $0.role == .tool && $0.text.hasPrefix("{\"error\"") }

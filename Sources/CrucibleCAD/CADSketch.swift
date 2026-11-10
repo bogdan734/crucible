@@ -27,6 +27,15 @@ public struct CADSketch: Codable, Equatable, Sendable {
             self.construction = construction
         }
 
+        /// `construction` may be left out of a written sketch.
+        public init(from decoder: any Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            kind = try values.decode(Kind.self, forKey: .kind)
+            points = try values.decode([[CADValue]].self, forKey: .points)
+            radius = try values.decodeIfPresent(CADValue.self, forKey: .radius)
+            construction = try values.decodeIfPresent(Bool.self, forKey: .construction) ?? false
+        }
+
         public static func line(_ from: [CADValue], _ to: [CADValue], construction: Bool = false) -> Element {
             Element(kind: .line, points: [from, to], construction: construction)
         }
@@ -81,19 +90,57 @@ public struct CADSketch: Codable, Equatable, Sendable {
         self.constraints = constraints
     }
 
-    /// A rectangle from the origin, fully dimensioned: four lines, joined, square, `width` by `height`.
-    public static func rectangle(width: CADValue, height: CADValue, plane: Plane = .xy) -> CADSketch {
-        CADSketch(
-            plane: plane,
+    /// `plane`, `offset` and `constraints` may be left out of a written sketch.
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        plane = try values.decodeIfPresent(Plane.self, forKey: .plane) ?? .xy
+        offset = try values.decodeIfPresent(CADValue.self, forKey: .offset) ?? 0
+        elements = try values.decode([Element].self, forKey: .elements)
+        constraints = try values.decodeIfPresent([Constraint].self, forKey: .constraints) ?? []
+    }
+
+    /// A rectangle `width` by `height` with its corner at `at`, fully dimensioned: four lines, joined, square.
+    public static func rectangle(
+        width: CADValue, height: CADValue, at: [CADValue] = [0, 0], plane: Plane = .xy, offset: CADValue = 0
+    ) -> CADSketch {
+        var constraints: [Constraint] = [
+            .init(.coincident, .init(0, 2), .init(1, 1)), .init(.coincident, .init(1, 2), .init(2, 1)),
+            .init(.coincident, .init(2, 2), .init(3, 1)), .init(.coincident, .init(3, 2), .init(0, 1)),
+            .init(.horizontal, .init(0)), .init(.horizontal, .init(2)), .init(.vertical, .init(1)), .init(.vertical, .init(3)),
+        ]
+        // The corner comes before the two sizes: the sizes stay last, so a sketch that loses its last constraint loses a size.
+        constraints +=
+            at == [0, 0]
+            ? [.init(.coincident, .init(0, 1), .init(-1, 1))]
+            : [.init(.distanceX, .init(0, 1), value: at[0]), .init(.distanceY, .init(0, 1), value: at[1])]
+        constraints += [.init(.distance, .init(0), value: width), .init(.distance, .init(1), value: height)]
+        return CADSketch(
+            plane: plane, offset: offset,
             elements: [
                 .line([0, 0], [20, 0]), .line([20, 0], [20, 10]), .line([20, 10], [0, 10]), .line([0, 10], [0, 0]),
             ],
-            constraints: [
-                .init(.coincident, .init(0, 2), .init(1, 1)), .init(.coincident, .init(1, 2), .init(2, 1)),
-                .init(.coincident, .init(2, 2), .init(3, 1)), .init(.coincident, .init(3, 2), .init(0, 1)),
-                .init(.horizontal, .init(0)), .init(.horizontal, .init(2)), .init(.vertical, .init(1)), .init(.vertical, .init(3)),
-                .init(.coincident, .init(0, 1), .init(-1, 1)),
-                .init(.distance, .init(0), value: width), .init(.distance, .init(1), value: height),
-            ])
+            constraints: constraints)
+    }
+
+    /// A circle of `radius` with its centre at `at`.
+    public static func circle(radius: CADValue, at: [CADValue] = [0, 0], plane: Plane = .xy, offset: CADValue = 0) -> CADSketch {
+        CADSketch(
+            plane: plane, offset: offset, elements: [.circle(center: [0, 0], radius: 10)],
+            constraints: [.init(.radius, .init(0), value: radius), .init(.distanceX, .init(0, 3), value: at[0]), .init(.distanceY, .init(0, 3), value: at[1])])
+    }
+
+    /// A closed outline through `points`, each fixed where it is given.
+    public static func polygon(_ points: [[CADValue]], plane: Plane = .xy, offset: CADValue = 0) -> CADSketch {
+        let count = points.count
+        // The lines start where the points are; a point given as a formula starts on a circle, so that it has somewhere to move from.
+        let start = (0..<count).map { index -> [CADValue] in
+            if case .number = points[index][0], case .number = points[index][1] { return points[index] }
+            let turn = 2 * Double.pi * Double(index) / Double(count)
+            return [.number(10 * cos(turn)), .number(10 * sin(turn))]
+        }
+        let elements = (0..<count).map { Element.line(start[$0], start[($0 + 1) % count]) }
+        let joints = (0..<count).map { Constraint(.coincident, .init($0, 2), .init(($0 + 1) % count, 1)) }
+        let fixed = (0..<count).flatMap { [Constraint(.distanceX, .init($0, 1), value: points[$0][0]), Constraint(.distanceY, .init($0, 1), value: points[$0][1])] }
+        return CADSketch(plane: plane, offset: offset, elements: elements, constraints: joints + fixed)
     }
 }

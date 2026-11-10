@@ -33,6 +33,16 @@ if ! swift run --skip-build crucible assistant-eval --provider scripted --file V
   rm -rf "$tmp"
   exit 1
 fi
+# The CAD requests can be done with the tools, and FreeCAD builds the solids asked for (needs vendor/FreeCAD.app).
+if [ -d vendor/FreeCAD.app ]; then
+  if ! swift run --skip-build crucible assistant-eval --provider scripted --file Validation/assistant/cad.json >"$tmp/cad.txt"; then
+    cat "$tmp/cad.txt"
+    rm -rf "$tmp"
+    exit 1
+  fi
+else
+  echo "skipped Validation/assistant/cad.json: vendor/FreeCAD.app is not installed" >&2
+fi
 # The app icon draws and packs into an .icns.
 swift scripts/make-icon.swift "$tmp/AppIcon.iconset"
 iconutil -c icns "$tmp/AppIcon.iconset" -o "$tmp/AppIcon.icns"

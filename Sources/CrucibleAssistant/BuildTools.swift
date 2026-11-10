@@ -1,3 +1,4 @@
+import CrucibleCAD
 import CrucibleCore
 import CrucibleGeometry
 import Foundation
@@ -49,7 +50,7 @@ extension ToolBox {
 /// A build in progress: the model as it would stand after each command, so that a failure names the part that caused
 /// it, and the commands that make it happen as one.
 @MainActor
-private struct BuildPlan {
+struct BuildPlan {
     typealias Failure = ToolBox.Failure
 
     let box: ToolBox
@@ -57,9 +58,9 @@ private struct BuildPlan {
     var commands: [Command] = []
     var created: [(id: ComponentID, path: String)] = []
     /// Formulas wait until every part exists, so that they may name parts that come later.
-    private var formulas: [(path: String, id: ComponentID, key: String, text: String)] = []
+    var formulas: [(path: String, id: ComponentID, key: String, text: String)] = []
     /// Placements wait for the whole model, since they measure it.
-    private var placements: [(path: String, id: ComponentID, how: [String: JSONValue])] = []
+    var placements: [(path: String, id: ComponentID, how: [String: JSONValue])] = []
 
     init(box: ToolBox) {
         self.box = box
@@ -94,15 +95,20 @@ private struct BuildPlan {
         try run(.add(component), path: path)
         created.append((id, path))
 
+        try attach(settings, to: id, given: given, path: path)
+        if let list = given["children"] {
+            guard case .array(let items) = list else { throw Failure("\(path).children must be a list of parts") }
+            for (index, child) in items.enumerated() { try add(child, path: "\(path).children[\(index)]", parent: id) }
+        }
+    }
+
+    /// What a part says beyond itself: own numbers, formulas that wait for every part, and where it goes.
+    mutating func attach(_ settings: PartSettings, to id: ComponentID, given: [String: JSONValue], path: String) throws {
         for item in settings.parameters { try run(.addParameter(id, item.parameter), path: item.path) }
         for item in settings.formulas { formulas.append((item.path, id, item.key, item.text)) }
         if let how = given["place"] {
             guard case .object(let members) = how else { throw Failure("\(path).place must be an object like {\"on\": \"floor\"}") }
             placements.append(("\(path).place", id, members))
-        }
-        if let list = given["children"] {
-            guard case .array(let items) = list else { throw Failure("\(path).children must be a list of parts") }
-            for (index, child) in items.enumerated() { try add(child, path: "\(path).children[\(index)]", parent: id) }
         }
     }
 
@@ -127,11 +133,16 @@ private struct BuildPlan {
         commands += edit.commands
     }
 
-    /// Where the parts stand and what is wrong with the model, when it can be measured.
-    func answer() async -> JSONValue {
+    /// Where the parts stand and what is wrong with the model, when it can be measured; `solids` is what FreeCAD says
+    /// of the CAD parts made.
+    func answer(solids: [ComponentID: CADResult] = [:]) async -> JSONValue {
         let standing = await Standing(box, after: "built")
         let paths = Dictionary(uniqueKeysWithValues: created.map { ($0.id, $0.path) })
-        let (rows, leftOut) = standing.rows(created.map(\.id)) { ["path": .string(paths[$0] ?? "")] }
+        let (rows, leftOut) = standing.rows(created.map(\.id)) { id in
+            var extra: [String: JSONValue] = ["path": .string(paths[id] ?? "")]
+            if let solid = solids[id] { extra["solid"] = ToolBox.solidRow(solid) }
+            return extra
+        }
         var answer: [String: JSONValue] = ["built": .number(Double(created.count)), "parts": .array(rows)]
         if leftOut > 0 { answer["more"] = .string("\(leftOut) more parts were built and are not listed here; scene lists them all") }
         standing.add(to: &answer)
@@ -141,13 +152,13 @@ private struct BuildPlan {
     // MARK: Steps
 
     /// Applies the command to the model in progress; a failure names the place in the call that caused it.
-    private mutating func run(_ command: Command, path: String) throws {
+    mutating func run(_ command: Command, path: String) throws {
         working = try box.applying(command, to: working, path: path)
         commands.append(command)
     }
 
     /// The id asked for as a slug that works in a formula, made unique; `box1`, `box2`… when none is asked for.
-    private func uniqueID(requested: String?, kind: String) -> ComponentID {
+    func uniqueID(requested: String?, kind: String) -> ComponentID {
         guard let requested, case let base = ToolBox.slug(requested), !base.isEmpty else { return working.freshID(prefix: kind) }
         return working.uniqueID(base)
     }

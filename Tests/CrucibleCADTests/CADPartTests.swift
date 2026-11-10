@@ -72,7 +72,10 @@ private enum Plate {
         let bench = Bench()
         try await bench.setUp()
         let graph = bench.store.graph
-        let broken = try CADPart.command(.addFeature(.cut("bad", base: "nothing", tool: "plate")), on: "plate", in: graph)
+        // Two radii for one circle: the sketch cannot be solved, and only FreeCAD finds that out.
+        let contradiction = CADSketch(
+            elements: [.circle(center: [200, 100], radius: 40)], constraints: [.init(.radius, .init(0), value: 40), .init(.radius, .init(0), value: 30)])
+        let broken = try CADPart.command(.addFeature(.pocket("bad", sketch: contradiction, distance: "t", base: "plate")), on: "plate", in: graph)
         do {
             try await bench.builder.apply(broken, to: "plate", in: bench.store, origin: .user)
             Issue.record("the broken step was accepted")
@@ -131,8 +134,8 @@ private enum Plate {
         let pin = CADFeature.cylinder("pin", radius: 4, height: 10)
         let added = try edit([.addFeature(pin, at: 0), .addFeature(hole)])
         #expect(added.features.map(\.id) == ["pin", "plate", "hole"])
-        let moved = try edit([.reorderFeature("pin", to: 2)], from: added)
-        #expect(moved.features.map(\.id) == ["plate", "hole", "pin"])
+        let moved = try edit([.reorderFeature("pin", to: 1)], from: added)
+        #expect(moved.features.map(\.id) == ["plate", "pin", "hole"])
         var wider = pin
         wider.radius = 5
         #expect(try edit([.editFeature(wider)], from: added).features[0].radius == 5)
@@ -146,6 +149,8 @@ private enum Plate {
         #expect(throws: CADPartError.unknownFeature("nothing")) { try edit([.removeFeature("nothing")]) }
         #expect(throws: CADPartError.featureInUse("pin", by: "hole")) { try edit([.removeFeature("pin")], from: withHole) }
         #expect(throws: CADPartError.positionOutOfRange(9, count: 1)) { try edit([.addFeature(pin, at: 9)]) }
+        #expect(throws: CADPartError.dangling("hole", uses: "pin")) { try edit([.addFeature(.cut("hole", base: "plate", tool: "pin"))]) }
+        #expect(throws: CADPartError.dangling("hole", uses: "pin")) { try edit([.reorderFeature("pin", to: 2)], from: withHole) }
     }
 
     @Test func theRecipeIsTheSameTextEachTime() throws {
