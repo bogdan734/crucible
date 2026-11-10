@@ -64,6 +64,8 @@ struct FeatureTreeView: View {
                 item(.extrude)
                 item(.cut)
                 item(.hole)
+                item(.holeRow)
+                item(.holeCircle)
                 Divider()
                 item(.fillet)
                 item(.chamfer)
@@ -135,7 +137,7 @@ private struct NumberField: View {
                 .multilineTextAlignment(.trailing)
                 .frame(width: 88)
                 .onSubmit { Task { if await !onCommit(text) { text = number.text } } }
-            Text(number.field == .angle ? "°" : "мм").foregroundStyle(.secondary).frame(width: 24, alignment: .leading)
+            Text(number.field.unit).foregroundStyle(.secondary).frame(width: 28, alignment: .leading)
         }
         .onAppear { text = number.text }
         .onChange(of: number.text) { text = number.text }
@@ -150,6 +152,8 @@ extension FeatureAddition {
         case .extrude: "arrow.up.to.line"
         case .cut: "arrow.down.to.line"
         case .hole: "circle.dashed"
+        case .holeRow: "ellipsis"
+        case .holeCircle: "circle.dotted"
         case .fillet: "rectangle.roundedtop"
         case .chamfer: "square.split.diagonal"
         }
@@ -170,6 +174,18 @@ extension CADFeature.Kind {
         case .fillet: "rectangle.roundedtop"
         case .chamfer: "square.split.diagonal"
         case .import: "square.and.arrow.down"
+        case .linearArray: "rectangle.split.3x1"
+        case .circularArray: "circle.dotted"
+        }
+    }
+}
+
+extension FeatureTreeModel.Field {
+    fileprivate var unit: String {
+        switch self {
+        case .angle: "°"
+        case .count: "шт."
+        default: "мм"
         }
     }
 }

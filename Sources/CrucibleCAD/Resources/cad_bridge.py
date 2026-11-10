@@ -127,6 +127,33 @@ def pick_edges(shape, rule):
     return picked
 
 
+MAX_COPIES = 200
+
+
+def array_of(feature, source):
+    """The copies of `source` merged into one solid: a row along `step`, or a ring about an axis through `at`."""
+    count = feature["count"]
+    if abs(count - round(count)) > 1e-9 or not 1 <= round(count) <= MAX_COPIES:
+        raise ValueError("count must be a whole number from 1 to %d, not %s" % (MAX_COPIES, count))
+    count = int(round(count))
+    circular = feature["kind"] == "circular_array"
+    if circular and feature["axis"] not in AXES:
+        raise ValueError("axis must be x, y or z, not %r" % feature["axis"])
+    # A full circle is spaced round, so that the last copy stops one step short of the first; a part of one runs from the
+    # first copy to the last.
+    angle = feature.get("angle", 360)
+    each = angle / count if abs(angle - 360) < 1e-9 else angle / max(count - 1, 1)
+    copies = [source]
+    for index in range(1, count):
+        copy = source.copy()
+        if circular:
+            copy.rotate(vec(feature.get("at")), FreeCAD.Vector(*AXES[feature["axis"]]), each * index)
+        else:
+            copy.translate(vec(feature["step"]) * index)
+        copies.append(copy)
+    return copies[0].multiFuse(copies[1:]).removeSplitter() if count > 1 else source
+
+
 def solid_of(feature, shapes, sketches, imports):
     kind = feature["kind"]
     if kind == "import":
@@ -155,6 +182,8 @@ def solid_of(feature, shapes, sketches, imports):
         return Part.makeBox(length, width, height, vec(feature.get("at")))
     if kind == "cylinder":
         return Part.makeCylinder(feature["radius"], feature["height"], vec(feature.get("at")))
+    if kind in ("linear_array", "circular_array"):
+        return array_of(feature, shapes[feature["base"]])
     base, tool = shapes[feature["base"]], shapes[feature["tool"]]
     if kind == "cut":
         return base.cut(tool)

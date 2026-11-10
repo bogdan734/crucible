@@ -1937,6 +1937,161 @@
      }
     }
    ]
+  },
+  {
+   "id": "row",
+   "lang": "ru",
+   "split": "tune",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Сделай пластину 100 × 60 × 8 мм как одну CAD-деталь (длина вдоль x, ширина вдоль y, толщина вдоль z, угол в начале координат). В ней ряд из четырёх сквозных отверстий диаметром 6 мм вдоль длинной стороны, по центру ширины: первое в 20 мм от короткого края, дальше через 20 мм."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "row",
+         "features": [
+          {
+           "kind": "box",
+           "id": "plate",
+           "size": [
+            100,
+            60,
+            8
+           ]
+          },
+          {
+           "kind": "cylinder",
+           "id": "hole",
+           "diameter": 6,
+           "height": 8,
+           "at": [
+            20,
+            30,
+            0
+           ]
+          },
+          {
+           "kind": "linear_array",
+           "id": "holes",
+           "base": "hole",
+           "count": 4,
+           "step": [
+            20,
+            0,
+            0
+           ]
+          },
+          {
+           "kind": "cut",
+           "id": "result",
+           "base": "plate",
+           "tool": "holes"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       4.7095221315766144e-05,
+       0.01
+      ],
+      "size": [
+       0.1,
+       0.06,
+       0.008
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "ring",
+   "lang": "uk",
+   "split": "tune",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Зроби диск діаметром 80 мм і товщиною 6 мм як одну CAD-деталь, вісь уздовж z, центр у початку координат. У ньому п'ять наскрізних отворів діаметром 5 мм рівномірно по колу діаметром 60 мм, перший на осі x."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "ring",
+         "features": [
+          {
+           "kind": "pad",
+           "id": "disc",
+           "distance": 6,
+           "sketch": {
+            "circle": 40
+           }
+          },
+          {
+           "kind": "cylinder",
+           "id": "hole",
+           "diameter": 5,
+           "height": 6,
+           "at": [
+            30,
+            0,
+            0
+           ]
+          },
+          {
+           "kind": "circular_array",
+           "id": "holes",
+           "base": "hole",
+           "count": 5,
+           "axis": "z"
+          },
+          {
+           "kind": "cut",
+           "id": "result",
+           "base": "disc",
+           "tool": "holes"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       2.957024085191393e-05,
+       0.01
+      ],
+      "size": [
+       0.08,
+       0.08,
+       0.006
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    }
+   ]
   }
  ]
 }

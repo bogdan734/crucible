@@ -62,6 +62,23 @@ import Testing
         #expect(sketch.plane == .xy && sketch.offset == 0 && sketch.constraints.isEmpty && sketch.elements[0].construction == false)
     }
 
+    @Test func anArrayIsReadWithItsCountAndItsStepOrItsAxis() throws {
+        let row = try read(#"{"kind": "linear_array", "id": "row", "base": "hole", "count": 4, "step": [10, 0, "p"]}"#)
+        #expect(row.kind == .linearArray && row.base == "hole" && row.count == 4 && row.step == [10, 0, "p"])
+        let ring = try read(#"{"kind": "circular_array", "id": "ring", "base": "hole", "count": "n", "axis": "z", "at": [5, 5, 0], "angle": 180}"#)
+        #expect(ring.kind == .circularArray && ring.count == "n" && ring.axis == "z" && ring.at == [5, 5, 0] && ring.angle == 180)
+        #expect(try read(#"{"kind": "circular_array", "id": "r", "base": "h", "count": 3, "axis": "x"}"#).angle == nil, "a full circle is the default")
+    }
+
+    @Test func anArrayThatLacksSomethingIsNamed() throws {
+        #expect(try problem(#"{"kind": "linear_array", "id": "r", "count": 3, "step": [1, 0, 0]}"#) == "f.base is required for a linear_array")
+        #expect(try problem(#"{"kind": "linear_array", "id": "r", "base": "h", "step": [1, 0, 0]}"#) == "f.count is required for a linear_array")
+        #expect(try problem(#"{"kind": "linear_array", "id": "r", "base": "h", "count": 3}"#) == "f.step is required for a linear_array")
+        #expect(try problem(#"{"kind": "linear_array", "id": "r", "base": "h", "count": 3, "step": [1, 0]}"#) == "f.step must be three lengths [dx, dy, dz]")
+        #expect(try problem(#"{"kind": "circular_array", "id": "r", "base": "h", "count": 3}"#) == "f.axis is required for a circular_array")
+        #expect(try problem(#"{"kind": "circular_array", "id": "r", "base": "h", "count": 3, "axis": "q"}"#) == "f.axis must be x, y or z for a circular_array")
+    }
+
     @Test func anImportIsMadeByTheImportToolAndNeverWrittenByHand() throws {
         // The step holds the hash of a file in the project, which only the import knows; writing one would be inventing it.
         #expect(

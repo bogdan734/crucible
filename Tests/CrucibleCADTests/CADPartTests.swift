@@ -156,6 +156,12 @@ private enum Plate {
         #expect(throws: CADPartError.dangling("joined", uses: "pin")) { try edit([.append([joined, pin])]) }
     }
 
+    @Test func anArrayBuildsOnTheSolidItRepeats() {
+        let row = CADFeature.linearArray("row", base: "pin", count: 3, step: [10, 0, 0])
+        #expect(CADPartRecipe(features: [row]).problem() == .dangling("row", uses: "pin"))
+        #expect(CADPartRecipe(features: [.cylinder("pin", radius: 1, height: 5), row]).problem() == nil)
+    }
+
     @Test func mistakesNameTheFeature() throws {
         let pin = CADFeature.cylinder("pin", radius: 4, height: 10)
         let withHole = try edit([.addFeature(pin), .addFeature(.cut("hole", base: "plate", tool: "pin"))])

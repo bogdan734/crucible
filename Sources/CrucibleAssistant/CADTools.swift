@@ -30,6 +30,12 @@ extension ToolBox {
                 part draw half the profile on xz, x the radius and y the height, and turn it 360 about y.
                 - fillet {base, radius, edges?}, chamfer {base, distance, edges?}: edges is all, vertical, top, bottom, \
                 parallel-x, parallel-y or parallel-z.
+                - linear_array {base, count, step: [dx, dy, dz]}: count copies (1 to 200) of the solid base, each moved \
+                step further than the one before, as one solid. circular_array {base, count, axis: 'x', 'y' or 'z', at?: \
+                [x, y, z], angle?}: the copies turned about that axis through at (the origin when not given); a full circle \
+                (the default) is spaced round, a smaller angle runs from the first copy to the last. An array repeats a \
+                tool: make one hole as a cylinder, repeat it, cut the array from the part. A bolt circle is a hole at the \
+                circle's radius from the axis, repeated by circular_array.
                 sketch: {plane?: xy|xz|yz, offset?, and one of rect: [w, h] with at: [x, y] for its corner, circle: radius \
                 or diameter: d with at: [x, y] for its centre, polygon: [[x, y], …] a closed outline}; points are mm in \
                 the plane of the sketch. A sketch can also be written out as {plane, elements, constraints}.

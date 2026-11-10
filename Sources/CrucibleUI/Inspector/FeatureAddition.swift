@@ -5,7 +5,7 @@ import Foundation
 /// A step the window adds with one click. The numbers fit the part as it stands, on its top and at its middle, and the person
 /// changes them in the tree afterwards.
 public enum FeatureAddition: Hashable, Sendable {
-    case box, cylinder, extrude, cut, hole, fillet, chamfer
+    case box, cylinder, extrude, cut, hole, holeRow, holeCircle, fillet, chamfer
 
     var title: String {
         switch self {
@@ -14,6 +14,8 @@ public enum FeatureAddition: Hashable, Sendable {
         case .extrude: "Выдавить"
         case .cut: "Вырезать"
         case .hole: "Отверстие"
+        case .holeRow: "Ряд отверстий"
+        case .holeCircle: "Отверстия по кругу"
         case .fillet: "Скруглить"
         case .chamfer: "Фаска"
         }
@@ -61,6 +63,27 @@ public enum FeatureAddition: Hashable, Sendable {
             return [
                 .cylinder(name, radius: mm(width * 0.3), height: mm(size.z + 2), at: [mm(middle.x), mm(middle.y), mm(low.z - 1)]),
                 .cut(fresh("drill"), base: result, tool: name),
+            ]
+        case .holeRow:
+            // Three holes along the longer side, a quarter of it apart, in the middle of the other.
+            let name = fresh("hole"), row = fresh("row")
+            let alongX = size.x >= size.y
+            let pitch = Swift.max(size.x, size.y) / 4
+            let first = alongX ? [mm(middle.x - pitch), mm(middle.y)] : [mm(middle.x), mm(middle.y - pitch)]
+            return [
+                .cylinder(name, radius: mm(Swift.min(pitch, size.x, size.y) / 5), height: mm(size.z + 2), at: first + [mm(low.z - 1)]),
+                .linearArray(row, base: name, count: 3, step: [mm(alongX ? pitch : 0), mm(alongX ? 0 : pitch), 0]),
+                .cut(fresh("drill"), base: result, tool: row),
+            ]
+        case .holeCircle:
+            // Six holes on a circle about the middle; the circle and the holes are tenths of the narrower side, so they fit.
+            let name = fresh("hole"), ring = fresh("ring")
+            let span = Swift.min(size.x, size.y)
+            return [
+                .cylinder(
+                    name, radius: mm(span * 0.05), height: mm(size.z + 2), at: [mm(middle.x + span * 0.3), mm(middle.y), mm(low.z - 1)]),
+                .circularArray(ring, base: name, count: 6, axis: "z", at: [mm(middle.x), mm(middle.y), mm(low.z)]),
+                .cut(fresh("drill"), base: result, tool: ring),
             ]
         case .fillet:
             return [.fillet(fresh("fillet"), base: result, radius: mm(edge))]

@@ -16,6 +16,10 @@ public final class FeatureTreeModel {
         case offset
         /// The number of the sketch's constraint at this index (a length, a distance, a radius or a diameter).
         case dimension(Int)
+        /// How many copies an array makes.
+        case count
+        /// The move from one copy of a linear array to the next along x, y or z.
+        case step(Int)
     }
 
     public struct Number: Equatable, Sendable, Identifiable {
@@ -143,6 +147,7 @@ public final class FeatureTreeModel {
 
     /// The step with one of its numbers replaced; nil when the step has no such number.
     private static func setting(_ field: Field, of feature: CADFeature, to value: CADValue) -> CADFeature? {
+        let feature = filled(feature)
         var changed = feature
         switch field {
         case .size(let index):
@@ -173,11 +178,29 @@ public final class FeatureTreeModel {
             guard var sketch = feature.sketch, sketch.constraints.indices.contains(index), sketch.constraints[index].value != nil else { return nil }
             sketch.constraints[index].value = value
             changed.sketch = sketch
+        case .count:
+            guard feature.count != nil else { return nil }
+            changed.count = value
+        case .step(let index):
+            guard var step = feature.step, step.indices.contains(index) else { return nil }
+            step[index] = value
+            changed.step = step
         }
         return changed
     }
 
+    /// A circular array with what it leaves out written in, so that it can be changed: the axis through the origin, a full
+    /// circle.
+    private static func filled(_ feature: CADFeature) -> CADFeature {
+        guard feature.kind == .circularArray else { return feature }
+        var filled = feature
+        filled.at = feature.at ?? [0, 0, 0]
+        filled.angle = feature.angle ?? 360
+        return filled
+    }
+
     private static func numbers(of feature: CADFeature) -> [Number] {
+        let feature = filled(feature)
         var found: [Number] = []
         func add(_ field: Field, _ label: String, _ value: CADValue?) {
             if let value { found.append(Number(field: field, label: label, text: text(of: value))) }
@@ -195,6 +218,13 @@ public final class FeatureTreeModel {
         case .revolve: add(.angle, "угол", feature.angle)
         case .fillet: add(.radius, "радиус", feature.radius)
         case .chamfer: add(.distance, "размер фаски", feature.distance)
+        case .linearArray:
+            add(.count, "число копий", feature.count)
+            for (index, axis) in ["x", "y", "z"].enumerated() { add(.step(index), "шаг \(axis)", feature.step?[safe: index]) }
+        case .circularArray:
+            add(.count, "число копий", feature.count)
+            add(.angle, "угол", feature.angle)
+            addPosition(of: feature, label: "ось через", to: add)
         case .cut, .union, .common, .import: break
         }
         if let sketch = feature.sketch {
@@ -213,8 +243,8 @@ public final class FeatureTreeModel {
         return found
     }
 
-    private static func addPosition(of feature: CADFeature, to add: (Field, String, CADValue?) -> Void) {
-        for (index, axis) in ["x", "y", "z"].enumerated() { add(.at(index), "положение \(axis)", feature.at?[safe: index]) }
+    private static func addPosition(of feature: CADFeature, label: String = "положение", to add: (Field, String, CADValue?) -> Void) {
+        for (index, axis) in ["x", "y", "z"].enumerated() { add(.at(index), "\(label) \(axis)", feature.at?[safe: index]) }
     }
 
     private static func label(of kind: CADSketch.Constraint.Kind) -> String {
@@ -240,6 +270,8 @@ public final class FeatureTreeModel {
         case .fillet: "Скругление"
         case .chamfer: "Фаска"
         case .import: "Импорт STEP"
+        case .linearArray: "Линейный массив"
+        case .circularArray: "Круговой массив"
         }
     }
 
@@ -260,6 +292,11 @@ public final class FeatureTreeModel {
         case .fillet: return "«\(base)», радиус \(shown(feature.radius)) мм, рёбра: \(edges(feature.edges))"
         case .chamfer: return "«\(base)», фаска \(shown(feature.distance)) мм, рёбра: \(edges(feature.edges))"
         case .import: return "тело из файла STEP"
+        case .linearArray:
+            return "«\(base)» × \(shown(feature.count)), шаг \((feature.step ?? []).map(text(of:)).joined(separator: "; ")) мм"
+        case .circularArray:
+            let sweep = feature.angle.flatMap { $0 == .number(360) ? nil : ", \(text(of: $0))°" } ?? ""
+            return "«\(base)» × \(shown(feature.count)) вокруг \(feature.axis ?? "z")\(sweep)"
         }
     }
 

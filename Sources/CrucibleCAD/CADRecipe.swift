@@ -19,6 +19,12 @@ public struct CADFeature: Codable, Equatable, Sendable {
         /// The solid of a STEP file the project keeps, named by `file` (see `CADSources`), in the frame the file draws it in.
         /// `cad_import` makes it; nobody writes one, since nobody knows the hash.
         case `import`
+        /// `count` copies of the solid `base`, each moved `step` (dx, dy, dz) further than the one before, merged into one solid.
+        case linearArray = "linear_array"
+        /// `count` copies of the solid `base`, turned about the axis `axis` (x, y or z) through `at` (the origin when not
+        /// given): over `angle` degrees, the first at the start and the last at the end; a full circle (the default) is spaced
+        /// round, the last one short of the first.
+        case circularArray = "circular_array"
     }
 
     public var kind: Kind
@@ -37,11 +43,16 @@ public struct CADFeature: Codable, Equatable, Sendable {
     public var edges: String?
     /// The content hash of the STEP file an `import` reads.
     public var file: String?
+    /// How many copies an array makes: a whole number from 1 to 200.
+    public var count: CADValue?
+    /// The move from one copy of a linear array to the next, in mm.
+    public var step: [CADValue]?
 
     public init(
         kind: Kind, id: String, size: [CADValue]? = nil, radius: CADValue? = nil, height: CADValue? = nil,
         at: [CADValue]? = nil, base: String? = nil, tool: String? = nil, sketch: CADSketch? = nil,
-        distance: CADValue? = nil, angle: CADValue? = nil, axis: String? = nil, edges: String? = nil, file: String? = nil
+        distance: CADValue? = nil, angle: CADValue? = nil, axis: String? = nil, edges: String? = nil, file: String? = nil,
+        count: CADValue? = nil, step: [CADValue]? = nil
     ) {
         self.kind = kind
         self.id = id
@@ -57,6 +68,8 @@ public struct CADFeature: Codable, Equatable, Sendable {
         self.axis = axis
         self.edges = edges
         self.file = file
+        self.count = count
+        self.step = step
     }
 
     public static func box(_ id: String, size: [CADValue], at: [CADValue] = [0, 0, 0]) -> CADFeature {
@@ -89,6 +102,16 @@ public struct CADFeature: Codable, Equatable, Sendable {
 
     public static func imported(_ id: String, file: String) -> CADFeature {
         CADFeature(kind: .import, id: id, file: file)
+    }
+
+    public static func linearArray(_ id: String, base: String, count: CADValue, step: [CADValue]) -> CADFeature {
+        CADFeature(kind: .linearArray, id: id, base: base, count: count, step: step)
+    }
+
+    public static func circularArray(
+        _ id: String, base: String, count: CADValue, axis: String, at: [CADValue]? = nil, angle: CADValue? = nil
+    ) -> CADFeature {
+        CADFeature(kind: .circularArray, id: id, at: at, base: base, angle: angle, axis: axis, count: count)
     }
 }
 

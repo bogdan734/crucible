@@ -64,6 +64,24 @@ private let engineIsThere = CADEngine.isAvailable()
         await builder.stop()
     }
 
+    @Test func aBoltCircleIsOneHoleRepeatedByACircularArray() async throws {
+        let features: [JSONValue] = [
+            ["kind": "pad", "id": "disc", "distance": 6, "sketch": ["circle": 40]],
+            ["kind": "cylinder", "id": "hole", "diameter": 5, "height": 6, "at": [30, 0, 0]],
+            ["kind": "circular_array", "id": "holes", "base": "hole", "count": 5, "axis": "z"],
+            ["kind": "cut", "id": "flange", "base": "disc", "tool": "holes"],
+        ]
+        let outcome = await call("cad_build", ["parts": [Self.plate("flange", features: features)]])
+        let row = try #require(solid(outcome), "\(outcome.result)")
+        #expect(close(row["volume"]?.number, (Double.pi * 1600 * 6 - 5 * Double.pi * 6.25 * 6) * 1e-9))
+        #expect(row["valid"] == true && row["faces"]?.number == 3 + 5, "two faces and the rim, and the wall of each hole")
+        // A mistake in an array is named where it is.
+        let missing: [JSONValue] = [["kind": "linear_array", "id": "row", "base": "hole", "count": 3]]
+        let refused = await call("cad_build", ["parts": [Self.plate("bad", features: missing)]])
+        #expect(refused.result["error"]?.string?.contains("parts[0].features[0].step is required for a linear_array") == true, "\(refused.result)")
+        await builder.stop()
+    }
+
     @Test func aBrokenFeatureIsNamedAndNothingIsKept() async throws {
         let before = store.graph
         // Two radii for one circle: only FreeCAD finds out that the sketch cannot be solved.

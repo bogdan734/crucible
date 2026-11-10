@@ -30,6 +30,38 @@ import Testing
         #expect(features(.hole) == [.cylinder("hole1", radius: 3, height: 12, at: [20, 10, -1]), .cut("drill1", base: "block", tool: "hole1")])
     }
 
+    @Test func aRowOfHolesRunsAlongTheLongerSideAQuarterOfItApart() {
+        #expect(features(.holeRow) == [
+            .cylinder("hole1", radius: 2, height: 12, at: [10, 10, -1]),
+            .linearArray("row1", base: "hole1", count: 3, step: [10, 0, 0]),
+            .cut("drill1", base: "block", tool: "row1"),
+        ])
+        let upright = AABB(min: [0, 0, 0], max: [0.02, 0.04, 0.01])
+        #expect(FeatureAddition.holeRow.features(for: block, in: upright) == [
+            .cylinder("hole1", radius: 2, height: 12, at: [10, 10, -1]),
+            .linearArray("row1", base: "hole1", count: 3, step: [0, 10, 0]),
+            .cut("drill1", base: "block", tool: "row1"),
+        ])
+    }
+
+    @Test func sixHolesStandOnACircleAboutTheMiddle() {
+        #expect(features(.holeCircle) == [
+            .cylinder("hole1", radius: 1, height: 12, at: [26, 10, -1]),
+            .circularArray("ring1", base: "hole1", count: 6, axis: "z", at: [20, 10, 0]),
+            .cut("drill1", base: "block", tool: "ring1"),
+        ])
+    }
+
+    @Test func theNamesOfArraysAreNeverTakenEither() {
+        var taken = block
+        taken.features += [
+            .cylinder("hole1", radius: 1, height: 1), .linearArray("row1", base: "hole1", count: 2, step: [1, 0, 0]),
+            .cut("drill1", base: "block", tool: "row1"),
+        ]
+        #expect(features(.holeRow, for: taken).map(\.id) == ["hole2", "row2", "drill2"])
+        #expect(features(.holeCircle, for: taken).map(\.id) == ["hole2", "ring1", "drill2"])
+    }
+
     @Test func edgesAreRoundedOrBeveledByAtMostATenthOfTheThinnestSide() {
         #expect(features(.fillet) == [.fillet("fillet1", base: "block", radius: 1)])
         #expect(features(.chamfer) == [CADFeature(kind: .chamfer, id: "chamfer1", base: "block", distance: 1, edges: "all")])

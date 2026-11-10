@@ -81,6 +81,27 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(plate.numbers.map(\.label) == ["высота", "сдвиг плоскости", "длина 1", "длина 2"])
     }
 
+    @Test func anArrayShowsItsCountAndItsStepOrItsCircle() throws {
+        let bench = try Bench(features: Bench.block + [
+            .linearArray("row", base: "bore", count: 4, step: [10, 0, "wall"]),
+            .circularArray("ring", base: "bore", count: 6, axis: "z"),
+            .circularArray("arc", base: "bore", count: 3, axis: "x", at: [1, 2, 3], angle: 180),
+        ])
+        let rows = bench.tree.rows(of: "block")
+        let row = try #require(rows.first { $0.id == "row" }), ring = try #require(rows.first { $0.id == "ring" })
+        let arc = try #require(rows.first { $0.id == "arc" })
+        #expect([row.title, ring.title] == ["Линейный массив", "Круговой массив"])
+        #expect(row.summary == "«bore» × 4, шаг 10; 0; wall мм" && row.uses == ["bore"])
+        #expect(ring.summary == "«bore» × 6 вокруг z" && arc.summary == "«bore» × 3 вокруг x, 180°")
+        #expect(row.numbers.map(\.field) == [.count, .step(0), .step(1), .step(2)])
+        #expect(row.numbers.map(\.label) == ["число копий", "шаг x", "шаг y", "шаг z"])
+        #expect(row.numbers.map(\.text) == ["4", "10", "0", "wall"])
+        // The defaults of a circle are shown, so that they can be changed: a full circle about the axis through the origin.
+        #expect(ring.numbers.map(\.field) == [.count, .angle, .at(0), .at(1), .at(2)])
+        #expect(ring.numbers.map(\.label) == ["число копий", "угол", "ось через x", "ось через y", "ось через z"])
+        #expect(ring.numbers.map(\.text) == ["6", "360", "0", "0", "0"] && arc.numbers.map(\.text) == ["3", "180", "1", "2", "3"])
+    }
+
     @Test func aPartThatIsNotOneHasNoRows() throws {
         #expect(try Bench().tree.rows(of: "tunnel").isEmpty && Bench().tree.rows(of: "nowhere").isEmpty)
     }
@@ -176,6 +197,43 @@ private let engineIsThere = CADEngine.isAvailable()
         await bench.builder.stop()
     }
 
+    @Test func theNumbersOfAnArrayAreEditedLikeAnyOther() async throws {
+        let bench = try Bench(features: [
+            .box("body", size: [60, 30, 10]), .cylinder("hole", radius: 2, height: 10, at: [10, 15, 0]),
+            .linearArray("row", base: "hole", count: 2, step: [10, 0, 0]), .cut("block", base: "body", tool: "row"),
+        ])
+        let five = (18000 - 5 * Double.pi * 4 * 10) / 1e9
+        #expect(abs(volume(await bench.tree.edit(.count, of: "row", to: "5", in: "block")) - five) < 1e-12)
+        #expect(abs(volume(await bench.tree.edit(.step(0), of: "row", to: "= wall * 2", in: "block")) - five) < 1e-12)
+        #expect(try bench.step("row").step?[0] == .formula("wall * 2") && bench.step("row").count == 5)
+        guard case .rejected(let why) = await bench.tree.edit(.count, of: "row", to: "2,5", in: "block") else {
+            Issue.record("a count of 2.5 was built")
+            return
+        }
+        #expect(why.contains("count must be a whole number"), "\(why)")
+        #expect(try bench.step("row").count == 5, "and the part stays as it was")
+        #expect(await bench.tree.edit(.angle, of: "row", to: "90", in: "block") == .rejected("У шага «row» нет такого числа"))
+        await bench.builder.stop()
+    }
+
+    @Test func aCirclesDefaultsAreWrittenOutOnceANumberOfItIsSet() async throws {
+        let bench = try Bench(features: [
+            .box("body", size: [60, 30, 10]), .cylinder("hole", radius: 2, height: 10, at: [40, 15, 0]),
+            .circularArray("ring", base: "hole", count: 6, axis: "z"), .cut("block", base: "body", tool: "ring"),
+        ])
+        let six = (18000 - 6 * Double.pi * 4 * 10) / 1e9
+        // About the origin only the copy at (40, 15) is on the plate; with the axis through the middle all six are.
+        let moved = await bench.tree.edit(.at(0), of: "ring", to: "30", in: "block")
+        guard case .applied = moved else {
+            Issue.record("not applied: \(moved)")
+            return
+        }
+        #expect(abs(volume(await bench.tree.edit(.at(1), of: "ring", to: "15", in: "block")) - six) < 1e-12)
+        #expect(try bench.step("ring").at == [30, 15, 0] && bench.step("ring").angle == 360)
+        #expect(abs(volume(await bench.tree.edit(.angle, of: "ring", to: "180", in: "block")) - six) < 1e-12)
+        await bench.builder.stop()
+    }
+
     @Test func aStepMovesAndOneUndoPutsItBack() async throws {
         let bench = try Bench()
         let before = bench.store.graph
@@ -239,6 +297,20 @@ private let engineIsThere = CADEngine.isAvailable()
         await bench.builder.stop()
     }
 
+    @Test func aRowOfHolesCutsThreeAlongTheLongerSide() async throws {
+        let bench = try Bench(features: Self.plain)
+        #expect(abs(volume(await bench.tree.add(.holeRow, to: "block")) - (8000 - 3 * Double.pi * 2 * 2 * 10) / 1e9) < 1e-12)
+        #expect(try bench.recipe().features.map(\.id) == ["body", "hole1", "row1", "drill1"])
+        await bench.builder.stop()
+    }
+
+    @Test func sixHolesCutOnACircleAboutTheMiddle() async throws {
+        let bench = try Bench(features: Self.plain)
+        #expect(abs(volume(await bench.tree.add(.holeCircle, to: "block")) - (8000 - 6 * Double.pi * 1 * 1 * 10) / 1e9) < 1e-12)
+        #expect(try bench.recipe().features.map(\.id) == ["body", "hole1", "ring1", "drill1"])
+        await bench.builder.stop()
+    }
+
     @Test func aBoxAndThenACylinderStandOnWhatIsThere() async throws {
         let bench = try Bench(features: Self.plain)
         #expect(abs(volume(await bench.tree.add(.box, to: "block")) - (8000 + 10 * 10 * 10) / 1e9) < 1e-12)
@@ -291,6 +363,17 @@ private let engineIsThere = CADEngine.isAvailable()
         let view = FeatureTreeView(model: bench.tree, part: "block", expanded: ["bore", "plate"]).padding(12).background(.white)
         let image = try hostedSnapshot(view, size: CGSize(width: 340, height: 640), name: "feature-tree")
         #expect(image.darkPixels > 1500, "the picture has text on it: \(image.darkPixels)")
+    }
+
+    @Test func anArrayIsDrawnWithItsCountStepAndCircle() throws {
+        let bench = try Bench(features: [
+            .box("body", size: [60, 30, 10]), .cylinder("hole", radius: 2, height: 10, at: [10, 15, 0]),
+            .linearArray("row", base: "hole", count: 4, step: [10, 0, 0]), .circularArray("ring", base: "hole", count: 6, axis: "z", at: [30, 15, 0]),
+            .cut("block", base: "body", tool: "row"),
+        ])
+        let view = FeatureTreeView(model: bench.tree, part: "block", expanded: ["row", "ring"]).padding(12).background(.white)
+        let image = try hostedSnapshot(view, size: CGSize(width: 340, height: 700), name: "feature-tree-arrays")
+        #expect(image.darkPixels > 1500, "\(image.darkPixels)")
     }
 
     @Test func theInspectorHasASectionForTheSteps() throws {

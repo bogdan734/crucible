@@ -39,6 +39,8 @@ enum Prompt {
         - A part with exact sizes, holes, rounded edges or a drawing with dimensions is made as CAD features: describe \
         all of it in one `cad_build` call (its own numbers as parameters, the features in order), change it with \
         `cad_edit`, and read the exact volume, size and diagnosis in the answer.
+        - Holes or bosses that repeat (a row, a bolt circle) are made once, repeated by a linear_array or circular_array \
+        step, and cut from or joined to the part: not a pocket for each.
         - Parts that fit together (a pin in a hole, a cover on a body) are made first, then put together by one \
         `cad_assemble` call: name the part that stays (ground) and the mates (faces against each other, a shaft in a \
         hole, a gap, an angle); the answer says where each part ended, what overlaps and what no mate reaches. An \
