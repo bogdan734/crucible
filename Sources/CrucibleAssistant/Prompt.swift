@@ -52,7 +52,8 @@ enum Prompt {
         symmetry, and a mirror step. One hole, with its counterbore or countersink if it has one, is a hole step: not a \
         cylinder and a cut; a hole for an M-thread takes the thread, not a diameter you recall. A toothed wheel is a gear step with its module and number of teeth: not a cylinder with notches. A coil spring is a spring step with its wire, height and turns: not a circle swept along a path. A name, a number or a \
         label on a part is a text step, engraved by a cut or raised by a union: not a sketch of the letters. A bolt, a nut or a washer is a step of that name with its thread, not a cylinder and a \
-        polygon. A slot, a bar with half-round ends, is a slot sketch with its length and width, not a rect and two circles; a plate or \
+        polygon; a socket head cap screw is a bolt step with head socket. A key for a shaft is a key step with the diameter of the shaft (its width and \
+        height are the standard's), a rolling bearing is a bearing step with its number, such as 6204: not boxes and cylinders sized from memory. A slot, a bar with half-round ends, is a slot sketch with its length and width, not a rect and two circles; a plate or \
         a pocket with rounded corners is a rect sketch with a round radius, not a rect with circles in its corners. A body \
         whose cross-section changes along its length (a funnel, a fuselage, a duct from round to square) is a loft step \
         through its cross-sections: not a stack of pads. A pipe, a rail or a handle that follows a \
@@ -80,7 +81,9 @@ enum Prompt {
         (number, name, quantity, material, mass of one) and numbers each part on the isometric view; say what the list holds. A \
         section of an assembly cuts every part: parts that meet are hatched the other way, and a bolt, nut or washer the plane runs \
         along the axis of stays whole, as drawings show them; so does a shaft, key or pin made with {section: 'whole'} (set it when \
-        you build one) where the plane runs along its length. For a bolted joint cut through the bolt, at the middle of the bolt; \
+        you build one; a part that is only a key needs no telling) where the plane runs along its length. For a diagram of how an assembly goes \
+        together draw its isometric view pulled apart with exploded {axis, factor}; fits: {"47": "H7"} writes a fit after a diameter, for \
+        bearing seats and shafts; a long list of parts takes a larger paper by itself (paper A3 or A2 asks for one). For a bolted joint cut through the bolt, at the middle of the bolt; \
         for a shaft in a housing, along the shaft, through its middle.
         - A sheet-metal part (a plate and the flange steps bent from its edges) is laid flat with `cad_flat`: the size of \
         the blank, its holes and each bend, and, where the user says, a sheet as PDF, SVG or DXF with the bend lines on a \

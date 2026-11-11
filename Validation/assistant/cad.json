@@ -6002,6 +6002,282 @@
      }
     }
    ]
+  },
+  {
+   "id": "shaft-unit",
+   "lang": "en",
+   "split": "tune",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Make an assembly called Shaft unit of CAD parts: a steel shaft called Shaft, 20 mm across and 100 mm long along z from z = 0, with a keyway for a key (6 mm wide, 4.5 mm deep from x = 6.5, from z = 20 for 25 mm; the shaft stays whole where a section runs along it); two steel 6204 bearings called Bearing 6204 standing on z = 5 and on z = 75; and a steel key for a shaft of 20 mm called Key 6x6x25, 25 mm long, lying in the keyway with its length along z from z = 20 and its height out from x = 6.5. Draw the unit as a PDF at /tmp/crucible-eval-unit.pdf from the front, the top and in the isometric view pulled apart along z by a factor of 1.5, with the fit k6 after the diameter of the shaft and H7 after the outside diameter of the bearings (replace the file if it is there)."
+   ],
+   "expect": [
+    {
+     "assembly": {
+      "parts": 4,
+      "interferences": 0
+     }
+    },
+    {
+     "drawing": {
+      "format": "pdf",
+      "paper": "A4",
+      "views": [
+       "front",
+       "top",
+       "iso"
+      ],
+      "exploded": {
+       "axis": "z",
+       "factor": 1.5
+      },
+      "dimensions": [
+       "100",
+       "0",
+       "13.5",
+       "36",
+       "0",
+       "5",
+       "19",
+       "20",
+       "45",
+       "75",
+       "89",
+       "Ø47 H7",
+       "Ø20 k6"
+      ],
+      "parts": [
+       "1 Shaft ×1 steel 243 g",
+       "2 Bearing 6204 ×2 steel 156 g",
+       "3 Key 6x6x25 ×1 steel 6.7 g"
+      ]
+     }
+    }
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_assemble",
+      "arguments": {
+       "id": "unit",
+       "name": "Shaft unit",
+       "parts": [
+        {
+         "id": "shaft",
+         "name": "Shaft",
+         "material": "steel",
+         "section": "whole",
+         "features": [
+          {
+           "kind": "cylinder",
+           "id": "body",
+           "radius": 10,
+           "height": 100,
+           "at": [
+            0,
+            0,
+            0
+           ]
+          },
+          {
+           "kind": "box",
+           "id": "kw",
+           "size": [
+            4.5,
+            6,
+            25
+           ],
+           "at": [
+            6.5,
+            -3,
+            20
+           ]
+          },
+          {
+           "kind": "cut",
+           "id": "shaft",
+           "base": "body",
+           "tool": "kw"
+          }
+         ]
+        },
+        {
+         "id": "bearing_a",
+         "name": "Bearing 6204",
+         "material": "steel",
+         "z": "5 mm",
+         "features": [
+          {
+           "kind": "bearing",
+           "id": "b",
+           "designation": "6204"
+          }
+         ]
+        },
+        {
+         "id": "bearing_b",
+         "name": "Bearing 6204",
+         "material": "steel",
+         "z": "75 mm",
+         "features": [
+          {
+           "kind": "bearing",
+           "id": "b",
+           "designation": "6204"
+          }
+         ]
+        },
+        {
+         "id": "key",
+         "name": "Key 6x6x25",
+         "material": "steel",
+         "x": "6.5 mm",
+         "z": "45 mm",
+         "ry": "90 deg",
+         "features": [
+          {
+           "kind": "key",
+           "id": "key",
+           "shaft": 20,
+           "length": 25
+          }
+         ]
+        }
+       ],
+       "ground": "shaft",
+       "mates": []
+      }
+     },
+     {
+      "name": "cad_drawing",
+      "arguments": {
+       "part": "unit",
+       "path": "/tmp/crucible-eval-unit.pdf",
+       "overwrite": true,
+       "views": [
+        "front",
+        "top",
+        "iso"
+       ],
+       "exploded": {
+        "axis": "z",
+        "factor": 1.5
+       },
+       "fits": {
+        "20": "k6",
+        "47": "H7"
+       }
+      }
+     }
+    ]
+   ]
+  },
+  {
+   "id": "cap-screw-section",
+   "lang": "en",
+   "split": "hidden",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Make an assembly called Clamp of CAD parts: a steel plate called Plate, 60 × 40 × 10 mm (x, y, z) with a 9 mm hole along z through its middle, its lower face on z = 0, and an M8 × 30 socket head cap screw called Screw M8x30 through the hole with its head on the plate. Draw the clamp as a PDF at /tmp/crucible-eval-clamp.pdf, seen from the front as a section through the axis of the screw (replace the file if it is there)."
+   ],
+   "expect": [
+    {
+     "assembly": {
+      "parts": 2,
+      "interferences": 0
+     }
+    },
+    {
+     "drawing": {
+      "format": "pdf",
+      "paper": "A4",
+      "section": {
+       "view": "front",
+       "at": 20
+      }
+     }
+    }
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_assemble",
+      "arguments": {
+       "id": "clamp",
+       "name": "Clamp",
+       "parts": [
+        {
+         "id": "plate",
+         "name": "Plate",
+         "material": "steel",
+         "z": "0 mm",
+         "features": [
+          {
+           "kind": "box",
+           "id": "body",
+           "size": [
+            60,
+            40,
+            10
+           ]
+          },
+          {
+           "kind": "cylinder",
+           "id": "bore",
+           "radius": 4.5,
+           "height": 10,
+           "at": [
+            30,
+            20,
+            0
+           ]
+          },
+          {
+           "kind": "cut",
+           "id": "plate",
+           "base": "body",
+           "tool": "bore"
+          }
+         ]
+        },
+        {
+         "id": "screw",
+         "name": "Screw M8x30",
+         "material": "steel",
+         "x": "30 mm",
+         "y": "20 mm",
+         "z": "10 mm",
+         "features": [
+          {
+           "kind": "bolt",
+           "id": "screw",
+           "thread": "M8",
+           "length": 30,
+           "head": "socket"
+          }
+         ]
+        }
+       ],
+       "ground": "plate",
+       "mates": []
+      }
+     },
+     {
+      "name": "cad_drawing",
+      "arguments": {
+       "part": "clamp",
+       "path": "/tmp/crucible-eval-clamp.pdf",
+       "overwrite": true,
+       "section": {
+        "view": "front",
+        "at": 20
+       }
+      }
+     }
+    ]
+   ]
   }
  ]
 }

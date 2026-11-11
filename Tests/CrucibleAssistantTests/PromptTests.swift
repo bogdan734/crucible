@@ -39,5 +39,9 @@ import Testing
         let named = Set(system.split(separator: "`").enumerated().filter { $0.offset % 2 == 1 }.map { String($0.element) })
         #expect(named.isSuperset(of: ["cad_build", "cad_edit", "cad_assemble", "cad_export", "cad_import", "cad_drawing", "cad_flat", "cad_print"]))
         #expect(named.filter { $0.allSatisfy { $0.isLowercase || $0 == "_" } }.subtracting(["place"]).isSubset(of: real))
+        // What a drawing and the standard parts can do is said, so that a request for them is not answered with boxes and cylinders.
+        for phrase in ["a key step", "a bearing step", "head socket", "exploded {axis, factor}", "fits: {", "paper A3 or A2"] {
+            #expect(system.contains(phrase), "the CAD rule says \(phrase)")
+        }
     }
 }
