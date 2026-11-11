@@ -42,7 +42,8 @@ extension CADSheet {
     /// includes ("Ø24 ×90°"). A round hole also gets centre lines, and holes that stand
     /// on one circle at equal angles apart, the circle with its diameter. After the diameters of a view come where its holes and its
     /// edges parallel to its sides stand (ordinates from its corner; the edges of a view that are at the places of an earlier view,
-    /// the side of a round part, are not written again) and the radius of its rounded corners. `placed` are the views
+    /// the side of a round part, are not written again), the radius of its rounded corners and the size of the corners it shows cut
+    /// off at 45° ("2×45°", each size once on the first view that shows it). `placed` are the views
     /// of the grid, not the isometric one. A section comes last: it shows the half of the part that is left, which may be narrower
     /// than the whole.
     static func dimensions(of placed: [Placed]) -> (items: [Item], written: [String]) {
@@ -75,6 +76,7 @@ extension CADSheet {
         // of the ordinates, and the notes written before them.
         var clearance = Clearance(placed.flatMap { $0.items() } + items)
         var stepped: [(across: Set<Int>, up: Set<Int>)] = []
+        var chamfered: Set<Double> = []
         for view in views {
             let circles = rounds(of: view.view)
             var edges = steps(of: view.view)
@@ -90,8 +92,10 @@ extension CADSheet {
             clearance.add(holes.items)
             let roundings = radii(of: view.view.arcs, at: view.point, factor: view.scale.factor, among: clearance)
             clearance.add(roundings.items)
-            items += holes.items + places.items + roundings.items
-            texts += holes.written + places.written + roundings.written
+            let bevels = Self.bevels(of: chamfers(of: view.view), at: view.point, among: clearance, known: &chamfered)
+            clearance.add(bevels.items)
+            items += holes.items + places.items + roundings.items + bevels.items
+            texts += holes.written + places.written + roundings.written + bevels.written
         }
         return (items, texts)
     }

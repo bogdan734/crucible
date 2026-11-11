@@ -54,6 +54,17 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(drawing.material == nil, "the engine knows no material; the part builder tells it")
     }
 
+    @Test func aChamferedEdgeIsOneStraightDiagonalBetweenALevelAndAPlumbEdge() async throws {
+        // The top edge at the front of a plate 40 × 30 × 10 cut by 2 mm: the left view looks along that edge and sees the corner cut off.
+        let features: [CADFeature] = [
+            .box("plate", size: [40, 30, 10]),
+            CADFeature(kind: .chamfer, id: "cut", base: "plate", distance: 2, edges: "top", within: [[-1, -1, 9], [41, 1, 11]]),
+        ]
+        let side = try view(.left, in: try await drawn(features, [.left]))
+        let cuts = CADSheet.chamfers(of: side)
+        #expect(cuts.count == 1 && abs((cuts.first?.leg ?? 0) - 2) < 1e-6, "\(cuts) in \(lines(side.visible))")
+    }
+
     @Test func aRoundWhoseEdgeIsASplineIsDrawnAsACircle() async throws {
         // A loft through circles of 20, 50 and 20 along x: its edges are splines, which the view looking along the axis sees as a circle of
         // radius 10 at the ends and one of 25 at the belly.

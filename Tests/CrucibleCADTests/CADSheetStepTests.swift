@@ -54,14 +54,15 @@ import simd
     }
 
     @Test func aSlantedEdgeAndAnEdgeOfSeveralPointsAreNoSteps() throws {
-        // A rectangle with a corner taken off, and a curve inside it: the edges along the sides are the sides, the rest is not square.
+        // A rectangle with a corner taken off, and a curve inside it: the edges along the sides are the sides, the rest is not square. The
+        // corner is a cut of 5 at 45°, written as one, and the curve is nothing a drawing writes.
         let view = CADDrawing.View(
             side: .front,
             visible: [
                 .line([[0, 0], [80, 0]]), .line([[80, 0], [80, 50]]), .line([[80, 50], [5, 50]]), .line([[5, 50], [0, 45]]), .line([[0, 45], [0, 0]]),
                 .line([[20, 10], [25, 13], [30, 10]]),
             ], smooth: [], hidden: [])
-        #expect(try sheet(view).dimensions == ["80", "50"])
+        #expect(try sheet(view).dimensions == ["80", "50", "5×45°"])
     }
 
     @Test func aHoleAndAnEdgeAtOneDistanceShareOneNumber() throws {
