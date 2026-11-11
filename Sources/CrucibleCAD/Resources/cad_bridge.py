@@ -1354,21 +1354,21 @@ def mesh_size_for(shape, asked):
     return max(min(thin / 4, long / 20), (shape.Volume / (TETRAHEDRON * DEFAULT_ELEMENTS)) ** (1 / 3))
 
 
-def stress(request):
-    """One part held and pushed, solved by CalculiX on a mesh of second-order tetrahedra that gmsh makes; both are run by
-    FreeCAD's FEM module. Millimetres, newtons and megapascals throughout. The direction of a force is the line from the
-    origin to the force: FreeCAD would take it from an edge, and an edge points as its curve does, not as its vertices run."""
+def solved(request, shape, kind, constrain, read):
+    """Solves `shape` with CalculiX in FreeCAD's FEM module, on a mesh of second-order tetrahedra that gmsh makes, and hands the
+    result to `read(result, mesh, size, held)` before the document it lives in closes. `kind` is "static", or "thermomech" for a
+    temperature that has settled with the displacement it makes. `constrain(doc, analysis, part)` adds the constraints and returns
+    the faces that hold the part. The material is `request["material"]`: MPa and kg/m^3, and for heat W/(m K), 1/K and J/(kg K),
+    the expansion counted from `request["reference"]` kelvin. Millimetres, newtons, megapascals and kelvin throughout."""
     import ObjectsFem
     from femmesh.gmshtools import GmshTools
     from femtools import ccxtools
 
-    started = time.time()
-    shape, _, _ = built(request)
     # FreeCAD looks for ccx and gmsh on the PATH; its own bin folder holds both.
     binaries = os.path.join(FreeCAD.getHomePath(), "bin")
     os.environ["PATH"] = binaries + os.pathsep + os.environ.get("PATH", "")
     work = tempfile.mkdtemp(prefix="crucible-fem-")
-    doc = FreeCAD.newDocument("crucible_stress")
+    doc = FreeCAD.newDocument("crucible_fem")
     try:
         part = doc.addObject("Part::Feature", "Part")
         part.Shape = shape
@@ -1381,44 +1381,29 @@ def stress(request):
         values["YoungsModulus"] = "%.12g MPa" % given["youngs"]
         values["PoissonRatio"] = "%.12g" % given["poisson"]
         values["Density"] = "%.12g kg/m^3" % given["density"]
+        if "conductivity" in given:
+            values["ThermalConductivity"] = "%.12g W/m/K" % given["conductivity"]
+        if "expansion" in given:
+            # FreeCAD's writer wants the temperature the expansion is counted from. With an expansion that does not change with
+            # temperature CalculiX counts the strain from the initial temperature anyway, which `heat` sets to the same one.
+            values["ThermalExpansionCoefficient"] = "%.12g m/m/K" % given["expansion"]
+            values["ThermalExpansionReferenceTemperature"] = "%.12g K" % request["reference"]
+        if "specific_heat" in given:
+            values["SpecificHeat"] = "%.12g J/kg/K" % given["specific_heat"]
         material.Material = values
         analysis.addObject(material)
 
         solver = ObjectsFem.makeSolverCalculiXCcxTools(doc, "Solver")
         solver.WorkingDir = work
         solver.SplitInputWriter = False
-        solver.AnalysisType = "static"
+        solver.AnalysisType = kind
         solver.GeometricalNonlinearity = "linear"
-        solver.ThermoMechSteadyState = False
+        solver.ThermoMechSteadyState = kind == "thermomech"
         solver.MatrixSolverType = "default"
         solver.IterationsControlParameterTimeUse = False
         analysis.addObject(solver)
 
-        held = []
-        for number, region in enumerate(request["supports"], 1):
-            names = faces_of(shape, region, "support %d" % number)
-            held += [shape.Faces[int(name[4:]) - 1] for name in names]
-            fixed = ObjectsFem.makeConstraintFixed(doc, "Support%d" % number)
-            fixed.References = [(part, name) for name in names]
-            analysis.addObject(fixed)
-        for number, load in enumerate(request["loads"], 1):
-            names = faces_of(shape, load["region"], "load %d" % number)
-            if load.get("force"):
-                newtons = math.sqrt(sum(item * item for item in load["force"]))
-                push = ObjectsFem.makeConstraintForce(doc, "Load%d" % number)
-                push.References = [(part, name) for name in names]
-                push.Force = "%.12g N" % newtons
-                way = doc.addObject("Part::Feature", "Way%d" % number)
-                way.Shape = Part.makeLine(FreeCAD.Vector(0, 0, 0), vec([item / newtons for item in load["force"]]))
-                push.Direction = (way, ["Edge1"])
-                push.Reversed = False
-                analysis.addObject(push)
-            else:
-                press = ObjectsFem.makeConstraintPressure(doc, "Load%d" % number)
-                press.References = [(part, name) for name in names]
-                press.Pressure = "%.12g MPa" % load["pressure"]
-                press.Reversed = False
-                analysis.addObject(press)
+        held = constrain(doc, analysis, part)
 
         size = mesh_size_for(shape, request.get("mesh_size"))
         mesh = analysis.addObject(ObjectsFem.makeMeshGmsh(doc, "Mesh"))[0]
@@ -1451,7 +1436,58 @@ def stress(request):
         found = [item for item in analysis.Group if item.isDerivedFrom("Fem::FemResultObject")]
         if not found:
             raise Refused("CalculiX gave no result")
-        result = found[0]
+        return read(found[0], mesh, size, held)
+    finally:
+        FreeCAD.closeDocument(doc.Name)
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def fix_supports(doc, analysis, part, shape, supports):
+    """Fixes the faces of each support; returns the faces held."""
+    import ObjectsFem
+
+    held = []
+    for number, region in enumerate(supports, 1):
+        names = faces_of(shape, region, "support %d" % number)
+        held += [shape.Faces[int(name[4:]) - 1] for name in names]
+        fixed = ObjectsFem.makeConstraintFixed(doc, "Support%d" % number)
+        fixed.References = [(part, name) for name in names]
+        analysis.addObject(fixed)
+    return held
+
+
+def stress(request):
+    """One part held and pushed, solved by CalculiX on a mesh of second-order tetrahedra that gmsh makes; both are run by
+    FreeCAD's FEM module. Millimetres, newtons and megapascals throughout. The direction of a force is the line from the
+    origin to the force: FreeCAD would take it from an edge, and an edge points as its curve does, not as its vertices run."""
+    import ObjectsFem
+
+    started = time.time()
+    shape, _, _ = built(request)
+
+    def constrain(doc, analysis, part):
+        held = fix_supports(doc, analysis, part, shape, request["supports"])
+        for number, load in enumerate(request["loads"], 1):
+            names = faces_of(shape, load["region"], "load %d" % number)
+            if load.get("force"):
+                newtons = math.sqrt(sum(item * item for item in load["force"]))
+                push = ObjectsFem.makeConstraintForce(doc, "Load%d" % number)
+                push.References = [(part, name) for name in names]
+                push.Force = "%.12g N" % newtons
+                way = doc.addObject("Part::Feature", "Way%d" % number)
+                way.Shape = Part.makeLine(FreeCAD.Vector(0, 0, 0), vec([item / newtons for item in load["force"]]))
+                push.Direction = (way, ["Edge1"])
+                push.Reversed = False
+                analysis.addObject(push)
+            else:
+                press = ObjectsFem.makeConstraintPressure(doc, "Load%d" % number)
+                press.References = [(part, name) for name in names]
+                press.Pressure = "%.12g MPa" % load["pressure"]
+                press.Reversed = False
+                analysis.addObject(press)
+        return held
+
+    def read(result, mesh, size, held):
         mises, lengths, numbers = list(result.vonMises), list(result.DisplacementLengths), list(result.NodeNumbers)
         nodes = mesh.FemMesh.Nodes
         worst = max(range(len(mises)), key=mises.__getitem__)
@@ -1483,9 +1519,111 @@ def stress(request):
             "mesh_size": size,
             "seconds": time.time() - started,
         }
-    finally:
-        FreeCAD.closeDocument(doc.Name)
-        shutil.rmtree(work, ignore_errors=True)
+
+    return solved(request, shape, "static", constrain, read)
+
+
+def heat(request):
+    """One part heated and cooled until its temperature settles: faces held at a temperature (kelvin), heat let in through faces
+    (watts over each region), air round faces (a film coefficient in W/(m2 K) and its temperature; without a region, every face
+    nothing else names), and watts made inside. CalculiX solves the temperature with the displacement it makes, steady, on
+    second-order tetrahedra. With supports the stress of the growth they do not let happen is read too; without them one face is
+    held only so that the solver has a still part, and nothing is said of stress. The part is free of stress at `reference` kelvin."""
+    import ObjectsFem
+
+    started = time.time()
+    shape, _, _ = built(request)
+    supports = request.get("supports", [])
+
+    def constrain(doc, analysis, part):
+        start = ObjectsFem.makeConstraintInitialTemperature(doc, "Initial")
+        start.initialTemperature = request["reference"]
+        analysis.addObject(start)
+        named = set()
+        for number, given in enumerate(request.get("held", []), 1):
+            names = faces_of(shape, given["region"], "held temperature %d" % number)
+            named.update(names)
+            kept = ObjectsFem.makeConstraintTemperature(doc, "Held%d" % number)
+            kept.References = [(part, name) for name in names]
+            kept.Temperature = "%.12g K" % given["kelvin"]
+            analysis.addObject(kept)
+        for number, given in enumerate(request.get("inflows", []), 1):
+            names = faces_of(shape, given["region"], "inflow %d" % number)
+            named.update(names)
+            area = sum(shape.Faces[int(name[4:]) - 1].Area for name in names) * 1e-6
+            flux = ObjectsFem.makeConstraintHeatflux(doc, "Inflow%d" % number)
+            flux.References = [(part, name) for name in names]
+            flux.ConstraintType = "DFlux"
+            flux.DFlux = "%.12g W/m^2" % (given["watts"] / area)
+            analysis.addObject(flux)
+        regional = [given for given in request.get("convection", []) if given.get("region")]
+        for number, given in enumerate(regional, 1):
+            names = faces_of(shape, given["region"], "air %d" % number)
+            named.update(names)
+            cooled(doc, analysis, part, names, given, "Air%d" % number)
+        rest = ["Face%d" % index for index in range(1, len(shape.Faces) + 1) if "Face%d" % index not in named]
+        for number, given in enumerate([given for given in request.get("convection", []) if not given.get("region")], 1):
+            if rest:
+                cooled(doc, analysis, part, rest, given, "AirRound%d" % number)
+        if request.get("power"):
+            source = ObjectsFem.makeConstraintBodyHeatSource(doc, "Power")
+            source.References = [(part, "Solid%d" % index) for index in range(1, len(shape.Solids) + 1)]
+            source.Mode = "Total Power"
+            source.TotalPower = "%.12g W" % request["power"]
+            analysis.addObject(source)
+        if supports:
+            return fix_supports(doc, analysis, part, shape, supports)
+        # The solver solves for displacement too, and a part held nowhere has none it can settle on.
+        still = ObjectsFem.makeConstraintFixed(doc, "Still")
+        still.References = [(part, "Face1")]
+        analysis.addObject(still)
+        return []
+
+    def read(result, mesh, size, held):
+        numbers, temperatures = list(result.NodeNumbers), list(result.Temperature)
+        nodes = mesh.FemMesh.Nodes
+        places = [nodes[number] for number in numbers]
+        hottest = max(range(len(temperatures)), key=temperatures.__getitem__)
+        coldest = min(range(len(temperatures)), key=temperatures.__getitem__)
+        mises = list(result.vonMises) if supports else None
+        probes = []
+        for point in request.get("probes", []):
+            spot = vec(point)
+            nearest = min(range(len(places)), key=lambda index: (places[index] - spot).Length)
+            probe = {"at": list(places[nearest]), "kelvin": temperatures[nearest]}
+            if mises is not None:
+                probe["von_mises"] = mises[nearest]
+            probes.append(probe)
+        reply = {
+            "ok": True,
+            "hottest": temperatures[hottest], "hottest_at": list(places[hottest]),
+            "coldest": temperatures[coldest], "coldest_at": list(places[coldest]),
+            "probes": probes,
+            "nodes": mesh.FemMesh.NodeCount, "elements": mesh.FemMesh.VolumeCount, "mesh_size": size, "seconds": time.time() - started,
+        }
+        if mises is not None:
+            lengths = list(result.DisplacementLengths)
+            worst = max(range(len(mises)), key=mises.__getitem__)
+            moved = max(range(len(lengths)), key=lengths.__getitem__)
+            reply["stress"] = {
+                "max_von_mises": mises[worst], "von_mises_at": list(places[worst]),
+                "max_displacement": lengths[moved], "displacement_at": list(places[moved]),
+            }
+        return reply
+
+    return solved(request, shape, "thermomech", constrain, read)
+
+
+def cooled(doc, analysis, part, names, given, label):
+    """Air on the faces `names`: its film coefficient, W/(m2 K), and its temperature, kelvin."""
+    import ObjectsFem
+
+    air = ObjectsFem.makeConstraintHeatflux(doc, label)
+    air.References = [(part, name) for name in names]
+    air.ConstraintType = "Convection"
+    air.FilmCoef = "%.12g W/m^2/K" % given["coefficient"]
+    air.AmbientTemp = "%.12g K" % given["ambient"]
+    analysis.addObject(air)
 
 
 # How a drawing looks at a part from each side: the direction to the viewer, and a hint for which way is up on the sheet.
@@ -2171,7 +2309,7 @@ def flat(request):
 
 OPS = {
     "build": answer, "assemble": assemble, "inspect_step": inspect_step, "sketch": solve_sketch, "stress": stress,
-    "drawing": drawing, "flat": flat, "mesh": print_mesh,
+    "drawing": drawing, "flat": flat, "mesh": print_mesh, "heat": heat,
 }
 
 
