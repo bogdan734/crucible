@@ -1,11 +1,41 @@
 import CrucibleCAD
+import Foundation
 import simd
 
 /// Where the parts of a solved sketch are and what a click at a place picks, in millimetres on the sketch plane. A point is
-/// named as the sketch's constraints name it: element and point (1 the start of a line, 2 its end, 3 the centre of a circle),
-/// and the origin is element -1.
+/// named as the sketch's constraints name it: element and point (1 the start of a line or an arc, 2 its end, 3 the centre of a
+/// circle or an arc), and the origin is element -1.
 struct SketchGeometry {
     static let origin = CADSketch.Ref(-1, 1)
+
+    /// An arc: the circle it lies on, the angle of its start and how far it runs counter-clockwise from there, in radians.
+    struct Arc {
+        let centre: SIMD2<Double>
+        let radius: Double
+        let start: Double
+        let sweep: Double
+
+        /// An arc whose end is its start is the whole circle, as the solver has it.
+        init(centre: SIMD2<Double>, from start: SIMD2<Double>, to end: SIMD2<Double>) {
+            self.centre = centre
+            radius = simd_distance(centre, start)
+            self.start = Self.angle(of: start - centre)
+            let sweep = Self.turn(from: self.start, to: Self.angle(of: end - centre))
+            self.sweep = sweep > 1e-9 ? sweep : 2 * .pi
+        }
+
+        func point(at angle: Double) -> SIMD2<Double> { centre + radius * SIMD2(cos(angle), sin(angle)) }
+
+        /// How far counter-clockwise from the start `angle` lies, from 0 up to a full turn.
+        func distance(to angle: Double) -> Double { Self.turn(from: start, to: angle) }
+
+        static func angle(of offset: SIMD2<Double>) -> Double { atan2(offset.y, offset.x) }
+
+        private static func turn(from start: Double, to angle: Double) -> Double {
+            let turn = (angle - start).truncatingRemainder(dividingBy: 2 * .pi)
+            return turn < 0 ? turn + 2 * .pi : turn
+        }
+    }
 
     let elements: [CADSketch.Element]
 
@@ -15,9 +45,11 @@ struct SketchGeometry {
         if ref == Self.origin { return .zero }
         guard elements.indices.contains(ref.element) else { return nil }
         let element = elements[ref.element]
+        // A line is its start and end, a circle its centre, an arc its centre, start and end.
         switch (element.kind, ref.point) {
-        case (.line, 1), (.circle, 3): return point(of: element, at: 0)
-        case (.line, 2): return point(of: element, at: 1)
+        case (.line, 1), (.circle, 3), (.arc, 3): return point(of: element, at: 0)
+        case (.line, 2), (.arc, 1): return point(of: element, at: 1)
+        case (.arc, 2): return point(of: element, at: 2)
         default: return nil
         }
     }
@@ -25,7 +57,26 @@ struct SketchGeometry {
     /// The points an element has that can be picked or joined.
     func points(of element: Int) -> [CADSketch.Ref] {
         guard elements.indices.contains(element) else { return [] }
-        return elements[element].kind == .line ? [.init(element, 1), .init(element, 2)] : [.init(element, 3)]
+        switch elements[element].kind {
+        case .line: return [.init(element, 1), .init(element, 2)]
+        case .circle: return [.init(element, 3)]
+        case .arc: return [.init(element, 1), .init(element, 2), .init(element, 3)]
+        }
+    }
+
+    /// The arc that element `index` is; nil for anything else.
+    func arc(_ index: Int) -> Arc? {
+        guard elements.indices.contains(index), elements[index].kind == .arc,
+            let centre = position(of: .init(index, 3)), let start = position(of: .init(index, 1)), let end = position(of: .init(index, 2))
+        else { return nil }
+        return Arc(centre: centre, from: start, to: end)
+    }
+
+    /// Points along an arc from its start to its end, close enough together to draw as a curve.
+    func outline(ofArc index: Int) -> [SIMD2<Double>] {
+        guard let arc = arc(index) else { return [] }
+        let steps = Swift.max(8, Int((arc.sweep / (.pi / 32)).rounded(.up)))
+        return (0...steps).map { arc.point(at: arc.start + arc.sweep * Double($0) / Double(steps)) }
     }
 
     func length(ofLine element: Int) -> Double? {
@@ -33,20 +84,29 @@ struct SketchGeometry {
         return simd_distance(start, end)
     }
 
-    func radius(ofCircle element: Int) -> Double? {
-        guard elements.indices.contains(element), elements[element].kind == .circle else { return nil }
-        return elements[element].radius?.plain
+    /// The radius of a circle, or of the circle an arc lies on; nil for a line.
+    func radius(of element: Int) -> Double? {
+        guard elements.indices.contains(element) else { return nil }
+        return elements[element].kind == .circle ? elements[element].radius?.plain : arc(element)?.radius
     }
 
     /// The box round every element and the origin.
     var bounds: (low: SIMD2<Double>, high: SIMD2<Double>) {
         var low = SIMD2<Double>.zero, high = SIMD2<Double>.zero
+        func include(_ at: SIMD2<Double>, reach: Double = 0) {
+            low = simd_min(low, at - reach)
+            high = simd_max(high, at + reach)
+        }
         for index in elements.indices {
-            let reach = radius(ofCircle: index) ?? 0
             for ref in points(of: index) {
                 guard let at = position(of: ref) else { continue }
-                low = simd_min(low, at - reach)
-                high = simd_max(high, at + reach)
+                include(at, reach: elements[index].kind == .circle ? radius(of: index) ?? 0 : 0)
+            }
+            // An arc reaches past its ends where it crosses an axis.
+            guard let arc = arc(index) else { continue }
+            for quarter in 0..<4 {
+                let angle = Double(quarter) * .pi / 2
+                if arc.distance(to: angle) <= arc.sweep { include(arc.point(at: angle)) }
             }
         }
         return (low, high)
@@ -60,7 +120,7 @@ struct SketchGeometry {
             .min { simd_distance($0.1, location) < simd_distance($1.1, location) }
     }
 
-    /// The line or circle whose curve passes nearest to `location`, and within `tolerance` of it.
+    /// The line, circle or arc whose curve passes nearest to `location`, and within `tolerance` of it.
     func nearestElement(to location: SIMD2<Double>, within tolerance: Double) -> Int? {
         elements.indices.compactMap { index in distance(from: location, toElement: index).map { (index, $0) } }
             .filter { $0.1 <= tolerance }
@@ -89,6 +149,12 @@ struct SketchGeometry {
         case .circle:
             guard let centre = position(of: .init(index, 3)), let radius = element.radius?.plain else { return nil }
             return abs(simd_distance(location, centre) - radius)
+        case .arc:
+            guard let arc = arc(index), let start = position(of: .init(index, 1)), let end = position(of: .init(index, 2)) else { return nil }
+            let offset = location - arc.centre
+            // Off the span of the arc, the nearest of it is an end.
+            if arc.distance(to: Arc.angle(of: offset)) <= arc.sweep { return abs(simd_length(offset) - arc.radius) }
+            return Swift.min(simd_distance(location, start), simd_distance(location, end))
         }
     }
 }

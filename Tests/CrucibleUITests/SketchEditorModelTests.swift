@@ -230,6 +230,52 @@ import simd
         #expect(titles(model).isEmpty, "the origin alone has nothing to be")
     }
 
+    /// A quarter arc of 10 mm about (30, 5) from (40, 5) up to (30, 15), and a line from where it ends to (10, 15).
+    private var arched: CADSketch {
+        CADSketch(elements: [.arc(center: [30, 5], start: [40, 5], end: [30, 15]), .line([30, 15], [10, 15])])
+    }
+
+    @Test func anArcIsPickedByItsCurveAndSizedLikeACircle() async throws {
+        let model = await editor(arched)
+        await model.click(at: [37.1, 12.1], within: 1)
+        #expect(model.selection == [.init(0, 0)] && model.selectionSummary == "дуга 1")
+        #expect(titles(model) == ["Радиус", "Диаметр"])
+        try await model.add(#require(model.options.first { $0.title == "Радиус" }))
+        #expect(model.sketch.constraints.last == .init(.radius, .init(0), value: 10))
+        #expect(model.constraintRows.last?.subject == "дуга 1")
+        await model.click(at: [20, 15], within: 1, adding: true)
+        #expect(titles(model) == ["Касание"], "an arc and a line touch, as a circle and a line do")
+    }
+
+    @Test func theThreePointsOfAnArcAreNamedByTheirPlace() async {
+        let model = await editor(arched)
+        await model.click(at: [40, 5], within: 1)
+        #expect(model.selectionSummary == "начало дуги 1")
+        await model.click(at: [30, 15.2], within: 1)
+        #expect(model.selectionSummary == "конец дуги 1")
+        await model.click(at: [30, 5], within: 1)
+        #expect(model.selectionSummary == "центр дуги 1")
+    }
+
+    @Test func twoEndsOfWhichOneIsAnArcsMayBeMadeToRunOnIntoEachOther() async throws {
+        let model = await editor(arched)
+        await model.click(at: [30, 15.2], within: 1)
+        await model.click(at: [10, 15], within: 1, adding: true)
+        #expect(model.selectionSummary == "конец дуги 1 · конец линии 1")
+        #expect(titles(model).last == "Касание")
+        try await model.add(#require(model.options.first { $0.title == "Касание" }))
+        #expect(model.sketch.constraints.last == .init(.tangent, .init(0, 2), .init(1, 2)))
+        #expect(model.constraintRows.last?.subject == "конец дуги 1 — конец линии 1")
+        // The centre of an arc does not run on into anything, and neither do two ends of lines.
+        await model.click(at: [30, 5], within: 1)
+        await model.click(at: [10, 15], within: 1, adding: true)
+        #expect(!titles(model).contains("Касание"))
+        let lines = await editor(plate)
+        await lines.click(at: [20.2, 10.1], within: 1)
+        await lines.click(at: [20.2, 0.1], within: 1, adding: true)
+        #expect(!titles(lines).contains("Касание"))
+    }
+
     @Test func aDimensionTakesTheNumberTheSketchHasNow() async throws {
         let model = await editor(plate)
         await model.click(at: [10, 0.3], within: 1)

@@ -12,9 +12,9 @@ public struct CADSketch: Codable, Equatable, Sendable {
     }
 
     public struct Element: Codable, Equatable, Sendable {
-        public enum Kind: String, Codable, Sendable { case line, circle }
+        public enum Kind: String, Codable, Sendable { case line, circle, arc }
         public var kind: Kind
-        /// A line has two points, a circle one (its centre).
+        /// A line has two points, a circle one (its centre), an arc three: its centre, its start and its end.
         public var points: [[CADValue]]
         public var radius: CADValue?
         /// Construction geometry helps constraints and never becomes part of the solid.
@@ -43,11 +43,17 @@ public struct CADSketch: Codable, Equatable, Sendable {
         public static func circle(center: [CADValue], radius: CADValue) -> Element {
             Element(kind: .circle, points: [center], radius: radius)
         }
+
+        /// The arc about `center` that runs counter-clockwise from `start` to `end`; its radius is the distance from the centre to
+        /// the start, and the end is wherever the line from the centre through it meets the circle.
+        public static func arc(center: [CADValue], start: [CADValue], end: [CADValue], construction: Bool = false) -> Element {
+            Element(kind: .arc, points: [center, start, end], construction: construction)
+        }
     }
 
     /// A point of an element: `element` is an index into `elements`, or -1 for the sketch origin.
     public struct Ref: Codable, Hashable, Sendable {
-        /// 0 is the whole element, 1 the start of a line, 2 its end, 3 a circle's centre.
+        /// 0 is the whole element, 1 the start of a line or an arc, 2 its end, 3 the centre of a circle or an arc.
         public var point: Int
         public var element: Int
 
@@ -118,6 +124,27 @@ public struct CADSketch: Codable, Equatable, Sendable {
             plane: plane, offset: offset,
             elements: [
                 .line([0, 0], [20, 0]), .line([20, 0], [20, 10]), .line([20, 10], [0, 10]), .line([0, 10], [0, 0]),
+            ],
+            constraints: constraints)
+    }
+
+    /// A slot, a bar with round ends: `length` over all and `width` across, the lower left corner of its box at `at`. Its two flat
+    /// sides run along x, and each end is an arc of half the width that touches both; the size and the place are all given.
+    public static func slot(length: CADValue, width: CADValue, at: [CADValue] = [0, 0], plane: Plane = .xy, offset: CADValue = 0) -> CADSketch {
+        let radius = width.halved
+        let constraints: [Constraint] = [
+            .init(.tangent, .init(0, 2), .init(1, 1)), .init(.tangent, .init(1, 2), .init(2, 1)),
+            .init(.tangent, .init(2, 2), .init(3, 1)), .init(.tangent, .init(3, 2), .init(0, 1)),
+            .init(.horizontal, .init(0)), .init(.horizontal, .init(2)), .init(.radius, .init(1), value: radius),
+            .init(.distanceX, .init(3, 3), .init(1, 3), value: length.minus(width)),
+            .init(.distanceX, .init(3, 3), value: at[0].plus(radius)), .init(.distanceY, .init(3, 3), value: at[1].plus(radius)),
+        ]
+        // The same slot whatever the size, 30 by 10 at the origin: the solver moves it where it belongs.
+        return CADSketch(
+            plane: plane, offset: offset,
+            elements: [
+                .line([5, 0], [25, 0]), .arc(center: [25, 5], start: [25, 0], end: [25, 10]),
+                .line([25, 10], [5, 10]), .arc(center: [5, 5], start: [5, 10], end: [5, 0]),
             ],
             constraints: constraints)
     }

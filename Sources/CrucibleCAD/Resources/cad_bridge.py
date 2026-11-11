@@ -39,6 +39,19 @@ PLANES = {
 POINT_KINDS = {"coincident", "distanceX", "distanceY"}
 
 
+def arc_of(center, start, end):
+    """The arc about `center` that runs counter-clockwise from `start` to `end`: the radius is the distance to `start`, and `end`
+    only gives the direction in which the arc stops."""
+    radius = (start - center).Length
+    if radius < 1e-9:
+        raise ValueError("an arc must start away from its centre")
+    first = math.atan2(start.y - center.y, start.x - center.x)
+    last = math.atan2(end.y - center.y, end.x - center.x)
+    if last <= first:
+        last += 2 * math.pi
+    return Part.ArcOfCircle(Part.Circle(center, FreeCAD.Vector(0, 0, 1), radius), first, last)
+
+
 class Sketches:
     """One scratch document holds every sketch of a request; the solver lives in its objects."""
 
@@ -59,6 +72,8 @@ class Sketches:
             points = [FreeCAD.Vector(x, y, 0) for x, y in element["points"]]
             if element["kind"] == "line":
                 geometry = Part.LineSegment(*points)
+            elif element["kind"] == "arc":
+                geometry = arc_of(*points)
             else:
                 geometry = Part.Circle(points[0], FreeCAD.Vector(0, 0, 1), element["radius"])
             sketch.addGeometry(geometry, element["construction"])
@@ -98,6 +113,8 @@ def constraint_of(c):
     if kind in ("horizontal", "vertical"):
         name = kind.capitalize()
         return Sketcher.Constraint(name, *a, *b) if b else Sketcher.Constraint(name, a[0])
+    if kind == "tangent" and first["point"] and second["point"]:
+        return Sketcher.Constraint("Tangent", *a, *b)  # two ends that meet and run on smoothly
     if kind in ("parallel", "perpendicular", "equal", "tangent"):
         return Sketcher.Constraint(kind.capitalize(), a[0], b[0])
     if kind in ("radius", "diameter"):
@@ -815,6 +832,9 @@ def element_json(sketch, index):
     construction = sketch.getConstruction(index)
     if shape.TypeId == "Part::GeomLineSegment":
         return {"kind": "line", "points": [[shape.StartPoint.x, shape.StartPoint.y], [shape.EndPoint.x, shape.EndPoint.y]], "construction": construction}
+    if shape.TypeId == "Part::GeomArcOfCircle":
+        ends = [shape.Center, shape.StartPoint, shape.EndPoint]
+        return {"kind": "arc", "points": [[point.x, point.y] for point in ends], "construction": construction}
     return {"kind": "circle", "points": [[shape.Center.x, shape.Center.y]], "radius": shape.Radius, "construction": construction}
 
 

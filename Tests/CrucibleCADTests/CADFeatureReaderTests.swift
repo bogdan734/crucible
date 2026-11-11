@@ -44,6 +44,29 @@ import Testing
         #expect(formula.constraints.contains { $0.kind == .radius && $0.value == "(d) / 2" })
     }
 
+    @Test func aSlotIsALengthAWidthAndAPlace() throws {
+        let step = try read(#"{"kind": "pad", "id": "s", "distance": 4, "sketch": {"slot": [30, "w"], "at": [5, 2], "plane": "xz", "offset": 1}}"#)
+        let sketch = try #require(step.sketch)
+        #expect(sketch == .slot(length: 30, width: "w", at: [5, 2], plane: .xz, offset: 1))
+        #expect(sketch.elements.map(\.kind) == [.line, .arc, .line, .arc], "two flat sides and two round ends")
+        let around = #"{"kind": "pad", "id": "s", "distance": 4, "sketch": {"slot": "#
+        #expect(try problem(around + #"[30]}}"#) == "f.sketch.slot must be [length, width]")
+        #expect(try problem(around + #"[10, 10]}}"#) == "f.sketch.slot: the length must be more than the width; a slot as long as it is wide is a circle")
+        #expect(try problem(around + #"[30, 0]}}"#) == "f.sketch.slot: the width must be above 0")
+        #expect(try read(#"{"kind": "loft", "id": "l", "sections": [{"slot": [20, 8]}, {"slot": [10, 4], "offset": 10}]}"#).sections?.count == 2)
+    }
+
+    @Test func aSketchWrittenOutMayHaveArcsAndEachHasItsThreePoints() throws {
+        let arc = try #require(try read(#"{"kind": "pad", "id": "p", "distance": 2, "sketch": {"elements": [{"kind": "arc", "points": [[0, 0], [10, 0], [0, 10]]}]}}"#).sketch)
+        #expect(arc.elements == [.arc(center: [0, 0], start: [10, 0], end: [0, 10])])
+        #expect(
+            try problem(#"{"kind": "pad", "id": "p", "distance": 2, "sketch": {"elements": [{"kind": "arc", "points": [[0, 0], [10, 0]]}]}}"#)
+                == "f.sketch.elements[0]: an arc has three points [x, y]: its centre, its start and its end")
+        #expect(
+            try problem(#"{"kind": "loft", "id": "l", "sections": [{"circle": 3}, {"elements": [{"kind": "arc", "points": [[0, 0]]}], "offset": 5}]}"#)
+                == "f.sections[1].elements[0]: an arc has three points [x, y]: its centre, its start and its end")
+    }
+
     @Test func aPolygonFixesEachOfItsPoints() throws {
         let sketch = try #require(try read(#"{"kind": "pad", "id": "p", "distance": 2, "sketch": {"polygon": [[0, 0], [30, 0], [30, 10], [10, "w"]]}}"#).sketch)
         #expect(sketch.elements.count == 4 && sketch.constraints.filter { $0.kind == .coincident }.count == 4)
@@ -216,7 +239,7 @@ import Testing
         #expect(try problem(#"{"kind": "loft", "id": "l", "sections": {"circle": 3}}"#)?.hasPrefix("f.sections must be a list of at least two outlines") == true)
         #expect(try problem(#"{"kind": "loft", "id": "l", "sections": [{"circle": 3}]}"#) == "f.sections must hold at least two outlines, not 1")
         #expect(try problem(#"{"kind": "loft", "id": "l", "sections": [{"circle": 3}, 7]}"#)?.hasPrefix("f.sections[1] must be an object like") == true)
-        #expect(try problem(#"{"kind": "loft", "id": "l", "sections": [{"circle": 3}, {"circle": 3, "rect": [1, 2]}]}"#)?.hasPrefix("f.sections[1]: draw one of rect, circle, diameter or polygon") == true)
+        #expect(try problem(#"{"kind": "loft", "id": "l", "sections": [{"circle": 3}, {"circle": 3, "rect": [1, 2]}]}"#)?.hasPrefix("f.sections[1]: draw one of rect, circle, diameter, slot or polygon") == true)
         #expect(try problem(#"{"kind": "loft", "id": "l", "ruled": "yes", "sections": [{"circle": 3}, {"circle": 2, "offset": 5}]}"#) == "f.ruled must be true or false")
         #expect(try problem(#"{"kind": "box", "id": "b", "size": [1, 2, 3], "ruled": true}"#) == "f.sections and f.ruled belong to a loft, not a box")
     }
@@ -311,7 +334,7 @@ import Testing
         #expect(try problem(#"{"kind": "box", "id": "x", "size": [1, 2]}"#) == "f.size must be three lengths [x, y, z]")
         #expect(try problem(#"{"kind": "box", "id": "x", "size": [1, 2, 3], "width": 4}"#)?.hasPrefix("f.width is no member of a feature; the members are kind, id") == true)
         #expect(try problem(#"{"kind": "box", "size": [1, 2, 3]}"#)?.hasPrefix("f.id is required") == true)
-        #expect(try problem(#"{"kind": "pad", "id": "b", "distance": 5, "sketch": {"rect": [1, 2], "circle": 3}}"#) == "f.sketch: draw one of rect, circle, diameter or polygon, not 2")
+        #expect(try problem(#"{"kind": "pad", "id": "b", "distance": 5, "sketch": {"rect": [1, 2], "circle": 3}}"#) == "f.sketch: draw one of rect, circle, diameter, slot or polygon, not 2")
         #expect(try problem(#"{"kind": "pad", "id": "b", "distance": 5, "sketch": {"rect": [1], "at": [0, 0]}}"#) == "f.sketch.rect must be [width, height]")
         #expect(try problem(#"{"kind": "pad", "id": "b", "distance": 5, "sketch": {"polygon": [[0, 0], [1, 1]]}}"#) == "f.sketch.polygon must be at least three points [[x, y], …]")
         #expect(try problem(#"{"kind": "pad", "id": "b", "distance": 5, "sketch": {"circle": 3, "elements": []}}"#)?.contains("give either a short form or elements") == true)

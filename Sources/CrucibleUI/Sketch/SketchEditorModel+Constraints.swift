@@ -24,17 +24,24 @@ extension SketchEditorModel {
         public var id: Int { index }
     }
 
-    private enum Role { case line, circle, point }
+    /// A circle and an arc are both round: they have a radius and they touch.
+    private enum Role { case line, round, point }
 
     private func role(of ref: CADSketch.Ref) -> Role? {
         if ref.point != 0 { return .point }
         guard sketch.elements.indices.contains(ref.element) else { return nil }
-        return sketch.elements[ref.element].kind == .line ? .line : .circle
+        return sketch.elements[ref.element].kind == .line ? .line : .round
     }
 
-    /// What can be put on the picks: a line is made horizontal, vertical or given a length; a circle a radius or a diameter; two
-    /// lines are made parallel, square or equal; a circle and a line, or two circles, touch; two points are joined, lined up
-    /// or given the distance between them. A dimension takes the number the sketch has now.
+    /// Whether `ref` is the start or the end of a line or an arc, where a curve can run on into the next.
+    private func isEnd(_ ref: CADSketch.Ref) -> Bool {
+        (ref.point == 1 || ref.point == 2) && sketch.elements.indices.contains(ref.element)
+    }
+
+    /// What can be put on the picks: a line is made horizontal, vertical or given a length; a circle or an arc a radius or a
+    /// diameter; two lines are made parallel, square or equal; a round and a line, or two rounds, touch; two points are joined,
+    /// lined up or given the distance between them, and two ends of which one is an arc's run on into each other. A dimension
+    /// takes the number the sketch has now.
     public var options: [ConstraintOption] {
         let roles = selection.compactMap(role(of:))
         guard roles.count == selection.count else { return [] }
@@ -53,14 +60,14 @@ extension SketchEditorModel {
         case [.line]:
             let line = selection[0]
             return [relation(.horizontal, line), relation(.vertical, line), dimension(.distance, line, value: shown.length(ofLine: line.element))].compactMap { $0 }
-        case [.circle]:
-            let radius = shown.radius(ofCircle: selection[0].element)
+        case [.round]:
+            let radius = shown.radius(of: selection[0].element)
             return [dimension(.radius, selection[0], value: radius), dimension(.diameter, selection[0], value: radius.map { 2 * $0 })].compactMap { $0 }
         case [.line, .line]:
             return [CADSketch.Constraint.Kind.parallel, .perpendicular, .equal].compactMap { relation($0, selection[0], selection[1]) }
-        case [.circle, .circle]:
+        case [.round, .round]:
             return [CADSketch.Constraint.Kind.equal, .tangent].compactMap { relation($0, selection[0], selection[1]) }
-        case [.line, .circle], [.circle, .line]:
+        case [.line, .round], [.round, .line]:
             return [relation(.tangent, selection[0], selection[1])].compactMap { $0 }
         case [.point]:
             // One point: put it on the origin, or give its distance from the origin.
@@ -77,9 +84,12 @@ extension SketchEditorModel {
                 let (from, to) = a[axis] <= b[axis] ? (first, second) : (second, first)
                 return dimension(kind, from, to, value: abs(b[axis] - a[axis]))
             }
+            // Two ends run on into each other where they meet and the curves share their direction there.
+            let runsOn = isEnd(first) && isEnd(second) && [first, second].contains { sketch.elements[$0.element].kind == .arc }
             return [
                 relation(.coincident, first, second), relation(.horizontal, first, second), relation(.vertical, first, second),
                 dimension(.distance, first, second, value: simd_distance(a, b)), along(.distanceX, 0), along(.distanceY, 1),
+                runsOn ? relation(.tangent, first, second) : nil,
             ].compactMap { $0 }
         default:
             return []
@@ -119,7 +129,7 @@ extension SketchEditorModel {
         }
     }
 
-    /// What is picked, by name: "линия 1 · круг 1".
+    /// What is picked, by name: "линия 1 · круг 1 · дуга 1".
     public var selectionSummary: String { selection.map(name(of:)).joined(separator: " · ") }
 
     /// The elements the contradicting and repeating constraints hold, for the picture to mark.
@@ -175,12 +185,17 @@ extension SketchEditorModel {
         guard sketch.elements.indices.contains(ref.element) else { return "?" }
         let kind = sketch.elements[ref.element].kind
         let number = sketch.elements[...ref.element].filter { $0.kind == kind }.count
-        let noun = kind == .line ? "линия" : "круг"
+        let (noun, of): (String, String) =
+            switch kind {
+            case .line: ("линия", "линии")
+            case .circle: ("круг", "круга")
+            case .arc: ("дуга", "дуги")
+            }
         switch ref.point {
         case 0: return "\(noun) \(number)"
-        case 1: return "начало линии \(number)"
-        case 2: return "конец линии \(number)"
-        default: return "центр круга \(number)"
+        case 1: return "начало \(of) \(number)"
+        case 2: return "конец \(of) \(number)"
+        default: return "центр \(of) \(number)"
         }
     }
 }

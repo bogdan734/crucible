@@ -2,7 +2,7 @@ import Foundation
 
 /// Reads a feature the way a person or a model writes it, and names what is wrong with it. A sketch may be short, with
 /// `plane` and `offset` beside it: `{"rect": [w, h], "at": [x, y]}`, `{"circle": radius, "at": [x, y]}`,
-/// `{"diameter": d, "at": [x, y]}` or `{"polygon": [[x, y], …]}`; it becomes the elements and constraints the engine
+/// `{"diameter": d, "at": [x, y]}`, `{"slot": [length, width], "at": [x, y]}` or `{"polygon": [[x, y], …]}`; it becomes the elements and constraints the engine
 /// solves. A cylinder, a hole, a sphere or a gear (its bore) may give `diameter` for `radius`.
 public enum CADFeatureReader {
     public struct Failure: Error, Equatable, CustomStringConvertible {
@@ -14,7 +14,7 @@ public enum CADFeatureReader {
         "count", "step", "faces", "headRadius", "headDiameter", "sections", "ruled", "path", "within", "taper", "from", "to", "toward",
         "module", "text", "capHeight", "centered", "thread", "length", "fit",
     ]
-    private static let sketchShapes = ["rect", "circle", "diameter", "polygon"]
+    private static let sketchShapes = ["rect", "circle", "diameter", "slot", "polygon"]
     private static let required: [CADFeature.Kind: [String]] = [
         .box: ["size"], .cylinder: ["radius", "height"], .sphere: ["radius"], .gear: ["module", "count", "height"], .text: ["text", "capHeight", "height"],
         .bolt: ["thread", "length"], .nut: ["thread"], .washer: ["thread"], .cut: ["base", "tool"], .union: ["base", "tool"], .common: ["base", "tool"],
@@ -157,7 +157,18 @@ public enum CADFeatureReader {
         var step = try decode(CADFeature.self, object, path: path)
         if let drawn { step.sketch = drawn }
         if let outlines { step.sections = outlines }
+        try arcs(in: step.sketch, path: "\(path).sketch")
+        for (number, outline) in (step.sections ?? []).enumerated() { try arcs(in: outline, path: "\(path).sections[\(number)]") }
         return step
+    }
+
+    /// Checks that each arc of a written-out sketch has its three points: the centre, the start and the end.
+    private static func arcs(in sketch: CADSketch?, path: String) throws(Failure) {
+        for (index, element) in (sketch?.elements ?? []).enumerated() where element.kind == .arc {
+            if element.points.count != 3 || element.points.contains(where: { $0.count != 2 }) {
+                throw Failure(description: "\(path).elements[\(index)]: an arc has three points [x, y]: its centre, its start and its end")
+            }
+        }
     }
 
     /// Checks that `value` is the path of a sweep: two or more points, each three lengths.
@@ -207,7 +218,7 @@ public enum CADFeatureReader {
             throw Failure(description: "\(path).\(stray) does not go with a short sketch; the members are \(allowed.sorted().joined(separator: ", "))\(hint)")
         }
         let shapes = sketchShapes.filter { given[$0] != nil }
-        guard shapes.count == 1 else { throw Failure(description: "\(path): draw one of rect, circle, diameter or polygon, not \(shapes.count)") }
+        guard shapes.count == 1 else { throw Failure(description: "\(path): draw one of rect, circle, diameter, slot or polygon, not \(shapes.count)") }
         let plane = try optional(CADSketch.Plane.self, given["plane"], path: "\(path).plane") ?? .xy
         let offset = try optional(CADValue.self, given["offset"], path: "\(path).offset") ?? 0
         let at = try optional([CADValue].self, given["at"], path: "\(path).at") ?? [0, 0]
@@ -217,6 +228,15 @@ public enum CADFeatureReader {
             let size = try decode([CADValue].self, given["rect"] ?? [], path: "\(path).rect")
             guard size.count == 2 else { throw Failure(description: "\(path).rect must be [width, height]") }
             return .rectangle(width: size[0], height: size[1], at: at, plane: plane, offset: offset)
+        case "slot":
+            let size = try decode([CADValue].self, given["slot"] ?? [], path: "\(path).slot")
+            guard size.count == 2 else { throw Failure(description: "\(path).slot must be [length, width]") }
+            // Numbers can be judged here; a formula is judged by the solver when it has its number.
+            if let width = size[1].plain, width <= 0 { throw Failure(description: "\(path).slot: the width must be above 0") }
+            if let length = size[0].plain, let width = size[1].plain, length <= width {
+                throw Failure(description: "\(path).slot: the length must be more than the width; a slot as long as it is wide is a circle")
+            }
+            return .slot(length: size[0], width: size[1], at: at, plane: plane, offset: offset)
         case "polygon":
             let points = try decode([[CADValue]].self, given["polygon"] ?? [], path: "\(path).polygon")
             guard points.count >= 3, points.allSatisfy({ $0.count == 2 }) else {
@@ -226,15 +246,8 @@ public enum CADFeatureReader {
         default:
             let circle = shapes[0] == "circle"
             var radius = try decode(CADValue.self, given[shapes[0]] ?? 0, path: "\(path).\(shapes[0])")
-            if !circle { radius = half(radius) }
+            if !circle { radius = radius.halved }
             return .circle(radius: radius, at: at, plane: plane, offset: offset)
-        }
-    }
-
-    private static func half(_ value: CADValue) -> CADValue {
-        switch value {
-        case .number(let number): .number(number / 2)
-        case .formula(let text): .formula("(\(text)) / 2")
         }
     }
 

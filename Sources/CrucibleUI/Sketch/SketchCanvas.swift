@@ -135,11 +135,18 @@ struct SketchCanvas: View {
 
     private func path(ofElement index: Int, size: CGSize) -> Path {
         var path = Path()
-        if let start = geometry.position(of: .init(index, 1)), let end = geometry.position(of: .init(index, 2)) {
-            path.move(to: frame.location(start, size: size))
-            path.addLine(to: frame.location(end, size: size))
-        } else if let centre = geometry.position(of: .init(index, 3)), let radius = geometry.radius(ofCircle: index) {
-            path.addEllipse(in: circle(centre, radius: radius, size: size))
+        switch geometry.elements[index].kind {
+        case .line:
+            if let start = geometry.position(of: .init(index, 1)), let end = geometry.position(of: .init(index, 2)) {
+                path.move(to: frame.location(start, size: size))
+                path.addLine(to: frame.location(end, size: size))
+            }
+        case .circle:
+            if let centre = geometry.position(of: .init(index, 3)), let radius = geometry.radius(of: index) {
+                path.addEllipse(in: circle(centre, radius: radius, size: size))
+            }
+        case .arc:
+            path.addLines(geometry.outline(ofArc: index).map { frame.location($0, size: size) })
         }
         return path
     }
@@ -158,7 +165,7 @@ struct SketchCanvas: View {
         context.stroke(shape, with: .color(.black.opacity(0.6)), lineWidth: 1)
     }
 
-    /// The numbers of the dimensions, written beside what they size: a length by its line, a radius or a diameter by its circle.
+    /// The numbers of the dimensions, written beside what they size: a length by its line, a radius or a diameter by its circle or arc.
     private func drawNotes(in context: inout GraphicsContext, size: CGSize) {
         for constraint in constraints {
             guard let value = constraint.value, let first = constraint.first, geometry.elements.indices.contains(first.element) else { continue }
@@ -172,10 +179,12 @@ struct SketchCanvas: View {
                 let normal = simd_length(along) > 0 ? SIMD2(-along.y, along.x) / simd_length(along) : SIMD2(0, 1)
                 note(number, at: CGPoint(x: middle.x + normal.x * 12, y: middle.y - normal.y * 12), in: &context)
             case .radius, .diameter:
-                guard let centre = geometry.position(of: .init(first.element, 3)), let radius = geometry.radius(ofCircle: first.element) else { continue }
+                guard let centre = geometry.position(of: .init(first.element, 3)), let radius = geometry.radius(of: first.element) else { continue }
                 let at = frame.location(centre, size: size)
-                let out = (radius * frame.pixelsPerUnit + 12) * 0.7071
-                note((constraint.kind == .radius ? "R " : "Ø ") + number, at: CGPoint(x: at.x + out, y: at.y - out), in: &context)
+                // Out from the middle of an arc, or up and to the right of a circle.
+                let angle = geometry.arc(first.element).map { $0.start + $0.sweep / 2 } ?? .pi / 4
+                let out = radius * frame.pixelsPerUnit + 12
+                note((constraint.kind == .radius ? "R " : "Ø ") + number, at: CGPoint(x: at.x + out * cos(angle), y: at.y - out * sin(angle)), in: &context)
             default:
                 continue
             }

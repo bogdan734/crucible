@@ -32,6 +32,33 @@ public enum CADValue: Equatable, Sendable, Codable, ExpressibleByFloatLiteral, E
     }
 }
 
+extension CADValue {
+    /// Half of it: the number halved, or the formula over two.
+    public var halved: CADValue {
+        switch self {
+        case .number(let number): .number(number / 2)
+        case .formula(let text): .formula("(\(text)) / 2")
+        }
+    }
+
+    /// This and `other` added, as a number when both are numbers and as a formula when one is.
+    public func plus(_ other: CADValue) -> CADValue { combined(with: other, "+", +) }
+
+    /// `other` taken from this, as a number when both are numbers and as a formula when one is.
+    public func minus(_ other: CADValue) -> CADValue { combined(with: other, "-", -) }
+
+    private func combined(with other: CADValue, _ sign: String, _ plain: (Double, Double) -> Double) -> CADValue {
+        if case .number(let a) = self, case .number(let b) = other { return .number(plain(a, b)) }
+        func text(_ value: CADValue) -> String {
+            switch value {
+            case .number(let number): "\(number)"
+            case .formula(let formula): formula
+            }
+        }
+        return .formula("(\(text(self))) \(sign) (\(text(other)))")
+    }
+}
+
 /// Evaluates formulas against the recipe's named parameters.
 public struct CADResolver: Sendable {
     public static let userInfoKey = CodingUserInfoKey(rawValue: "crucible.cad.resolver")!
