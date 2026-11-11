@@ -77,4 +77,54 @@ import simd
         #expect(lines(all, from: 0, to: 30).allSatisfy(rises) && lines(all, from: 50, to: 100).allSatisfy(rises))
         #expect(!lines(all, from: 30, to: 50).isEmpty && lines(all, from: 30, to: 50).allSatisfy(falls), "the pin in the hole")
     }
+
+    /// How far apart the lines are across, in mm: x - y of each line, in thousandths, from one to the next.
+    private func spacings(_ lines: [Line]) -> [Double] {
+        let offsets = Set(lines.map { (($0.from.x - $0.from.y) * 1000).rounded() }).sorted()
+        return zip(offsets, offsets.dropFirst()).map { ($1 - $0) / 1000 / 2.0.squareRoot() }
+    }
+
+    @Test func aCutFaceTooSmallForTheSpacingIsHatchedFinerWhileABigOneKeepsIt() throws {
+        // 2 mm by 2.5 mm: at 3 mm across, the lines would be 4.2 mm apart in x - y, one or two of them and short.
+        let all = try hatch([rectangle([0, 0], [60, 30]), rectangle([70, 0], [72, 2.5])], owners: [0, 0])
+        let small = lines(all, from: 70, to: 72)
+        #expect(small.count >= 3 && small.allSatisfy(rises), "\(small.count) lines")
+        let big = spacings(lines(all, from: 0, to: 60))
+        #expect(big.count > 10 && big.allSatisfy { abs($0 - 3) < 1e-3 }, "the big face keeps 3 mm: \(big)")
+    }
+
+    @Test func theSpacingOfASmallFaceGrowsWithItsSizeAndIsNeverFinerThanAFewTenthsOfAMillimetre() throws {
+        let tiny = try hatch([rectangle([0, 0], [60, 30]), rectangle([70, 0], [71, 1])], owners: [0, 0])
+        let spacing = spacings(lines(tiny, from: 70, to: 71))
+        #expect(!spacing.isEmpty && spacing.allSatisfy { abs($0 - 0.7) < 1e-3 }, "no finer than 0.7 mm: \(spacing)")
+        // 3 mm by 3 mm is 6 mm in x - y, a third of it 2 mm: three lines in all, a step of √2 mm across.
+        let middling = try hatch([rectangle([0, 0], [60, 30]), rectangle([70, 0], [73, 3])], owners: [0, 0])
+        let wider = spacings(lines(middling, from: 70, to: 73))
+        #expect(!wider.isEmpty && wider.allSatisfy { abs($0 - 6 / (3 * 2.0.squareRoot())) < 1e-3 }, "\(wider)")
+    }
+
+    @Test func aSmallHoleInAPartStaysClearAndTheFaceAroundItKeepsItsSpacing() throws {
+        let all = try hatch([rectangle([0, 0], [60, 30]), rectangle([20, 10], [24, 14])], owners: [0, 0])
+        // A line that crossed the hole would be one long stretch, whose middle may lie anywhere: walk along each.
+        let inside = all.filter { line in
+            (0...1000).contains { step in
+                let point = line.from + (line.to - line.from) * (Double(step) / 1000)
+                return point.x > 20.01 && point.x < 23.99 && point.y > 10.01 && point.y < 13.99
+            }
+        }
+        #expect(inside.isEmpty, "the hole is hatched: \(inside)")
+        #expect(spacings(all).allSatisfy { abs($0 - 3) < 1e-3 }, "a hole is no face of its own: \(spacings(all))")
+    }
+
+    @Test func theSizeOfASmallFaceIsMeasuredAcrossTheLinesOfItsHatch() {
+        // A parallelogram: 4 mm wide in x - y, the way rising lines are counted, and 12 mm in x + y, the way falling ones are.
+        let face: [[SIMD2<Double>]] = [[[0, 0], [4, 0], [8, 4], [4, 4]]]
+        func spacing(rising: Bool) -> [Double] {
+            let lines = CADSheet.hatching(facesOf: face, spacing: 3, rising: rising)
+            let offsets = Set(lines.map { (((rising ? $0.from.x - $0.from.y : $0.from.x + $0.from.y)) * 1000).rounded() }).sorted()
+            return zip(offsets, offsets.dropFirst()).map { ($1 - $0) / 1000 / 2.0.squareRoot() }
+        }
+        #expect(spacing(rising: true).allSatisfy { abs($0 - 4 / (3 * 2.0.squareRoot())) < 1e-3 }, "\(spacing(rising: true))")
+        #expect(spacing(rising: false).allSatisfy { abs($0 - 12 / (3 * 2.0.squareRoot())) < 1e-3 }, "\(spacing(rising: false))")
+    }
 }

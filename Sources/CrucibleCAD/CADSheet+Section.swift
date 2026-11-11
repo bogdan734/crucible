@@ -12,6 +12,8 @@ extension CADSheet {
     ]
     /// Cut faces that come closer than this on paper, in mm, are parts that meet: a bolt in its hole is a hairline from the plate.
     static let hatchMeeting = 1.0
+    /// The finest spacing a hatch is drawn at, on paper in mm: lines closer than this run together.
+    static let hatchLeast = 0.7
     /// The name of the section and the letter at each end of its cutting line: one section to a drawing.
     static let sectionLetter = "A"
     static let sectionName = "A–A"
@@ -52,6 +54,33 @@ extension CADSheet {
         return lines
     }
 
+    /// The lines that hatch the cut face of one part, `loops` all its outlines: face by face, each at `spacing` or, when it is so small
+    /// that fewer than three lines would cross it, finer, so that three do, down to `hatchLeast` (ISO 128-50 has the spacing go with
+    /// the size of the area). A face too small for any line at that is left bare.
+    static func hatching(facesOf loops: [[SIMD2<Double>]], spacing: Double, rising: Bool) -> [(from: SIMD2<Double>, to: SIMD2<Double>)] {
+        faces(of: loops).flatMap { face in
+            let across = face.flatMap { $0 }.map { rising ? $0.x - $0.y : $0.x + $0.y }
+            let size = (across.max() ?? 0) - (across.min() ?? 0)
+            return hatching(face, spacing: min(spacing, max(hatchLeast, size / (3 * 2.0.squareRoot()))), rising: rising)
+        }
+    }
+
+    /// `loops` as faces: each loop that no other holds, with the loops directly inside it, its holes. Loops of one part do not cross.
+    static func faces(of loops: [[SIMD2<Double>]]) -> [[[SIMD2<Double>]]] {
+        func holds(_ outer: [SIMD2<Double>], _ inner: [SIMD2<Double>]) -> Bool {
+            guard let point = inner.first else { return false }
+            var inside = false
+            for (a, b) in zip(outer, outer.dropFirst() + outer.prefix(1)) where (a.y > point.y) != (b.y > point.y) {
+                if point.x < a.x + (point.y - a.y) / (b.y - a.y) * (b.x - a.x) { inside.toggle() }
+            }
+            return inside
+        }
+        let depth = loops.indices.map { inner in loops.indices.filter { $0 != inner && holds(loops[$0], loops[inner]) }.count }
+        return loops.indices.filter { depth[$0].isMultiple(of: 2) }.map { outer in
+            [loops[outer]] + loops.indices.filter { depth[$0] == depth[outer] + 1 && holds(loops[outer], loops[$0]) }.map { loops[$0] }
+        }
+    }
+
     /// How each part's cut face is hatched, as an index into `hatchStyles`: the first that no part meeting it has, the parts taken in
     /// order. `loops` are on paper and `owners` says which part each is of.
     static func hatchStyleNumbers(of loops: [[SIMD2<Double>]], owners: [Int]) -> [Int: Int] {
@@ -90,7 +119,7 @@ extension CADSheet.Placed {
         let hatch = styles.sorted { $0.key < $1.key }.flatMap { part, style -> [CADSheet.Item] in
             let own = zip(loops, cut.owners).filter { $0.1 == part }.map(\.0)
             let way = CADSheet.hatchStyles[style]
-            return CADSheet.hatching(own, spacing: way.spacing, rising: way.rising).map { .polyline([$0.from, $0.to], .hatch) }
+            return CADSheet.hatching(facesOf: own, spacing: way.spacing, rising: way.rising).map { .polyline([$0.from, $0.to], .hatch) }
         }
         return hatch + [
             .text(CADSheet.sectionName, at: [(low.x + high.x) / 2, high.y + 3], height: CADSheet.sectionLetterHeight, anchor: .centre)
