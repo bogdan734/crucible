@@ -103,8 +103,8 @@ extension CADEngine {
         }
     }
 
-    private static func millimetres(_ metres: SIMD3<Double>) -> [Double] { [metres.x * 1000, metres.y * 1000, metres.z * 1000] }
-    private static func degrees(_ radians: SIMD3<Double>) -> [Double] { [radians.x, radians.y, radians.z].map { $0 * 180 / .pi } }
+    static func millimetres(_ metres: SIMD3<Double>) -> [Double] { [metres.x * 1000, metres.y * 1000, metres.z * 1000] }
+    static func degrees(_ radians: SIMD3<Double>) -> [Double] { [radians.x, radians.y, radians.z].map { $0 * 180 / .pi } }
 
     private static func triple(_ value: Any?, _ name: String) throws -> SIMD3<Double> {
         guard let numbers = value as? [Double], numbers.count == 3 else { throw CADError.failed("reply lacks \(name)") }

@@ -6,9 +6,22 @@ extension CADEngine {
     /// sorts the edges into seen, smooth and hidden. With a `section`, the view of its side is of the part cut across and the views
     /// that look along the plane say where it stands. Throws when a step of the recipe fails or the section cannot be cut.
     public func drawing(_ recipe: CADRecipe, sides: [CADDrawing.Side], section: CADDrawing.Section? = nil) async throws -> CADDrawing {
-        var message: [String: Any] = [
-            "op": "drawing", "recipe": try recipe.resolvedJSON(), "imports": try stageImports(of: recipe).path, "views": sides.map(\.rawValue),
-        ]
+        try await drawn(
+            ["recipe": try recipe.resolvedJSON(), "imports": try stageImports(of: recipe).path], sides: sides, section: section)
+    }
+
+    /// The lines of the parts of an assembly, each where it stands, as one solid: what a view of the assembly shows, with the parts
+    /// in front hiding those behind. A section cuts every part it meets. There are no holes cut for threads to name (the parts'
+    /// steps are not here), so the sheet writes the diameter of each.
+    public func drawing(placing parts: [CADAssemblyPart], sides: [CADDrawing.Side], section: CADDrawing.Section? = nil) async throws -> CADDrawing {
+        let placed = parts.map { part -> [String: Any] in
+            ["name": part.name, "step": part.step.path, "position": Self.millimetres(part.pose.position), "rotation": Self.degrees(part.pose.rotation)]
+        }
+        return try await drawn(["parts": placed], sides: sides, section: section)
+    }
+
+    private func drawn(_ what: [String: Any], sides: [CADDrawing.Side], section: CADDrawing.Section?) async throws -> CADDrawing {
+        var message: [String: Any] = what.merging(["op": "drawing", "views": sides.map(\.rawValue)]) { first, _ in first }
         if let section {
             var cut: [String: Any] = ["side": section.side.rawValue]
             if let at = section.at { cut["at"] = at }

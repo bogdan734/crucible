@@ -1700,16 +1700,30 @@ def cut_line(shape, axis, at, section_side, side):
     }
 
 
+def assembled(specs):
+    """The parts of an assembly where they stand, as one compound: each spec has the STEP file of a part and its pose."""
+    placed = []
+    for spec in specs:
+        shape = Part.read(spec["step"])
+        shape.Placement = pose_of(spec)
+        placed.append(shape)
+    return Part.makeCompound(placed)
+
+
 def drawing(request):
-    """The lines of a part seen from each side asked for: millimetres, x to the right and y up, as on paper, and the holes cut for a
-    thread that each side looks into, and the volume of the part in cubic millimetres. With a `section`, the view of its side is of the part cut across, without hidden edges and
+    """The lines of a part, or of the `parts` of an assembly where they stand, seen from each side asked for: millimetres, x to the
+    right and y up, as on paper, and the holes cut for a thread that each side looks into (of a part, not of an assembly), and the
+    volume in cubic millimetres. With a `section`, the view of its side is of the part cut across, without hidden edges and
     with the face the plane cuts as loops; the views that look along the plane say where it stands."""
-    shape, _, _ = built(request)
+    if "parts" in request:
+        shape, features = assembled(request["parts"]), []
+    else:
+        shape, _, _ = built(request)
+        features = request["recipe"]["features"]
     volume = shape.Volume
     # Faces that lie in one plane, such as the front of a wall and the front of the base it stands on, are one face on paper:
     # without this the edge between them is drawn as a line across the part.
     shape = shape.removeSplitter()
-    features = request["recipe"]["features"]
     sides = request["views"]
     cut = request.get("section")
     if cut and cut["side"] not in sides:
