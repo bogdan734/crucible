@@ -149,6 +149,34 @@ public struct CADSketch: Codable, Equatable, Sendable {
             constraints: constraints)
     }
 
+    /// A rectangle `width` by `height` with all four corners rounded to `radius`, the lower left corner of its box at `at`: four
+    /// flat sides, each ending in a quarter arc that touches it and the next side. The size, the corners and the place are all
+    /// given; `radius` must be less than half of the smaller side.
+    public static func roundedRectangle(
+        width: CADValue, height: CADValue, radius: CADValue, at: [CADValue] = [0, 0], plane: Plane = .xy, offset: CADValue = 0
+    ) -> CADSketch {
+        // Round the outline from the bottom side counter-clockwise: a side, the arc at its far end, the next side, and so on.
+        let joints = (0..<8).map { Constraint(.tangent, .init($0, 2), .init(($0 + 1) % 8, 1)) }
+        let straight: [Constraint] = [.init(.horizontal, .init(0)), .init(.horizontal, .init(4)), .init(.vertical, .init(2)), .init(.vertical, .init(6))]
+        let corners = [1, 3, 5, 7].map { Constraint(.radius, .init($0), value: radius) }
+        // The sizes are those between the centres of the corners: the sides are shorter than the box by two radii.
+        let sized: [Constraint] = [
+            .init(.distanceX, .init(7, 3), .init(1, 3), value: width.minus(radius.plus(radius))),
+            .init(.distanceY, .init(1, 3), .init(3, 3), value: height.minus(radius.plus(radius))),
+            .init(.distanceX, .init(7, 3), value: at[0].plus(radius)), .init(.distanceY, .init(7, 3), value: at[1].plus(radius)),
+        ]
+        // The same outline whatever the size, 40 by 30 with corners of 5 at the origin: the solver moves it where it belongs.
+        return CADSketch(
+            plane: plane, offset: offset,
+            elements: [
+                .line([5, 0], [35, 0]), .arc(center: [35, 5], start: [35, 0], end: [40, 5]),
+                .line([40, 5], [40, 25]), .arc(center: [35, 25], start: [40, 25], end: [35, 30]),
+                .line([35, 30], [5, 30]), .arc(center: [5, 25], start: [5, 30], end: [0, 25]),
+                .line([0, 25], [0, 5]), .arc(center: [5, 5], start: [0, 5], end: [5, 0]),
+            ],
+            constraints: joints + straight + corners + sized)
+    }
+
     /// A circle of `radius` with its centre at `at`.
     public static func circle(radius: CADValue, at: [CADValue] = [0, 0], plane: Plane = .xy, offset: CADValue = 0) -> CADSketch {
         CADSketch(

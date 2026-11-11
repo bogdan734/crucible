@@ -56,6 +56,19 @@ import Testing
         #expect(try read(#"{"kind": "loft", "id": "l", "sections": [{"slot": [20, 8]}, {"slot": [10, 4], "offset": 10}]}"#).sections?.count == 2)
     }
 
+    @Test func aRectangleMayHaveRoundCorners() throws {
+        let step = try read(#"{"kind": "pad", "id": "r", "distance": 4, "sketch": {"rect": [60, "h"], "round": 6, "at": [5, 2], "plane": "xz", "offset": 1}}"#)
+        let sketch = try #require(step.sketch)
+        #expect(sketch == .roundedRectangle(width: 60, height: "h", radius: 6, at: [5, 2], plane: .xz, offset: 1))
+        #expect(sketch.elements.map(\.kind) == [.line, .arc, .line, .arc, .line, .arc, .line, .arc], "four flat sides and four round corners")
+        let around = #"{"kind": "pad", "id": "r", "distance": 4, "sketch": {"rect": [60, 40], "round": "#
+        #expect(try problem(around + #"0}}"#) == "f.sketch.round: the radius must be above 0")
+        #expect(try problem(around + #"20}}"#) == "f.sketch.round: the radius must be less than half of the smaller side; a round of half the side is a slot or a circle")
+        #expect(try problem(around + #"[3]}}"#)?.hasPrefix("f.sketch.round: a number or a formula text was expected here") == true)
+        #expect(try problem(#"{"kind": "pad", "id": "r", "distance": 4, "sketch": {"circle": 5, "round": 1}}"#) == "f.sketch.round goes with rect only")
+        #expect(try read(#"{"kind": "loft", "id": "l", "sections": [{"rect": [20, 20], "round": 3}, {"rect": [10, 10], "round": 2, "offset": 10}]}"#).sections?.count == 2)
+    }
+
     @Test func aSketchWrittenOutMayHaveArcsAndEachHasItsThreePoints() throws {
         let arc = try #require(try read(#"{"kind": "pad", "id": "p", "distance": 2, "sketch": {"elements": [{"kind": "arc", "points": [[0, 0], [10, 0], [0, 10]]}]}}"#).sketch)
         #expect(arc.elements == [.arc(center: [0, 0], start: [10, 0], end: [0, 10])])

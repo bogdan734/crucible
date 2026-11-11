@@ -103,7 +103,8 @@ extension ToolBox {
                 not given) toward the face named, and a straight wall of height mm follows, as thick as the sheet. The sheet \
                 keeps its size and the bend takes radius + thickness beyond the edge; over 90 degrees the wall folds back \
                 over the sheet, 180 is a hem. A tray is a plate with four flanges, each built on the one before.
-                sketch: {plane?: xy|xz|yz, offset?, and one of rect: [w, h] with at: [x, y] for its corner, slot: [length, \
+                sketch: {plane?: xy|xz|yz, offset?, and one of rect: [w, h] with at: [x, y] for its corner (and round: r to round \
+                all four corners, r less than half of the smaller side), slot: [length, \
                 width] with at: [x, y] for the corner of its box (a bar with half-round ends, the length more than the width), \
                 circle: radius or diameter: d with at: [x, y] for its centre, polygon: [[x, y], …] a closed outline}; points \
                 are mm in the plane of the sketch. A sketch can also be written out as {plane, elements, constraints}.

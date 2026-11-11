@@ -2,7 +2,8 @@ import Foundation
 
 /// Reads a feature the way a person or a model writes it, and names what is wrong with it. A sketch may be short, with
 /// `plane` and `offset` beside it: `{"rect": [w, h], "at": [x, y]}`, `{"circle": radius, "at": [x, y]}`,
-/// `{"diameter": d, "at": [x, y]}`, `{"slot": [length, width], "at": [x, y]}` or `{"polygon": [[x, y], …]}`; it becomes the elements and constraints the engine
+/// `{"diameter": d, "at": [x, y]}`, `{"slot": [length, width], "at": [x, y]}` or `{"polygon": [[x, y], …]}`, and a `rect` may have
+/// `"round": r` for rounded corners; it becomes the elements and constraints the engine
 /// solves. A cylinder, a hole, a sphere or a gear (its bore) may give `diameter` for `radius`.
 public enum CADFeatureReader {
     public struct Failure: Error, Equatable, CustomStringConvertible {
@@ -212,7 +213,7 @@ public enum CADFeatureReader {
     }
 
     private static func shorthand(_ given: [String: Any], path: String) throws(Failure) -> CADSketch {
-        let allowed = Set(["plane", "offset", "at"]).union(sketchShapes)
+        let allowed = Set(["plane", "offset", "at", "round"]).union(sketchShapes)
         if let stray = given.keys.sorted().first(where: { !allowed.contains($0) }) {
             let hint = stray == "elements" || stray == "constraints" ? ": give either a short form or elements, not both" : ""
             throw Failure(description: "\(path).\(stray) does not go with a short sketch; the members are \(allowed.sorted().joined(separator: ", "))\(hint)")
@@ -223,11 +224,19 @@ public enum CADFeatureReader {
         let offset = try optional(CADValue.self, given["offset"], path: "\(path).offset") ?? 0
         let at = try optional([CADValue].self, given["at"], path: "\(path).at") ?? [0, 0]
         guard at.count == 2 else { throw Failure(description: "\(path).at must be two lengths [x, y] in the sketch's plane") }
+        if given["round"] != nil, shapes[0] != "rect" { throw Failure(description: "\(path).round goes with rect only") }
         switch shapes[0] {
         case "rect":
             let size = try decode([CADValue].self, given["rect"] ?? [], path: "\(path).rect")
             guard size.count == 2 else { throw Failure(description: "\(path).rect must be [width, height]") }
-            return .rectangle(width: size[0], height: size[1], at: at, plane: plane, offset: offset)
+            guard let corner = given["round"] else { return .rectangle(width: size[0], height: size[1], at: at, plane: plane, offset: offset) }
+            let radius = try decode(CADValue.self, corner, path: "\(path).round")
+            // Numbers can be judged here; a formula is judged by the solver when it has its number.
+            if let round = radius.plain, round <= 0 { throw Failure(description: "\(path).round: the radius must be above 0") }
+            if let round = radius.plain, let width = size[0].plain, let height = size[1].plain, round >= min(width, height) / 2 {
+                throw Failure(description: "\(path).round: the radius must be less than half of the smaller side; a round of half the side is a slot or a circle")
+            }
+            return .roundedRectangle(width: size[0], height: size[1], radius: radius, at: at, plane: plane, offset: offset)
         case "slot":
             let size = try decode([CADValue].self, given["slot"] ?? [], path: "\(path).slot")
             guard size.count == 2 else { throw Failure(description: "\(path).slot must be [length, width]") }

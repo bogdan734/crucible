@@ -49,6 +49,37 @@ private let engineIsThere = CADEngine.isAvailable()
         await engine.stop()
     }
 
+    @Test func aRoundedRectangleIsARectangleWithRoundCorners() async throws {
+        let engine = CADEngine()
+        let plate = CADSketch.roundedRectangle(width: 60, height: 40, radius: 6, at: [5, 3])
+        let result = try await engine.run(CADRecipe(features: [.pad("plate", sketch: plate, distance: 5)]))
+        #expect(abs(cubic(result.volume) - (60 * 40 - (4 - Double.pi) * 36) * 5) < 1e-6, "\(cubic(result.volume)) mm3")
+        let (low, high) = (result.bounds.min * 1000, result.bounds.max * 1000)
+        #expect(abs(low.x - 5) < 1e-6 && abs(high.x - 65) < 1e-6 && abs(low.y - 3) < 1e-6 && abs(high.y - 43) < 1e-6, "\(low) \(high)")
+        #expect(result.looseSketches.isEmpty, "the size, the corner and the place are all given")
+        #expect(result.faces == 10, "four flat sides, four round corners, a top and a bottom")
+        await engine.stop()
+    }
+
+    @Test func aRoundedRectangleOfAnySizeComesFromTheSameShapeAndTakesFormulas() async throws {
+        let engine = CADEngine()
+        // From a bar almost as round-ended as a slot to a square almost as round as a circle.
+        for (width, height, radius) in [(100.0, 6.0, 2.9), (10, 10, 4), (200, 120, 30), (30, 20, 0.5)] {
+            let sketch = CADSketch.roundedRectangle(width: .number(width), height: .number(height), radius: .number(radius), at: [-3, 8])
+            let result = try await engine.run(CADRecipe(features: [.pad("r", sketch: sketch, distance: 1)]))
+            let wanted = width * height - (4 - Double.pi) * radius * radius
+            #expect(abs(cubic(result.volume) - wanted) < 1e-6, "\(width) x \(height) round \(radius): \(cubic(result.volume)) mm3, wanted \(wanted)")
+            #expect(result.looseSketches.isEmpty && result.faces == 10, "\(width) x \(height) round \(radius)")
+        }
+        let formulas = CADRecipe(
+            parameters: ["w": 50, "r": "w / 10"],
+            features: [.pad("r", sketch: .roundedRectangle(width: "w", height: "w / 2", radius: "r", at: ["r", 0]), distance: 1)])
+        let result = try await engine.run(formulas)
+        #expect(abs(cubic(result.volume) - (50 * 25 - (4 - Double.pi) * 25)) < 1e-6, "\(cubic(result.volume)) mm3")
+        #expect(abs(result.bounds.min.x * 1000 - 5) < 1e-6 && abs(result.bounds.max.x * 1000 - 55) < 1e-6)
+        await engine.stop()
+    }
+
     @Test func anArcRunsCounterClockwiseFromItsStartToItsEnd() async throws {
         let engine = CADEngine()
         let quarter = try await engine.run(CADRecipe(features: [.pad("q", sketch: sector(from: [10, 0], to: [0, 10]), distance: 5)]))
