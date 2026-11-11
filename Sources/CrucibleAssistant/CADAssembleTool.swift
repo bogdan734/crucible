@@ -33,7 +33,9 @@ extension ToolBox {
                 "z"}, "b": {"part": "pin", "axis": "z"}}, {"kind": "coincident", "a": {"part": "block", "face": "bottom"}, \
                 "b": {"part": "pin", "face": "bottom"}, "flush": true}]}.
                 The answer says where each part ended, what overlaps (interferences, cubic metres; empty means none), the \
-                parts no mate reaches (unmated; they stay where they started, so mate them) and the bill of materials.
+                parts no mate reaches (unmated; they stay where they started, so mate them) and the bill of materials. \
+                Once parts have a material (values: {material: 'steel'}) it also gives the mass of the whole in kg and its \
+                centre of mass in metres in the assembly's own axes, and names the parts left out of it (unweighed).
                 """,
             parameters: schema(
                 [
@@ -191,6 +193,17 @@ extension ToolBox {
             "interferences": .array(Self.interferenceRows(solution)), "bom": .array(lines),
         ]
         if !assembly.unmated.isEmpty { answer["unmated"] = .array(assembly.unmated.map { .string($0.raw) }) }
+        let weighed = assembly.parts.compactMap { part -> CADAssemblyMass.Part? in
+            guard let solid = solids[part.id], let pose = solution.poses[part.id.raw] else { return nil }
+            return CADAssemblyMass.Part(
+                id: part.id, volume: solid.volume, centerOfMass: solid.massProperties.centerOfMass,
+                material: store.graph.components[part.id].flatMap(CADPart.material(of:)), pose: pose)
+        }
+        if let whole = CADAssemblyMass(weighed) {
+            answer["mass"] = .number(Digits.significant(whole.mass))
+            answer["centerOfMass"] = .array([whole.centerOfMass.x, whole.centerOfMass.y, whole.centerOfMass.z].map { .number(Digits.metres($0)) })
+            if !whole.unweighed.isEmpty { answer["unweighed"] = .array(whole.unweighed.map { .string($0.raw) }) }
+        }
         if leftOut > 0 { answer["more"] = .string("\(leftOut) more parts are not listed here; scene lists them all") }
         standing.add(to: &answer)
         return .object(answer)

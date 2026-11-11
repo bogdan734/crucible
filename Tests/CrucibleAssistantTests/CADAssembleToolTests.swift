@@ -142,6 +142,43 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(store.graph == before)
     }
 
+    // MARK: What the whole weighs
+
+    private static func cube(_ id: String, material: String?, x: String = "0 mm") -> JSONValue {
+        var values: [String: JSONValue] = ["x": .string(x)]
+        if let material { values["material"] = .string(material) }
+        return ["id": .string(id), "values": .object(values), "features": [["kind": "box", "id": "cube", "size": [10, 10, 10]]]]
+    }
+
+    @Test func aWholeOfPartsWithMaterialsSaysWhatItWeighsAndWhereItsCentreIs() async throws {
+        // Cubes of 10 mm, 7.85 g of steel at x = 0 and 2.7 g of aluminium 20 mm along x: the centre is 10.118 mm along x, and 5 mm up and across.
+        let outcome = await call("cad_assemble", ["parts": [Self.cube("a", material: "steel"), Self.cube("b", material: "aluminium", x: "20 mm")], "ground": "a", "mates": []])
+        #expect(outcome.result["error"] == nil, "\(outcome.result)")
+        #expect(abs((outcome.result["mass"]?.number ?? 0) - 0.01055) < 1e-9, "\(outcome.result)")
+        guard case .array(let centre)? = outcome.result["centerOfMass"], centre.count == 3 else {
+            Issue.record("no centre of mass told: \(outcome.result)")
+            return
+        }
+        let expected = [(7.85 * 5 + 2.7 * 25) / 10.55 / 1000, 0.005, 0.005]
+        // The answer is rounded to ten micrometres, as every length of the tools is.
+        #expect(zip(centre.map { $0.number ?? .nan }, expected).allSatisfy { abs($0 - $1) <= 5e-6 + 1e-12 }, "\(centre)")
+        #expect(outcome.result["unweighed"] == nil, "\(outcome.result)")
+        await builder.stop()
+    }
+
+    @Test func aPartWithNoMaterialIsNamedAsLeftOutOfTheWeight() async throws {
+        let outcome = await call("cad_assemble", ["parts": [Self.cube("a", material: "steel"), Self.cube("loose", material: nil, x: "20 mm")], "ground": "a", "mates": []])
+        #expect(abs((outcome.result["mass"]?.number ?? 0) - 0.00785) < 1e-9, "\(outcome.result)")
+        #expect(outcome.result["unweighed"] == ["loose"], "\(outcome.result)")
+        await builder.stop()
+    }
+
+    @Test func anAssemblyOfPartsWithNoMaterialTellsNoWeight() async throws {
+        let outcome = await call("cad_assemble", ["parts": [Self.cube("a", material: nil), Self.cube("b", material: nil, x: "20 mm")], "ground": "a", "mates": []])
+        #expect(outcome.result["error"] == nil && outcome.result["mass"] == nil && outcome.result["centerOfMass"] == nil, "\(outcome.result)")
+        await builder.stop()
+    }
+
     // MARK: cad_edit keeps an assembly assembled
 
     private func assembleThePin(mates: JSONValue = Self.pinInTheHole) async {
