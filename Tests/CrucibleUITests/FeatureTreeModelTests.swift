@@ -45,6 +45,17 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(rows.map(\.canRemove) == [false, false, true], "a step that others build on stays")
     }
 
+    @Test func aTextShowsItsWordsAsTypedAndItsLettersItsThicknessAndItsPlaceAsNumbers() throws {
+        let bench = try Bench(features: Bench.block + [.text("mark", "Вал 8", capHeight: 5, height: 1, at: [10, 5, "wall"], centered: true)])
+        let rows = bench.tree.rows(of: "block")
+        let mark = try #require(rows.first { $0.id == "mark" })
+        #expect(mark.title == "Текст" && mark.summary == "«Вал 8», буквы 5 мм · толщина 1 мм" && mark.words == "Вал 8")
+        #expect(mark.numbers.map(\.field) == [.capHeight, .height, .at(0), .at(1), .at(2)], "\(mark.numbers.map(\.field))")
+        #expect(mark.numbers.map(\.label) == ["высота букв", "толщина", "положение x", "положение y", "положение z"])
+        #expect(mark.numbers.map(\.text) == ["5", "1", "10", "5", "wall"])
+        #expect(rows.filter { $0.id != "mark" }.allSatisfy { $0.words == nil }, "a step that is no text has no words")
+    }
+
     @Test func aStepNamedAsTheResultIsTheResultWhereverItStands() throws {
         let bench = try Bench()
         try bench.store.apply(.set("block", "recipe", .text(try CADPart.text(of: CADPartRecipe(features: Bench.block, result: "bore")))), origin: .user)
@@ -344,6 +355,40 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(await bench.tree.edit(.size(0), of: "gone", to: "3", in: "block") == .rejected("Нет шага «gone»"))
         #expect(await bench.tree.edit(.size(0), of: "body", to: " ", in: "block") == .rejected("Введите значение"))
         #expect(bench.store.graph == before && bench.store.journal.count == journal)
+        await bench.builder.stop()
+    }
+
+    @Test func otherWordsRebuildTheLettersAndTheHeightOfTheCapitalsChangesThem() async throws {
+        let bench = try Bench(features: [.text("mark", "I", capHeight: 8, height: 2)])
+        let alone = volume(await bench.tree.edit(words: "II", of: "mark", in: "block"))
+        #expect(try bench.step("mark").text == "II" && alone > 0)
+        // Letters twice as tall are twice as wide and as long: four times the area, at the same thickness.
+        let doubled = volume(await bench.tree.edit(.capHeight, of: "mark", to: "16", in: "block"))
+        #expect(abs(doubled / alone - 4) < 1e-9, "\(doubled / alone)")
+        await bench.builder.stop()
+    }
+
+    @Test func wordsTheFontCannotDrawAreRefusedAndLeaveThePartAsItWas() async throws {
+        let bench = try Bench(features: [.text("mark", "Вал", capHeight: 8, height: 2)])
+        let before = bench.store.graph, journal = bench.store.journal.count
+        guard case .rejected(let why) = await bench.tree.edit(words: "A日", of: "mark", in: "block") else {
+            Issue.record("a letter DejaVu Sans lacks was taken")
+            return
+        }
+        #expect(why.contains("日"), "\(why)")
+        guard case .rejected(let blank) = await bench.tree.edit(words: "  ", of: "mark", in: "block") else {
+            Issue.record("blank words were taken")
+            return
+        }
+        #expect(blank.contains("nothing to draw"), "\(blank)")
+        #expect(await bench.tree.edit(words: "x", of: "gone", in: "block") == .rejected("Нет шага «gone»"))
+        #expect(bench.store.graph == before && bench.store.journal.count == journal)
+        await bench.builder.stop()
+    }
+
+    @Test func wordsBelongToATextStepOnly() async throws {
+        let bench = try Bench()
+        #expect(await bench.tree.edit(words: "x", of: "body", in: "block") == .rejected("Шаг «body» — не текст"))
         await bench.builder.stop()
     }
 
@@ -685,6 +730,16 @@ private let engineIsThere = CADEngine.isAvailable()
         await bench.builder.stop()
     }
 
+    @Test func aWordStandsOnTheTopAndAddsWhatTheLettersAreAlone() async throws {
+        let engine = CADEngine()
+        let letters = try await engine.run(CADRecipe(features: [.text("t", "Текст", capHeight: 5, height: 1)])).volume
+        await engine.stop()
+        let bench = try Bench(features: Self.plain)
+        #expect(abs(volume(await bench.tree.add(.text, to: "block")) - (8000 / 1e9 + letters)) < 1e-12)
+        #expect(try bench.recipe().features.map(\.id) == ["body", "text1", "union1"])
+        await bench.builder.stop()
+    }
+
     @Test func aBoxAndThenACylinderStandOnWhatIsThere() async throws {
         let bench = try Bench(features: Self.plain)
         #expect(abs(volume(await bench.tree.add(.box, to: "block")) - (8000 + 10 * 10 * 10) / 1e9) < 1e-12)
@@ -767,6 +822,13 @@ private let engineIsThere = CADEngine.isAvailable()
         let view = FeatureTreeView(model: bench.tree, part: "block", expanded: ["bore", "plate"]).padding(12).background(.white)
         let image = try hostedSnapshot(view, size: CGSize(width: 340, height: 640), name: "feature-tree")
         #expect(image.darkPixels > 1500, "the picture has text on it: \(image.darkPixels)")
+    }
+
+    @Test func aTextIsDrawnWithItsWordsAndItsNumbers() throws {
+        let bench = try Bench(features: Bench.block + [.text("mark", "Вал 8", capHeight: 5, height: 1, at: [20, 10, 10], centered: true)])
+        let view = FeatureTreeView(model: bench.tree, part: "block", expanded: ["mark"]).padding(12).background(.white)
+        let image = try hostedSnapshot(view, size: CGSize(width: 340, height: 520), name: "feature-tree-text")
+        #expect(image.darkPixels > 1500, "\(image.darkPixels)")
     }
 
     @Test func anArrayIsDrawnWithItsCountStepAndCircle() throws {

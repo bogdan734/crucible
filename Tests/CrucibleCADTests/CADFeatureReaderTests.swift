@@ -80,6 +80,23 @@ import Testing
         #expect(try problem(#"{"kind": "cylinder", "id": "c", "radius": 5, "height": 2, "module": 2}"#) == "f.module belongs to a gear, not a cylinder")
     }
 
+    @Test func aTextTakesItsWordsALetterHeightAThicknessAndAPlace() throws {
+        let word = try read(#"{"kind": "text", "id": "t", "text": "Hi", "capHeight": 8, "height": 1}"#)
+        #expect(word.kind == .text && word.text == "Hi" && word.capHeight == 8 && word.height == 1 && word.at == nil && word.centered == nil)
+        let placed = try read(#"{"kind": "text", "id": "t", "text": "Привіт", "capHeight": "k", "height": 1, "at": [1, 2, 3], "centered": true}"#)
+        #expect(placed.text == "Привіт" && placed.capHeight == "k" && placed.at == [1, 2, 3] && placed.centered == true)
+        for missing in ["text", "capHeight", "height"] {
+            let members = ["text": "\"Hi\"", "capHeight": "8", "height": "1"].filter { $0.key != missing }
+            let text = members.map { "\"\($0.key)\": \($0.value)" }.joined(separator: ", ")
+            #expect(try problem("{\"kind\": \"text\", \"id\": \"t\", \(text)}") == "f.\(missing) is required for a text", "\(missing)")
+        }
+        #expect(try problem(#"{"kind": "box", "id": "b", "size": [1, 2, 3], "capHeight": 4}"#) == "f.text, f.capHeight and f.centered belong to a text step, not a box")
+        #expect(try problem(#"{"kind": "text", "id": "t", "text": "  ", "capHeight": 8, "height": 1}"#) == "f.text must be the words to draw, on one line")
+        #expect(try problem(#"{"kind": "text", "id": "t", "text": 5, "capHeight": 8, "height": 1}"#) == "f.text must be the words to draw, on one line")
+        #expect(try problem(#"{"kind": "text", "id": "t", "text": "a\nb", "capHeight": 8, "height": 1}"#) == "f.text is one line: make a text step for each line")
+        #expect(try problem(#"{"kind": "text", "id": "t", "text": "Hi", "capHeight": 8, "height": 1, "centered": "yes"}"#) == "f.centered must be true or false")
+    }
+
     @Test func aSketchWrittenOutMayLeaveOutItsDefaults() throws {
         let sketch = try #require(try read(#"{"kind": "pocket", "id": "p", "base": "b", "distance": 5, "sketch": {"elements": [{"kind": "circle", "points": [[1, 2]], "radius": 3}]}}"#).sketch)
         #expect(sketch.plane == .xy && sketch.offset == 0 && sketch.constraints.isEmpty && sketch.elements[0].construction == false)
@@ -261,7 +278,7 @@ import Testing
 
     @Test func mistakesAreNamedWhereTheyAre() throws {
         #expect(try problem(#"{"kind": "pad", "id": "base", "sketch": {"rect": [80, 40]}}"#) == "f.distance is required for a pad")
-        #expect(try problem(#"{"kind": "weld", "id": "x"}"#)?.hasPrefix("f.kind must be one of box, cylinder, sphere, gear, cut") == true)
+        #expect(try problem(#"{"kind": "weld", "id": "x"}"#)?.hasPrefix("f.kind must be one of box, cylinder, sphere, gear, text, cut") == true)
         #expect(try problem(#"{"kind": "box", "id": "x", "size": [1, 2]}"#) == "f.size must be three lengths [x, y, z]")
         #expect(try problem(#"{"kind": "box", "id": "x", "size": [1, 2, 3], "width": 4}"#)?.hasPrefix("f.width is no member of a feature; the members are kind, id") == true)
         #expect(try problem(#"{"kind": "box", "size": [1, 2, 3]}"#)?.hasPrefix("f.id is required") == true)

@@ -310,6 +310,47 @@ def gear_of(feature):
     return body
 
 
+FONT_DIR = os.path.normpath(os.path.join(FreeCAD.getResourceDir(), "..", "fonts")) + "/"
+FONT_FILE = "DejaVuSans.ttf"
+TEXT_LONGEST = 200
+
+
+def letter_faces(letters, size):
+    """The face of each character of `letters` drawn in DejaVu Sans at a font size, None for a space. A letter made of several
+    outlines (an i, a letter with a counter) is a compound of faces, the counters left open."""
+    drawn = Part.makeWireString(letters, FONT_DIR, FONT_FILE, size, 0)
+    return [Part.makeFace(wires, "Part::FaceMakerBullseye") if wires else None for wires in drawn]
+
+
+def text_of(feature):
+    """Words as solids: DejaVu Sans, FreeCAD's own font, with capitals `capHeight` tall and `height` thick along z from the plane z
+    of `at`. The lower left corner of the box round the letters stands at `at`, or its middle when `centered`."""
+    words, cap, thickness = feature["text"], feature["capHeight"], feature["height"]
+    if not words.strip():
+        raise ValueError("the text has nothing to draw")
+    if len(words) > TEXT_LONGEST:
+        raise ValueError("the text is longer than %d characters, %d" % (TEXT_LONGEST, len(words)))
+    if not cap > 0:
+        raise ValueError("capHeight must be above 0 mm, not %s" % cap)
+    if thickness == 0:
+        raise ValueError("height must not be 0 mm")
+    # The font size is not the height of a capital: measure an H, so that the capHeight is the one asked for.
+    size = cap / letter_faces("H", 1)[0].BoundBox.YMax
+    # A letter the font lacks is drawn as the same empty box whatever it is; that is no letter, so it is refused.
+    empty = letter_faces("\uffff", size)[0].Area
+    faces = letter_faces(words, size)
+    lacking = sorted({char for char, face in zip(words, faces) if face is not None and abs(face.Area - empty) < 1e-6 * empty})
+    if lacking:
+        raise ValueError("the font, DejaVu Sans, has no letters for %s" % ", ".join(lacking))
+    shape = Part.makeCompound([face.extrude(FreeCAD.Vector(0, 0, thickness)) for face in faces if face is not None])
+    box = tight_box(shape)
+    centre = bool(feature.get("centered"))
+    at = vec(feature.get("at"))
+    shape.translate(FreeCAD.Vector(
+        at.x - ((box.XMin + box.XMax) / 2 if centre else box.XMin), at.y - ((box.YMin + box.YMax) / 2 if centre else box.YMin), at.z))
+    return shape
+
+
 def mirror_of(feature, base):
     """`base` joined to its mirror image in the plane through `at` that stands square to `axis`."""
     if feature["axis"] not in AXES:
@@ -542,6 +583,8 @@ def solid_of(feature, shapes, sketches, imports):
         return Part.makeSphere(feature["radius"], vec(feature.get("at")))
     if kind == "gear":
         return gear_of(feature)
+    if kind == "text":
+        return text_of(feature)
     if kind in ("linear_array", "circular_array"):
         return array_of(feature, shapes[feature["base"]])
     if kind == "shell":
@@ -1454,8 +1497,10 @@ OPS = {
 
 def main():
     print(MARK + json.dumps({"ready": True, "version": ".".join(FreeCAD.Version()[:3])}), flush=True)
-    for line in sys.stdin:
-        line = line.strip()
+    # The pipe carries UTF-8 whatever the locale says, and an app started from the Finder has none: read bytes and decode them here.
+    # A decode that fails here would end the script, which FreeCAD then runs a second time, to wait for a request it has lost.
+    for raw in sys.stdin.buffer:
+        line = raw.decode("utf-8").strip()
         if not line:
             continue
         request = json.loads(line)

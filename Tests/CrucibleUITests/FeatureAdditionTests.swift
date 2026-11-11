@@ -33,6 +33,18 @@ import Testing
         ])
     }
 
+    @Test func aWordStandsRaisedInTheMiddleOfTheTopInCapitalsOfAtMostFiveMillimetres() {
+        #expect(features(.text) == [
+            .text("text1", "Текст", capHeight: 5, height: 1, at: [20, 10, 10], centered: true), .union("union1", base: "block", tool: "text1"),
+        ])
+    }
+
+    @Test func theWordOfASmallPartIsAsSmallAsItsNarrowerSideAndItsThicknessAsTheOtherStepsUse() {
+        // A quarter of the 4 mm side, and a tenth of the 2 mm height.
+        let small = AABB(min: [0, 0, 0], max: [0.006, 0.004, 0.002])
+        #expect(FeatureAddition.text.features(for: block, in: small).first == .text("text1", "Текст", capHeight: 1, height: 0.2, at: [3, 2, 2], centered: true))
+    }
+
     @Test func extrudingAddsAPatchOnTheTopAndCuttingMakesAPocketFromIt() {
         let patch = CADSketch.rectangle(width: 10, height: 10, at: [15, 5], plane: .xy, offset: 10)
         #expect(features(.extrude) == [.pad("pad1", sketch: patch, distance: 5, base: "block")])

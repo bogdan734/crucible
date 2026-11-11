@@ -4654,6 +4654,146 @@
      ]
     }
    ]
+  },
+  {
+   "id": "nameplate",
+   "lang": "en",
+   "split": "tune",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Make a plate as one CAD part: 60 mm along x, 20 mm along y and 4 mm thick along z, one corner at the origin. Engrave the word NAME into its top face: letters 8 mm tall and 1 mm deep, the lower left corner of the word at x = 5, y = 6."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "plate",
+         "features": [
+          {
+           "kind": "box",
+           "id": "plate",
+           "size": [
+            60,
+            20,
+            4
+           ]
+          },
+          {
+           "kind": "text",
+           "id": "word",
+           "text": "NAME",
+           "capHeight": 8,
+           "height": 2,
+           "at": [
+            5,
+            6,
+            3
+           ]
+          },
+          {
+           "kind": "cut",
+           "id": "engraved",
+           "base": "plate",
+           "tool": "word"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       4.708283e-06,
+       0.002
+      ],
+      "size": [
+       0.06,
+       0.02,
+       0.004
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "label",
+   "lang": "uk",
+   "split": "hidden",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Зроби пластину як одну CAD-деталь: 50 мм уздовж x, 20 мм уздовж y і 3 мм завтовшки уздовж z, кут у початку координат. Підніми на її верхній грані напис «Вал» на 1 мм: літери заввишки 10 мм, лівий нижній кут напису в точці x = 5, y = 5."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "plate",
+         "features": [
+          {
+           "kind": "box",
+           "id": "plate",
+           "size": [
+            50,
+            20,
+            3
+           ]
+          },
+          {
+           "kind": "text",
+           "id": "word",
+           "text": "Вал",
+           "capHeight": 10,
+           "height": 1,
+           "at": [
+            5,
+            5,
+            3
+           ]
+          },
+          {
+           "kind": "union",
+           "id": "label",
+           "base": "plate",
+           "tool": "word"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       3.085697e-06,
+       0.002
+      ],
+      "size": [
+       0.05,
+       0.02,
+       0.004
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    }
+   ]
   }
  ]
 }

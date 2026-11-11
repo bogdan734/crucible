@@ -5,7 +5,7 @@ import Foundation
 /// A step the window adds with one click. The numbers fit the part as it stands, on its top and at its middle, and the person
 /// changes them in the tree afterwards.
 public enum FeatureAddition: Hashable, Sendable {
-    case box, cylinder, sphere, gear, extrude, cut, hole, holeRow, holeCircle, fillet, chamfer, shell, mirror
+    case box, cylinder, sphere, gear, text, extrude, cut, hole, holeRow, holeCircle, fillet, chamfer, shell, mirror
 
     var title: String {
         switch self {
@@ -13,6 +13,7 @@ public enum FeatureAddition: Hashable, Sendable {
         case .cylinder: "Цилиндр"
         case .sphere: "Шар"
         case .gear: "Шестерня"
+        case .text: "Текст"
         case .extrude: "Выдавить"
         case .cut: "Вырезать"
         case .hole: "Отверстие"
@@ -64,6 +65,15 @@ public enum FeatureAddition: Hashable, Sendable {
             let module = Swift.max(0.5, (width / 14 * 20).rounded() / 20)
             return [
                 .gear(name, module: mm(module), teeth: 12, height: mm(width / 2), at: [mm(middle.x), mm(middle.y), mm(high.z)]),
+                .union(join, base: result, tool: name),
+            ]
+        case .text:
+            // The word "Текст" raised by the thickness the other steps use, in the middle of the top: capitals of at most 5 mm and of
+            // at most a quarter of the narrower side, so that the word stays on the face.
+            let name = fresh("text"), join = fresh("union")
+            let capitals = Swift.min(5, Swift.min(size.x, size.y) / 4)
+            return [
+                .text(name, "Текст", capHeight: mm(capitals), height: mm(edge), at: [mm(middle.x), mm(middle.y), mm(high.z)], centered: true),
                 .union(join, base: result, tool: name),
             ]
         case .extrude:

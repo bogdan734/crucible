@@ -12,11 +12,11 @@ public enum CADFeatureReader {
     private static let members = [
         "kind", "id", "size", "radius", "diameter", "height", "at", "base", "tool", "sketch", "distance", "angle", "axis", "edges",
         "count", "step", "faces", "headRadius", "headDiameter", "sections", "ruled", "path", "within", "taper", "from", "to", "toward",
-        "module",
+        "module", "text", "capHeight", "centered",
     ]
     private static let sketchShapes = ["rect", "circle", "diameter", "polygon"]
     private static let required: [CADFeature.Kind: [String]] = [
-        .box: ["size"], .cylinder: ["radius", "height"], .sphere: ["radius"], .gear: ["module", "count", "height"], .cut: ["base", "tool"], .union: ["base", "tool"], .common: ["base", "tool"],
+        .box: ["size"], .cylinder: ["radius", "height"], .sphere: ["radius"], .gear: ["module", "count", "height"], .text: ["text", "capHeight", "height"], .cut: ["base", "tool"], .union: ["base", "tool"], .common: ["base", "tool"],
         .pad: ["sketch", "distance"], .pocket: ["sketch", "distance", "base"], .revolve: ["sketch", "angle", "axis"],
         .fillet: ["base", "radius"], .chamfer: ["base", "distance"],
         .linearArray: ["base", "count", "step"], .circularArray: ["base", "count", "axis"],
@@ -97,6 +97,16 @@ public enum CADFeatureReader {
         try box(of: object["within"], path: "\(path).within")
         if kind != .gear, object["module"] != nil {
             throw Failure(description: "\(path).module belongs to a gear, not a \(kind.rawValue)")
+        }
+        if kind != .text, ["text", "capHeight", "centered"].contains(where: { object[$0] != nil }) {
+            throw Failure(description: "\(path).text, \(path).capHeight and \(path).centered belong to a text step, not a \(kind.rawValue)")
+        }
+        if kind == .text {
+            guard let words = object["text"] as? String, !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                throw Failure(description: "\(path).text must be the words to draw, on one line")
+            }
+            if words.contains(where: \.isNewline) { throw Failure(description: "\(path).text is one line: make a text step for each line") }
+            if let centered = object["centered"], centered as? Bool == nil { throw Failure(description: "\(path).centered must be true or false") }
         }
         if kind != .pad, kind != .pocket, object["taper"] != nil {
             throw Failure(description: "\(path).taper belongs to a pad or a pocket, not a \(kind.rawValue)")

@@ -32,6 +32,13 @@ extension ToolBox {
                 Two gears mesh when their module and angle are the same and their axes are module x (count1 + count2) / 2 \
                 apart; put the second on the +x side of the first and, when its count is even, turn it half a pitch (a rotate \
                 step of 180 / count degrees about its own axis), when odd leave it as it is.
+                - text {text, capHeight, height, at?, centered?}: the words as solids, one line of up to 200 characters in \
+                DejaVu Sans (Latin, Cyrillic, Greek and the usual signs; a character it lacks is refused by name). Capitals \
+                are capHeight tall and the letters height thick along +z from the plane z of `at`, lying in xy and reading \
+                along +x. The lower left corner of the box round the letters stands at `at`, its middle when centered. \
+                Engrave: put the text depth below the top of the part, make its height depth + 1 and cut it. Raise: put it \
+                on the top face and join it with union. Another line is another text step; for a side face turn and move it \
+                like any solid.
                 - cut {base, tool}: base minus tool. union {base, tool}. common {base, tool}: what they share.
                 - pad {sketch, distance, base?, taper?}: pushes the sketch out along its plane's normal (xy: +z, xz: -y, yz: +x); \
                 joins base when one is named. pocket {sketch, distance, base, taper?}: cuts base with the pushed-out sketch. A \

@@ -12,6 +12,10 @@ public struct CADFeature: Codable, Equatable, Sendable {
         /// points along +x. The teeth have the proportions of ISO 53: they reach one module beyond the pitch circle, whose
         /// radius is module × teeth / 2, and the roots lie 1.25 modules inside it. A `radius` cuts a bore through the middle.
         case gear
+        /// The words `text` drawn in DejaVu Sans, FreeCAD's own font, `capHeight` mm tall in capitals and `height` mm thick along z
+        /// from the plane z of `at`; the lower left corner of the box round the letters stands at `at`, or its middle when
+        /// `centered`. Letters are joined to a part (raised) or cut out of it (engraved) by the step after it.
+        case text
         case cut, union, common
         /// Extrudes `sketch` by `distance` along its normal; joins `base` when one is named. With a `taper` the walls lean.
         case pad
@@ -99,6 +103,12 @@ public struct CADFeature: Codable, Equatable, Sendable {
     public var taper: CADValue?
     /// The module of a gear: its pitch diameter in mm divided by its number of teeth.
     public var module: CADValue?
+    /// The words of a text step, on one line.
+    public var text: String?
+    /// How tall the capitals of a text step are, in mm.
+    public var capHeight: CADValue?
+    /// A text step stands with the middle of its box at `at`, not its lower left corner.
+    public var centered: Bool?
     /// The ends [x, y, z] of the line a flange bends along, in mm: along an edge of the sheet, and square to `toward`. Which way
     /// round they come does not matter, and neither does their height; the bend lands on the sheet's edge.
     public var from: [CADValue]?
@@ -113,7 +123,7 @@ public struct CADFeature: Codable, Equatable, Sendable {
         count: CADValue? = nil, step: [CADValue]? = nil, faces: [String]? = nil,
         headRadius: CADValue? = nil, sections: [CADSketch]? = nil, ruled: Bool? = nil, path: [[CADValue]]? = nil,
         within: [[CADValue]]? = nil, taper: CADValue? = nil, from: [CADValue]? = nil, to: [CADValue]? = nil, toward: String? = nil,
-        module: CADValue? = nil
+        module: CADValue? = nil, text: String? = nil, capHeight: CADValue? = nil, centered: Bool? = nil
     ) {
         self.kind = kind
         self.id = id
@@ -142,6 +152,9 @@ public struct CADFeature: Codable, Equatable, Sendable {
         self.to = to
         self.toward = toward
         self.module = module
+        self.text = text
+        self.capHeight = capHeight
+        self.centered = centered
     }
 
     public static func box(_ id: String, size: [CADValue], at: [CADValue] = [0, 0, 0]) -> CADFeature {
@@ -163,6 +176,13 @@ public struct CADFeature: Codable, Equatable, Sendable {
         at: [CADValue] = [0, 0, 0]
     ) -> CADFeature {
         CADFeature(kind: .gear, id: id, radius: radius, height: height, at: at, angle: angle, count: teeth, module: module)
+    }
+
+    /// The words `words` in capitals `capHeight` mm tall and `height` mm thick, standing on the plane z of `at`.
+    public static func text(
+        _ id: String, _ words: String, capHeight: CADValue, height: CADValue, at: [CADValue] = [0, 0, 0], centered: Bool? = nil
+    ) -> CADFeature {
+        CADFeature(kind: .text, id: id, height: height, at: at, text: words, capHeight: capHeight, centered: centered)
     }
 
     public static func cut(_ id: String, base: String, tool: String) -> CADFeature {
