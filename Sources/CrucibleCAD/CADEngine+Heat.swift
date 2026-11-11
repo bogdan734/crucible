@@ -35,14 +35,8 @@ extension CADEngine {
         guard let probes = reply["probes"] as? [[String: Any]], probes.count == study.probes.count else {
             throw CADError.failed("the engine's heat reply lacks a temperature for each probe")
         }
-        var stress: CADHeat.Stress?
-        if let found = reply["stress"] as? [String: Any] {
-            let largest = try number("max_von_mises", in: found) * 1e6
-            stress = CADHeat.Stress(
-                maxVonMises: largest, vonMisesAt: try point("von_mises_at", in: found),
-                safetyFactor: largest > 0 ? study.material.yieldStrength / largest : .infinity,
-                maxDisplacement: try number("max_displacement", in: found) / 1000, displacementAt: try point("displacement_at", in: found))
-        }
+        // The stress is read as a strength study's is; the mesh it was solved on is the reply's.
+        let stress = try (reply["stress"] as? [String: Any]).map { try CADStress(engineReply: $0.merging(reply) { own, _ in own }, material: study.material) }
         return CADHeat(
             hottest: try number("hottest"), hottestAt: try point("hottest_at"), coldest: try number("coldest"), coldestAt: try point("coldest_at"),
             probes: try probes.map {

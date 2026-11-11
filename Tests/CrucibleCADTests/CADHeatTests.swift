@@ -82,7 +82,9 @@ private let engineIsThere = CADEngine.isAvailable()
         let middle = try #require(heat.probes[0].vonMises)
         #expect(abs(middle - wanted) / wanted < 0.05, "\(middle / 1e6) MPa in the middle against \(wanted / 1e6)")
         let stress = try #require(heat.stress)
-        #expect(stress.maxVonMises >= middle && abs(stress.safetyFactor - material.yieldStrength / stress.maxVonMises) < 1e-12)
+        #expect(stress.maxVonMises >= stress.maxVonMisesAway && stress.maxVonMisesAway >= middle, "the middle is away from the supports: \(stress)")
+        #expect(abs(stress.safetyFactor - material.yieldStrength / stress.maxVonMises) < 1e-12)
+        #expect(abs(stress.safetyFactorAway - material.yieldStrength / stress.maxVonMisesAway) < 1e-12 && stress.vonMisesFromSupport < 0.0025)
         await engine.stop()
     }
 

@@ -39,6 +39,9 @@ public struct CADConvection: Codable, Equatable, Sendable {
 
 /// One part heated and cooled until its temperature settles, and, when it is held somewhere, the stress of the growth it is not let make.
 public struct CADHeatStudy: Equatable, Sendable {
+    /// 0 °C in kelvin.
+    public static let zeroCelsius = 273.15
+
     public var material: CADMaterial
     public var held: [CADHeldTemperature]
     public var inflows: [CADHeatInflow]
@@ -108,16 +111,6 @@ public struct CADHeatStudy: Equatable, Sendable {
 
 /// Where the temperature of a part settles, in the part's own frame.
 public struct CADHeat: Equatable, Sendable {
-    /// The stress of a held part that its growth makes, Pa, and how far it moves, metres.
-    public struct Stress: Equatable, Sendable {
-        public var maxVonMises: Double
-        public var vonMisesAt: SIMD3<Double>
-        /// Yield strength (at room temperature) over `maxVonMises`.
-        public var safetyFactor: Double
-        public var maxDisplacement: Double
-        public var displacementAt: SIMD3<Double>
-    }
-
     /// What the node of the mesh nearest to a probe says: where it is, metres (within half an element of the probe), its temperature,
     /// kelvin, and its von Mises stress, Pa, when the part is held.
     public struct Probe: Equatable, Sendable {
@@ -131,7 +124,9 @@ public struct CADHeat: Equatable, Sendable {
     public var coldest: Double
     public var coldestAt: SIMD3<Double>
     public var probes: [Probe]
-    public var stress: Stress?
+    /// The stress of a held part that its growth makes and how far it moves, as a strength study tells them; the safety factors are
+    /// of the yield strength at room temperature. Nil when nothing holds the part.
+    public var stress: CADStress?
     public var nodes: Int
     public var elements: Int
     public var meshSize: Double

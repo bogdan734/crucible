@@ -1488,39 +1488,42 @@ def stress(request):
         return held
 
     def read(result, mesh, size, held):
-        mises, lengths, numbers = list(result.vonMises), list(result.DisplacementLengths), list(result.NodeNumbers)
-        nodes = mesh.FemMesh.Nodes
-        worst = max(range(len(mises)), key=mises.__getitem__)
-        moved = max(range(len(lengths)), key=lengths.__getitem__)
-        shift = result.DisplacementVectors[moved]
-        # A support holds its edges stiffly, so the largest stress is often at one: how far from a support it is says how much to trust it.
-        peak = Part.Vertex(nodes[numbers[worst]])
-        # The stress that does not depend on that: the largest one a couple of elements away from every support. Going down from the
-        # peak, the first node that far from them is it; the nodes of a singular edge are few, so few distances are measured.
-        away = worst
-        for index in sorted(range(len(mises)), key=mises.__getitem__, reverse=True):
-            spot = Part.Vertex(nodes[numbers[index]])
-            if all(spot.distToShape(face)[0] >= AWAY_ELEMENTS * size for face in held):
-                away = index
-                break
-        return {
-            "ok": True,
-            "max_von_mises": mises[worst],
-            "von_mises_at": list(nodes[numbers[worst]]),
-            "von_mises_from_support": min(peak.distToShape(face)[0] for face in held),
-            "max_von_mises_away": mises[away],
-            "von_mises_away_at": list(nodes[numbers[away]]),
-            "max_displacement": lengths[moved],
-            "displacement_at": list(nodes[numbers[moved]]),
-            "displacement": [shift.x, shift.y, shift.z],
-            "volume": shape.Volume,
-            "nodes": mesh.FemMesh.NodeCount,
-            "elements": mesh.FemMesh.VolumeCount,
-            "mesh_size": size,
-            "seconds": time.time() - started,
-        }
+        reply = strained(result, mesh, size, held, shape)
+        reply.update(ok=True, nodes=mesh.FemMesh.NodeCount, elements=mesh.FemMesh.VolumeCount, mesh_size=size, seconds=time.time() - started)
+        return reply
 
     return solved(request, shape, "static", constrain, read)
+
+
+def strained(result, mesh, size, held, shape):
+    """What a solved part's von Mises stress and displacement say: the peak and how far it is from a support, the largest stress
+    a couple of elements away from every support, and the node that moves most. Millimetres and megapascals."""
+    mises, lengths, numbers = list(result.vonMises), list(result.DisplacementLengths), list(result.NodeNumbers)
+    nodes = mesh.FemMesh.Nodes
+    worst = max(range(len(mises)), key=mises.__getitem__)
+    moved = max(range(len(lengths)), key=lengths.__getitem__)
+    shift = result.DisplacementVectors[moved]
+    # A support holds its edges stiffly, so the largest stress is often at one: how far from a support it is says how much to trust it.
+    peak = Part.Vertex(nodes[numbers[worst]])
+    # The stress that does not depend on that: the largest one a couple of elements away from every support. Going down from the
+    # peak, the first node that far from them is it; the nodes of a singular edge are few, so few distances are measured.
+    away = worst
+    for index in sorted(range(len(mises)), key=mises.__getitem__, reverse=True):
+        spot = Part.Vertex(nodes[numbers[index]])
+        if all(spot.distToShape(face)[0] >= AWAY_ELEMENTS * size for face in held):
+            away = index
+            break
+    return {
+        "max_von_mises": mises[worst],
+        "von_mises_at": list(nodes[numbers[worst]]),
+        "von_mises_from_support": min(peak.distToShape(face)[0] for face in held),
+        "max_von_mises_away": mises[away],
+        "von_mises_away_at": list(nodes[numbers[away]]),
+        "max_displacement": lengths[moved],
+        "displacement_at": list(nodes[numbers[moved]]),
+        "displacement": [shift.x, shift.y, shift.z],
+        "volume": shape.Volume,
+    }
 
 
 def heat(request):
@@ -1556,15 +1559,17 @@ def heat(request):
             flux.ConstraintType = "DFlux"
             flux.DFlux = "%.12g W/m^2" % (given["watts"] / area)
             analysis.addObject(flux)
-        regional = [given for given in request.get("convection", []) if given.get("region")]
-        for number, given in enumerate(regional, 1):
-            names = faces_of(shape, given["region"], "air %d" % number)
-            named.update(names)
-            cooled(doc, analysis, part, names, given, "Air%d" % number)
+        # Air is counted as it was given, regions or not, so that a face no air finds is named by its place in the list.
+        air = list(enumerate(request.get("convection", []), 1))
+        for number, given in air:
+            if given.get("region"):
+                names = faces_of(shape, given["region"], "air %d" % number)
+                named.update(names)
+                cooled(doc, analysis, part, names, given, "Air%d" % number)
         rest = ["Face%d" % index for index in range(1, len(shape.Faces) + 1) if "Face%d" % index not in named]
-        for number, given in enumerate([given for given in request.get("convection", []) if not given.get("region")], 1):
-            if rest:
-                cooled(doc, analysis, part, rest, given, "AirRound%d" % number)
+        for number, given in air:
+            if not given.get("region") and rest:
+                cooled(doc, analysis, part, rest, given, "Air%d" % number)
         if request.get("power"):
             source = ObjectsFem.makeConstraintBodyHeatSource(doc, "Power")
             source.References = [(part, "Solid%d" % index) for index in range(1, len(shape.Solids) + 1)]
@@ -1601,14 +1606,8 @@ def heat(request):
             "probes": probes,
             "nodes": mesh.FemMesh.NodeCount, "elements": mesh.FemMesh.VolumeCount, "mesh_size": size, "seconds": time.time() - started,
         }
-        if mises is not None:
-            lengths = list(result.DisplacementLengths)
-            worst = max(range(len(mises)), key=mises.__getitem__)
-            moved = max(range(len(lengths)), key=lengths.__getitem__)
-            reply["stress"] = {
-                "max_von_mises": mises[worst], "von_mises_at": list(places[worst]),
-                "max_displacement": lengths[moved], "displacement_at": list(places[moved]),
-            }
+        if supports:
+            reply["stress"] = strained(result, mesh, size, held, shape)
         return reply
 
     return solved(request, shape, "thermomech", constrain, read)

@@ -7,7 +7,7 @@ public enum CADStudyReader {
         public let description: String
     }
 
-    private static let numbers = ["youngsGPa", "poisson", "densityKgM3", "yieldMPa"]
+    static let numbers = ["youngsGPa", "poisson", "densityKgM3", "yieldMPa"]
     private static let members = ["material", "supports", "loads", "meshSize"] + numbers
     private static let regionMembers = ["face", "axis", "near", "radius"]
     private static let loadMembers = ["region", "force", "pressure"]
@@ -31,12 +31,23 @@ public enum CADStudyReader {
             size = number
         }
         let study = CADStudy(material: try material(object), supports: supports, loads: loads, meshSize: size)
-        if let problem = study.problem() { throw Failure(description: problem) }
+        if let problem = study.problem() { throw Failure(description: placed(problem)) }
         return study
     }
 
+    /// `message` with the part of a study it names as a model writes it: the engine and a study's own check count from 1
+    /// (`held temperature 2 has …`), a model's list from 0 (`held[1] has …`).
+    public static func placed(_ message: String) -> String {
+        let lists = [("support ", "supports"), ("load ", "loads"), ("held temperature ", "held"), ("inflow ", "inflows"), ("air ", "air")]
+        for (word, list) in lists where message.hasPrefix(word) {
+            let rest = message.dropFirst(word.count)
+            if let number = Int(rest.prefix(while: \.isNumber)) { return "\(list)[\(number - 1)]" + rest.drop(while: \.isNumber) }
+        }
+        return message
+    }
+
     /// A material of the table by its name, or one of their own when all four numbers come with it.
-    private static func material(_ object: [String: Any]) throws(Failure) -> CADMaterial {
+    static func material(_ object: [String: Any]) throws(Failure) -> CADMaterial {
         var name: String?
         if let given = object["material"] {
             guard let text = given as? String else { throw Failure(description: "material must be text, like steel") }
@@ -66,12 +77,12 @@ public enum CADStudyReader {
         return own
     }
 
-    private static func list(_ value: Any?, name: String, hint: String) throws(Failure) -> [Any] {
+    static func list(_ value: Any?, name: String, hint: String) throws(Failure) -> [Any] {
         guard let items = value as? [Any], !items.isEmpty else { throw Failure(description: "\(name) is required: \(hint)") }
         return items
     }
 
-    private static func region(_ value: Any?, path: String) throws(Failure) -> CADRegion {
+    static func region(_ value: Any?, path: String) throws(Failure) -> CADRegion {
         guard let given = value as? [String: Any] else {
             throw Failure(description: "\(path) must be a region like {\"face\": \"left\"} or {\"axis\": \"z\"}")
         }

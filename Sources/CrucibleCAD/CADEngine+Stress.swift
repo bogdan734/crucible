@@ -15,27 +15,32 @@ extension CADEngine {
             "supports": try study.supports.map(object), "loads": try study.loads.map(object),
         ]
         if let size = study.meshSize { body["mesh_size"] = size }
-        let reply = try await request(body)
+        return try CADStress(engineReply: try await request(body), material: study.material)
+    }
+}
 
+extension CADStress {
+    /// What the engine says of a solved part, in millimetres and megapascals, in metres and pascals; the safety factors and the
+    /// mass are of `material`.
+    init(engineReply reply: [String: Any], material: CADMaterial) throws {
         func number(_ name: String) throws -> Double {
             guard let value = reply[name] as? Double else { throw CADError.failed("the engine's stress reply lacks \(name)") }
             return value
         }
-        func point(_ name: String, in scale: Double) throws -> SIMD3<Double> {
+        func point(_ name: String) throws -> SIMD3<Double> {
             guard let values = reply[name] as? [Double], values.count == 3 else { throw CADError.failed("the engine's stress reply lacks \(name)") }
-            return SIMD3(values[0], values[1], values[2]) * scale
+            return SIMD3(values[0], values[1], values[2]) / 1000
         }
         let largest = try number("max_von_mises") * 1e6
         let away = try number("max_von_mises_away") * 1e6
         let volume = try number("volume") / 1e9
-        return CADStress(
-            maxVonMises: largest, vonMisesAt: try point("von_mises_at", in: 1e-3), vonMisesFromSupport: try number("von_mises_from_support") / 1000,
-            maxVonMisesAway: away, vonMisesAwayAt: try point("von_mises_away_at", in: 1e-3),
-            maxDisplacement: try number("max_displacement") / 1000, displacementAt: try point("displacement_at", in: 1e-3),
-            displacement: try point("displacement", in: 1e-3),
-            safetyFactor: largest > 0 ? study.material.yieldStrength / largest : .infinity,
-            safetyFactorAway: away > 0 ? study.material.yieldStrength / away : .infinity,
-            volume: volume, mass: volume * study.material.density,
+        self.init(
+            maxVonMises: largest, vonMisesAt: try point("von_mises_at"), vonMisesFromSupport: try number("von_mises_from_support") / 1000,
+            maxVonMisesAway: away, vonMisesAwayAt: try point("von_mises_away_at"),
+            maxDisplacement: try number("max_displacement") / 1000, displacementAt: try point("displacement_at"), displacement: try point("displacement"),
+            safetyFactor: largest > 0 ? material.yieldStrength / largest : .infinity,
+            safetyFactorAway: away > 0 ? material.yieldStrength / away : .infinity,
+            volume: volume, mass: volume * material.density,
             nodes: reply["nodes"] as? Int ?? 0, elements: reply["elements"] as? Int ?? 0,
             meshSize: try number("mesh_size"), seconds: try number("seconds"))
     }

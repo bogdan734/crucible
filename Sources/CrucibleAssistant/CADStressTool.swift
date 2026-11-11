@@ -71,26 +71,30 @@ extension ToolBox {
         do {
             found = try await cad.stress(target.id, in: store.graph, registry: store.registry, study: study)
         } catch {
-            throw Failure(Self.describeStress(error, of: target.id.raw))
+            throw Failure(Self.describeStudy(error, of: target.id.raw))
         }
         return Self.stressAnswer(found, study: study)
     }
 
-    /// An engine failure as the model reads it: the engine counts supports and loads from 1 (`support 2 has …`), a call from 0.
-    static func describeStress(_ error: Error, of place: String) -> String {
+    /// An engine failure of a strength or heat study as the model reads it, with the place in its call that the failure names.
+    static func describeStudy(_ error: Error, of place: String) -> String {
         guard case CADError.failed(let message) = error else { return describeCAD(error, of: place) }
-        for (word, list) in [("support ", "supports"), ("load ", "loads")] where message.hasPrefix(word) {
-            let rest = message.dropFirst(word.count)
-            if let number = Int(rest.prefix(while: \.isNumber)) { return "\(list)[\(number - 1)]" + rest.drop(while: \.isNumber) }
-        }
-        return message
+        return CADStudyReader.placed(message)
     }
 
     /// What a study found, in millimetres, megapascals and kilograms, and in words: whether the part holds.
     static func stressAnswer(_ stress: CADStress, study: CADStudy) -> JSONValue {
-        func millimetres(_ point: SIMD3<Double>) -> JSONValue { .array([point.x, point.y, point.z].map { .number(Digits.significant($0 * 1000)) }) }
-        func megapascals(_ pascals: Double) -> JSONValue { .number(Digits.significant(pascals / 1e6)) }
         let yieldMPa = study.material.yieldStrength / 1e6
+        var answer = strength(stress, yieldMPa: yieldMPa)
+        answer["material"] = ["name": .string(study.material.name), "yieldMPa": .number(Digits.significant(yieldMPa))]
+        answer["massKg"] = .number(Digits.significant(stress.mass))
+        answer["mesh"] = mesh(stress.meshSize, elements: stress.elements, seconds: stress.seconds)
+        return .object(answer)
+    }
+
+    /// Whether a solved part holds, the stress at its peak and away from the supports, in megapascals, and how far it moves.
+    static func strength(_ stress: CADStress, yieldMPa: Double) -> [String: JSONValue] {
+        func megapascals(_ pascals: Double) -> JSONValue { .number(Digits.significant(pascals / 1e6)) }
         return [
             "verdict": .string(verdict(stress, yieldMPa: yieldMPa)),
             "safetyFactor": .number(Digits.significant(stress.safetyFactor)),
@@ -104,13 +108,15 @@ extension ToolBox {
                 "largestMm": .number(Digits.significant(stress.maxDisplacement * 1000)), "atMm": millimetres(stress.displacementAt),
                 "directionMm": millimetres(stress.displacement),
             ],
-            "material": ["name": .string(study.material.name), "yieldMPa": .number(Digits.significant(yieldMPa))],
-            "massKg": .number(Digits.significant(stress.mass)),
-            "mesh": [
-                "elementMm": .number(Digits.significant(stress.meshSize)), "elements": .number(Double(stress.elements)),
-                "seconds": .number(Digits.significant(stress.seconds)),
-            ],
         ]
+    }
+
+    /// A point of the part, metres, as the answer gives it: millimetres.
+    static func millimetres(_ point: SIMD3<Double>) -> JSONValue { .array([point.x, point.y, point.z].map { .number(Digits.significant($0 * 1000)) }) }
+
+    /// The mesh a study was solved on: its element size, mm, how many elements, and how long the solve took.
+    static func mesh(_ size: Double, elements: Int, seconds: Double) -> JSONValue {
+        ["elementMm": .number(Digits.significant(size)), "elements": .number(Double(elements)), "seconds": .number(Digits.significant(seconds))]
     }
 
     private static func verdict(_ stress: CADStress, yieldMPa: Double) -> String {
