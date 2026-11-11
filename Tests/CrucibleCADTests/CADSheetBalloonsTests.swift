@@ -132,6 +132,40 @@ import simd
         }
     }
 
+    @Test func aViewOfTheGridWithAnchorsHasItsBalloonsOutsideItsBoxAndLeadersIntoIt() throws {
+        // The section, the front view, numbers the part the isometric view hides: the point is in the middle of the view.
+        var drawing = SheetFixtures.block(100, 50, 40)
+        let front = try #require(drawing.views.firstIndex { $0.side == .front })
+        let iso = try #require(drawing.views.firstIndex { $0.side == .iso })
+        drawing.views[front].cut = .init(at: 25, loops: [[[0, 0], [100, 0], [100, 40], [0, 40]]])
+        drawing.views[front].anchors = [CADDrawing.Anchor(item: 2, points: [[50, 20]])]
+        drawing.views[iso].anchors = [CADDrawing.Anchor(item: 1, points: [[0, 20]])]
+        drawing.bill = bill(2)
+        let drawn = try SheetFixtures.sheet(drawing, title: "gearbox")
+        let view = try #require(drawn.placements.first { $0.side == .front })
+        let found = balloons(drawn)
+        #expect(found.map(\.number).sorted() == ["1", "2"], "\(found)")
+        let second = try #require(found.first { $0.number == "2" })
+        let box = CADSheet.Box(low: second.centre - Self.radius, high: second.centre + Self.radius)
+        #expect(!box.overlaps(CADSheet.Box(low: view.low, high: view.high)), "the balloon stands on the view: \(box) against \(view)")
+        let leader = try #require(leaders(to: second.centre, in: drawn).first, "no leader reaches the balloon")
+        #expect(simd_distance(leader[0], (view.low + view.high) / 2) < 1e-6, "the leader starts at the point of the part, \(leader[0])")
+    }
+
+    @Test func aBalloonOfAViewOfTheGridReachesAPointDeepInTheView() {
+        // A point 60 mm from every side of a view 120 mm across: further than a leader of the isometric view goes.
+        let view = CADDrawing.View(
+            side: .front, visible: SheetFixtures.rectangle([0, 0], [120, 120]), smooth: [], hidden: [], anchors: [CADDrawing.Anchor(item: 1, points: [[60, 60]])])
+        let placed = CADSheet.Placed(view: view, bounds: view.bounds, scale: .init(drawing: 1, part: 1), origin: [100, 40])
+        let found = balloons(in: CADSheet.balloons(of: placed, upTo: 1, among: CADSheet.Clearance()))
+        #expect(found.count == 1, "\(found)")
+        for balloon in found {
+            let box = CADSheet.Box(low: balloon.centre - Self.radius, high: balloon.centre + Self.radius)
+            #expect(!box.overlaps(CADSheet.Box(low: [100, 40], high: [220, 160])), "the balloon stands on the view: \(box)")
+            #expect(box.low.x >= 90 && box.low.y >= 30 && box.high.x <= 230 && box.high.y <= 170, "off the margin of the view: \(box)")
+        }
+    }
+
     @Test func aLineNothingShowsHasNoBalloon() throws {
         let drawn = try sheet(bill(3), anchors: [1: [[0, 20]], 3: [[105, 30]]])
         #expect(balloons(drawn).map(\.number).sorted() == ["1", "3"], "\(balloons(drawn))")

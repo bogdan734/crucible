@@ -170,9 +170,7 @@ public struct CADAssembly: Sendable {
         var drawing = try await builder.engine.drawing(placing: try await placed(builder), sides: sides, section: section)
         let (bill, itemOf) = try await billed(builder)
         drawing.bill = bill
-        for view in drawing.views.indices {
-            drawing.views[view].anchors = Self.numbered(drawing.views[view].anchors, by: itemOf)
-        }
+        drawing.views = Self.numbered(drawing.views, by: itemOf)
         return drawing
     }
 
@@ -198,8 +196,22 @@ public struct CADAssembly: Sendable {
         return (lines, itemOf)
     }
 
-    /// The anchors of parts, numbered by the place of the part, as anchors of the lines of the bill: the points of parts on one line go
-    /// together, since a balloon points at one of them.
+    /// The anchors of the views, numbered by the place of the part, as anchors of the lines of the bill, each line once: on the
+    /// isometric view if it shows there, else on the first of the others that does. (A part the isometric view hides can show on
+    /// the section; so can the twin of a part that it shows.)
+    static func numbered(_ views: [CADDrawing.View], by itemOf: [Int]) -> [CADDrawing.View] {
+        var views = views
+        var taken = Set<Int>()
+        for view in views.indices.filter({ views[$0].side == .iso }) + views.indices.filter({ views[$0].side != .iso }) {
+            let anchors = numbered(views[view].anchors, by: itemOf).filter { !taken.contains($0.item) }
+            taken.formUnion(anchors.map(\.item))
+            views[view].anchors = anchors
+        }
+        return views
+    }
+
+    /// The anchors of one view as anchors of the lines of the bill: the points of parts on one line go together, since a balloon
+    /// points at one of them.
     private static func numbered(_ anchors: [CADDrawing.Anchor], by itemOf: [Int]) -> [CADDrawing.Anchor] {
         var merged: [CADDrawing.Anchor] = []
         for anchor in anchors {

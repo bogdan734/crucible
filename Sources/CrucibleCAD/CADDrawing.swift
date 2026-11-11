@@ -141,7 +141,8 @@ public struct CADDrawing: Equatable, Sendable {
         public var cut: Cut? = nil
         /// Set when this view looks along the plane of the section: where the plane stands.
         public var cutLine: CutLine? = nil
-        /// Where each part of an assembly shows in the isometric view; empty in the others and for a part.
+        /// Where each part of an assembly shows in the isometric view, and in the section where it shows a part the isometric view hides
+        /// (or all of them, when the drawing has no isometric view); empty in the others and for a part.
         public var anchors: [Anchor] = []
 
         /// The box round what is seen: the strokes, and the arcs out to their furthest points.

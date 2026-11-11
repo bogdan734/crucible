@@ -74,7 +74,7 @@ public struct CADSheet: Equatable, Sendable {
             items.append(.text("Iso \(placed.scale.label)", at: [(placed.low.x + placed.high.x) / 2, placed.low.y - 4.5], height: 3.5, anchor: .centre))
         }
         if let list {
-            for placed in layout.placed where placed.view.side == .iso {
+            for placed in layout.placed where !placed.view.anchors.isEmpty {
                 items += Self.balloons(of: placed, upTo: list.shown, among: Clearance(items, reserved: [list.box]))
             }
         }

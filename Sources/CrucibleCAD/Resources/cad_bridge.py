@@ -1663,7 +1663,7 @@ def cut_across(shape, side, at, parts=(), fasteners=()):
     the face it cuts as loops in the frame of the drawing (a hole in the face is a loop inside another), and whose each loop is:
     the index of its part among `parts`, the parts of an assembly that `shape` is made of, each cut on its own; 0 for a part. Of
     `parts`, the indices in `fasteners` are screws, nuts and washers: one that the plane cuts along its axis is left whole, with no
-    loop, as drawings show it (ISO 128-40)."""
+    loop, as drawings show it (ISO 128-40). The last is a function that gives what is left of the part of an index."""
     right, up, toward = view_frame(side)
     look = (toward.x, toward.y, toward.z)
     axis = max(range(3), key=lambda i: abs(look[i]))
@@ -1697,11 +1697,15 @@ def cut_across(shape, side, at, parts=(), fasteners=()):
     else:
         near_high[axis] = at
     near = Part.makeBox(*(h - l for l, h in zip(near_low, near_high)), FreeCAD.Vector(*near_low))
+
+    def left_of(owner):
+        return pieces[owner] if owner in bare else pieces[owner].cut(near).removeSplitter()
+
     if not bare:
-        return shape.cut(near).removeSplitter(), at, axis, loops, owners
+        return shape.cut(near).removeSplitter(), at, axis, loops, owners, left_of
     rest = Part.makeCompound([piece for owner, piece in enumerate(pieces) if owner not in bare])
     kept = rest.cut(near).removeSplitter().Solids if rest.Solids else []
-    return Part.makeCompound(kept + [pieces[owner] for owner in bare]), at, axis, loops, owners
+    return Part.makeCompound(kept + [pieces[owner] for owner in bare]), at, axis, loops, owners, left_of
 
 
 def cut_line(shape, axis, at, section_side, side):
@@ -1765,15 +1769,16 @@ def off_strokes(point, strokes):
     return nearest
 
 
-def anchors_of(parts, seen, side):
+def anchors_of(parts, seen, side, standing=None):
     """Where the view of `side` shows each part of an assembly, for the leader of its balloon: points on its own edges, the longest
     first, that the drawing shows; and, for a part none of whose edges shows (a pin seen from the side, its ends hidden or out of
     the view: the outline of a cylinder is not an edge of it), points on its seen faces, the furthest from any line of the drawing
     first. A point of an edge behind another part can lie on a seen edge on paper, so every point is also looked at from the
     viewer's side: nothing may stand in the way. An edge the drawing leaves out (the seam of a cylinder) is not a place to
-    point at. A part nothing shows has no points."""
+    point at. A part nothing shows has no points. `standing` is what stands in the way of the look: the parts, unless a section has
+    taken a half of them away."""
     right, up, toward = view_frame(side)
-    whole = Part.makeCompound(parts)
+    whole = standing if standing is not None else Part.makeCompound(parts)
     reach = whole.BoundBox.DiagonalLength * 2
 
     def shown(here):
@@ -1819,7 +1824,8 @@ def drawing(request):
     right and y up, as on paper, and the holes cut for a thread that each side looks into (of a part, not of an assembly), and the
     volume in cubic millimetres. With a `section`, the view of its side is of the part cut across, without hidden edges and
     with the face the plane cuts as loops; the views that look along the plane say where it stands. The isometric view of an
-    assembly says where each part shows in it, for the balloons that number the parts."""
+    assembly says where each part shows in it, for the balloons that number the parts; so does the section, for the parts that
+    the isometric view does not show (all of them without one)."""
     parts = []
     if "parts" in request:
         parts = placed_parts(request["parts"])
@@ -1837,7 +1843,7 @@ def drawing(request):
         raise Refused("the section is of the %s view, which is not among the views drawn: %s" % (cut["side"], ", ".join(sides)))
     if cut:
         fasteners = [number for number, spec in enumerate(request.get("parts", [])) if spec.get("fastener")]
-        sectioned, at, axis, loops, owners = cut_across(shape, cut["side"], cut.get("at"), parts, fasteners)
+        sectioned, at, axis, loops, owners, left_of = cut_across(shape, cut["side"], cut.get("at"), parts, fasteners)
     views = []
     for side in sides:
         if cut and side == cut["side"]:
@@ -1852,6 +1858,13 @@ def drawing(request):
         if line:
             view["cutLine"] = line
         views.append(view)
+    if cut and parts:
+        # A part that no view numbers (one inside another, hidden from outside) may show in the section, which opens the others.
+        numbered = {found["part"] for view in views for found in view.get("anchors", [])}
+        missing = [number for number in range(len(parts)) if number not in numbered]
+        section = next(view for view in views if "cut" in view)
+        for found in anchors_of([left_of(number) for number in missing], section["visible"], cut["side"], sectioned):
+            section.setdefault("anchors", []).append({**found, "part": missing[found["part"]]})
     return {"ok": True, "views": views, "volume": mm(volume)}
 
 

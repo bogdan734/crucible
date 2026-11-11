@@ -221,4 +221,58 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(abs(xs.min()! - 17) < 1e-6 && abs(xs.max()! - 23) < 1e-6 && abs(ys.max()! - 30) < 1e-6, "the outline of the pin, 6 wide and 30 tall: \(pinLoop)")
         await engine.stop()
     }
+
+    /// A block 40 x 20 x 10 mm with a closed cavity inside it, 10 x 6 x 4 mm (x 15 to 25, y 7 to 13, z 3 to 7), and a cube 4 x 4 x 2 mm
+    /// that lies in the cavity (x 18 to 22, y 8 to 12, z 4 to 6) once it is put at (18, 8, 4): no view from outside shows it.
+    private static let hollow = CADRecipe(features: [
+        .box("body", size: [40, 20, 10]), .box("void", size: [10, 6, 4], at: [15, 7, 3]), .cut("hollow", base: "body", tool: "void"),
+    ])
+    private static let cube = CADRecipe(features: [.box("cube", size: [4, 4, 2])])
+
+    @Test func aPartTheIsometricViewHidesIsNumberedOnTheSectionThatOpensTheCavityItLiesIn() async throws {
+        // The plane across y at 10 takes the front wall and the front half of the cube away and shows the cube cut, with the room
+        // round it. The isometric view numbers the block, so the section numbers only what that does not.
+        let placed = [try await part("block", Self.hollow), try await part("cube", Self.cube, at: [0.018, 0.008, 0.004])]
+        let drawing = try await engine.drawing(placing: placed, sides: [.front, .iso], section: .init(side: .front, at: 10))
+        let iso = try #require(drawing.views.first { $0.side == .iso })
+        let front = try #require(drawing.views.first { $0.side == .front })
+        #expect(iso.anchors.map(\.item) == [1], "the cube is not seen from outside: \(iso.anchors.map(\.item))")
+        #expect(front.anchors.map(\.item) == [2], "the section numbers the cube and nothing the isometric view numbers: \(front.anchors.map(\.item))")
+        let points = try #require(front.anchors.first).points
+        #expect(!points.isEmpty)
+        for point in points {
+            #expect(point.x > 18 - 0.05 && point.x < 22 + 0.05 && point.y > 4 - 0.05 && point.y < 6 + 0.05, "\(point) is not on the cube, cut at x 18 to 22, z 4 to 6")
+            #expect(gap(point, to: front.visible) < 0.05, "\(point) is not on a line of the section")
+        }
+        await engine.stop()
+    }
+
+    @Test func withoutAnIsometricViewTheSectionNumbersEveryPartItShows() async throws {
+        let placed = [try await part("block", Self.hollow), try await part("cube", Self.cube, at: [0.018, 0.008, 0.004])]
+        let drawing = try await engine.drawing(placing: placed, sides: [.front], section: .init(side: .front, at: 10))
+        #expect(try #require(drawing.views.first).anchors.map(\.item) == [1, 2])
+        await engine.stop()
+    }
+
+    @Test func aScrewLeftWholeInTheSectionIsNumberedThereWhenNothingElseShowsIt() async throws {
+        // A cavity 40 x 20 x 46 mm in a block 60 x 40 x 50 holds an M8 bolt 30 long, standing from z = 5 to its head at 40.3 on the
+        // axis x = 30, y = 20. The plane across y at 20 runs along the axis, so the bolt is left whole, with no outline to hatch.
+        let chamber = CADRecipe(features: [
+            .box("body", size: [60, 40, 50]), .box("void", size: [40, 20, 46], at: [10, 10, 2]), .cut("chamber", base: "body", tool: "void"),
+        ])
+        let step = try await engine.run(CADRecipe(features: [.bolt("bolt", thread: "M8", length: 30)])).step
+        let bolt = CADAssemblyPart(name: "bolt", step: step, pose: CADPose(position: [0.03, 0.02, 0.035]), fastener: true)
+        let drawing = try await engine.drawing(
+            placing: [try await part("chamber", chamber), bolt], sides: [.front, .iso], section: .init(side: .front, at: 20))
+        let front = try #require(drawing.views.first { $0.side == .front })
+        #expect(!(try #require(front.cut)).owners.contains(1), "the bolt is whole")
+        #expect(front.anchors.map(\.item) == [2], "\(front.anchors.map(\.item))")
+        let points = try #require(front.anchors.first).points
+        for point in points {
+            #expect(point.x > 30 - 7.6 && point.x < 30 + 7.6 && point.y > 5 - 0.05 && point.y < 40.3 + 0.05, "\(point) is off the bolt")
+        }
+        // Whole, the head has its near flat, whose edges stand over the axis, at x = 30; cut in half, the bolt would have none of them.
+        #expect(points.contains { abs($0.x - 30) < 1e-3 }, "no point on the edges of the near side of the head: \(points)")
+        await engine.stop()
+    }
 }
