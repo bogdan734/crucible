@@ -44,6 +44,8 @@ public struct CADResult: Equatable, Sendable {
 public enum CADError: Error, Equatable, CustomStringConvertible {
     case engineMissing(String)
     case engineDied
+    /// A request that FreeCAD had not answered after `seconds`: it was stopped.
+    case timedOut(seconds: Int)
     case feature(index: Int, name: String, message: String)
     case failed(String)
 
@@ -51,6 +53,8 @@ public enum CADError: Error, Equatable, CustomStringConvertible {
         switch self {
         case .engineMissing(let path): "FreeCAD is not at \(path)"
         case .engineDied: "the CAD engine stopped answering"
+        case .timedOut(let seconds):
+            "the CAD engine did not answer in \(seconds) s and was stopped: the part is too heavy, or a step has got stuck; make it simpler"
         case .feature(let index, let name, let message): "feature \(index) (\(name)): \(message)"
         case .failed(let message): message
         }
@@ -82,12 +86,17 @@ public actor CADEngine {
     private var input: FileHandle?
     private var nextID = 0
     private var waiting: [Int: CheckedContinuation<Data, Error>] = [:]
+    private var watchdogs: [Int: Task<Void, Never>] = [:]
+    private let timeout: TimeInterval
     private var ready: CheckedContinuation<Void, Error>?
     private var cache: [String: CADResult] = [:]
     private var buffer = Data()
 
-    public init(app: URL = CADEngine.defaultApp, work: URL? = nil) {
+    /// `timeout` is how long a request may wait for its answer, seconds: a build runs in seconds and a stress study in a minute or two,
+    /// so a request that is past minutes is stuck.
+    public init(app: URL = CADEngine.defaultApp, work: URL? = nil, timeout: TimeInterval = 300) {
         self.app = app
+        self.timeout = timeout
         self.work = work ?? FileManager.default.temporaryDirectory.appendingPathComponent("crucible-cad")
     }
 
@@ -197,11 +206,26 @@ public actor CADEngine {
         line.append(0x0A)
         return try await withCheckedThrowingContinuation { continuation in
             waiting[id] = continuation
+            watchdogs[id] = Task { [self] in
+                try? await Task.sleep(for: .seconds(timeout))
+                if !Task.isCancelled { expire(id) }
+            }
             do { try input?.write(contentsOf: line) } catch {
                 waiting[id] = nil
+                watchdogs.removeValue(forKey: id)?.cancel()
                 continuation.resume(throwing: CADError.engineDied)
             }
         }
+    }
+
+    /// The request `id` has waited as long as it may: it gets the error, and FreeCAD is killed, since a boolean that does not end
+    /// does not end for being asked again. The requests that were waiting behind it are told the engine died, and are sent again
+    /// to a new one.
+    private func expire(_ id: Int) {
+        watchdogs[id] = nil
+        guard let continuation = waiting.removeValue(forKey: id) else { return }
+        continuation.resume(throwing: CADError.timedOut(seconds: Int(timeout.rounded())))
+        if let child = process, child.isRunning { kill(child.processIdentifier, SIGKILL) }
     }
 
     private func start() async throws {
@@ -259,6 +283,7 @@ public actor CADEngine {
                 ready?.resume()
                 ready = nil
             } else if let id = object["id"] as? Int {
+                watchdogs.removeValue(forKey: id)?.cancel()
                 waiting.removeValue(forKey: id)?.resume(returning: payload)
             }
         }
@@ -271,6 +296,8 @@ public actor CADEngine {
         ready = nil
         for continuation in waiting.values { continuation.resume(throwing: CADError.engineDied) }
         waiting = [:]
+        for watchdog in watchdogs.values { watchdog.cancel() }
+        watchdogs = [:]
     }
 
     /// Stops the engine; the next `run` starts a new one.

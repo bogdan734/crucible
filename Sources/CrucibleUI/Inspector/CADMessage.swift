@@ -22,6 +22,7 @@ enum CADMessage {
             switch error {
             case .engineMissing: noEngine
             case .engineDied: "Движок CAD перестал отвечать"
+            case .timedOut(let seconds): "Движок CAD не ответил за \(seconds) с и был остановлен: деталь слишком тяжёлая или шаг завис, упростите её"
             case .feature(_, let name, let message): "Шаг «\(name)»: \(message)"
             case .failed(let message): message
             }
