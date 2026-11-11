@@ -51,28 +51,40 @@ extension CADSheet {
             let circles = view.view.visible.compactMap { stroke -> (centre: SIMD2<Double>, radius: Double)? in
                 if case .circle(let centre, let radius) = stroke { (centre, radius) } else { nil }
             }
-            for circle in circles { items += centreLines(at: view.point(circle.centre), radius: circle.radius * view.scale.factor) }
-            // Circles of one size, found by their radius to a thousandth of a millimetre, largest first.
-            let sizes = Set(circles.map { ($0.radius * 1000).rounded() }).sorted(by: >)
-            var annotated: [SIMD2<Double>] = []
-            for size in sizes {
-                let same = circles.filter { ($0.radius * 1000).rounded() == size }
-                // The one farthest up and to the right: its leader runs out clear of the others.
-                guard let chosen = same.max(by: { $0.centre.x + $0.centre.y < $1.centre.x + $1.centre.y }) else { continue }
-                let text = (same.count > 1 ? "\(same.count)× " : "") + "Ø" + written(2 * chosen.radius)
-                // Rings round one centre, as a counterbore round its hole, leave at different angles.
-                let ring = annotated.filter { simd_distance($0, chosen.centre) < 0.5 }.count
-                annotated.append(chosen.centre)
-                items += leader(
-                    from: view.point(chosen.centre), radius: chosen.radius * view.scale.factor, angle: [45.0, -45, 135, -135][ring % 4], text: text)
-                texts.append(text)
-            }
+            let holes = holeSizes(circles, at: view.point, factor: view.scale.factor)
+            items += holes.items
+            texts += holes.written
+        }
+        return (items, texts)
+    }
+
+    /// The round holes of one view: centre lines through each, and the diameter of each size once, the largest first, with the
+    /// count when there are several of one size. `point` and `factor` take the view's millimetres to the paper's.
+    static func holeSizes(
+        _ circles: [(centre: SIMD2<Double>, radius: Double)], at point: (SIMD2<Double>) -> SIMD2<Double>, factor: Double
+    ) -> (items: [Item], written: [String]) {
+        var items: [Item] = []
+        var texts: [String] = []
+        for circle in circles { items += centreLines(at: point(circle.centre), radius: circle.radius * factor) }
+        // Circles of one size, found by their radius to a thousandth of a millimetre, largest first.
+        let sizes = Set(circles.map { ($0.radius * 1000).rounded() }).sorted(by: >)
+        var annotated: [SIMD2<Double>] = []
+        for size in sizes {
+            let same = circles.filter { ($0.radius * 1000).rounded() == size }
+            // The one farthest up and to the right: its leader runs out clear of the others.
+            guard let chosen = same.max(by: { $0.centre.x + $0.centre.y < $1.centre.x + $1.centre.y }) else { continue }
+            let text = (same.count > 1 ? "\(same.count)× " : "") + "Ø" + written(2 * chosen.radius)
+            // Rings round one centre, as a counterbore round its hole, leave at different angles.
+            let ring = annotated.filter { simd_distance($0, chosen.centre) < 0.5 }.count
+            annotated.append(chosen.centre)
+            items += leader(from: point(chosen.centre), radius: chosen.radius * factor, angle: [45.0, -45, 135, -135][ring % 4], text: text)
+            texts.append(text)
         }
         return (items, texts)
     }
 
     /// A size across, under the box `low`…`high`: extension lines, the dimension line with an arrow at each end, the number above.
-    private static func horizontal(_ low: SIMD2<Double>, _ high: SIMD2<Double>, text: String) -> [Item] {
+    static func horizontal(_ low: SIMD2<Double>, _ high: SIMD2<Double>, text: String) -> [Item] {
         let y = low.y - offset
         return [
             .polyline([[low.x, low.y - 1], [low.x, y - 2]], .dimension), .polyline([[high.x, low.y - 1], [high.x, y - 2]], .dimension),
@@ -83,7 +95,7 @@ extension CADSheet {
     }
 
     /// A size up and down, left of the box: the number stands left of the line, upright.
-    private static func vertical(_ low: SIMD2<Double>, _ high: SIMD2<Double>, text: String) -> [Item] {
+    static func vertical(_ low: SIMD2<Double>, _ high: SIMD2<Double>, text: String) -> [Item] {
         let x = low.x - offset
         return [
             .polyline([[low.x - 1, low.y], [x - 2, low.y]], .dimension), .polyline([[low.x - 1, high.y], [x - 2, high.y]], .dimension),

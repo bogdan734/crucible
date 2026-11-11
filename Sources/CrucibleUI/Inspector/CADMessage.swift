@@ -32,6 +32,7 @@ enum CADMessage {
         case let error as CADSheetError:
             switch error {
             case .doesNotFit: "Виды детали не умещаются на листе 297 × 210 мм даже в масштабе 1:1000"
+            case .blankDoesNotFit: "Развёртка детали не умещается на листе 297 × 210 мм даже в масштабе 1:1000"
             case .pdfFailed: "Система не смогла сделать PDF"
             case .imageFailed: "Система не смогла нарисовать лист"
             }

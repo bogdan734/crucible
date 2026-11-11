@@ -8,7 +8,7 @@ extension CADSheet.Style {
         case .frame: 0.7
         case .visible: 0.5
         case .title: 0.35
-        case .smooth, .hidden, .centre, .dimension: 0.25
+        case .smooth, .hidden, .centre, .dimension, .bend: 0.25
         }
     }
 
@@ -16,7 +16,7 @@ extension CADSheet.Style {
     var dashes: [Double] {
         switch self {
         case .hidden: [3, 1]
-        case .centre: [8, 1.5, 1, 1.5]
+        case .centre, .bend: [8, 1.5, 1, 1.5]
         case .frame, .title, .visible, .smooth, .dimension: []
         }
     }

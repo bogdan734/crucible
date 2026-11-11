@@ -11,6 +11,7 @@ extension CADSheet.Style {
         case .hidden: "HIDDEN"
         case .centre: "CENTRE"
         case .dimension: "DIM"
+        case .bend: "BEND"
         }
     }
 
@@ -21,13 +22,14 @@ extension CADSheet.Style {
         case .hidden: 8
         case .centre: 1
         case .dimension: 3
+        case .bend: 5
         }
     }
 
     fileprivate var linetype: String {
         switch self {
         case .hidden: "DASHED"
-        case .centre: "CENTER"
+        case .centre, .bend: "CENTER"
         case .frame, .title, .visible, .smooth, .dimension: "CONTINUOUS"
         }
     }
@@ -36,7 +38,7 @@ extension CADSheet.Style {
 extension CADSheet {
     /// The sheet as an ASCII DXF file of release 12, which every CAD and cutting program reads: millimetres, the origin at the
     /// lower left corner of the paper, one layer for each kind of line and one for the text. A polyline is a run of LINE
-    /// entities. The diameter sign is the code `%%c`, and a letter outside ASCII is `\U+XXXX`.
+    /// entities. The diameter sign is the code `%%c`, the degree sign `%%d`, and a letter outside ASCII is `\U+XXXX`.
     public func dxf() -> String {
         var lines: [String] = []
         func put(_ code: Int, _ value: String) {
@@ -56,7 +58,7 @@ extension CADSheet {
         put(1, "AC1009")
         put(0, "ENDSEC")
 
-        let styles: [Style] = [.frame, .title, .visible, .smooth, .hidden, .centre, .dimension]
+        let styles: [Style] = [.frame, .title, .visible, .smooth, .hidden, .centre, .dimension, .bend]
         put(0, "SECTION")
         put(2, "TABLES")
         put(0, "TABLE")
@@ -132,6 +134,7 @@ extension CADSheet {
         text.unicodeScalars.map { scalar -> String in
             switch scalar {
             case "Ø": "%%c"
+            case "°": "%%d"
             case _ where scalar.isASCII: String(scalar)
             default: String(format: "\\U+%04X", scalar.value)
             }

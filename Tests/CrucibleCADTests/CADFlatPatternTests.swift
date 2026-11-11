@@ -135,20 +135,35 @@ private let engineIsThere = CADEngine.isAvailable()
         await engine.stop()
     }
 
-    @Test func aTrayLaidFlatIsACrossWithAGapAtEachCorner() async throws {
-        let engine = CADEngine()
-        let tray = CADRecipe(features: [
+    /// The sheet with a wall of 20 mm bent up from each of its four edges, one after the other.
+    private var tray: CADRecipe {
+        CADRecipe(features: [
             sheet, front(id: "f1"),
             .flange("f2", base: "f1", from: [0, 60, 0], to: [100, 60, 0], toward: "top", height: 20, radius: 2),
             .flange("f3", base: "f2", from: [0, 0, 0], to: [0, 60, 0], toward: "top", height: 20, radius: 2),
             .flange("f4", base: "f3", from: [100, 0, 0], to: [100, 60, 0], toward: "top", height: 20, radius: 2),
         ])
+    }
+
+    @Test func aTrayLaidFlatIsACrossWithAGapAtEachCorner() async throws {
+        let engine = CADEngine()
         let pattern = try await engine.flatPattern(tray)
         let strip = allowance() + 20
         #expect(abs(pattern.size.x - (100 + 2 * strip)) < 1e-6 && abs(pattern.size.y - (60 + 2 * strip)) < 1e-6, "\(pattern.size)")
         #expect(sameArea(pattern.outline, 6000 + 2 * 100 * strip + 2 * 60 * strip), "\(area(pattern.outline))")
         #expect(pattern.outline.count == 13, "twelve corners and the first again: \(pattern.outline.count)")
         #expect(pattern.bends.count == 4 && Set(pattern.bends.map { Int((simd_length($0.to - $0.from)).rounded()) }) == [100, 60])
+        await engine.stop()
+    }
+
+    @Test func aPatternGoesOnPaperWithEachOfItsBendsAndItsSizes() async throws {
+        let engine = CADEngine()
+        let sheet = try CADSheet(try await engine.flatPattern(tray), title: "Tray, flat pattern")
+        let strip = allowance() + 20
+        #expect(sheet.dimensions == [CADSheet.written(100 + 2 * strip), CADSheet.written(60 + 2 * strip)], "\(sheet.dimensions)")
+        let bends = sheet.items.filter { if case .polyline(_, .bend) = $0 { true } else { false } }
+        #expect(bends.count == 4, "one line for each bend")
+        #expect(sheet.dxf().contains("BEND"))
         await engine.stop()
     }
 

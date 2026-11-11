@@ -3,12 +3,14 @@ import simd
 
 public enum CADSheetError: Error, Equatable, CustomStringConvertible {
     case doesNotFit
+    case blankDoesNotFit
     case pdfFailed
     case imageFailed
 
     public var description: String {
         switch self {
         case .doesNotFit: "the views of this part do not fit a sheet of 297 × 210 mm, even at 1:1000"
+        case .blankDoesNotFit: "the flat pattern of this part does not fit a sheet of 297 × 210 mm, even at 1:1000"
         case .pdfFailed: "the system could not make a PDF"
         case .imageFailed: "the system could not draw the sheet as a picture"
         }
@@ -21,8 +23,8 @@ public enum CADSheetError: Error, Equatable, CustomStringConvertible {
 public struct CADSheet: Equatable, Sendable {
     public static let size = SIMD2<Double>(297, 210)
 
-    /// How a line is drawn: its weight and dashes are the writers' business.
-    public enum Style: Equatable, Sendable { case frame, title, visible, smooth, hidden, centre, dimension }
+    /// How a line is drawn: its weight and dashes are the writers' business. `bend` is the line a flat pattern is folded along.
+    public enum Style: Equatable, Sendable { case frame, title, visible, smooth, hidden, centre, dimension, bend }
     public enum Anchor: Equatable, Sendable { case left, centre, right }
 
     public enum Item: Equatable, Sendable {
