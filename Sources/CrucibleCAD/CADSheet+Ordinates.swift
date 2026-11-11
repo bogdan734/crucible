@@ -59,7 +59,17 @@ extension CADSheet {
                     essential: $0.essential)
             }
             let levels = Self.levels(axis: axis, view: view, step: step, widest: widest)
-            for (index, slot) in arrange(labels, levels: levels).enumerated() {
+            // The marks of a cut stand where the numbers do: over the view at the end of a line that runs up it, right of it at the end of a
+            // line across. A number keeps off them, and so does the line that runs out to one on a higher level.
+            let blocked = view.markBoxes().compactMap { box -> OrdinateLabel? in
+                if axis == 0 {
+                    let stands = box.high.y > view.high.y && box.low.y < view.high.y + ordinateRun + 1.2 + textHeight
+                    return stands ? OrdinateLabel(at: (box.low.x + box.high.x) / 2, extent: box.high.x - box.low.x, essential: true) : nil
+                }
+                let stands = box.high.x > view.high.x && box.low.x < view.high.x + ordinateRun + 1.5 + Double(widest) * 0.8 * textHeight
+                return stands ? OrdinateLabel(at: (box.low.y + box.high.y) / 2, extent: box.high.y - box.low.y, essential: true) : nil
+            }
+            for (index, slot) in arrange(labels, levels: levels, blocked: blocked).enumerated() {
                 guard let slot else { continue }
                 let (stop, label) = (stops[index], labels[index])
                 let text = written(stop.distance)

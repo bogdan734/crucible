@@ -3,7 +3,7 @@ import simd
 
 extension CADSheet {
     static let textHeight = 3.5
-    private static let arrowLength = 2.5
+    static let arrowLength = 2.5
     /// How far a dimension line stands from the view it measures, and how far its number stands from the line.
     private static let offset = 9.0
     private static let numberGap = 1.5

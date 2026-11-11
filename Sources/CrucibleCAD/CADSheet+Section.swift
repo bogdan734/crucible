@@ -130,19 +130,38 @@ extension CADSheet.Placed {
     /// part a thick stroke outside the view, a shaft at its outer end that points the way the section is looked at, the head of that
     /// arrow, and the letter of the section beyond it.
     func cutMarks() -> [CADSheet.Item] {
+        let height = CADSheet.sectionLetterHeight
+        guard let line = view.cutLine else { return [] }
+        return markPlaces().flatMap { place -> [CADSheet.Item] in
+            [
+                .polyline([place.inner, place.outer, place.tip], .cutting), CADSheet.arrow(at: place.tip, toward: -line.look, style: .cutting),
+                .text(CADSheet.sectionLetter, at: [place.letter.x, place.letter.y - height / 2], height: height, anchor: .centre),
+            ]
+        }
+    }
+
+    /// The room the head of the arrow and the letter of each mark of the cut take on the paper, a little wider than they are: what the
+    /// numbers of the ordinates keep clear of. The thin stroke and shaft before them may be crossed by a line.
+    func markBoxes() -> [CADSheet.Box] {
+        let height = CADSheet.sectionLetterHeight
+        guard let look = view.cutLine?.look else { return [] }
+        return markPlaces().map { place in
+            let letter = CADSheet.Box(of: CADSheet.sectionLetter, at: [place.letter.x, place.letter.y - height / 2], height: height, anchor: .centre)
+            let corners = [place.tip - look * CADSheet.arrowLength, place.tip, letter.low, letter.high]
+            return CADSheet.Box(low: corners.reduce(corners[0], simd_min) - 0.5, high: corners.reduce(corners[0], simd_max) + 0.5)
+        }
+    }
+
+    /// Where the mark at each end of the cutting line stands: its stroke from `inner` to `outer`, its shaft on to `tip`, its letter.
+    private func markPlaces() -> [(inner: SIMD2<Double>, outer: SIMD2<Double>, tip: SIMD2<Double>, letter: SIMD2<Double>)] {
         guard let line = view.cutLine else { return [] }
         let ends = (from: point(line.from), to: point(line.to))
         let along = simd_normalize(ends.to - ends.from)
-        let height = CADSheet.sectionLetterHeight
-        return [(ends.from, -along), (ends.to, along)].flatMap { end, outward -> [CADSheet.Item] in
+        return [(ends.from, -along), (ends.to, along)].map { end, outward in
             let inner = end + outward * CADSheet.markGap
             let outer = inner + outward * CADSheet.markStroke
             let tip = outer + line.look * CADSheet.markShaft
-            let letter = tip + line.look * (2 + height / 2)
-            return [
-                .polyline([inner, outer, tip], .cutting), CADSheet.arrow(at: tip, toward: -line.look, style: .cutting),
-                .text(CADSheet.sectionLetter, at: [letter.x, letter.y - height / 2], height: height, anchor: .centre),
-            ]
+            return (inner, outer, tip, tip + line.look * (2 + CADSheet.sectionLetterHeight / 2))
         }
     }
 }
