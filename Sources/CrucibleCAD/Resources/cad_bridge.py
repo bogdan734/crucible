@@ -583,6 +583,12 @@ def step_of(feature, shape, volumes):
     return step
 
 
+EMPTY = {
+    "common": "the two solids do not overlap, so they share nothing: make them meet",
+    "cut": "the tool covers all of the base, so nothing is left: make the tool smaller",
+}
+
+
 def build(recipe, sketches, imports, trace=None, shapes=None):
     """The solid of the recipe; `trace`, when given, collects what each step made, and `shapes` the solid of each step by its id."""
     shapes = {} if shapes is None else shapes
@@ -595,6 +601,9 @@ def build(recipe, sketches, imports, trace=None, shapes=None):
             raise FeatureError(index, feature["id"], str(error))
         if shape.isNull() or not shape.isValid():
             raise FeatureError(index, feature["id"], "the result is not a valid solid")
+        if not shape.Faces:
+            # A boolean that leaves nothing answers with an empty compound: valid, and with no box to measure.
+            raise FeatureError(index, feature["id"], EMPTY.get(feature["kind"], "nothing is left of the solid"))
         if trace is not None:
             volumes[feature["id"]] = shape.Volume
             trace.append(step_of(feature, shape, volumes))
