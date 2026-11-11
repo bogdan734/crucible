@@ -58,6 +58,26 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(model.section(of: "other") == nil, "a place without a section is nothing")
     }
 
+    @Test func aGroupThatHoldsCADPartsIsDrawnAsAnAssemblyAndNothingElseIs() throws {
+        let store = ProjectStore(registry: FlowKinds.registry)
+        try store.apply(.add(Component(id: "tunnel", kind: "wind_tunnel", name: "Труба")), origin: .cli)
+        try store.apply(.add(Component(id: "empty", kind: "group", name: "Пусто", parent: "tunnel")), origin: .cli)
+        try store.apply(.add(Component(id: "unit", kind: "group", name: "Узел", parent: "tunnel")), origin: .cli)
+        try store.apply(try CADPart.new("plate", name: "Пластина", parent: "unit", parameters: [], recipe: CADPartRecipe(features: [.box("body", size: [10, 10, 10])])), origin: .cli)
+        let model = DrawingModel(store: store, builder: nil)
+        #expect(model.isAssembly("unit"))
+        #expect(!model.isAssembly("plate") && !model.isAssembly("empty") && !model.isAssembly("tunnel") && !model.isAssembly("ghost"))
+    }
+
+    @Test func aGroupThatHoldsNoPartsIsRefusedInTheWordsOfTheWindow() async throws {
+        let store = ProjectStore(registry: FlowKinds.registry)
+        try store.apply(.add(Component(id: "tunnel", kind: "wind_tunnel", name: "Труба")), origin: .cli)
+        try store.apply(.add(Component(id: "empty", kind: "group", name: "Пусто", parent: "tunnel")), origin: .cli)
+        let model = DrawingModel(store: store, builder: CADPartBuilder())
+        await model.run("empty")
+        #expect(model.outcome(of: "empty") == .refused("В группе «empty» нет CAD-деталей"), "\(String(describing: model.outcome(of: "empty")))")
+    }
+
     @Test func everySideHasItsOwnTitleInTheWindow() {
         let titles = CADDrawing.Side.allCases.map(DrawingModel.title(of:))
         #expect(Set(titles).count == CADDrawing.Side.allCases.count)
@@ -98,6 +118,30 @@ private let engineIsThere = CADEngine.isAvailable()
 
     func drawnSheet() -> CADSheet? {
         guard case .drawn(let sheet)? = drawing.outcome(of: "plate") else { return nil }
+        return sheet
+    }
+}
+
+/// A block 40 x 20 x 10 mm and a pin 6 mm across in a group, in a wind tunnel, and the model that draws the group.
+@MainActor private struct AssemblyRig {
+    let store = ProjectStore(registry: FlowKinds.registry)
+    let builder = CADPartBuilder()
+    let drawing: DrawingModel
+
+    init() throws {
+        drawing = DrawingModel(store: store, builder: builder)
+        try store.apply(.add(Component(id: "tunnel", kind: "wind_tunnel", name: "Труба")), origin: .cli)
+        try store.apply(.add(Component(id: "unit", kind: "group", name: "Узел", parent: "tunnel")), origin: .cli)
+        let block = CADPartRecipe(features: [
+            .box("body", size: [40, 20, 10]), .cylinder("bore", radius: 3.2, height: 10, at: [20, 10, 0]), .cut("block", base: "body", tool: "bore"),
+        ])
+        try store.apply(try CADPart.new("block", name: "Блок", parent: "unit", parameters: [], recipe: block), origin: .cli)
+        let pin = CADPartRecipe(features: [.cylinder("pin", radius: 3, height: 30)])
+        try store.apply(try CADPart.new("pin", name: "Штифт", parent: "unit", parameters: [], recipe: pin, values: ["x": .number(0.02), "y": .number(0.01)]), origin: .cli)
+    }
+
+    func drawnSheet() -> CADSheet? {
+        guard case .drawn(let sheet)? = drawing.outcome(of: "unit") else { return nil }
         return sheet
     }
 }
@@ -210,6 +254,53 @@ private let engineIsThere = CADEngine.isAvailable()
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path) }
         let said = rig.drawing.save("plate", as: .dxf, to: locked.appendingPathComponent("plate.dxf"))
         #expect(said?.hasPrefix("plate.dxf: ") == true, "\(said ?? "no message")")
+        await rig.builder.stop()
+    }
+
+    @Test func anAssemblyIsDrawnFromTheWindowWithItsPartsListed() async throws {
+        let rig = try AssemblyRig()
+        let before = rig.store.graph
+        await rig.drawing.run("unit")
+        let sheet = try #require(rig.drawnSheet(), "\(String(describing: rig.drawing.outcome(of: "unit")))")
+        #expect(sheet.placements.map(\.side) == [.front, .top, .left, .iso])
+        let words = sheet.items.compactMap { item -> String? in if case .text(let text, _, _, _) = item { text } else { nil } }
+        #expect(["Узел", "Qty", "Блок", "Штифт"].allSatisfy(words.contains), "the title and the list of parts: \(words)")
+        #expect(rig.drawing.picture(of: "unit") != nil && rig.store.graph == before, "the picture, and the model is not changed")
+        await rig.builder.stop()
+    }
+
+    @Test func anAssemblyDrawingGoesWhenAnythingItIsMadeOfChangesAndStaysWhenItIsOnlyMovedAsAWhole() async throws {
+        let rig = try AssemblyRig()
+        func drawn() async -> Bool {
+            await rig.drawing.run("unit")
+            return rig.drawnSheet() != nil
+        }
+        func edit(_ command: Command, _ what: String) async throws {
+            #expect(await drawn(), "before \(what)")
+            try rig.store.apply(command, origin: .user)
+            #expect(rig.drawing.outcome(of: "unit") == nil && rig.drawing.picture(of: "unit") == nil, "a drawing from before \(what) is not shown")
+        }
+        try await edit(.set("pin", "x", .number(0.03)), "a part is moved: the parts stand elsewhere")
+        try await edit(.rename("pin", "Палец"), "a part is renamed: its name is in the list")
+        try await edit(.rename("unit", "Агрегат"), "the group is renamed: the title block carries its name")
+        try await edit(.set("block", "material", .choice("steel")), "a part is made of steel: the list names the material")
+        let taller = try CADPart.text(of: CADPartRecipe(features: [.cylinder("pin", radius: 3, height: 40)]))
+        try await edit(.set("pin", "recipe", .text(taller)), "a part is edited: its solid is another")
+        // The group as a whole in another place keeps the parts where they stand with one another.
+        #expect(await drawn())
+        try rig.store.apply(.set("unit", "z", .number(0.5)), origin: .user)
+        #expect(rig.drawnSheet() != nil, "the same parts in the same places with one another")
+        await rig.builder.stop()
+    }
+
+    @Test func theInspectorOfAnAssemblyHasASectionForTheDrawing() async throws {
+        let rig = try AssemblyRig()
+        func inspector(_ drawing: DrawingModel?) throws -> Int {
+            let view = InspectorView(model: InspectorModel(store: rig.store), component: "unit", level: .engineer, highlight: nil, drawing: drawing)
+            return try hostedSnapshot(view.background(.white), size: CGSize(width: 340, height: 1100), name: "inspector-assembly-drawing").darkPixels
+        }
+        let without = try inspector(nil), with = try inspector(rig.drawing)
+        #expect(with > without + 150, "the section adds its controls: \(without) -> \(with) dark pixels")
         await rig.builder.stop()
     }
 

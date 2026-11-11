@@ -141,8 +141,53 @@ private let engineIsThere = CADEngine.isAvailable()
         await builder.stop()
     }
 
+    /// A steel block 40 x 20 x 10 mm with a 6.4 mm hole, and an aluminium pin 6 mm across and 30 long standing in it, as one assembly.
+    private func assembleTheUnit() async {
+        let block: JSONValue = [
+            "id": "block", "name": "Block", "material": "steel",
+            "features": [
+                ["kind": "box", "id": "body", "size": [40, 20, 10]],
+                ["kind": "cylinder", "id": "bore", "radius": 3.2, "height": 10, "at": [20, 10, 0]],
+                ["kind": "cut", "id": "block", "base": "body", "tool": "bore"],
+            ],
+        ]
+        let pin: JSONValue = ["id": "pin", "name": "Pin", "material": "aluminium", "features": [["kind": "cylinder", "id": "pin", "radius": 3, "height": 30]]]
+        let mates: JSONValue = [
+            ["kind": "concentric", "a": ["part": "block", "axis": "z"], "b": ["part": "pin", "axis": "z"]],
+            ["kind": "coincident", "a": ["part": "block", "face": "bottom"], "b": ["part": "pin", "face": "bottom"], "flush": true],
+        ]
+        let outcome = await call("cad_assemble", ["id": "unit", "name": "Unit", "parts": [block, pin], "ground": "block", "mates": mates])
+        #expect(outcome.result["error"] == nil, "\(outcome.result)")
+    }
+
+    @Test func anAssemblyIsDrawnWithItsListOfPartsAndANumberOnEachPartOfTheIsometricView() async throws {
+        await assembleTheUnit()
+        let before = store.graph
+        let file = folder.appendingPathComponent("unit.svg")
+        let outcome = await call("cad_drawing", ["part": "unit", "path": .string(file.path)])
+        #expect(outcome.result["error"] == nil, "\(outcome.result)")
+        #expect(outcome.result["views"] == ["front", "top", "left", "iso"], "\(outcome.result)")
+        // 7678.3 mm³ of steel at 7850 kg/m³ is 60.3 g; 848.2 mm³ of aluminium at 2700 kg/m³ is 2.29 g. The mass of one.
+        #expect(outcome.result["parts"] == ["1 Block ×1 steel 60.3 g", "2 Pin ×1 aluminium 2.29 g"], "\(outcome.result)")
+        let written = try text(file)
+        #expect(written.contains(">Qty<") && written.contains(">Block<") && written.contains(">Pin<") && written.contains(">Unit<"), "the list and the title")
+        // Two balloons, circles of 3.5 mm, one for each part; the title block weighs the whole.
+        #expect(written.components(separatedBy: "r=\"3.5\"").count - 1 == 2, "a balloon for each of the two parts")
+        #expect(written.contains(">62.6 g<"), "60.3 + 2.29 g in the title block")
+        #expect(outcome.edits.isEmpty && store.graph == before, "the model is not touched")
+        await builder.stop()
+    }
+
+    @Test func aPartDrawnAloneHasNoListOfParts() async throws {
+        await buildTheBlock(material: "steel")
+        let outcome = await call("cad_drawing", ["part": "block", "path": .string(folder.appendingPathComponent("block.svg").path)])
+        #expect(outcome.result["error"] == nil && outcome.result["parts"] == nil, "\(outcome.result)")
+        await builder.stop()
+    }
+
     @Test func whatCannotBeDrawnIsNamedAndNothingIsTouched() async throws {
         await buildTheBlock()
+        try store.apply(.add(Component(id: "plain", kind: "group", name: "Plain", parent: "tunnel")), origin: .user)
         let before = store.graph
         let file = folder.appendingPathComponent("block.pdf")
         func said(_ arguments: JSONValue) async -> String? { await call("cad_drawing", arguments).result["error"]?.string }
@@ -152,7 +197,8 @@ private let engineIsThere = CADEngine.isAvailable()
             await said(["part": "block", "path": .string(folder.appendingPathComponent("no/block.pdf").path)])
                 == "the folder \(folder.appendingPathComponent("no").path) does not exist")
         #expect(await said(["part": "ghost", "path": .string(file.path)])?.hasPrefix("no component ghost") == true)
-        #expect(await said(["part": "tunnel", "path": .string(file.path)]) == "tunnel is a wind_tunnel; a drawing is made of a CAD part")
+        #expect(await said(["part": "tunnel", "path": .string(file.path)]) == "tunnel is a wind_tunnel; a drawing is made of a CAD part or of a group of CAD parts")
+        #expect(await said(["part": "plain", "path": .string(file.path)]) == "plain holds no CAD parts")
         let sides = "front, back, top, bottom, left, right, iso"
         #expect(
             await said(["part": "block", "path": .string(file.path), "views": ["front", "oblique"]])

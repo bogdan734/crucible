@@ -1,12 +1,19 @@
 import CrucibleCore
+import CrucibleGeometry
 import Foundation
 
 extension CADPartBuilder {
-    /// The CAD part `id` seen from `sides`, as `graph` describes it now, with the view of `section`'s side cut across when there is
-    /// one, and the material the part is made of when it has one. The model is not touched.
+    /// The CAD part `id`, or the CAD parts of the group `id` where they stand now (`CADAssembly.drawing`), seen from `sides`, with the
+    /// view of `section`'s side cut across when there is one, and the material the part is made of when it has one. The model is not
+    /// touched.
     public func drawing(
         _ id: ComponentID, in graph: ModelGraph, registry: ComponentRegistry, sides: [CADDrawing.Side], section: CADDrawing.Section? = nil
     ) async throws -> CADDrawing {
+        if graph.components[id]?.kind == ShapeKinds.group.kind {
+            let assembly = try CADAssembly.read(id, in: graph, registry: registry)
+            guard !assembly.parts.isEmpty else { throw CADExportError.noParts(id) }
+            return try await assembly.drawing(builder: self, sides: sides, section: section)
+        }
         var drawing = try await engine.drawing(try CADPart.engineRecipe(of: id, in: graph, registry: registry), sides: sides, section: section)
         drawing.material = graph.components[id].flatMap(CADPart.material(of:))
         return drawing

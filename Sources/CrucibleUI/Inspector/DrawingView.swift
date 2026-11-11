@@ -4,13 +4,15 @@ import CrucibleCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The drawing of a CAD part: the sides to draw, the section if one is wanted, the sheet as a picture, and a menu that writes it as
-/// PDF, SVG or DXF.
+/// The drawing of a CAD part, or of an assembly: the sides to draw, the section if one is wanted, the sheet as a picture, and a menu
+/// that writes it as PDF, SVG or DXF.
 struct DrawingView: View {
     let model: DrawingModel
     let part: ComponentID
 
     @State private var saveError: String?
+
+    private static let assemblyHint = "Проекция сборки: детали на своих местах, список деталей, номера деталей на изометрии, размеры, рамка и основная надпись"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -19,7 +21,7 @@ struct DrawingView: View {
             HStack {
                 Button("Начертить", systemImage: "pencil.and.ruler") { Task { await model.run(part) } }
                     .disabled(!model.canRun || model.busy != nil)
-                    .help(model.canRun ? "Проекция точного тела детали, размеры, рамка и основная надпись" : CADMessage.noEngine)
+                    .help(model.canRun ? (model.isAssembly(part) ? Self.assemblyHint : "Проекция точного тела детали, размеры, рамка и основная надпись") : CADMessage.noEngine)
                 if model.busy == part { ProgressView().controlSize(.small) }
             }
             outcome
@@ -52,11 +54,14 @@ struct DrawingView: View {
                 }
             }
             .labelsHidden().fixedSize()
-            .help("Деталь режется плоскостью поперёк взгляда этого вида, половина перед плоскостью убирается, вид штрихуется")
+            .help("\(model.isAssembly(part) ? "Сборка" : "Деталь") режется плоскостью поперёк взгляда этого вида, половина перед плоскостью убирается, вид штрихуется")
             if cut != nil {
                 TextField("посередине", value: Binding(get: { cut?.at }, set: { model.setSectionPlace($0, of: part) }), format: .number)
                     .frame(width: 90)
-                    .help("Где плоскость, мм вдоль оси, на которую смотрит вид, в осях детали; пусто — посередине детали")
+                    .help(
+                        model.isAssembly(part)
+                            ? "Где плоскость, мм вдоль оси, на которую смотрит вид, в осях группы; пусто — посередине сборки"
+                            : "Где плоскость, мм вдоль оси, на которую смотрит вид, в осях детали; пусто — посередине детали")
                 Text("мм").foregroundStyle(.secondary)
             }
         }

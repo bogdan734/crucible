@@ -278,7 +278,7 @@ enum AssistantEval {
     /// The last `cad_drawing` answer against what the case wants of it, and the file it names: `{"drawing": {"format": "pdf",
     /// "scale": "1:1", "views": ["front", "top"], "dimensions": ["80", "5", "40"]}}`. The sizes are the texts written on the
     /// sheet, in the order the tool gives them; a section is `{"view": "front", "at": 0}`, the place in mm that the answer
-    /// reports. What is not given is not judged.
+    /// reports; the parts of an assembly are the lines the tool gives, `["1 Block ×1 steel 60.3 g"]`. What is not given is not judged.
     private static func drawingProblems(_ wanted: [String: JSONValue], conversation: Conversation) -> [String] {
         let answers = conversation.messages.filter { $0.role == .tool }
             .compactMap { try? JSONDecoder().decode(JSONValue.self, from: Data($0.text.utf8)) }
@@ -289,7 +289,7 @@ enum AssistantEval {
         func shown(_ value: JSONValue?) -> String {
             value.flatMap { try? JSONEncoder().encode($0) }.flatMap { String(data: $0, encoding: .utf8) } ?? "missing"
         }
-        for key in ["format", "scale", "views", "section", "dimensions"] {
+        for key in ["format", "scale", "views", "section", "dimensions", "parts"] {
             guard let want = wanted[key], answer[key] != want else { continue }
             wrong.append("\(key) is \(shown(answer[key])), wanted \(shown(want))")
         }

@@ -1710,10 +1710,12 @@ def placed_parts(specs):
     return placed
 
 
-ANCHOR_POINTS = 12  # how many points of a part's seen edges the drawing offers for the leader of its balloon
+ANCHOR_POINTS = 12  # how many points of a part the drawing offers for the leader of its balloon
 ANCHOR_EDGES = 30  # how many of a part's longest edges are looked at for them
+ANCHOR_FACES = 12  # how many of a part's largest faces are looked at when no edge of it shows
+FACE_GRID = 5  # a face is looked at on a grid of this many points a side
 ON_EDGE = 0.05  # mm: how far a point may lie from a stroke and still be on it
-RAY_START = 1e-3  # mm: how far toward the viewer the look from a point of an edge starts, so that a face it lies on is not in the way
+RAY_START = 1e-3  # mm: how far toward the viewer the look from a point starts, so that a face it lies on is not in the way
 
 
 def off_segment(point, start, end):
@@ -1736,26 +1738,44 @@ def off_strokes(point, strokes):
 
 
 def anchors_of(parts, seen, side):
-    """Where the view of `side` shows each part of an assembly: points on its own edges, the longest first, that the drawing shows.
-    A point of an edge behind another part can lie on a seen edge on paper, so a point is also looked at from the viewer's side:
-    nothing may stand in the way. An edge the drawing leaves out (the seam of a cylinder) is not a place to point at. A part
-    nothing shows has no points."""
+    """Where the view of `side` shows each part of an assembly, for the leader of its balloon: points on its own edges, the longest
+    first, that the drawing shows; and, for a part none of whose edges shows (a pin seen from the side, its ends hidden or out of
+    the view: the outline of a cylinder is not an edge of it), points on its seen faces, the furthest from any line of the drawing
+    first. A point of an edge behind another part can lie on a seen edge on paper, so every point is also looked at from the
+    viewer's side: nothing may stand in the way. An edge the drawing leaves out (the seam of a cylinder) is not a place to
+    point at. A part nothing shows has no points."""
     right, up, toward = view_frame(side)
     whole = Part.makeCompound(parts)
     reach = whole.BoundBox.DiagonalLength * 2
+
+    def shown(here):
+        return whole.distToShape(Part.makeLine(here + toward * RAY_START, here + toward * reach))[0] >= SAME_LINE
+
     found = []
     for index, part in enumerate(parts):
         points = []
         for edge in sorted(part.Edges, key=lambda e: e.Length, reverse=True)[:ANCHOR_EDGES]:
             here = edge.valueAt((edge.FirstParameter + edge.LastParameter) / 2)
             point = [here.dot(right), here.dot(up)]
-            if off_strokes(point, seen) >= ON_EDGE:
-                continue
-            if whole.distToShape(Part.makeLine(here + toward * RAY_START, here + toward * reach))[0] < SAME_LINE:
-                continue
-            points.append([mm(point[0]), mm(point[1])])
-            if len(points) == ANCHOR_POINTS:
-                break
+            if off_strokes(point, seen) < ON_EDGE and shown(here):
+                points.append([mm(point[0]), mm(point[1])])
+                if len(points) == ANCHOR_POINTS:
+                    break
+        if not points:
+            candidates = []
+            for face in sorted(part.Faces, key=lambda f: f.Area, reverse=True)[:ANCHOR_FACES]:
+                u0, u1, v0, v1 = face.ParameterRange
+                for i in range(FACE_GRID):
+                    for j in range(FACE_GRID):
+                        u, v = u0 + (u1 - u0) * (i + 0.5) / FACE_GRID, v0 + (v1 - v0) * (j + 0.5) / FACE_GRID
+                        if not face.isPartOfDomain(u, v):
+                            continue
+                        here = face.valueAt(u, v)
+                        if shown(here):
+                            point = [here.dot(right), here.dot(up)]
+                            candidates.append((off_strokes(point, seen), point))
+            candidates.sort(key=lambda c: c[0], reverse=True)
+            points = [[mm(point[0]), mm(point[1])] for _, point in candidates[:ANCHOR_POINTS]]
         if points:
             found.append({"part": index, "points": points})
     return found

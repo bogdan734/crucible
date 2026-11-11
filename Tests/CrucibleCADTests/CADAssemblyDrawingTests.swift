@@ -110,6 +110,26 @@ private let engineIsThere = CADEngine.isAvailable()
         await engine.stop()
     }
 
+    @Test func aPartWithNoSeenEdgeIsPointedAtOnItsSurface() async throws {
+        // The pin stands in the hole of the block with a bar across its top, which hides its end: its sides show, and no edge of it
+        // does (the outline of a cylinder is not an edge of it). Its balloon points at its surface.
+        let bar = CADRecipe(features: [.box("bar", size: [30, 10, 4])])
+        let pin = try await part("pin", CADRecipe(features: [.cylinder("pin", radius: 3, height: 30)]), at: [0.02, 0.01, 0])
+        let placed = [try await part("block", Self.block), pin, try await part("bar", bar, at: [0.005, 0.005, 0.03])]
+        let drawing = try await engine.drawing(placing: placed, sides: [.iso])
+        let iso = try #require(drawing.views.first)
+        let points = try #require(iso.anchors.first { $0.item == 2 }, "the pin shows its sides: \(iso.anchors.map(\.item))").points
+        // The pin on its own, where it stands, shows all of itself: the points are in its outline, the furthest from the lines of the
+        // view first, and the first stands clear of them.
+        let alone = try #require(try await engine.drawing(placing: [pin], sides: [.iso]).views.first).bounds
+        for point in points {
+            #expect(point.x > alone.low.x && point.x < alone.high.x && point.y > alone.low.y && point.y < alone.high.y, "\(point) is off the pin: \(alone)")
+        }
+        let gaps = points.map { gap($0, to: iso.visible) }
+        #expect(gaps == gaps.sorted(by: >) && gaps[0] > 1, "the furthest from the lines first: \(gaps)")
+        await engine.stop()
+    }
+
     @Test func aSectionCutsAllTheParts() async throws {
         let block = try await part("block", Self.block)
         let pin = try await part("pin", Self.pin, at: [0.02, 0.01, 0])

@@ -1,8 +1,9 @@
 import CrucibleCAD
 import CrucibleCore
+import CrucibleGeometry
 import Foundation
 
-/// The tool that puts a CAD part on paper: its views, its sizes, a frame and a title block, as PDF, SVG or DXF.
+/// The tool that puts a CAD part, or an assembly of them, on paper: its views, its sizes, a frame and a title block, as PDF, SVG or DXF.
 extension ToolBox {
     static let cadDrawingTool = Tool(
         spec: ToolSpec(
@@ -18,7 +19,10 @@ extension ToolBox {
                 pocket), the radius of each rounded corner or edge (a fillet step; a circle that a keyway or a flat leaves more than half drawn is sized by its diameter), the size of each corner or edge cut off at 45° (a \
                 chamfer step, "2×45°"), \
                 a frame and a title block with the scale, the date and, for a part that has a material, the material and its \
-                mass. part: a CAD part. path: absolute, ending \
+                mass. An assembly, a group of CAD parts, is drawn as one solid with the parts where they stand, and its sheet has a list of \
+                parts above the title block (number, name, quantity, material, mass of one; parts of one shape in one material are one \
+                line) and the number of each part in a circle on a leader in the isometric view; the title block gives the mass of the \
+                assembly when every line has a material. part: a CAD part, or an assembly (a group of CAD parts). path: absolute, ending \
                 in .pdf, .svg or .dxf (a DXF opens in any CAD or cutting program), in a folder that exists; a file that exists \
                 is kept unless overwrite is true. views: the sides to draw, from front, back, top, bottom, left, right and iso \
                 (the isometric corner); front, top, left and iso when not given. section: {view, at} draws one of the views as \
@@ -28,10 +32,11 @@ extension ToolBox {
                 right and must be one of views, at is where the plane stands in mm along that axis of the part (halfway \
                 through the part when not given). title: the name in the title block, the name of the part when not given. The \
                 model is not changed. The answer says what was drawn: the file, its format, the scale, the views, the section \
-                with the place of its plane, the sizes written on the sheet (mm) and the bytes.
+                with the place of its plane, the sizes written on the sheet (mm), for an assembly the list of parts as the sheet numbers \
+                them ("1 Block ×1 steel 60.3 g", the mass of one) and the bytes.
                 """,
             parameters: schema(
-                ["part": "id of a CAD part", "path": "absolute path of the PDF, SVG or DXF file", "title": "name for the title block"],
+                ["part": "id of a CAD part or of an assembly", "path": "absolute path of the PDF, SVG or DXF file", "title": "name for the title block"],
                 required: ["part", "path"],
                 extra: [
                     "views": ["type": "array", "description": "sides to draw: front, back, top, bottom, left, right, iso", "items": ["type": "string"]],
@@ -52,18 +57,21 @@ extension ToolBox {
     private func draw(_ arguments: JSONValue) async throws -> JSONValue {
         guard let cad else { throw Failure("there is no FreeCAD here, so nothing can be drawn") }
         let target = try component(arguments, "part")
-        guard target.kind == CADPart.kind else { throw Failure("\(target.id.raw) is a \(target.kind); a drawing is made of a CAD part") }
+        guard target.kind == CADPart.kind || target.kind == ShapeKinds.group.kind else {
+            throw Failure("\(target.id.raw) is a \(target.kind); a drawing is made of a CAD part or of a group of CAD parts")
+        }
         let file = try newFile(arguments, kinds: CADSheet.Format.allCases.map(\.rawValue), example: "block.pdf")
         guard let format = CADSheet.Format(rawValue: file.pathExtension.lowercased()) else { preconditionFailure("newFile admits only these endings") }
         let sides = try Self.sides(arguments["views"])
         let section = try Self.section(arguments["section"])
         let sheet: CADSheet
-        var cutAt: Double?
+        let drawing: CADDrawing
         do {
-            let drawing = try await cad.drawing(target.id, in: store.graph, registry: store.registry, sides: sides, section: section)
-            cutAt = drawing.views.compactMap { $0.cut?.at }.first
+            drawing = try await cad.drawing(target.id, in: store.graph, registry: store.registry, sides: sides, section: section)
             sheet = try CADSheet(drawing, title: arguments["title"]?.string ?? target.name)
         } catch let error as CADSheetError {
+            throw Failure("\(error)")
+        } catch let error as CADExportError {
             throw Failure("\(error)")
         } catch {
             throw Failure(Self.describeCAD(error, of: target.id.raw))
@@ -82,8 +90,16 @@ extension ToolBox {
             "views": .array(sheet.placements.map { .string($0.side.rawValue) }), "dimensions": .array(sheet.dimensions.map { .string($0) }),
             "bytes": .number(Double(data.count)),
         ]
-        if let section, let cutAt { answer["section"] = ["view": .string(section.side.rawValue), "at": .number(cutAt)] }
+        if let section, let cutAt = drawing.views.compactMap({ $0.cut?.at }).first {
+            answer["section"] = ["view": .string(section.side.rawValue), "at": .number(cutAt)]
+        }
+        if !drawing.bill.isEmpty { answer["parts"] = .array(drawing.bill.enumerated().map { .string(Self.partLine($0.offset + 1, $0.element)) }) }
         return .object(answer)
+    }
+
+    /// One line of the list of parts as the sheet writes it: the number, the name, the quantity, the material and the mass of one.
+    private static func partLine(_ number: Int, _ line: CADDrawing.BillLine) -> String {
+        ["\(number) \(line.name) ×\(line.count)", line.material, line.mass.map(CADSheet.written(mass:))].compactMap { $0 }.joined(separator: " ")
     }
 
     /// The section a call asks for, if it does: a side that can be cut across, and where, in mm.

@@ -142,6 +142,15 @@ private func message(_ work: () throws -> Void) -> String? {
         #expect(bench.store.graph.components["plain"].map(CADAssembly.isAssembly) == false, "a group that stores no mates is only a group")
     }
 
+    @Test func aGroupThatHoldsNoPartsHasNothingToDraw() async throws {
+        let bench = Bench()
+        try bench.setUp()
+        try bench.store.apply(.add(Component(id: "plain", kind: "group", name: "Plain", parent: "tunnel")), origin: .cli)
+        await #expect(throws: CADExportError.noParts("plain")) {
+            try await bench.builder.drawing("plain", in: bench.store.graph, registry: bench.store.registry, sides: [.front])
+        }
+    }
+
     @Test func theExtentIsTheBoxRoundAllTheParts() {
         let solution = CADAssemblySolution(
             poses: [:],
@@ -234,6 +243,17 @@ private func message(_ work: () throws -> Void) -> String? {
         let across = try #require(iso.anchors.first { $0.item == 2 }).points.map(\.x)
         let reach = try #require(across.max()) - (try #require(across.min()))
         #expect(reach > 20, "the points of both pins are offered to the one balloon: \(reach)")
+        await bench.builder.stop()
+    }
+
+    @Test func theBuilderDrawsAGroupAsItsPartsWhereTheyStandAndAPartAsItself() async throws {
+        let bench = Bench()
+        try beside(bench)
+        try bench.store.apply(.set("block", "material", .choice("steel")), origin: .user)
+        let group = try await bench.builder.drawing("asm", in: bench.store.graph, registry: bench.store.registry, sides: [.front])
+        #expect(group.bill.map(\.name) == ["Block", "Pin"] && group.bill.map(\.count) == [1, 2], "\(group.bill)")
+        let part = try await bench.builder.drawing("block", in: bench.store.graph, registry: bench.store.registry, sides: [.front])
+        #expect(part.bill.isEmpty && part.material?.name == "steel", "a part has no list and keeps its material: \(part.bill) \(String(describing: part.material))")
         await bench.builder.stop()
     }
 

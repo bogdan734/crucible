@@ -22,7 +22,7 @@ extension CADSheet {
 
     /// A mass as the title block writes it: to three figures (four above a thousand), in grams under a kilogram and in kilograms from
     /// there, "62.5 g", "1.23 kg".
-    static func written(mass kilograms: Double) -> String {
+    public static func written(mass kilograms: Double) -> String {
         let grams = kilograms * 1000
         let (value, unit) = grams < 999.5 ? (grams, "g") : (kilograms, "kg")
         return written(value, decimals: value >= 100 ? 0 : value >= 10 ? 1 : value >= 1 ? 2 : 3) + " " + unit

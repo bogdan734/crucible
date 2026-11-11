@@ -1,12 +1,13 @@
 import CoreGraphics
 import CrucibleCAD
 import CrucibleCore
+import CrucibleGeometry
 import Foundation
 import Observation
 
-/// A CAD part put on paper as the window asks for it: the sides to draw, the sheet FreeCAD's projection makes of them with a
-/// picture of it to look at, and the sheet written as PDF, SVG or DXF. The chat's `cad_drawing` makes the same sheet. The sides are
-/// kept for each part while the window is open, not in the project.
+/// A CAD part, or an assembly (a group that holds CAD parts), put on paper as the window asks for it: the sides to draw, the sheet
+/// FreeCAD's projection makes of them with a picture of it to look at, and the sheet written as PDF, SVG or DXF. The chat's
+/// `cad_drawing` makes the same sheet. The sides are kept for each part while the window is open, not in the project.
 @MainActor @Observable
 public final class DrawingModel {
     public enum Outcome: Equatable, Sendable {
@@ -14,10 +15,11 @@ public final class DrawingModel {
         case refused(String)
     }
 
-    /// What a drawing was made of: the solid and the name in the title block. It stands while both are what they were.
-    private struct Source: Equatable {
-        let recipe: CADRecipe
-        let title: String
+    /// What a drawing was made of: the solid, or for an assembly each part with its place, name and material, and the name in the title
+    /// block. It stands while all of it is what it was; a part moved alone is the same drawing, parts moved against one another are not.
+    private enum Source: Equatable {
+        case part(CADRecipe, title: String)
+        case assembly([CADAssembly.Part], materials: [String?], title: String)
     }
 
     /// How wide the picture of the sheet is, in pixels: sharp when the inspector is dragged wide.
@@ -41,6 +43,12 @@ public final class DrawingModel {
     }
 
     public var canRun: Bool { builder != nil }
+
+    /// Whether `id` is a group that holds CAD parts, which the window draws as an assembly.
+    public func isAssembly(_ id: ComponentID) -> Bool {
+        let graph = store.graph
+        return graph.components[id]?.kind == ShapeKinds.group.kind && graph.components.values.contains { $0.parent == id && $0.kind == CADPart.kind }
+    }
 
     /// A side as the window names it.
     public static func title(of side: CADDrawing.Side) -> String {
@@ -101,9 +109,8 @@ public final class DrawingModel {
     /// The last drawing of `part`, for as long as its solid and its name are the ones it was made of.
     public func outcome(of part: ComponentID) -> Outcome? {
         guard let outcome = outcomes[part] else { return nil }
-        guard let source = drawnFrom[part] else { return outcome }
-        let recipe = try? CADPart.engineRecipe(of: part, in: store.graph, registry: store.registry)
-        return recipe == source.recipe && store.graph.components[part]?.name == source.title ? outcome : nil
+        guard let drawn = drawnFrom[part] else { return outcome }
+        return (try? source(of: part, in: store.graph)) == drawn ? outcome : nil
     }
 
     /// The picture of the sheet that `outcome(of:)` holds.
@@ -121,11 +128,11 @@ public final class DrawingModel {
         forget(part)
         defer { busy = nil }
         let graph = store.graph
-        var source: Source?
+        var from: Source?
         var picture: CGImage?
         let outcome: Outcome
         do {
-            source = Source(recipe: try CADPart.engineRecipe(of: part, in: graph, registry: store.registry), title: component.name)
+            from = try source(of: part, in: graph)
             let sheet = try CADSheet(try await builder.drawing(part, in: graph, registry: store.registry, sides: asked, section: cut), title: component.name)
             picture = try sheet.image(width: Self.pictureWidth)
             outcome = .drawn(sheet)
@@ -134,8 +141,17 @@ public final class DrawingModel {
         }
         guard sides(of: part) == asked, section(of: part) == cut else { return }
         outcomes[part] = outcome
-        drawnFrom[part] = source
+        drawnFrom[part] = from
         pictures[part] = picture
+    }
+
+    private func source(of id: ComponentID, in graph: ModelGraph) throws -> Source {
+        let title = graph.components[id]?.name
+        if graph.components[id]?.kind == ShapeKinds.group.kind {
+            let parts = try CADAssembly.read(id, in: graph, registry: store.registry).parts
+            return .assembly(parts, materials: parts.map { graph.components[$0.id].flatMap(CADPart.material(of:))?.name }, title: title ?? id.raw)
+        }
+        return .part(try CADPart.engineRecipe(of: id, in: graph, registry: store.registry), title: title ?? id.raw)
     }
 
     /// The name a file of `format` is first offered under: the part's own.

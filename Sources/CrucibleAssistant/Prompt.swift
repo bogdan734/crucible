@@ -75,7 +75,9 @@ enum Prompt {
         diameters of its holes (a tapped one as its thread, "M6") where they stand and where the steps of its outline stand (ordinates from the corner of the view) and the radius of its rounded corners, in a file where the user says. It draws the front, top, left and the isometric corner \
         unless the user wants other sides; say which sides it drew and at what scale. What is inside a part (a hole's walls, a cavity, \
         a wall's thickness) is shown by a section: section {view, at} cuts the part across the line of sight of one of the views, \
-        hatches the cut face, names it A-A and marks the cut on the other views; say where the plane stood (the answer gives it).
+        hatches the cut face, names it A-A and marks the cut on the other views; say where the plane stood (the answer gives it). An \
+        assembly (the group `cad_assemble` made) goes on paper the same way: its parts stand where they are, the sheet lists them \
+        (number, name, quantity, material, mass of one) and numbers each part on the isometric view; say what the list holds.
         - A sheet-metal part (a plate and the flange steps bent from its edges) is laid flat with `cad_flat`: the size of \
         the blank, its holes and each bend, and, where the user says, a sheet as PDF, SVG or DXF with the bend lines on a \
         layer of their own. Bends take k 0.44 of the thickness unless the user gives the k of their press; say the size \
