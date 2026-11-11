@@ -59,60 +59,106 @@ extension CADSheet {
         return min(distance(p, toSegment: a, b), distance(q, toSegment: a, b), distance(a, toSegment: p, q), distance(b, toSegment: p, q))
     }
 
-    /// What a note has to keep clear of: the lines of the part and the sizes, which it would be read as a part of, and the texts already
-    /// written. Hatching and centre lines are left out: a note across those is no worse than the drawing is.
+    /// Whether the segment `p`…`q` runs along the segment `a…b` rather than across it: within 15 degrees of its direction.
+    static func lying(_ p: SIMD2<Double>, _ q: SIMD2<Double>, along a: SIMD2<Double>, _ b: SIMD2<Double>) -> Bool {
+        let first = q - p, second = b - a
+        return abs(first.x * second.y - first.y * second.x) <= slant * simd_length(first) * simd_length(second)
+    }
+
+    private static let slant = sin(15.0 * .pi / 180)
+
+    /// What a note has to keep clear of: the lines of the part and the sizes, which it would be read as a part of, the centre lines, and
+    /// the texts already written. Hatching is left out: a note across that is no worse than the drawing is.
     struct Clearance {
-        private var segments: [(from: SIMD2<Double>, to: SIMD2<Double>)] = []
+        private typealias Stroke = (from: SIMD2<Double>, to: SIMD2<Double>)
+
+        /// One line, or one circle, as it was drawn: what a note meets once, however many strokes of it are near.
+        private struct Path {
+            var strokes: [Stroke]
+            var box: Box
+
+            init(_ points: [SIMD2<Double>]) {
+                strokes = zip(points, points.dropFirst()).map { (from: $0, to: $1) }
+                box = Box(low: points.reduce(points[0], simd_min), high: points.reduce(points[0], simd_max))
+            }
+        }
+
+        private var lines: [Path] = []
+        private var axes: [Path] = []
         private var texts: [Box] = []
 
         init(_ items: [Item] = []) { add(items) }
 
-        private static func blocks(_ style: Style) -> Bool {
-            switch style {
-            case .visible, .smooth, .hidden, .dimension, .bend, .cutting: true
-            case .frame, .title, .centre, .hatch: false
-            }
-        }
-
         mutating func add(_ items: [Item]) {
             for item in items {
                 switch item {
-                case .polyline(let points, let style) where Self.blocks(style):
-                    for (from, to) in zip(points, points.dropFirst()) { segments.append((from, to)) }
-                case .circle(let centre, let radius, let style) where Self.blocks(style):
-                    let ring = (0...Self.corners).map { index -> SIMD2<Double> in
-                        let angle = Double(index) * 2 * .pi / Double(Self.corners)
-                        return centre + radius * SIMD2(cos(angle), sin(angle))
-                    }
-                    for (from, to) in zip(ring, ring.dropFirst()) { segments.append((from, to)) }
+                case .polyline(let points, let style):
+                    add(points, style)
+                case .circle(let centre, let radius, let style):
+                    // The corners stand half a side off the quadrants, so that a leader at 45 or 90 degrees crosses the middle of a side
+                    // and not a corner.
+                    add(
+                        (0...Self.corners).map { index -> SIMD2<Double> in
+                            let angle = (Double(index) + 0.5) * 2 * .pi / Double(Self.corners)
+                            return centre + radius * SIMD2(cos(angle), sin(angle))
+                        }, style)
                 case .text(let text, let at, let height, let anchor):
                     texts.append(Box(of: text, at: at, height: height, anchor: anchor))
-                default: break
                 }
             }
         }
 
-        /// How many of the lines and texts the note runs into or lies along (nearer than `margin`, where the two would be read as one), a
-        /// great many when it leaves the room it has. The first stretch of its line, where the arrow stands on the stroke it points at, is
-        /// not counted.
-        func hits(_ note: Note) -> Int {
-            var count = Self.fits(note) ? 0 : 1000
+        private mutating func add(_ points: [SIMD2<Double>], _ style: Style) {
+            guard points.count > 1 else { return }
+            switch style {
+            case .visible, .smooth, .hidden, .dimension, .bend, .cutting: lines.append(Path(points))
+            case .centre: axes.append(Path(points))
+            case .frame, .title, .hatch: break
+            }
+        }
+
+        /// What a note costs where it stands, nothing when it keeps clear of everything. Each line it meets counts once. A leader across a
+        /// line costs little (the arrow and the shoulder still read); one that runs along a line or lies near it at a slant of less than 15
+        /// degrees, a good deal more (the two are read as one); a text over a line or over another text most (it cannot be read); a centre
+        /// line costs a little where it is written over or run along, and nothing where it is crossed; and a note off the room it has costs
+        /// more than all of these. The first stretch of the leader, where the arrow stands on the stroke it points at, is not looked at.
+        func cost(of note: Note) -> Int {
             var line = note.line
             if line.count > 1, simd_distance(line[0], line[1]) > Self.tip {
                 line[0] += simd_normalize(line[1] - line[0]) * Self.tip
             }
+            let leaders = Array(zip(line, line.dropFirst()))
             let reach = note.text.inflated(by: Self.margin)
-            for segment in segments {
-                if zip(line, line.dropFirst()).contains(where: { CADSheet.gap($0, $1, segment.from, segment.to) < Self.margin }) || reach.crosses(segment.from, segment.to) {
-                    count += 1
+            // Only what stands near the note can matter.
+            let corners = line + [reach.low, reach.high]
+            let area = Box(low: corners.reduce(corners[0], simd_min), high: corners.reduce(corners[0], simd_max)).inflated(by: Self.margin)
+
+            func near(_ leader: (SIMD2<Double>, SIMD2<Double>), _ stroke: Stroke) -> Bool {
+                CADSheet.gap(leader.0, leader.1, stroke.from, stroke.to) < Self.margin
+            }
+            func lies(_ leader: (SIMD2<Double>, SIMD2<Double>), _ stroke: Stroke) -> Bool {
+                CADSheet.lying(leader.0, leader.1, along: stroke.from, stroke.to)
+            }
+
+            var cost = Self.fits(note) ? 0 : Self.outside
+            for path in lines where path.box.overlaps(area) {
+                if path.strokes.contains(where: { reach.crosses($0.from, $0.to) }) { cost += Self.overText }
+                for leader in leaders {
+                    let meeting = path.strokes.filter { near(leader, $0) }
+                    if meeting.contains(where: { lies(leader, $0) }) { cost += Self.along } else if !meeting.isEmpty { cost += Self.across }
                 }
             }
-            for text in texts {
-                if reach.overlaps(text) || zip(line, line.dropFirst()).contains(where: { text.crosses($0, $1) }) { count += 1 }
+            for path in axes where path.box.overlaps(area) {
+                if path.strokes.contains(where: { reach.crosses($0.from, $0.to) }) { cost += Self.onAxis }
+                if leaders.contains(where: { leader in path.strokes.contains { near(leader, $0) && lies(leader, $0) } }) { cost += Self.onAxis }
             }
-            return count
+            for text in texts {
+                if reach.overlaps(text) || leaders.contains(where: { text.crosses($0.0, $0.1) }) { cost += Self.overText }
+            }
+            return cost
         }
 
+        private static let across = 1, onAxis = 2, along = 4, overText = 10, outside = 1000
         /// A circle is taken as a polygon of this many sides, which lie 0.04 mm within a circle 30 mm in radius: well inside `margin`.
         private static let corners = 64
         /// How far from its tip the line of a note is looked at, in mm.

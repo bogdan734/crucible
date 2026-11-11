@@ -144,6 +144,7 @@ extension CADSheet {
         var texts: [String] = []
         var clearance = clearance
         for circle in circles { items += centreLines(at: point(circle.centre), radius: circle.radius * factor) }
+        clearance.add(items)
         var annotated: [SIMD2<Double>] = []
         for (size, same) in kinds(of: circles, threads: threads) {
             // The one farthest up and to the right: its leader runs out clear of the others.
@@ -153,16 +154,21 @@ extension CADSheet {
             let ring = annotated.filter { simd_distance($0, chosen.centre) < 0.5 }.count
             annotated.append(chosen.centre)
             let angles = directions(nearest: [45.0, -45, 135, -135][ring % 4])
+            // Holes at equal angles on one circle: the circle they stand on, in centre line, which the sizes keep off as they do the others.
+            let pitch = boltCircle(through: same.map(\.centre))
+            let pitchCircle = pitch.map { Item.circle(centre: point($0.centre), radius: $0.radius * factor, .centre) }
+            if let pitchCircle {
+                items.append(pitchCircle)
+                clearance.add([pitchCircle])
+            }
             let note = place(leaders(from: point(chosen.centre), radius: chosen.radius * factor, angles: angles, text: text), among: clearance)
             clearance.add(note.items)
             items += note.items
             texts.append(text)
-            // Holes at equal angles on one circle: the circle they stand on, in centre line, and its diameter after theirs.
-            if let pitch = boltCircle(through: same.map(\.centre)) {
-                let centre = point(pitch.centre), radius = pitch.radius * factor
+            // The diameter of that circle, after theirs.
+            if let pitch {
                 let across = "Ø" + written(2 * pitch.radius)
-                items.append(.circle(centre: centre, radius: radius, .centre))
-                let note = place(leaders(from: centre, radius: radius, angles: pitch.gaps(nearest: -45), text: across), among: clearance)
+                let note = place(leaders(from: point(pitch.centre), radius: pitch.radius * factor, angles: pitch.gaps(nearest: -45), text: across), among: clearance)
                 clearance.add(note.items)
                 items += note.items
                 texts.append(across)
