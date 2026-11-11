@@ -52,6 +52,8 @@ public final class ChatModel {
 
     public var busy: Bool { session?.busy ?? false }
     public var notice: String? { session?.notice }
+    /// What the tool under way says it is doing, such as which part it builds.
+    public var progress: String? { session?.progress }
 
     /// The conversation as the chat shows it: the person's and the assistant's words, the tools it called, and each
     /// change it made right after the call that made it.

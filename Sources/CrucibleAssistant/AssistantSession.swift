@@ -22,6 +22,8 @@ public final class AssistantSession {
     public private(set) var busy = false
     /// What the chat shows besides the conversation, such as why the assistant stopped.
     public private(set) var notice: String?
+    /// What the tool under way says it is doing, such as which part it builds; nil between calls.
+    public private(set) var progress: String?
     public var provider: any LLMProvider
     public let tools: ToolBox
     /// Tool rounds per message at most; a model that keeps calling tools is stopped there.
@@ -35,6 +37,7 @@ public final class AssistantSession {
         self.maxRounds = maxRounds
         conversation = Conversation(system: Prompt.system(for: tools.store, cad: tools.cad != nil))
         shownTree = Prompt.tree(of: tools.store)
+        tools.onProgress = { [weak self] line in self?.progress = line }
     }
 
     /// Sends the person's message and goes on until the model answers without calling a tool. All changes of
@@ -70,6 +73,7 @@ public final class AssistantSession {
             guard !reply.calls.isEmpty else { return }
             for call in reply.calls {
                 let outcome = await tools.call(call, turn: turn)
+                progress = nil
                 conversation.messages.append(ChatMessage(role: .tool, text: Self.json(outcome.result), callID: call.id))
                 chips += outcome.edits.map { EditChip(edit: $0, at: conversation.messages.count) }
             }

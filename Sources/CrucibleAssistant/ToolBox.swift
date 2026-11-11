@@ -49,6 +49,8 @@ public final class ToolBox {
     let cad: CADPartBuilder?
     /// The language of names and values in what the tools answer.
     let lang: Lang
+    /// Hears what the call under way is doing, for a call that takes a while: «Строю деталь 2 из 6: «Корпус»».
+    public var onProgress: (@MainActor (String) -> Void)?
     private var tools: [Tool] = []
     /// This box's edits that `undo` may still take back, newest last.
     private var history: [Edit] = []
@@ -114,6 +116,13 @@ public final class ToolBox {
             return nil
         }
         return names.isEmpty ? nil : names
+    }
+
+    func report(_ text: String) { onProgress?(text) }
+
+    /// Says which of `count` parts is being built; one part alone is named without a count.
+    func reportBuilding(_ name: String, number: Int, of count: Int) {
+        report(count == 1 ? "Строю деталь «\(name)»" : "Строю деталь \(number) из \(count): «\(name)»")
     }
 
     public func call(_ call: ToolCall, turn: UUID) async -> ToolOutcome {

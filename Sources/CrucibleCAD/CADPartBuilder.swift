@@ -24,6 +24,12 @@ public final class CADPartBuilder: Sendable {
         return result
     }
 
+    /// True when the engine has built the part as `graph` describes it, so that building it again costs nothing.
+    public func isBuilt(_ id: ComponentID, in graph: ModelGraph, registry: ComponentRegistry) async -> Bool {
+        guard let recipe = try? CADPart.engineRecipe(of: id, in: graph, registry: registry) else { return false }
+        return await engine.hasBuilt(recipe)
+    }
+
     /// `sketch` solved with the part's own numbers, for the names its formulas use. The solid is not built and the model is not
     /// touched, so a sketch half drawn can be looked at.
     public func solve(_ sketch: CADSketch, of part: ComponentID, in graph: ModelGraph, registry: ComponentRegistry) async throws -> CADSketchSolution {

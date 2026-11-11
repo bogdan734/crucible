@@ -156,16 +156,33 @@ extension ToolBox {
     func buildCADParts(in graph: ModelGraph) async throws -> [ComponentID: CADResult] {
         guard let cad else { return [:] }
         var solids: [ComponentID: CADResult] = [:]
+        var built: [Component] = []
         for id in graph.components.keys.sorted() {
             guard let part = graph.components[id], part.kind == CADPart.kind else { continue }
             do {
-                guard !(try CADPart.recipe(of: part)).features.isEmpty else { continue }
-                solids[id] = try await cad.build(id, in: graph, registry: store.registry)
+                if !(try CADPart.recipe(of: part)).features.isEmpty { built.append(part) }
             } catch {
                 throw Failure(Self.describeCAD(error, of: id.raw))
             }
         }
+        let pending = await unbuilt(built.map(\.id), in: graph)
+        for part in built {
+            if let index = pending.firstIndex(of: part.id) { reportBuilding(part.name, number: index + 1, of: pending.count) }
+            do {
+                solids[part.id] = try await cad.build(part.id, in: graph, registry: store.registry)
+            } catch {
+                throw Failure(Self.describeCAD(error, of: part.id.raw))
+            }
+        }
         return solids
+    }
+
+    /// The parts among `ids` that the engine has not built as `graph` describes them: the ones a build takes time over.
+    func unbuilt(_ ids: [ComponentID], in graph: ModelGraph) async -> [ComponentID] {
+        guard let cad else { return [] }
+        var pending: [ComponentID] = []
+        for id in ids where !(await cad.isBuilt(id, in: graph, registry: store.registry)) { pending.append(id) }
+        return pending
     }
 
     /// An engine failure as the model reads it: the place, the feature, and a word for what is wrong when there is one.
@@ -314,7 +331,12 @@ extension BuildPlan {
     func buildSolids() async throws -> [ComponentID: CADResult] {
         guard let cad = box.cad else { throw Failure("there is no FreeCAD here, so no CAD parts can be built") }
         var solids: [ComponentID: CADResult] = [:]
-        for (id, path) in created where working.components[id]?.kind == CADPart.kind {
+        let parts = created.filter { working.components[$0.id]?.kind == CADPart.kind }
+        let pending = await box.unbuilt(parts.map(\.id), in: working)
+        for (id, path) in parts {
+            if let index = pending.firstIndex(of: id) {
+                box.reportBuilding(working.components[id]?.name ?? id.raw, number: index + 1, of: pending.count)
+            }
             do {
                 solids[id] = try await cad.build(id, in: working, registry: box.store.registry)
             } catch {

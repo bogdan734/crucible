@@ -93,9 +93,18 @@ public actor CADEngine {
         FileManager.default.isExecutableFile(atPath: app.appendingPathComponent("Contents/Resources/bin/freecadcmd").path)
     }
 
+    /// The answer this engine already has for `key`, when its files are still there.
+    private func answered(_ key: String) -> CADResult? {
+        guard let hit = cache[key], FileManager.default.fileExists(atPath: hit.step.path) else { return nil }
+        return hit
+    }
+
+    /// True when this engine has built `recipe` before, so that `run` answers at once.
+    public func hasBuilt(_ recipe: CADRecipe) -> Bool { answered(recipe.hash) != nil }
+
     public func run(_ recipe: CADRecipe) async throws -> CADResult {
         let key = recipe.hash
-        if let hit = cache[key], FileManager.default.fileExists(atPath: hit.step.path) { return hit }
+        if let hit = answered(key) { return hit }
         let stem = work.appendingPathComponent(key)
         let reply = try await request(["out": stem.path, "imports": try stageImports(of: recipe).path, "recipe": try recipe.resolvedJSON()])
         let result = try Self.result(from: reply, stem: stem)

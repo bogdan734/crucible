@@ -42,6 +42,16 @@ private let engineIsThere = CADEngine.isAvailable()
         await engine.stop()
     }
 
+    @Test func theEngineSaysWhichRecipesItHasBuilt() async throws {
+        let engine = CADEngine()
+        let block = CADRecipe(features: [.box("block", size: [7, 8, 9])])
+        #expect(await !engine.hasBuilt(block), "nothing is built yet")
+        _ = try await engine.run(block)
+        #expect(await engine.hasBuilt(block))
+        #expect(await !engine.hasBuilt(CADRecipe(features: [.box("block", size: [7, 8, 10])])), "another solid is another build")
+        await engine.stop()
+    }
+
     @Test func theBridgeLeavesNoBytecodeInItsBundle() async throws {
         // A signed app bundle must not grow files, and Python writes its bytecode next to the script it imports.
         let script = try #require(CADEngine.bridge)

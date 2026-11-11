@@ -61,6 +61,7 @@ extension ToolBox {
         } catch {
             throw Failure(error.description)
         }
+        report("Считаю прочность «\(target.name)»: сетка и расчёт, это до минуты")
         let found: CADStress
         do {
             found = try await cad.stress(target.id, in: store.graph, registry: store.registry, study: study)

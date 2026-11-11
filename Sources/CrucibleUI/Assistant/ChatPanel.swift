@@ -51,6 +51,9 @@ struct ChatPanel: View {
                     if let last = model.rows.last { proxy.scrollTo(last.id, anchor: .bottom) }
                 }
             }
+            if let progress = model.progress {
+                Text(progress).font(.callout).foregroundStyle(.secondary).padding(.horizontal, 12)
+            }
             if let notice = model.notice {
                 Text(notice).font(.callout).foregroundStyle(.secondary).padding(.horizontal, 12)
             }
