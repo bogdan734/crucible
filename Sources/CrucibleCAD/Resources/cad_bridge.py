@@ -1481,9 +1481,9 @@ ARC_SWEEP = math.radians(30)  # an arc is a rounding to write the radius of when
 
 
 def rounding_of(edge):
-    """A piece of a circle as the drawing keeps it to write its radius: where the circle is, how big, and the direction in degrees of
-    the middle of the piece from its centre. None for a whole circle (a hole, a stroke of its own), anything that is not a circle, and a
-    piece that turns less than ARC_SWEEP."""
+    """A piece of a circle as the drawing keeps it to write its radius: where the circle is, how big, the direction in degrees of the
+    middle of the piece from its centre, and how many degrees it turns. None for a whole circle (a hole, a stroke of its own), anything
+    that is not a circle, and a piece that turns less than ARC_SWEEP."""
     curve = edge.Curve
     if not isinstance(curve, Part.Circle) or edge.isClosed() or abs(edge.LastParameter - edge.FirstParameter) < ARC_SWEEP:
         return None
@@ -1491,6 +1491,7 @@ def rounding_of(edge):
     return {
         "c": [mm(curve.Center.x), mm(curve.Center.y)], "r": mm(curve.Radius),
         "mid": mm(math.degrees(math.atan2(middle.y - curve.Center.y, middle.x - curve.Center.x))),
+        "span": mm(math.degrees(abs(edge.LastParameter - edge.FirstParameter))),
     }
 
 

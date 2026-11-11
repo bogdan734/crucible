@@ -52,11 +52,15 @@ extension CADSheet {
             }
         }
 
+        // A radius is written where it runs into none of the lines drawn, the sizes above, and the notes of the views before it.
+        var clearance = Clearance(placed.flatMap { $0.items() } + items)
         for view in views {
             let circles = rounds(of: view.view)
             let holes = holeSizes(circles, threads: view.view.threads, at: view.point, factor: view.scale.factor)
             let places = ordinates(of: spots(of: circles, threads: view.view.threads), steps: steps(of: view.view), in: view)
-            let roundings = radii(of: view.view.arcs, at: view.point, factor: view.scale.factor)
+            clearance.add(holes.items + places.items)
+            let roundings = radii(of: view.view.arcs, at: view.point, factor: view.scale.factor, among: clearance)
+            clearance.add(roundings.items)
             items += holes.items + places.items + roundings.items
             texts += holes.written + places.written + roundings.written
         }
@@ -64,20 +68,24 @@ extension CADSheet {
     }
 
     /// The roundings of one view: the radius of each size once, the largest first, with the count when there are several of one
-    /// size ("4× R5"), on a leader that runs out from the middle of the arc farthest up and to the right.
+    /// size ("4× R5"), on a leader from the arc farthest up and to the right, which runs out from its middle unless something stands
+    /// there (see `place`). A note that is written stands in the way of those after it.
     static func radii(
-        of arcs: [CADDrawing.Arc], at point: (SIMD2<Double>) -> SIMD2<Double>, factor: Double
+        of arcs: [CADDrawing.Arc], at point: (SIMD2<Double>) -> SIMD2<Double>, factor: Double, among clearance: Clearance
     ) -> (items: [Item], written: [String]) {
         func middle(_ arc: CADDrawing.Arc) -> SIMD2<Double> {
             arc.centre + arc.radius * SIMD2(cos(arc.middle * .pi / 180), sin(arc.middle * .pi / 180))
         }
         var items: [Item] = []
         var texts: [String] = []
+        var clearance = clearance
         for thousandths in Set(arcs.map { ($0.radius * 1000).rounded() }).sorted(by: >) {
             let same = arcs.filter { ($0.radius * 1000).rounded() == thousandths }
             guard let chosen = same.max(by: { middle($0).x + middle($0).y < middle($1).x + middle($1).y }) else { continue }
             let text = (same.count > 1 ? "\(same.count)× " : "") + "R" + written(chosen.radius)
-            items += leader(from: point(chosen.centre), radius: chosen.radius * factor, angle: chosen.middle, text: text)
+            let note = place(chosen, centre: point(chosen.centre), radius: chosen.radius * factor, text: text, among: clearance)
+            clearance.add(note.items)
+            items += note.items
             texts.append(text)
         }
         return (items, texts)
@@ -172,20 +180,6 @@ extension CADSheet {
             .polyline([[x, low.y], [x, high.y]], .dimension),
             arrow(at: [x, low.y], toward: [0, 1]), arrow(at: [x, high.y], toward: [0, -1]),
             .text(text, at: [x - 1.5, (low.y + high.y) / 2 - textHeight / 2], height: textHeight, anchor: .right),
-        ]
-    }
-
-    /// The leader of a diameter: from the circle at `angle` degrees out to an elbow and along a shoulder that carries the text.
-    private static func leader(from centre: SIMD2<Double>, radius: Double, angle: Double, text: String) -> [Item] {
-        let direction = SIMD2(cos(angle * .pi / 180), sin(angle * .pi / 180))
-        let start = centre + direction * radius
-        let elbow = start + direction * 7
-        let side = direction.x >= 0 ? 1.0 : -1.0
-        // A capital is about 0.8 of its height wide; the shoulder runs under the whole text.
-        let shoulder = elbow + SIMD2(side * (2 + Double(text.count) * 0.8 * textHeight), 0)
-        return [
-            .polyline([start, elbow, shoulder], .dimension), arrow(at: start, toward: direction),
-            .text(text, at: [elbow.x + side, elbow.y + 0.8], height: textHeight, anchor: side > 0 ? .left : .right),
         ]
     }
 

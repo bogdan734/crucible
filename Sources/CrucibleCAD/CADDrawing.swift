@@ -44,11 +44,13 @@ public struct CADDrawing: Equatable, Sendable {
     }
 
     /// A piece of a circle that a view shows, a rounded corner or an edge rounded over, whose radius a drawing writes. `middle` is
-    /// the direction of the middle of the piece from the centre, in degrees from the x axis, in (-180, 180].
+    /// the direction of the middle of the piece from the centre, in degrees from the x axis, in (-180, 180]; `span` is how far the
+    /// piece turns, in degrees, so that it runs from `middle - span / 2` to `middle + span / 2`.
     public struct Arc: Equatable, Sendable {
         public var centre: SIMD2<Double>
         public var radius: Double
         public var middle: Double
+        public var span: Double
     }
 
     /// A section asked for: the part is cut across the line of sight of the view of `side` by a plane `at` mm along the axis it

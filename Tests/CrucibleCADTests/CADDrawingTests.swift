@@ -134,7 +134,7 @@ private let engineIsThere = CADEngine.isAvailable()
         // Lower left, lower right, upper right, upper left: each corner's arc is centred 3 mm in from both its sides.
         let wanted: [(centre: SIMD2<Double>, middle: Double)] = [([3, 3], -135), ([37, 3], -45), ([37, 17], 45), ([3, 17], 135)]
         for (arc, want) in zip(arcs, wanted) {
-            #expect(near(arc.centre, want.centre) && abs(arc.middle - want.middle) < 1e-6, "\(arc) for \(want)")
+            #expect(near(arc.centre, want.centre) && abs(arc.middle - want.middle) < 1e-6 && abs(arc.span - 90) < 1e-6, "\(arc) for \(want)")
         }
         #expect(try view(.front, in: drawing).arcs.isEmpty, "seen from the side a rounded corner is a line")
     }
@@ -155,6 +155,7 @@ private let engineIsThere = CADEngine.isAvailable()
         let wide = try await strip(60)
         #expect(wide.count == 2 && wide.allSatisfy { abs($0.radius - 50) < 1e-6 && near($0.centre, [0, 0]) }, "\(wide)")
         #expect(abs(wide[0].middle + 90) < 1e-6 && abs(wide[1].middle - 90) < 1e-6, "\(wide)")
+        #expect(wide.allSatisfy { abs($0.span - 73.74) < 0.01 }, "the arc turns 2 asin(30 / 50) degrees: \(wide)")
         let narrow = try await strip(20)
         #expect(narrow.isEmpty, "\(narrow)")
     }

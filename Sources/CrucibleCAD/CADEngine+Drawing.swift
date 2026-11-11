@@ -35,9 +35,9 @@ extension CADEngine {
 
     private static func arc(_ entry: Any) throws -> CADDrawing.Arc {
         guard let piece = entry as? [String: Any], let centre = piece["c"] as? [Double], centre.count == 2, let radius = piece["r"] as? Double,
-            let middle = piece["mid"] as? Double
-        else { throw CADError.failed("an arc of the drawing lacks its centre, its radius or its middle") }
-        return CADDrawing.Arc(centre: SIMD2(centre[0], centre[1]), radius: radius, middle: middle)
+            let middle = piece["mid"] as? Double, let span = piece["span"] as? Double
+        else { throw CADError.failed("an arc of the drawing lacks its centre, its radius, its middle or its span") }
+        return CADDrawing.Arc(centre: SIMD2(centre[0], centre[1]), radius: radius, middle: middle, span: span)
     }
 
     private static func cut(_ entry: [String: Any]) throws -> CADDrawing.Cut {

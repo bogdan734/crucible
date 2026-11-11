@@ -7,23 +7,40 @@ import simd
 /// The radius of a rounded corner: written once for each size with the count, by a leader that runs out from the middle of the
 /// corner's arc. Drawings are made by hand, as in `CADSheetTests`: a plate 100 × 50 × 6 mm.
 @Suite struct CADSheetRadiusTests {
-    private func plate(arcs: [CADDrawing.Arc], holes: [(x: Double, y: Double, r: Double)] = []) throws -> CADSheet {
+    private func plate(arcs: [CADDrawing.Arc], holes: [(x: Double, y: Double, r: Double)] = [], outline: [CADDrawing.Stroke]? = nil) throws -> CADSheet {
         var drawing = SheetFixtures.block(100, 50, 6, holes: holes)
         let top = try #require(drawing.views.firstIndex { $0.side == .top })
         drawing.views[top].arcs = arcs
+        if let outline { drawing.views[top].visible = outline + holes.map { .circle(centre: [$0.x, $0.y], radius: $0.r) } }
         return try CADSheet(drawing, title: "plate", date: SheetFixtures.day)
+    }
+
+    /// The top view of the plate with its four corners rounded as the engine would draw it: the straight edges between the arcs, and each
+    /// arc a run of points.
+    private func rounded(_ radius: Double) -> [CADDrawing.Stroke] {
+        var strokes: [CADDrawing.Stroke] = [
+            .line([[radius, 0], [100 - radius, 0]]), .line([[100, radius], [100, 50 - radius]]),
+            .line([[100 - radius, 50], [radius, 50]]), .line([[0, 50 - radius], [0, radius]]),
+        ]
+        for arc in corners(radius) {
+            strokes.append(.line((0...6).map { step in
+                let angle = (arc.middle - 45 + 90 * Double(step) / 6) * .pi / 180
+                return arc.centre + arc.radius * SIMD2(cos(angle), sin(angle))
+            }))
+        }
+        return strokes
     }
 
     /// The four corners of the top view rounded with `radius`.
     private func corners(_ radius: Double) -> [CADDrawing.Arc] {
         [
-            .init(centre: [radius, radius], radius: radius, middle: -135), .init(centre: [100 - radius, radius], radius: radius, middle: -45),
-            .init(centre: [100 - radius, 50 - radius], radius: radius, middle: 45), .init(centre: [radius, 50 - radius], radius: radius, middle: 135),
+            .init(centre: [radius, radius], radius: radius, middle: -135, span: 90), .init(centre: [100 - radius, radius], radius: radius, middle: -45, span: 90),
+            .init(centre: [100 - radius, 50 - radius], radius: radius, middle: 45, span: 90), .init(centre: [radius, 50 - radius], radius: radius, middle: 135, span: 90),
         ]
     }
 
     @Test func theRoundedCornersOfAPlateAreWrittenAsOneRadiusWithTheirCountAndALeaderFromTheOneUpAndRight() throws {
-        let rounded = try plate(arcs: corners(5))
+        let rounded = try plate(arcs: corners(5), outline: self.rounded(5))
         #expect(rounded.dimensions == ["100", "6", "50", "4× R5"], "\(rounded.dimensions)")
         let top = try #require(rounded.placements.first { $0.side == .top })
         let factor = rounded.scale.factor
@@ -38,7 +55,7 @@ import simd
     }
 
     @Test func radiiOfDifferentSizesAreWrittenLargestFirstAndALoneOneHasNoCount() throws {
-        let arcs = Array(corners(5).suffix(2)) + [CADDrawing.Arc(centre: [20, 20], radius: 2, middle: 90)]
+        let arcs = Array(corners(5).suffix(2)) + [CADDrawing.Arc(centre: [20, 20], radius: 2, middle: 90, span: 90)]
         let mixed = try plate(arcs: arcs)
         #expect(mixed.dimensions == ["100", "6", "50", "2× R5", "R2"], "\(mixed.dimensions)")
     }
