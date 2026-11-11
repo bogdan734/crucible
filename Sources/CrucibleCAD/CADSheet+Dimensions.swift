@@ -22,7 +22,8 @@ extension CADSheet {
     /// The sizes of the part and of its round holes, as lines and texts beside the views. Each size is written once: the width,
     /// the height and the depth on the first view in the order front, top, left, right, back, bottom that shows it, then each
     /// diameter on the view where the hole is a circle, the largest first, with the count when there are several of one size; a
-    /// hole cut for a thread has the thread in place of the diameter. A round hole also gets centre lines. `placed` are the views
+    /// hole cut for a thread has the thread in place of the diameter. A round hole also gets centre lines, and holes that stand
+    /// on one circle at equal angles apart, the circle with its diameter. `placed` are the views
     /// of the grid, not the isometric one. A section comes last: it shows the half of the part that is left, which may be narrower
     /// than the whole.
     static func dimensions(of placed: [Placed]) -> (items: [Item], written: [String]) {
@@ -62,8 +63,9 @@ extension CADSheet {
     }
 
     /// The round holes of one view: centre lines through each, and the size of each kind once, the largest first, with the count
-    /// when there are several of one kind: the diameter, or for the drill of a thread the name of the thread ("M6"). `point` and
-    /// `factor` take the view's millimetres to the paper's.
+    /// when there are several of one kind: the diameter, or for the drill of a thread the name of the thread ("M6"). Three holes
+    /// or more of one kind at equal angles on one circle have that circle drawn in centre line, and its diameter written after
+    /// theirs. `point` and `factor` take the view's millimetres to the paper's.
     static func holeSizes(
         _ circles: [(centre: SIMD2<Double>, radius: Double)], threads: [CADDrawing.Tapped], at point: (SIMD2<Double>) -> SIMD2<Double>,
         factor: Double
@@ -95,6 +97,14 @@ extension CADSheet {
             annotated.append(chosen.centre)
             items += leader(from: point(chosen.centre), radius: chosen.radius * factor, angle: [45.0, -45, 135, -135][ring % 4], text: text)
             texts.append(text)
+            // Holes at equal angles on one circle: the circle they stand on, in centre line, and its diameter after theirs.
+            if let pitch = boltCircle(through: same.map(\.centre)) {
+                let centre = point(pitch.centre), radius = pitch.radius * factor
+                let across = "Ø" + written(2 * pitch.radius)
+                items.append(.circle(centre: centre, radius: radius, .centre))
+                items += leader(from: centre, radius: radius, angle: pitch.gap(nearest: -45), text: across)
+                texts.append(across)
+            }
         }
         return (items, texts)
     }
