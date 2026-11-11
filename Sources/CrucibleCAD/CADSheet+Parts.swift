@@ -3,7 +3,8 @@ import simd
 
 extension CADSheet {
     /// The list of the parts of an assembly: a table that stands on the title block and is as wide as it, with the heads of the columns
-    /// in its lowest row and a row for each line of the bill above them, numbered from the bottom as ISO 7573 has it.
+    /// in its lowest row and a row for each line of the bill above them, numbered from the bottom as ISO 7573 has it. The mass is of one
+    /// part of the line (`Mass/pc`); the title block has the mass of all.
     struct PartsList: Equatable {
         var items: [Item]
         /// The room it takes on the paper.
@@ -17,7 +18,7 @@ extension CADSheet {
     private static let mostRows = 12
     private static let nameSizes = [(height: 3.5, characters: 12), (height: 2.5, characters: 18)]
     private static let columns: [(head: String, width: Double, anchor: Anchor)] = [
-        ("No.", 10, .centre), ("Name", 40, .left), ("Qty", 12, .centre), ("Material", 34, .left), ("Mass", 24, .right),
+        ("No.", 10, .centre), ("Name", 40, .left), ("Qty", 12, .centre), ("Material", 34, .left), ("Mass/pc", 24, .right),
     ]
 
     /// The list for `bill`; nil when there is none, since a part has no list.

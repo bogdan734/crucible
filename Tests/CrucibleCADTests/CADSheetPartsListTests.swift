@@ -38,7 +38,7 @@ import simd
 
     @Test func theBillIsATableAboveTheTitleBlockWithItsHeadAtTheFoot() throws {
         let list = try sheet(two)
-        #expect(texts(of: list, inRow: 0) == ["No.", "Name", "Qty", "Material", "Mass"], "\(texts(of: list, inRow: 0))")
+        #expect(texts(of: list, inRow: 0) == ["No.", "Name", "Qty", "Material", "Mass/pc"], "the mass is of one part, not of the line: \(texts(of: list, inRow: 0))")
         #expect(texts(of: list, inRow: 1) == ["1", "Block", "1", "steel", "60.3 g"], "\(texts(of: list, inRow: 1))")
         #expect(texts(of: list, inRow: 2) == ["2", "Pin", "2", "aluminium", "2.29 g"], "\(texts(of: list, inRow: 2))")
         #expect(texts(of: list, inRow: 3).isEmpty, "nothing stands above the last line")
