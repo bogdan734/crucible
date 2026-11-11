@@ -28,6 +28,27 @@ import simd
         #expect(line.count == 2 && simd_distance(line[0], iso.low + trail[0] * factor) < 1e-9 && simd_distance(line[1], iso.low + trail[1] * factor) < 1e-9, "\(line) in \(iso)")
     }
 
+    @Test func theIsometricViewOfAnExplodedAssemblyTakesTheLargestScaleThatFitsItsRoomAndAnotherNoMoreThanTheGrids() throws {
+        // A part 250 x 150 seen from the front takes the grid down to a scale of 1:2; an isometric view 40 x 40 is held to that, unless the
+        // parts are pulled apart, which is what the sheet is for, and then it is as large as its room allows.
+        func drawing(trails: [[SIMD2<Double>]]) -> CADDrawing {
+            CADDrawing(views: [
+                CADDrawing.View(side: .front, visible: [.line([[0, 0], [250, 0], [250, 150], [0, 150], [0, 0]])], smooth: [], hidden: []),
+                CADDrawing.View(side: .iso, visible: [.line([[0, 0], [40, 0], [40, 40], [0, 40], [0, 0]])], smooth: [], hidden: [], trails: trails),
+            ])
+        }
+        func isoScale(_ sheet: CADSheet) throws -> Double {
+            let iso = try #require(sheet.placements.first { $0.side == .iso })
+            return (iso.high.x - iso.low.x) / 40
+        }
+        let held = try CADSheet(drawing(trails: []), title: "t")
+        let free = try CADSheet(drawing(trails: [[[10, 10], [10, 30]]]), title: "t")
+        let (heldScale, freeScale) = (try isoScale(held), try isoScale(free))
+        #expect(heldScale <= held.scale.factor + 1e-9, "no larger than the front view: \(heldScale) against \(held.scale.factor)")
+        #expect(freeScale > free.scale.factor, "an exploded view fills its room: \(freeScale) against \(free.scale.factor)")
+        #expect(free.scale == held.scale, "the other views are drawn as before")
+    }
+
     @Test func aViewWithNoTrailsDrawsNoCentreLines() throws {
         let sheet = try CADSheet(CADDrawing(views: [square(.front), square(.iso)]), title: "t")
         #expect(centreLines(sheet).isEmpty)

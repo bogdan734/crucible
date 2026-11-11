@@ -92,7 +92,10 @@ extension CADSheet {
                 var placed = grid.placed
                 if let iso {
                     // The room that gives it the largest scale; of equal ones the first, the corner under the left view.
-                    let fitted = grid.rooms.compactMap { Self.fit(iso, in: $0, atMost: scale, margin: margin, on: paper) }
+                    // An exploded view, pulled apart to show how the parts go together, is what the sheet is for: it takes the largest scale its
+                    // room allows, not only the scale of the grid.
+                    let limit = iso.trails.isEmpty ? scale : CADSheet.scales[0]
+                    let fitted = grid.rooms.compactMap { Self.fit(iso, in: $0, atMost: limit, margin: margin, on: paper) }
                     guard let best = fitted.max(by: { $0.scale.factor < $1.scale.factor }) else { throw CADSheetError.doesNotFit(paper) }
                     placed.append(best)
                 }
