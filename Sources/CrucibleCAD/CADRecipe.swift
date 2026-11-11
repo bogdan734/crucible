@@ -16,6 +16,15 @@ public struct CADFeature: Codable, Equatable, Sendable {
         /// from the plane z of `at`; the lower left corner of the box round the letters stands at `at`, or its middle when
         /// `centered`. Letters are joined to a part (raised) or cut out of it (engraved) by the step after it.
         case text
+        /// A metric hexagon head screw (ISO 4017) of the coarse `thread` ("M3" to "M20"), `length` mm under its head. It hangs from
+        /// the head: the bearing face of the head on the plane z of `at`, the head above, the shank below. The thread is not drawn:
+        /// the shank is as thick as the thread, and a corner of the head points along +x.
+        case bolt
+        /// A metric hexagon nut (ISO 4032) of the coarse `thread`, with its bore as wide as the thread, standing on the plane z of
+        /// `at` with a corner along +x.
+        case nut
+        /// A metric plain washer (ISO 7089) of the coarse `thread`, standing on the plane z of `at`.
+        case washer
         case cut, union, common
         /// Extrudes `sketch` by `distance` along its normal; joins `base` when one is named. With a `taper` the walls lean.
         case pad
@@ -109,6 +118,10 @@ public struct CADFeature: Codable, Equatable, Sendable {
     public var capHeight: CADValue?
     /// A text step stands with the middle of its box at `at`, not its lower left corner.
     public var centered: Bool?
+    /// The size of a bolt, a nut or a washer, as the thread is named: "M8".
+    public var thread: String?
+    /// How long a bolt is under its head, in mm.
+    public var length: CADValue?
     /// The ends [x, y, z] of the line a flange bends along, in mm: along an edge of the sheet, and square to `toward`. Which way
     /// round they come does not matter, and neither does their height; the bend lands on the sheet's edge.
     public var from: [CADValue]?
@@ -123,7 +136,8 @@ public struct CADFeature: Codable, Equatable, Sendable {
         count: CADValue? = nil, step: [CADValue]? = nil, faces: [String]? = nil,
         headRadius: CADValue? = nil, sections: [CADSketch]? = nil, ruled: Bool? = nil, path: [[CADValue]]? = nil,
         within: [[CADValue]]? = nil, taper: CADValue? = nil, from: [CADValue]? = nil, to: [CADValue]? = nil, toward: String? = nil,
-        module: CADValue? = nil, text: String? = nil, capHeight: CADValue? = nil, centered: Bool? = nil
+        module: CADValue? = nil, text: String? = nil, capHeight: CADValue? = nil, centered: Bool? = nil, thread: String? = nil,
+        length: CADValue? = nil
     ) {
         self.kind = kind
         self.id = id
@@ -155,6 +169,8 @@ public struct CADFeature: Codable, Equatable, Sendable {
         self.text = text
         self.capHeight = capHeight
         self.centered = centered
+        self.thread = thread
+        self.length = length
     }
 
     public static func box(_ id: String, size: [CADValue], at: [CADValue] = [0, 0, 0]) -> CADFeature {
@@ -183,6 +199,19 @@ public struct CADFeature: Codable, Equatable, Sendable {
         _ id: String, _ words: String, capHeight: CADValue, height: CADValue, at: [CADValue] = [0, 0, 0], centered: Bool? = nil
     ) -> CADFeature {
         CADFeature(kind: .text, id: id, height: height, at: at, text: words, capHeight: capHeight, centered: centered)
+    }
+
+    /// A bolt of the thread `thread` ("M8"), `length` mm under its head, hanging from the plane z of `at`.
+    public static func bolt(_ id: String, thread: String, length: CADValue, at: [CADValue] = [0, 0, 0]) -> CADFeature {
+        CADFeature(kind: .bolt, id: id, at: at, thread: thread, length: length)
+    }
+
+    public static func nut(_ id: String, thread: String, at: [CADValue] = [0, 0, 0]) -> CADFeature {
+        CADFeature(kind: .nut, id: id, at: at, thread: thread)
+    }
+
+    public static func washer(_ id: String, thread: String, at: [CADValue] = [0, 0, 0]) -> CADFeature {
+        CADFeature(kind: .washer, id: id, at: at, thread: thread)
     }
 
     public static func cut(_ id: String, base: String, tool: String) -> CADFeature {

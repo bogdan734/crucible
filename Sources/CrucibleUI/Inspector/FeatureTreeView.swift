@@ -32,7 +32,10 @@ struct FeatureTreeView: View {
                 DisclosureGroup(isExpanded: expansion(of: row.id)) {
                     VStack(alignment: .leading, spacing: 4) {
                         if let words = row.words {
-                            WordsField(words: words) { typed in await commit(words: typed, of: row) }
+                            TypedField(label: "слова", text: words) { typed in report(await model.edit(words: typed, of: row.id, in: part)) }
+                        }
+                        if let thread = row.thread {
+                            TypedField(label: "резьба", text: thread) { typed in report(await model.edit(thread: typed, of: row.id, in: part)) }
                         }
                         ForEach(row.numbers) { number in
                             NumberField(number: number) { typed in await commit(typed, number: number, of: row) }
@@ -130,10 +133,6 @@ struct FeatureTreeView: View {
         report(await model.edit(number.field, of: row.id, to: typed, in: part))
     }
 
-    private func commit(words: String, of row: FeatureTreeModel.Row) async -> Bool {
-        report(await model.edit(words: words, of: row.id, in: part))
-    }
-
     private func run(_ action: @escaping () async -> FeatureTreeModel.Outcome) {
         Task { _ = report(await action()) }
     }
@@ -152,28 +151,30 @@ struct FeatureTreeView: View {
     }
 }
 
-/// The words of a text step, as typed: no unit and no formula, and they are built before they are kept.
-private struct WordsField: View {
-    let words: String
-    /// True when the typed words were taken; when they were not, the field goes back to the words the step has.
+/// What a step keeps as it is typed, the words of a text or the thread of a bolt: no unit and no formula, and it is built before
+/// it is kept.
+private struct TypedField: View {
+    let label: String
+    let text: String
+    /// True when the typed text was taken; when it was not, the field goes back to the text the step has.
     let onCommit: (String) async -> Bool
 
-    @State private var text = ""
+    @State private var typed = ""
 
     var body: some View {
         HStack(spacing: 6) {
-            Text("слова").frame(maxWidth: .infinity, alignment: .leading)
+            Text(label).frame(maxWidth: .infinity, alignment: .leading)
             // As wide as a number's field and its unit together, so that the right edges stand in line; the border of a field is
             // drawn on its edge, and the two points keep the right side of it from being cut.
-            TextField("", text: $text)
+            TextField("", text: $typed)
                 .labelsHidden()
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 120)
                 .padding(.trailing, 2)
-                .onSubmit { Task { if await !onCommit(text) { text = words } } }
+                .onSubmit { Task { if await !onCommit(typed) { typed = text } } }
         }
-        .onAppear { text = words }
-        .onChange(of: words) { text = words }
+        .onAppear { typed = text }
+        .onChange(of: text) { typed = text }
     }
 }
 
@@ -232,6 +233,9 @@ extension CADFeature.Kind {
         case .sphere: "circle.fill"
         case .gear: "gearshape"
         case .text: "textformat"
+        case .bolt: "wrench.and.screwdriver"
+        case .nut: "hexagon"
+        case .washer: "circle.circle"
         case .cut: "minus.square"
         case .union: "plus.square"
         case .common: "square.on.square.intersection.dashed"

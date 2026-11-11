@@ -37,6 +37,8 @@ public final class FeatureTreeModel {
         case module
         /// How tall the capitals of a text step are.
         case capHeight
+        /// How long a bolt is under its head.
+        case length
         /// One coordinate (x, y or z, as 0, 1 or 2) of the start (0) or the end (1) of the line a flange bends along.
         case line(Int, Int)
     }
@@ -65,6 +67,8 @@ public final class FeatureTreeModel {
         public let hasSketch: Bool
         /// The words of a text step, which are changed as typed and are no number; nil for any other step.
         public let words: String?
+        /// The size of the thread of a bolt, a nut or a washer, typed as it is named ("M8"); nil for any other step.
+        public let thread: String?
     }
 
     public enum Outcome: Equatable, Sendable {
@@ -95,7 +99,8 @@ public final class FeatureTreeModel {
                 id: feature.id, kind: feature.kind, title: Self.title(of: feature.kind), summary: Self.summary(of: feature),
                 uses: [feature.base, feature.tool].compactMap { $0 }, isResult: feature.id == result,
                 canRemove: recipe.result != feature.id && !recipe.features.contains { $0.base == feature.id || $0.tool == feature.id },
-                numbers: Self.numbers(of: feature), hasSketch: feature.sketch != nil, words: feature.kind == .text ? feature.text ?? "" : nil)
+                numbers: Self.numbers(of: feature), hasSketch: feature.sketch != nil, words: feature.kind == .text ? feature.text ?? "" : nil,
+                thread: Self.fasteners.contains(feature.kind) ? feature.thread ?? "" : nil)
         }
     }
 
@@ -119,9 +124,23 @@ public final class FeatureTreeModel {
 
     /// Puts other words in a text step: built with them first, so words the font cannot draw are refused.
     public func edit(words: String, of feature: String, in part: ComponentID) async -> Outcome {
+        await retype(feature, of: [.text], called: "текст", in: part) { $0.text = words }
+    }
+
+    /// Puts another size in a bolt, a nut or a washer: built with it first, so a size that is not made is refused with the ones that are.
+    public func edit(thread: String, of feature: String, in part: ComponentID) async -> Outcome {
+        await retype(feature, of: Self.fasteners, called: "болт, гайка или шайба", in: part) { $0.thread = thread }
+    }
+
+    private static let fasteners: [CADFeature.Kind] = [.bolt, .nut, .washer]
+
+    /// A step of one of `kinds` with something typed in it changed, built before it is kept.
+    private func retype(
+        _ feature: String, of kinds: [CADFeature.Kind], called name: String, in part: ComponentID, change: (inout CADFeature) -> Void
+    ) async -> Outcome {
         guard var changed = step(feature, of: part) else { return .rejected(CADMessage.describe(CADPartError.unknownFeature(feature))) }
-        guard changed.kind == .text else { return .rejected("Шаг «\(feature)» — не текст") }
-        changed.text = words
+        guard kinds.contains(changed.kind) else { return .rejected("Шаг «\(feature)» — не \(name)") }
+        change(&changed)
         return await perform(on: part) { _ in .editFeature(changed) }
     }
 
@@ -283,6 +302,9 @@ public final class FeatureTreeModel {
         case .capHeight:
             guard feature.capHeight != nil else { return nil }
             changed.capHeight = value
+        case .length:
+            guard feature.length != nil else { return nil }
+            changed.length = value
         case .line(let end, let axis):
             guard let line = [feature.from, feature.to][safe: end], var point = line, point.indices.contains(axis) else { return nil }
             point[axis] = value
@@ -303,7 +325,7 @@ public final class FeatureTreeModel {
             filled.angle = feature.angle ?? 90
         case .gear:
             filled.angle = feature.angle ?? 20
-        case .text:
+        case .text, .bolt, .nut, .washer:
             filled.at = feature.at ?? [0, 0, 0]
         case .mirror, .rotate:
             filled.at = feature.at ?? [0, 0, 0]
@@ -340,6 +362,11 @@ public final class FeatureTreeModel {
         case .text:
             add(.capHeight, "высота букв", feature.capHeight)
             add(.height, "толщина", feature.height)
+            addPosition(of: feature, to: add)
+        case .bolt:
+            add(.length, "длина под головкой", feature.length)
+            addPosition(of: feature, to: add)
+        case .nut, .washer:
             addPosition(of: feature, to: add)
         case .pad:
             add(.distance, "высота", feature.distance)
@@ -444,6 +471,9 @@ public final class FeatureTreeModel {
         case .sphere: "Шар"
         case .gear: "Шестерня"
         case .text: "Текст"
+        case .bolt: "Болт"
+        case .nut: "Гайка"
+        case .washer: "Шайба"
         case .cut: "Вычитание"
         case .union: "Объединение"
         case .common: "Пересечение"
@@ -478,6 +508,8 @@ public final class FeatureTreeModel {
             let bore = feature.radius.map { ", отверстие радиус \(text(of: $0)) мм" } ?? ""
             return "модуль \(shown(feature.module)) · \(shown(feature.count)) зубьев · толщина \(shown(feature.height)) мм\(bore)"
         case .text: return "«\(feature.text ?? "")», буквы \(shown(feature.capHeight)) мм · толщина \(shown(feature.height)) мм"
+        case .bolt: return "\(feature.thread ?? "?") × \(shown(feature.length)) мм"
+        case .nut, .washer: return feature.thread ?? "?"
         case .cut: return "«\(base)» минус «\(tool)»"
         case .union: return "«\(base)» + «\(tool)»"
         case .common: return "«\(base)» ∩ «\(tool)»"

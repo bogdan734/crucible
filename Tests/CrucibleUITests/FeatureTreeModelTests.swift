@@ -56,6 +56,17 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(rows.filter { $0.id != "mark" }.allSatisfy { $0.words == nil }, "a step that is no text has no words")
     }
 
+    @Test func aBoltShowsItsThreadAsTypedAndItsLengthAndPlaceAsNumbers() throws {
+        let bench = try Bench(features: Bench.block + [.bolt("screw", thread: "M8", length: 30, at: [20, 10, "wall"]), .nut("nut", thread: "M8")])
+        let rows = bench.tree.rows(of: "block")
+        let screw = try #require(rows.first { $0.id == "screw" }), nut = try #require(rows.first { $0.id == "nut" })
+        #expect(screw.title == "Болт" && screw.summary == "M8 × 30 мм" && screw.thread == "M8" && screw.words == nil)
+        #expect(screw.numbers.map(\.field) == [.length, .at(0), .at(1), .at(2)] && screw.numbers.map(\.text) == ["30", "20", "10", "wall"])
+        #expect(screw.numbers.first?.label == "длина под головкой")
+        #expect(nut.title == "Гайка" && nut.summary == "M8" && nut.thread == "M8" && nut.numbers.map(\.field) == [.at(0), .at(1), .at(2)])
+        #expect(rows.filter { $0.id != "screw" && $0.id != "nut" }.allSatisfy { $0.thread == nil }, "a step that is no fastener has no thread")
+    }
+
     @Test func aStepNamedAsTheResultIsTheResultWhereverItStands() throws {
         let bench = try Bench()
         try bench.store.apply(.set("block", "recipe", .text(try CADPart.text(of: CADPartRecipe(features: Bench.block, result: "bore")))), origin: .user)
@@ -383,6 +394,29 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(blank.contains("nothing to draw"), "\(blank)")
         #expect(await bench.tree.edit(words: "x", of: "gone", in: "block") == .rejected("Нет шага «gone»"))
         #expect(bench.store.graph == before && bench.store.journal.count == journal)
+        await bench.builder.stop()
+    }
+
+    @Test func anotherThreadResizesTheFastenerAndOneThatIsNotMadeIsRefused() async throws {
+        let bench = try Bench(features: [.bolt("screw", thread: "M8", length: 30)])
+        let small = volume(await bench.tree.edit(thread: "M6", of: "screw", in: "block"))
+        #expect(try bench.step("screw").thread == "M6")
+        // A head 10 across its flats and 4 high, a shank 6 thick and 30 long.
+        #expect(abs(small - (3.0.squareRoot() / 2 * 100 * 4 + Double.pi * 9 * 30) / 1e9) < 1e-12, "\(small)")
+        #expect(abs(volume(await bench.tree.edit(.length, of: "screw", to: "40", in: "block")) - (small * 1e9 + Double.pi * 9 * 10) / 1e9) < 1e-12)
+        let before = bench.store.graph
+        guard case .rejected(let why) = await bench.tree.edit(thread: "M7", of: "screw", in: "block") else {
+            Issue.record("a thread that is not made was taken")
+            return
+        }
+        #expect(why.contains("M7") && why.contains("M20"), "\(why)")
+        #expect(bench.store.graph == before)
+        await bench.builder.stop()
+    }
+
+    @Test func aThreadBelongsToAFastenerOnly() async throws {
+        let bench = try Bench()
+        #expect(await bench.tree.edit(thread: "M8", of: "body", in: "block") == .rejected("Шаг «body» — не болт, гайка или шайба"))
         await bench.builder.stop()
     }
 
@@ -828,6 +862,13 @@ private let engineIsThere = CADEngine.isAvailable()
         let bench = try Bench(features: Bench.block + [.text("mark", "Вал 8", capHeight: 5, height: 1, at: [20, 10, 10], centered: true)])
         let view = FeatureTreeView(model: bench.tree, part: "block", expanded: ["mark"]).padding(12).background(.white)
         let image = try hostedSnapshot(view, size: CGSize(width: 340, height: 520), name: "feature-tree-text")
+        #expect(image.darkPixels > 1500, "\(image.darkPixels)")
+    }
+
+    @Test func aBoltIsDrawnWithItsThreadAndItsNumbers() throws {
+        let bench = try Bench(features: Bench.block + [.bolt("screw", thread: "M8", length: 30, at: [20, 10, 10])])
+        let view = FeatureTreeView(model: bench.tree, part: "block", expanded: ["screw"]).padding(12).background(.white)
+        let image = try hostedSnapshot(view, size: CGSize(width: 340, height: 520), name: "feature-tree-bolt")
         #expect(image.darkPixels > 1500, "\(image.darkPixels)")
     }
 

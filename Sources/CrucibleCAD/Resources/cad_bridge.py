@@ -3,6 +3,7 @@
 FreeCAD prints its own progress to stdout, so every reply is one line of its own that starts with MARK.
 The bridge keeps no state between requests: a recipe in, a solid (STEP, STL, numbers) out.
 """
+import collections
 import json
 import math
 import os
@@ -351,6 +352,53 @@ def text_of(feature):
     return shape
 
 
+# The metric fasteners of the coarse thread, in mm: the thread's diameter; the width across flats of the hexagon head screw
+# (ISO 4017) and of the hexagon nut (ISO 4032), and the screw's head height and the nut's thickness; the hole, the outside
+# diameter and the thickness of the plain washer (ISO 7089). They come from tables of suppliers (Boellhoff, boltsparts,
+# McMaster-Carr), not from the standards; the head height of M20 is not checked.
+Fastener = collections.namedtuple("Fastener", "diameter flats head nut hole outside washer")
+FASTENERS = {
+    "M3": Fastener(3, 5.5, 2.0, 2.4, 3.2, 7, 0.5),
+    "M4": Fastener(4, 7, 2.8, 3.2, 4.3, 9, 0.8),
+    "M5": Fastener(5, 8, 3.5, 4.7, 5.3, 10, 1.0),
+    "M6": Fastener(6, 10, 4.0, 5.2, 6.4, 12, 1.6),
+    "M8": Fastener(8, 13, 5.3, 6.8, 8.4, 16, 1.6),
+    "M10": Fastener(10, 16, 6.4, 8.4, 10.5, 20, 2.0),
+    "M12": Fastener(12, 18, 7.5, 10.8, 13, 24, 2.5),
+    "M16": Fastener(16, 24, 10.0, 14.8, 17, 30, 3.0),
+    "M20": Fastener(20, 30, 12.5, 18.0, 21, 37, 3.0),
+}
+
+
+def hexagon(flats, height):
+    """A hexagonal prism standing on the plane z = 0, `flats` across its flat sides, with a corner pointing along +x."""
+    corner = flats / math.sqrt(3)
+    points = [FreeCAD.Vector(corner * math.cos(math.pi / 3 * i), corner * math.sin(math.pi / 3 * i), 0) for i in range(7)]
+    return Part.Face(Part.makePolygon(points)).extrude(FreeCAD.Vector(0, 0, height))
+
+
+def fastener_of(feature):
+    """A bolt, a nut or a washer of a metric thread, drawn without the thread and without the chamfers. The bolt hangs from its
+    head: the bearing face of the head on the plane z of `at`, the head above it and the shank, as thick as the thread, below.
+    The nut and the washer stand on that plane."""
+    size = FASTENERS.get(feature["thread"])
+    if size is None:
+        raise ValueError("no thread %s: the sizes are %s" % (feature["thread"], ", ".join(FASTENERS)))
+    if feature["kind"] == "bolt":
+        length = feature["length"]
+        if not length > 0:
+            raise ValueError("length must be above 0 mm, not %s" % length)
+        shank = Part.makeCylinder(size.diameter / 2, length, FreeCAD.Vector(0, 0, -length))
+        shape = hexagon(size.flats, size.head).fuse(shank).removeSplitter()
+    elif feature["kind"] == "nut":
+        # The bore is longer than the nut, so that its ends do not lie on the nut's faces.
+        shape = hexagon(size.flats, size.nut).cut(Part.makeCylinder(size.diameter / 2, size.nut + 2, FreeCAD.Vector(0, 0, -1)))
+    else:
+        shape = Part.makeCylinder(size.outside / 2, size.washer).cut(Part.makeCylinder(size.hole / 2, size.washer + 2, FreeCAD.Vector(0, 0, -1)))
+    shape.translate(vec(feature.get("at")))
+    return shape
+
+
 def mirror_of(feature, base):
     """`base` joined to its mirror image in the plane through `at` that stands square to `axis`."""
     if feature["axis"] not in AXES:
@@ -585,6 +633,8 @@ def solid_of(feature, shapes, sketches, imports):
         return gear_of(feature)
     if kind == "text":
         return text_of(feature)
+    if kind in ("bolt", "nut", "washer"):
+        return fastener_of(feature)
     if kind in ("linear_array", "circular_array"):
         return array_of(feature, shapes[feature["base"]])
     if kind == "shell":

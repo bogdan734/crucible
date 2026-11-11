@@ -51,7 +51,8 @@ enum Prompt {
         open: not a second, smaller solid cut out of it. A symmetric part is half of it, modelled against the plane of \
         symmetry, and a mirror step. One hole, with its counterbore or countersink if it has one, is a hole step: not a \
         cylinder and a cut. A toothed wheel is a gear step with its module and number of teeth: not a cylinder with notches. A name, a number or a \
-        label on a part is a text step, engraved by a cut or raised by a union: not a sketch of the letters. A body \
+        label on a part is a text step, engraved by a cut or raised by a union: not a sketch of the letters. A bolt, a nut or a washer is a step of that name with its thread, not a cylinder and a \
+        polygon. A body \
         whose cross-section changes along its length (a funnel, a fuselage, a duct from round to square) is a loft step \
         through its cross-sections: not a stack of pads. A pipe, a rail or a handle that follows a \
         path is a sweep step along its centre line with the bend radius: not a row of cylinders. Whatever is slanted or \

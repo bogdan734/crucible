@@ -4794,6 +4794,215 @@
      }
     }
    ]
+  },
+  {
+   "id": "iso-bolt",
+   "lang": "en",
+   "split": "tune",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Make an M8 x 30 hex head bolt (ISO 4017) as one CAD part: the underside of its head on the xy plane, the shank going down along z."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "bolt",
+         "features": [
+          {
+           "kind": "bolt",
+           "id": "bolt",
+           "thread": "M8",
+           "length": 30
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       2.283663e-06,
+       0.002
+      ],
+      "size": [
+       0.01501111,
+       0.013,
+       0.0353
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "iso-nut",
+   "lang": "uk",
+   "split": "hidden",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Зроби гайку M10 (ISO 4032) як одну CAD-деталь: нижня грань на площині xy, вісь по z."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "nut",
+         "features": [
+          {
+           "kind": "nut",
+           "id": "nut",
+           "thread": "M10"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       1.202567e-06,
+       0.002
+      ],
+      "size": [
+       0.01847521,
+       0.016,
+       0.0084
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "bolted-plate",
+   "lang": "en",
+   "split": "hidden",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Make an assembly of two parts: a plate 40 x 20 x 10 mm (x, y, z) with a 9 mm hole through the middle along z, and an M8 x 30 hex head bolt put through the hole from the top, the underside of its head lying on the top face of the plate."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_assemble",
+      "arguments": {
+       "id": "joint",
+       "name": "Plate with a bolt",
+       "parts": [
+        {
+         "id": "plate",
+         "name": "Plate",
+         "features": [
+          {
+           "kind": "box",
+           "id": "body",
+           "size": [
+            40,
+            20,
+            10
+           ]
+          },
+          {
+           "kind": "cylinder",
+           "id": "bore",
+           "radius": 4.5,
+           "height": 10,
+           "at": [
+            20,
+            10,
+            0
+           ]
+          },
+          {
+           "kind": "cut",
+           "id": "plate",
+           "base": "body",
+           "tool": "bore"
+          }
+         ]
+        },
+        {
+         "id": "bolt",
+         "name": "Bolt",
+         "features": [
+          {
+           "kind": "bolt",
+           "id": "bolt",
+           "thread": "M8",
+           "length": 30
+          }
+         ]
+        }
+       ],
+       "ground": "plate",
+       "mates": [
+        {
+         "kind": "concentric",
+         "a": {
+          "part": "plate",
+          "axis": "z"
+         },
+         "b": {
+          "part": "bolt",
+          "axis": "z"
+         }
+        },
+        {
+         "kind": "coincident",
+         "a": {
+          "part": "plate",
+          "face": "top"
+         },
+         "b": {
+          "part": "bolt",
+          "face": "bottom",
+          "near": [
+           6,
+           0,
+           0
+          ]
+         }
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "assembly": {
+      "parts": 2,
+      "size": [
+       0.04,
+       0.02,
+       0.0353
+      ],
+      "tol": 0.02,
+      "interferences": 0,
+      "unmated": 0
+     }
+    }
+   ]
   }
  ]
 }
