@@ -201,9 +201,20 @@ public actor CADEngine {
         child.standardOutput = stdout
         child.standardError = FileHandle.nullDevice
         buffer = Data()
-        stdout.fileHandleForReading.readabilityHandler = { [weak self] handle in
-            let chunk = handle.availableData
-            Task { await self?.received(chunk) }
+        // The pipe gives a long reply in pieces. They go on in the order they were read, through one stream: a task for each piece
+        // may start in the other order, and a reply put together wrongly is lost, with its request waiting for ever.
+        let (pieces, feed) = AsyncStream.makeStream(of: Data.self)
+        stdout.fileHandleForReading.readabilityHandler = { handle in
+            let piece = handle.availableData
+            if piece.isEmpty {
+                handle.readabilityHandler = nil
+                feed.finish()
+            } else {
+                feed.yield(piece)
+            }
+        }
+        Task { [weak self] in
+            for await piece in pieces { await self?.received(piece) }
         }
         child.terminationHandler = { [weak self] _ in Task { await self?.died() } }
         try child.run()
