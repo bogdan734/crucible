@@ -32,6 +32,8 @@ public final class FeatureTreeModel {
         case within(Int, Int)
         /// How many degrees the walls of a pad or a pocket lean.
         case taper
+        /// One coordinate (x, y or z, as 0, 1 or 2) of the start (0) or the end (1) of the line a flange bends along.
+        case line(Int, Int)
     }
 
     public struct Number: Equatable, Sendable, Identifiable {
@@ -245,18 +247,24 @@ public final class FeatureTreeModel {
         case .taper:
             guard feature.taper != nil else { return nil }
             changed.taper = value
+        case .line(let end, let axis):
+            guard let line = [feature.from, feature.to][safe: end], var point = line, point.indices.contains(axis) else { return nil }
+            point[axis] = value
+            if end == 0 { changed.from = point } else { changed.to = point }
         }
         return changed
     }
 
-    /// A circular array or a mirror with what it leaves out written in, so that it can be changed: the axis or the plane through
-    /// the origin, and for the array a full circle.
+    /// A circular array, a mirror or a flange with what it leaves out written in, so that it can be changed: the axis or the plane
+    /// through the origin, a full circle for the array, a right angle for the flange.
     private static func filled(_ feature: CADFeature) -> CADFeature {
         var filled = feature
         switch feature.kind {
         case .circularArray:
             filled.at = feature.at ?? [0, 0, 0]
             filled.angle = feature.angle ?? 360
+        case .flange:
+            filled.angle = feature.angle ?? 90
         case .mirror, .rotate:
             filled.at = feature.at ?? [0, 0, 0]
         default:
@@ -306,6 +314,15 @@ public final class FeatureTreeModel {
         case .rotate:
             add(.angle, "угол", feature.angle)
             addPosition(of: feature, label: "ось через", to: add)
+        case .flange:
+            add(.height, "высота стенки", feature.height)
+            add(.radius, "радиус изгиба", feature.radius)
+            add(.angle, "угол", feature.angle)
+            for (end, point) in [feature.from, feature.to].enumerated() {
+                for (axis, name) in ["x", "y", "z"].enumerated() {
+                    add(.line(end, axis), "линия · \(end == 0 ? "начало" : "конец") · \(name)", point?[safe: axis])
+                }
+            }
         case .hole:
             add(.radius, "радиус", feature.radius)
             add(.distance, "глубина", feature.distance)
@@ -385,6 +402,7 @@ public final class FeatureTreeModel {
         case .mirror: "Зеркало"
         case .move: "Перемещение"
         case .rotate: "Поворот"
+        case .flange: "Отгибка"
         case .hole: "Отверстие"
         case .loft: "По сечениям"
         case .sweep: "По траектории"
@@ -417,6 +435,9 @@ public final class FeatureTreeModel {
         case .mirror: return "«\(base)» + отражение, плоскость ⟂ \(feature.axis ?? "x")"
         case .move: return "«\(base)» на \((feature.step ?? []).map(text(of:)).joined(separator: "; ")) мм"
         case .rotate: return "«\(base)» на \(shown(feature.angle))° вокруг оси \(feature.axis ?? "z")"
+        case .flange:
+            let bend = feature.radius.map { ", радиус изгиба \(text(of: $0)) мм" } ?? ""
+            return "«\(base)», \(rising(feature.toward)) на \(feature.angle.map(text(of:)) ?? "90")°, стенка \(shown(feature.height)) мм\(bend)"
         case .hole:
             var head = ""
             if let radius = feature.headRadius {
@@ -437,6 +458,12 @@ public final class FeatureTreeModel {
     private static func facings(_ named: [String]?) -> String {
         let words = ["top": "верх", "bottom": "низ", "left": "лево", "right": "право", "front": "перед", "back": "зад"]
         return (named ?? []).map { words[$0] ?? $0 }.joined(separator: ", ")
+    }
+
+    /// The way a flange's wall rises, in words.
+    private static func rising(_ named: String?) -> String {
+        let words = ["top": "вверх", "bottom": "вниз", "left": "влево", "right": "вправо", "front": "вперёд", "back": "назад"]
+        return named.map { words[$0] ?? $0 } ?? "?"
     }
 
     /// ", уклон 5°" for a pad or a pocket whose walls lean.

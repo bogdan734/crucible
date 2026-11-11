@@ -11,7 +11,7 @@ public enum CADFeatureReader {
 
     private static let members = [
         "kind", "id", "size", "radius", "diameter", "height", "at", "base", "tool", "sketch", "distance", "angle", "axis", "edges",
-        "count", "step", "faces", "headRadius", "headDiameter", "sections", "ruled", "path", "within", "taper",
+        "count", "step", "faces", "headRadius", "headDiameter", "sections", "ruled", "path", "within", "taper", "from", "to", "toward",
     ]
     private static let sketchShapes = ["rect", "circle", "diameter", "polygon"]
     private static let required: [CADFeature.Kind: [String]] = [
@@ -21,7 +21,7 @@ public enum CADFeatureReader {
         .linearArray: ["base", "count", "step"], .circularArray: ["base", "count", "axis"],
         .shell: ["base", "distance", "faces"], .mirror: ["base", "axis"],
         .hole: ["base", "at", "axis", "radius", "distance"], .loft: ["sections"], .sweep: ["sketch", "path"],
-        .move: ["base", "step"], .rotate: ["base", "axis", "angle"],
+        .move: ["base", "step"], .rotate: ["base", "axis", "angle"], .flange: ["base", "from", "to", "toward", "height"],
     ]
 
     /// The feature `object` says; `path` names it in a failure.
@@ -96,6 +96,17 @@ public enum CADFeatureReader {
         try box(of: object["within"], path: "\(path).within")
         if kind != .pad, kind != .pocket, object["taper"] != nil {
             throw Failure(description: "\(path).taper belongs to a pad or a pocket, not a \(kind.rawValue)")
+        }
+        if kind != .flange, ["from", "to", "toward"].contains(where: { object[$0] != nil }) {
+            throw Failure(description: "\(path).from, \(path).to and \(path).toward belong to a flange, not a \(kind.rawValue)")
+        }
+        if kind == .flange {
+            for end in ["from", "to"] where (object[end] as? [Any])?.count != 3 {
+                throw Failure(description: "\(path).\(end) must be three lengths [x, y, z]")
+            }
+            guard let toward = object["toward"] as? String, CADMate.facings.contains(toward) else {
+                throw Failure(description: "\(path).toward must be the face the wall rises toward, one of \(CADMate.facings.joined(separator: ", "))")
+            }
         }
         var outlines: [CADSketch]?
         if kind == .loft {

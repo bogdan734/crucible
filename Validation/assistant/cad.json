@@ -3525,6 +3525,200 @@
      }
     }
    ]
+  },
+  {
+   "id": "lbracket",
+   "lang": "en",
+   "split": "tune",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Make a sheet-metal bracket as one CAD part: a flat sheet 80 mm along x and 50 mm along y, 2 mm thick, with its corner at the origin, and bend its front long edge (the one at y = 0) up through 90 degrees, with an inside bend radius of 3 mm and a straight wall 30 mm tall after the bend."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "bracket",
+         "features": [
+          {
+           "kind": "box",
+           "id": "sheet",
+           "size": [
+            80,
+            50,
+            2
+           ]
+          },
+          {
+           "kind": "flange",
+           "id": "bent",
+           "base": "sheet",
+           "from": [
+            0,
+            0,
+            0
+           ],
+           "to": [
+            80,
+            0,
+            0
+           ],
+           "toward": "top",
+           "height": 30,
+           "radius": 3
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       1.3805309649148735e-05,
+       0.01
+      ],
+      "size": [
+       0.08,
+       0.055,
+       0.035
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "tray",
+   "lang": "en",
+   "split": "hidden",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Make a shallow tray from sheet metal as one CAD part: a flat bottom 100 mm along x and 60 mm along y, 2 mm thick, with its corner at the origin, and bend all four of its edges up through 90 degrees, each with an inside bend radius of 2 mm and a straight wall 20 mm tall after the bend."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "tray",
+         "features": [
+          {
+           "kind": "box",
+           "id": "bottom",
+           "size": [
+            100,
+            60,
+            2
+           ]
+          },
+          {
+           "kind": "flange",
+           "id": "front",
+           "base": "bottom",
+           "from": [
+            0,
+            0,
+            0
+           ],
+           "to": [
+            100,
+            0,
+            0
+           ],
+           "toward": "top",
+           "height": 20,
+           "radius": 2
+          },
+          {
+           "kind": "flange",
+           "id": "back",
+           "base": "front",
+           "from": [
+            0,
+            60,
+            0
+           ],
+           "to": [
+            100,
+            60,
+            0
+           ],
+           "toward": "top",
+           "height": 20,
+           "radius": 2
+          },
+          {
+           "kind": "flange",
+           "id": "left",
+           "base": "back",
+           "from": [
+            0,
+            0,
+            0
+           ],
+           "to": [
+            0,
+            60,
+            0
+           ],
+           "toward": "top",
+           "height": 20,
+           "radius": 2
+          },
+          {
+           "kind": "flange",
+           "id": "right",
+           "base": "left",
+           "from": [
+            100,
+            0,
+            0
+           ],
+           "to": [
+            100,
+            60,
+            0
+           ],
+           "toward": "top",
+           "height": 20,
+           "radius": 2
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       2.7815928947446205e-05,
+       0.01
+      ],
+      "size": [
+       0.108,
+       0.068,
+       0.024
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    }
+   ]
   }
  ]
 }

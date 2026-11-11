@@ -388,6 +388,98 @@ def turned_of(feature, base):
     return shape
 
 
+def material_along(shape, point, direction):
+    """Where `shape` has material on the line through `point` along the unit vector `direction`: each stretch as (start, end),
+    both measured along `direction`, in order."""
+    box = tight_box(shape)
+    reach = box.DiagonalLength + box.Center.distanceToPoint(point) + 1
+    line = Part.LineSegment(point - direction * reach, point + direction * reach).toShape()
+    stretches = []
+    for piece in shape.common(line).Edges:
+        ends = [vertex.Point.dot(direction) for vertex in piece.Vertexes]
+        stretches.append((min(ends), max(ends)))
+    return sorted(stretches)
+
+
+TOUCH = 1e-3  # mm: how far off the sheet's edge a flange's line may be drawn, and how far from the line the sheet is looked for
+
+
+def flange_frame(feature, base):
+    """Where a flange bends, read off the sheet `base`: the start of the line on the sheet's edge at the sheet's underside (the
+    side the wall rises from is the top), three unit directions square to one another (along the line, the way the wall rises, out
+    of the edge), the sheet's thickness, and the length of the line."""
+    if feature["toward"] not in FACINGS:
+        raise ValueError("unknown face %r" % feature["toward"])
+    up = FreeCAD.Vector(*FACINGS[feature["toward"]])
+    start, end = vec(feature["from"]), vec(feature["to"])
+    span = end - start
+    if span.Length < 1e-6:
+        raise ValueError("the line from %s to %s has no length" % (describe(start), describe(end)))
+    if abs(span.dot(up)) > 1e-6 * span.Length:
+        raise ValueError("the line from %s to %s must run square to toward (%s), the way the wall rises" % (describe(start), describe(end), feature["toward"]))
+    along = span - up * span.dot(up)
+    length = along.Length
+    along.normalize()
+    side = along.cross(up)
+    middle = (start + end) * 0.5
+    layers = {sign: material_along(base, middle + side * (sign * TOUCH), up) for sign in (1, -1)}
+    held = [sign for sign in layers if layers[sign]]
+    if len(held) != 1:
+        raise ValueError(
+            "the line from %s to %s is not along an edge of the sheet: the sheet is on %s of it" % (describe(start), describe(end), "both sides" if held else "neither side")
+        )
+    sign = held[0]
+    outward = side * -sign
+    if len(layers[sign]) != 1:
+        raise ValueError("the solid has %d layers along toward at the middle of the line, and a flange bends one sheet" % len(layers[sign]))
+    low, high = layers[sign][0]
+    # The edge is where the sheet ends along `outward`, found from a point inside the sheet half way through its thickness.
+    inside = middle + side * (sign * TOUCH)
+    inside = inside + up * ((low + high) / 2 - inside.dot(up))
+    here = inside.dot(outward)
+    edge = next(far for near, far in material_along(base, inside, outward) if near <= here <= far)
+    return outward * edge + up * low + along * start.dot(along), along, up, outward, high - low, length
+
+
+def flange_of(feature, base):
+    """`base`, a sheet, with the edge along the line `from` to `to` bent: a bend of `radius` that turns through `angle` degrees,
+    then a straight wall of `height` mm, as thick as the sheet. The section is drawn square to the line and pushed along it."""
+    radius, height, angle = feature.get("radius"), feature["height"], feature.get("angle", 90)
+    if not 0 < angle <= 180:
+        raise ValueError("angle must be more than 0 and at most 180 degrees, not %.4g" % angle)
+    if height <= 0:
+        raise ValueError("height must be more than 0 mm, not %.4g" % height)
+    if radius is not None and radius <= 0:
+        raise ValueError("radius must be more than 0 mm, not %.4g" % radius)
+    origin, along, up, outward, thickness, length = flange_frame(feature, base)
+    radius = thickness if radius is None else radius
+    turn = math.radians(angle)
+
+    def point(across, rise):
+        return origin + outward * across + up * rise
+
+    def on_bend(rho, phi):  # the bend turns about a line one radius above the sheet, at its edge, from straight below it
+        return point(rho * math.cos(phi), thickness + radius + rho * math.sin(phi))
+
+    end, middle = turn - math.pi / 2, turn / 2 - math.pi / 2
+    lean = (outward * math.cos(turn) + up * math.sin(turn)) * height
+    inner, outer = on_bend(radius, end), on_bend(radius + thickness, end)
+    section = Part.Face(Part.Wire([
+        Part.Arc(point(0, thickness), on_bend(radius, middle), inner).toShape(),
+        Part.LineSegment(inner, inner + lean).toShape(),
+        Part.LineSegment(inner + lean, outer + lean).toShape(),
+        Part.LineSegment(outer + lean, outer).toShape(),
+        Part.Arc(outer, on_bend(radius + thickness, middle), point(0, 0)).toShape(),
+        Part.LineSegment(point(0, 0), point(0, thickness)).toShape(),
+    ]))
+    bend = section.extrude(along * length)
+    joined = base.fuse(bend).removeSplitter()
+    overlap = base.Volume + bend.Volume - joined.Volume
+    if overlap > 1e-6 * joined.Volume:
+        raise ValueError("the flange runs into the solid it bends from, over %.4g mm3: use a bigger radius, a smaller angle or a lower wall" % overlap)
+    return joined
+
+
 def solid_of(feature, shapes, sketches, imports):
     kind = feature["kind"]
     if kind == "import":
@@ -434,6 +526,8 @@ def solid_of(feature, shapes, sketches, imports):
         return moved_of(feature, shapes[feature["base"]])
     if kind == "rotate":
         return turned_of(feature, shapes[feature["base"]])
+    if kind == "flange":
+        return flange_of(feature, shapes[feature["base"]])
     base, tool = shapes[feature["base"]], shapes[feature["tool"]]
     if kind == "cut":
         return base.cut(tool)

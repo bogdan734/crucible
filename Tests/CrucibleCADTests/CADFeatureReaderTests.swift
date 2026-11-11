@@ -197,6 +197,26 @@ import Testing
         #expect(try problem(#"{"kind": "pad", "id": "p", "distance": 10, "taper": [5], "sketch": {"rect": [20, 20]}}"#)?.hasPrefix("f.taper") == true)
     }
 
+    @Test func aFlangeIsReadWithItsLineItsWayAndItsBend() throws {
+        let bent = try read(#"{"kind": "flange", "id": "f", "base": "s", "from": [0, 0, 0], "to": ["w", 0, 0], "toward": "top", "height": 20, "radius": 2, "angle": 45}"#)
+        #expect(bent == .flange("f", base: "s", from: [0, 0, 0], to: ["w", 0, 0], toward: "top", height: 20, radius: 2, angle: 45))
+        let plain = try read(#"{"kind": "flange", "id": "f", "base": "s", "from": [0, 0, 0], "to": [100, 0, 0], "toward": "-z", "height": 20}"#)
+        #expect(plain.radius == nil && plain.angle == nil && plain.toward == "-z", "the thickness and a right angle are what a flange does without them")
+    }
+
+    @Test func aFlangeThatLacksSomethingOrHasItWrongIsToldWhatItNeeds() throws {
+        let line = #""from": [0, 0, 0], "to": [1, 0, 0]"#
+        #expect(try problem(#"{"kind": "flange", "id": "f", \#(line), "toward": "top", "height": 5}"#) == "f.base is required for a flange")
+        #expect(try problem(#"{"kind": "flange", "id": "f", "base": "s", "to": [1, 0, 0], "toward": "top", "height": 5}"#) == "f.from is required for a flange")
+        #expect(try problem(#"{"kind": "flange", "id": "f", "base": "s", "from": [0, 0, 0], "toward": "top", "height": 5}"#) == "f.to is required for a flange")
+        #expect(try problem(#"{"kind": "flange", "id": "f", "base": "s", \#(line), "height": 5}"#) == "f.toward is required for a flange")
+        #expect(try problem(#"{"kind": "flange", "id": "f", "base": "s", \#(line), "toward": "top"}"#) == "f.height is required for a flange")
+        #expect(try problem(#"{"kind": "flange", "id": "f", "base": "s", "from": [0, 0], "to": [1, 0, 0], "toward": "top", "height": 5}"#) == "f.from must be three lengths [x, y, z]")
+        #expect(try problem(#"{"kind": "flange", "id": "f", "base": "s", "from": [0, 0, 0], "to": 5, "toward": "top", "height": 5}"#) == "f.to must be three lengths [x, y, z]")
+        #expect(try problem(#"{"kind": "flange", "id": "f", "base": "s", \#(line), "toward": "up", "height": 5}"#)?.hasPrefix("f.toward must be the face the wall rises toward") == true)
+        #expect(try problem(#"{"kind": "box", "id": "b", "size": [1, 2, 3], "toward": "top"}"#) == "f.from, f.to and f.toward belong to a flange, not a box")
+    }
+
     @Test func aMoveAndATurnAreReadWithTheirStepOrTheirAxis() throws {
         #expect(try read(#"{"kind": "move", "id": "m", "base": "b", "step": [5, "w", -2]}"#) == .move("m", base: "b", step: [5, "w", -2]))
         #expect(try read(#"{"kind": "rotate", "id": "r", "base": "b", "axis": "y", "angle": 30, "at": [1, 2, 3]}"#) == .rotate("r", base: "b", axis: "y", angle: 30, at: [1, 2, 3]))

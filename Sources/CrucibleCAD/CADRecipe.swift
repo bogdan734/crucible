@@ -48,6 +48,10 @@ public struct CADFeature: Codable, Equatable, Sendable {
         /// `base` turned by `angle` degrees about the axis `axis` (x, y or z) through `at` (the origin when not given),
         /// counterclockwise seen from the positive end of the axis. A part along an axis is turned to lie off it.
         case rotate
+        /// Bends an edge of the sheet `base` up: the edge that the line `from` to `to` runs along, square to `toward`, the face the
+        /// wall rises toward. A bend of `radius` mm (the thickness when not given) turns through `angle` degrees (90 when not
+        /// given), then a straight wall of `height` mm follows, as thick as the sheet.
+        case flange
     }
 
     public var kind: Kind
@@ -86,6 +90,12 @@ public struct CADFeature: Codable, Equatable, Sendable {
     /// Degrees the walls of a pad or a pocket lean in along the push, from the sketch to the far end: the draft of a moulded or
     /// cast part. Outward when negative; none (a straight push) when absent or zero. The sketch is one outline without holes.
     public var taper: CADValue?
+    /// The ends [x, y, z] of the line a flange bends along, in mm: along an edge of the sheet, and square to `toward`. Which way
+    /// round they come does not matter, and neither does their height; the bend lands on the sheet's edge.
+    public var from: [CADValue]?
+    public var to: [CADValue]?
+    /// The way a flange's wall rises, named as the faces of a mate are: `top`, `bottom`, `left`, `right`, `front`, `back`.
+    public var toward: String?
 
     public init(
         kind: Kind, id: String, size: [CADValue]? = nil, radius: CADValue? = nil, height: CADValue? = nil,
@@ -93,7 +103,7 @@ public struct CADFeature: Codable, Equatable, Sendable {
         distance: CADValue? = nil, angle: CADValue? = nil, axis: String? = nil, edges: String? = nil, file: String? = nil,
         count: CADValue? = nil, step: [CADValue]? = nil, faces: [String]? = nil,
         headRadius: CADValue? = nil, sections: [CADSketch]? = nil, ruled: Bool? = nil, path: [[CADValue]]? = nil,
-        within: [[CADValue]]? = nil, taper: CADValue? = nil
+        within: [[CADValue]]? = nil, taper: CADValue? = nil, from: [CADValue]? = nil, to: [CADValue]? = nil, toward: String? = nil
     ) {
         self.kind = kind
         self.id = id
@@ -118,6 +128,9 @@ public struct CADFeature: Codable, Equatable, Sendable {
         self.path = path
         self.within = within
         self.taper = taper
+        self.from = from
+        self.to = to
+        self.toward = toward
     }
 
     public static func box(_ id: String, size: [CADValue], at: [CADValue] = [0, 0, 0]) -> CADFeature {
@@ -193,6 +206,13 @@ public struct CADFeature: Codable, Equatable, Sendable {
         _ id: String, base: String, count: CADValue, axis: String, at: [CADValue]? = nil, angle: CADValue? = nil
     ) -> CADFeature {
         CADFeature(kind: .circularArray, id: id, at: at, base: base, angle: angle, axis: axis, count: count)
+    }
+
+    public static func flange(
+        _ id: String, base: String, from: [CADValue], to: [CADValue], toward: String, height: CADValue, radius: CADValue? = nil,
+        angle: CADValue? = nil
+    ) -> CADFeature {
+        CADFeature(kind: .flange, id: id, radius: radius, height: height, base: base, angle: angle, from: from, to: to, toward: toward)
     }
 }
 

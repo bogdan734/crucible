@@ -172,6 +172,25 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(dimple.numbers.prefix(2).map(\.label) == ["глубина", "уклон"])
     }
 
+    @Test func aFlangeShowsItsHeightItsBendAndTheEndsOfItsLine() throws {
+        let bench = try Bench(features: [
+            .box("sheet", size: [100, 60, 2]),
+            .flange("bent", base: "sheet", from: [0, 0, 0], to: ["wall", 0, 0], toward: "top", height: 20),
+            .flange("hem", base: "bent", from: [0, 60, 0], to: [100, 60, 0], toward: "bottom", height: 10, radius: 3, angle: 135),
+        ])
+        let rows = bench.tree.rows(of: "block")
+        let bent = try #require(rows.first { $0.id == "bent" }), hem = try #require(rows.first { $0.id == "hem" })
+        #expect(bent.title == "Отгибка" && bent.uses == ["sheet"])
+        #expect(bent.summary == "«sheet», вверх на 90°, стенка 20 мм" && hem.summary == "«bent», вниз на 135°, стенка 10 мм, радиус изгиба 3 мм")
+        var lines: [FeatureTreeModel.Field] = []
+        for end in 0..<2 { for axis in 0..<3 { lines.append(.line(end, axis)) } }
+        #expect(bent.numbers.map(\.field) == [.height, .angle] + lines, "a flange has no radius number until it is given one: \(bent.numbers.map(\.field))")
+        #expect(bent.numbers.map(\.text) == ["20", "90", "0", "0", "0", "wall", "0", "0"], "\(bent.numbers.map(\.text))")
+        #expect(bent.numbers.prefix(3).map(\.label) == ["высота стенки", "угол", "линия · начало · x"])
+        #expect(hem.numbers.map(\.field) == [.height, .radius, .angle] + lines && hem.numbers.prefix(3).map(\.label) == ["высота стенки", "радиус изгиба", "угол"])
+        #expect(hem.numbers.map(\.text) == ["10", "3", "135", "0", "60", "0", "100", "60", "0"], "\(hem.numbers.map(\.text))")
+    }
+
     @Test func onlyAStepWithASketchCanBeDrawnAndOnlyWhereFreeCADIs() throws {
         let features = Bench.block + [.pad("plate", sketch: .rectangle(width: 20, height: 10), distance: 5)]
         let bench = try Bench(features: features)
@@ -430,6 +449,40 @@ private let engineIsThere = CADEngine.isAvailable()
     @Test func aPadWithoutATaperHasNoNumberForOne() async throws {
         let bench = try Bench(features: [.pad("post", sketch: .rectangle(width: 20, height: 20), distance: 10)])
         #expect(await bench.tree.edit(.taper, of: "post", to: "5", in: "block") == .rejected("У шага «post» нет такого числа"))
+        await bench.builder.stop()
+    }
+
+    @Test func theHeightTheAngleAndTheLineOfAFlangeAreEditedAndTheBendFollows() async throws {
+        let bench = try Bench(features: [
+            .box("sheet", size: [100, 60, 2]), .flange("bent", base: "sheet", from: [0, 0, 0], to: [100, 0, 0], toward: "top", height: 20, radius: 2),
+        ])
+        // The sheet is 2 mm thick and the bend 2 mm in radius: a right-angled bend adds pi/4 x 12 mm2 along the line, the wall h x 2.
+        func solid(height: Double, along length: Double, angle: Double = 90) -> Double {
+            (12000 + (angle * Double.pi / 360 * 12 + height * 2) * length) / 1e9
+        }
+        #expect(abs(volume(await bench.tree.edit(.height, of: "bent", to: "30", in: "block")) - solid(height: 30, along: 100)) < 1e-12)
+        #expect(abs(volume(await bench.tree.edit(.line(1, 0), of: "bent", to: "60", in: "block")) - solid(height: 30, along: 60)) < 1e-12)
+        #expect(try bench.step("bent").to == [60, 0, 0] && bench.step("bent").height == 30)
+        // The angle was left out; an edit writes it out as the right angle it was.
+        #expect(try bench.step("bent").angle == 90)
+        #expect(abs(volume(await bench.tree.edit(.angle, of: "bent", to: "45", in: "block")) - solid(height: 30, along: 60, angle: 45)) < 1e-12)
+        #expect(try bench.step("bent").angle == 45)
+        // A line that is not on an edge is refused in the words of the engine, and the flange stays as it was.
+        let before = bench.store.graph
+        guard case .rejected(let why) = await bench.tree.edit(.line(0, 1), of: "bent", to: "10", in: "block") else {
+            Issue.record("a line across the sheet was applied")
+            return
+        }
+        #expect(why.contains("not along an edge of the sheet") && bench.store.graph == before, "\(why)")
+        #expect(await bench.tree.edit(.line(2, 0), of: "bent", to: "1", in: "block") == .rejected("У шага «bent» нет такого числа"))
+        await bench.builder.stop()
+    }
+
+    @Test func aFlangeWithoutARadiusHasNoNumberForOne() async throws {
+        let bench = try Bench(features: [
+            .box("sheet", size: [100, 60, 2]), .flange("bent", base: "sheet", from: [0, 0, 0], to: [100, 0, 0], toward: "top", height: 20),
+        ])
+        #expect(await bench.tree.edit(.radius, of: "bent", to: "3", in: "block") == .rejected("У шага «bent» нет такого числа"))
         await bench.builder.stop()
     }
 

@@ -68,6 +68,14 @@ extension ToolBox {
                 base turned by angle degrees about that axis through at (the origin when not given), counterclockwise seen from \
                 the axis's positive end. Each makes a new solid and leaves base as it was. Cylinders, holes and sketches lie \
                 along x, y or z: make a tilted plate, a slanted arm or the tool of an angled hole along an axis and rotate it.
+                - flange {base, from: [x, y, z], to: [x, y, z], toward: 'top', 'bottom', 'left', 'right', 'front' or 'back', \
+                height, radius?, angle?}: sheet metal, bends one edge of the flat sheet base (a plate of one thickness, a pad \
+                or a box). from and to are the ends of the line the bend runs along, on the edge of the sheet and square to \
+                toward (a sheet lying flat has top or bottom for toward), in either order and at any height; a shorter line \
+                bends a tab. The bend, of radius (the sheet's thickness when not given), turns through angle degrees (90 when \
+                not given) toward the face named, and a straight wall of height mm follows, as thick as the sheet. The sheet \
+                keeps its size and the bend takes radius + thickness beyond the edge; over 90 degrees the wall folds back \
+                over the sheet, 180 is a hem. A tray is a plate with four flanges, each built on the one before.
                 sketch: {plane?: xy|xz|yz, offset?, and one of rect: [w, h] with at: [x, y] for its corner, circle: radius \
                 or diameter: d with at: [x, y] for its centre, polygon: [[x, y], …] a closed outline}; points are mm in \
                 the plane of the sketch. A sketch can also be written out as {plane, elements, constraints}.

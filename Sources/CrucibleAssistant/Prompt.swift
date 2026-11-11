@@ -52,7 +52,9 @@ enum Prompt {
         angled (a tilted plate, an angled hole, a slanted arm) is made along an axis and turned by a rotate step, and \
         placed by a move step. Rounding or bevelling only some edges (the rim of one hole, one corner) is a fillet or a \
         chamfer step whose within box holds just those edges: not all the edges. A moulded or cast part has draft: its pad or \
-        pocket gets a taper of a degree or a few, not straight walls.
+        pocket gets a taper of a degree or a few, not straight walls. A bent sheet (a bracket, a tray, a cover) is a flat \
+        plate and a flange step for each bent edge, each built on the one before: its bends have a real radius, which a box \
+        and a cut do not.
         - Parts that fit together (a pin in a hole, a cover on a body) are made first, then put together by one \
         `cad_assemble` call: name the part that stays (ground) and the mates (faces against each other, a shaft in a \
         hole, a gap, an angle); the answer says where each part ended, what overlaps and what no mate reaches. An \

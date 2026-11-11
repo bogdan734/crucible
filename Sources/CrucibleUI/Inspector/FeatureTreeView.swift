@@ -205,6 +205,7 @@ extension CADFeature.Kind {
         case .sweep: "point.topleft.down.curvedto.point.bottomright.up"
         case .move: "arrow.up.and.down.and.arrow.left.and.right"
         case .rotate: "rotate.right"
+        case .flange: "arrow.turn.up.right"
         }
     }
 }
@@ -212,7 +213,7 @@ extension CADFeature.Kind {
 extension FeatureTreeModel.Field {
     fileprivate var unit: String {
         switch self {
-        case .angle: "°"
+        case .angle, .taper: "°"
         case .count: "шт."
         default: "мм"
         }
