@@ -635,6 +635,29 @@ def built(request, shapes=None):
     return shape, loose, trace
 
 
+def mass_properties(shape):
+    """Where the mass of a solid is and how it resists turning, for a density of 1, in millimetres: the centre of mass and the inertia
+    tensor about it in the axes of the world (xx, yy, zz, xy, xz, yz). A compound has none of its own, so its solids are added by
+    the parallel-axis rule: each brings its own tensor and V (|d|² E - d dᵀ) for its centre d from the common one."""
+    parts = [(solid.Volume, solid.CenterOfMass, solid.MatrixOfInertia) for solid in shape.Solids]
+    volume = sum(v for v, _, _ in parts)
+    if volume <= 0:
+        raise ValueError("the result has no volume, so it has no mass")
+    centre = FreeCAD.Vector()
+    for v, c, _ in parts:
+        centre = centre + c * v
+    centre = centre * (1.0 / volume)
+    tensor = [[0.0] * 3 for _ in range(3)]
+    for v, c, matrix in parts:
+        d = c - centre
+        offset = (d.x, d.y, d.z)
+        own = ((matrix.A11, matrix.A12, matrix.A13), (matrix.A21, matrix.A22, matrix.A23), (matrix.A31, matrix.A32, matrix.A33))
+        for i in range(3):
+            for j in range(3):
+                tensor[i][j] += own[i][j] + v * ((d.dot(d) if i == j else 0.0) - offset[i] * offset[j])
+    return [centre.x, centre.y, centre.z], [tensor[0][0], tensor[1][1], tensor[2][2], tensor[0][1], tensor[0][2], tensor[1][2]]
+
+
 def answer(request):
     shape, loose, trace = built(request)
     stem = request["out"]
@@ -642,9 +665,12 @@ def answer(request):
     mesh = MeshPart.meshFromShape(shape, LinearDeflection=request.get("deflection", 0.05))
     write_whole(stem + ".stl", mesh.write)
     box = tight_box(shape)
+    centre, inertia = mass_properties(shape)
     return {
         "ok": True,
         "volume": shape.Volume,
+        "center_of_mass": centre,
+        "inertia": inertia,
         "min": [box.XMin, box.YMin, box.ZMin],
         "max": [box.XMax, box.YMax, box.ZMax],
         "valid": shape.isValid(),

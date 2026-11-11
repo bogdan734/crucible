@@ -85,6 +85,12 @@ public enum CADPart {
         }
     }
 
+    /// What the part is made of; nil when none is given, and for a name that is no material the study knows.
+    public static func material(of component: Component) -> CADMaterial? {
+        guard component.kind == kind, case .choice(let name)? = component.values["material"] else { return nil }
+        return CADMaterials.named(name)
+    }
+
     /// The recipe FreeCAD builds: the stored steps with the part's current numbers.
     public static func engineRecipe(of id: ComponentID, in graph: ModelGraph, registry: ComponentRegistry) throws -> CADRecipe {
         guard let component = graph.components[id] else { throw CADPartError.notACADPart(id) }

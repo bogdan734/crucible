@@ -121,7 +121,13 @@ public final class StrengthModel {
 
     public var canRun: Bool { builder != nil }
 
-    public func draft(of part: ComponentID) -> Draft { drafts[part] ?? Draft() }
+    /// The study as it was set by hand, or, until then, the example in the material the part is made of.
+    public func draft(of part: ComponentID) -> Draft {
+        if let draft = drafts[part] { return draft }
+        var example = Draft()
+        if let material = store.graph.components[part].flatMap(CADPart.material(of:)) { example.material = material.name }
+        return example
+    }
 
     /// The answer to the last run for `part`, for as long as its study and its solid are the ones it was solved for.
     public func outcome(of part: ComponentID) -> Outcome? {
@@ -172,7 +178,7 @@ public final class StrengthModel {
     }
 
     /// A material as the window names it.
-    public static func title(of material: String) -> String {
+    public nonisolated static func title(of material: String) -> String {
         switch material {
         case "steel": "Сталь"
         case "stainless steel": "Нержавеющая сталь"

@@ -11,6 +11,8 @@ struct FeatureTreeView: View {
     @State private var message: String?
     /// The step whose sketch is open in the editor.
     @State private var sketching: SketchTarget?
+    /// Where the mass is and how much there is, read from the built part.
+    @State private var mass: [String] = []
 
     private struct SketchTarget: Identifiable {
         let id: String
@@ -90,7 +92,9 @@ struct FeatureTreeView: View {
             .padding(.top, 4)
             if let message { Text(message).font(.caption).foregroundStyle(.red) }
             if let problem = model.problem { Text(problem).font(.caption).foregroundStyle(.red) }
+            ForEach(mass, id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary) }
         }
+        .task(id: model.massKey(of: part)) { mass = await model.massLines(of: part) }
         .disabled(model.busy)
         .sheet(item: $sketching) { target in
             if let source = model.sketchSource(of: target.id, in: part) {

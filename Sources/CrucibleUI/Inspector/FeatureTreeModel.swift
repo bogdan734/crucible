@@ -1,5 +1,6 @@
 import CrucibleCAD
 import CrucibleCore
+import CrucibleGeometry
 import Foundation
 import Observation
 
@@ -158,6 +159,21 @@ public final class FeatureTreeModel {
             let solid = try await builder.build(part, in: store.graph, registry: store.registry)
             return .append(addition.features(for: recipe, in: solid.bounds))
         }
+    }
+
+    /// What the mass lines under the steps depend on: the part as it is built, and its material. Nil while its numbers do not
+    /// evaluate.
+    public func massKey(of part: ComponentID) -> String? {
+        guard let key = ShapeKinds.cadPartKey(of: part, in: store.graph, registry: store.registry) else { return nil }
+        return "\(key)|\(store.graph.components[part].flatMap(CADPart.material(of:))?.name ?? "none")"
+    }
+
+    /// Where the mass of the part is and, with its material, how much there is and how it resists turning. The part is built
+    /// already, so this costs nothing but the lookup; one that does not build says so in the tree, not here, and has no lines.
+    public func massLines(of part: ComponentID) async -> [String] {
+        guard let builder, let component = store.graph.components[part] else { return [] }
+        guard let solid = try? await builder.build(part, in: store.graph, registry: store.registry) else { return [] }
+        return MassSummary.lines(of: solid, material: CADPart.material(of: component))
     }
 
     /// One edit at a time: two that started from the same recipe would let the second undo the first. `edit` is worked out

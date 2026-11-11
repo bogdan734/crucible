@@ -19,6 +19,8 @@ public struct CADResult: Equatable, Sendable {
     public var steps: [Step] = []
     /// How many separate solids the result is; more than one means pieces that do not touch.
     public var solids = 1
+    /// Where the mass is and how it resists turning, for a density of 1; see `CADMassProperties`.
+    public var massProperties = CADMassProperties.none
 
     public struct LooseSketch: Equatable, Sendable {
         public var feature: String
@@ -163,7 +165,18 @@ public actor CADEngine {
                 guard let feature = $0["feature"] as? String, let freedom = $0["freedom"] as? Int else { return nil }
                 return CADResult.LooseSketch(feature: feature, freedom: freedom)
             },
-            steps: (reply["steps"] as? [[String: Any]] ?? []).compactMap(step(from:)), solids: reply["solids"] as? Int ?? 1)
+            steps: (reply["steps"] as? [[String: Any]] ?? []).compactMap(step(from:)), solids: reply["solids"] as? Int ?? 1,
+            massProperties: try massProperties(from: reply))
+    }
+
+    /// The centre of mass and the inertia tensor the bridge measured, in millimetres and mm⁵.
+    private static func massProperties(from reply: [String: Any]) throws -> CADMassProperties {
+        guard let centre = reply["center_of_mass"] as? [Double], centre.count == 3, let inertia = reply["inertia"] as? [Double],
+            inertia.count == 6
+        else { throw CADError.failed("reply lacks the mass properties") }
+        return CADMassProperties(
+            centerOfMass: SIMD3(centre[0], centre[1], centre[2]) / 1000,
+            diagonal: SIMD3(inertia[0], inertia[1], inertia[2]) / 1e15, products: SIMD3(inertia[3], inertia[4], inertia[5]) / 1e15)
     }
 
     /// One entry of the bridge's trace; the bridge speaks millimetres.

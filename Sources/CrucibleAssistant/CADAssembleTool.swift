@@ -179,7 +179,7 @@ extension ToolBox {
     ) async -> JSONValue {
         let standing = await Standing(self, after: "assembled")
         let (rows, leftOut) = standing.rows([group] + assembly.parts.map(\.id)) { id in
-            solids[id].map { ["solid": Self.solidRow($0)] } ?? [:]
+            solids[id].map { ["solid": Self.solidRow($0, material: store.graph.components[id].flatMap(CADPart.material(of:)))] } ?? [:]
         }
         var lines: [JSONValue] = []
         for line in bill {

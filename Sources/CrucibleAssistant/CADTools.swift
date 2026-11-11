@@ -16,7 +16,9 @@ extension ToolBox {
                 result?, place?}. id: a short slug; name: what the part is, in the user's words. parameters: the part's own \
                 numbers [{name, unit, value}], e.g. {name: w, unit: mm, value: 80}; features use them by name in formulas \
                 ('w / 2'); change one later with cad_edit. values, formulas and place are as in build: x, y, z put the \
-                origin of the drawing in the parent, place: {on: 'floor'} stands the part on the floor.
+                origin of the drawing in the parent, place: {on: 'floor'} stands the part on the floor. values can name the \
+                part's material too, {material: 'steel'} (steel, stainless steel, aluminium, titanium or ABS): the answer then \
+                gives its mass and moments of inertia, so a weight is asked for and not worked out from the volume.
                 features: the steps, in order, each {kind, id, …}; a later one names an earlier one by its id; the result is \
                 the last one, or `result`. Lengths are in mm, angles in degrees, and any number may be a formula over the \
                 parameters: + - * /, brackets, pi, sin, cos and tan of degrees, asin, acos, atan and atan2 that answer in \
@@ -91,9 +93,10 @@ extension ToolBox {
                 Example, a plate 80 x 40 x 5 with a 6 mm hole: {"parts": [{"id": "plate", "features": [{"kind": "pad", "id": \
                 "base", "sketch": {"rect": [80, 40]}, "distance": 5}, {"kind": "pocket", "id": "holed", "base": "base", \
                 "sketch": {"diameter": 6, "at": [10, 20]}, "distance": 5}]}]}.
-                The answer gives each part's exact solid (volume in m3, size in metres, faces, edges), its steps with the volume \
-                and size after each (read them against what you expect: a pocket lowers the volume, a pad raises it), and a \
-                diagnosis. overConstrained, notClosed and invalidSolid fail the call; underConstrained is a warning: that \
+                The answer gives each part's exact solid (volume in m3, size in metres, centerOfMass in metres in the part's own \
+                axes, faces, edges; with a material also mass in kg and inertia, the moments about the centre of mass in kg m2, \
+                smallest first), its steps with the volume and size after each (read them against what you expect: a pocket \
+                lowers the volume, a pad raises it) and, with a material, the mass after each, and a diagnosis. overConstrained, notClosed and invalidSolid fail the call; underConstrained is a warning: that \
                 sketch can still move, so give it a dimension. noEffect names a step that left its base as it was (a cut that \
                 misses, a pocket that points away) and separateSolids a result in pieces: look at that step, the call went through.
                 """,
@@ -216,20 +219,30 @@ extension ToolBox {
         return nil
     }
 
-    /// What FreeCAD says of a solid, in the units of the other rows: metres and cubic metres.
-    static func solidRow(_ solid: CADResult) -> JSONValue {
+    /// What FreeCAD says of a solid, in the units of the other rows: metres and cubic metres. The centre of mass is always there, in
+    /// the part's own axes; given the material the part is made of, so are its mass in kg and its moments of inertia about the centre
+    /// of mass in kg·m², smallest first.
+    static func solidRow(_ solid: CADResult, material: CADMaterial? = nil) -> JSONValue {
         let size = solid.bounds.size
+        let centre = solid.massProperties.centerOfMass
         var row: [String: JSONValue] = [
             "volume": .number(Digits.significant(solid.volume)),
             "size": .array([.number(Digits.metres(size.x)), .number(Digits.metres(size.y)), .number(Digits.metres(size.z))]),
+            "centerOfMass": .array([centre.x, centre.y, centre.z].map { .number(Digits.metres($0)) }),
             "faces": .number(Double(solid.faces)), "edges": .number(Double(solid.edges)), "valid": .bool(solid.valid),
         ]
+        if let material {
+            let moments = solid.massProperties.principalMoments * material.density
+            row["material"] = .string(material.name)
+            row["mass"] = .number(Digits.significant(solid.volume * material.density))
+            row["inertia"] = .array([moments.x, moments.y, moments.z].map { .number(Digits.significant($0)) })
+        }
         let loose = solid.looseSketches.map {
             JSONValue.string("underConstrained: the sketch of \($0.feature) can still move (\($0.freedom) degrees of freedom); give it a dimension")
         }
         let notes = loose + stepDiagnoses(solid).map(JSONValue.string)
         if !notes.isEmpty { row["diagnosis"] = .array(notes) }
-        if let steps = stepRows(solid) { row["steps"] = .array(steps) }
+        if let steps = stepRows(solid, material: material) { row["steps"] = .array(steps) }
         if solid.solids > 1 { row["solids"] = .number(Double(solid.solids)) }
         return .object(row)
     }
@@ -237,12 +250,17 @@ extension ToolBox {
     /// A build lists its steps up to this many; past it only the diagnosis speaks of them, to keep the answer short.
     static let maxStepRows = 30
 
-    /// The volume (m3) and size (metres) after each step, in order: a pocket must lower the volume, a pad must raise it.
-    static func stepRows(_ solid: CADResult) -> [JSONValue]? {
+    /// The volume (m3) and size (metres) after each step, in order: a pocket must lower the volume, a pad must raise it; with a
+    /// material, the mass (kg) too.
+    static func stepRows(_ solid: CADResult, material: CADMaterial? = nil) -> [JSONValue]? {
         guard !solid.steps.isEmpty, solid.steps.count <= maxStepRows else { return nil }
         return solid.steps.map { step in
-            ["id": .string(step.id), "kind": .string(step.kind), "volume": .number(Digits.significant(step.volume)),
-             "size": .array([step.size.x, step.size.y, step.size.z].map { .number(Digits.metres($0)) })]
+            var row: [String: JSONValue] = [
+                "id": .string(step.id), "kind": .string(step.kind), "volume": .number(Digits.significant(step.volume)),
+                "size": .array([step.size.x, step.size.y, step.size.z].map { .number(Digits.metres($0)) }),
+            ]
+            if let material { row["mass"] = .number(Digits.significant(step.volume * material.density)) }
+            return .object(row)
         }
     }
 

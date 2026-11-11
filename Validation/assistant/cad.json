@@ -4519,6 +4519,141 @@
      }
     }
    ]
+  },
+  {
+   "id": "plate",
+   "lang": "en",
+   "split": "tune",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Make a steel plate as one CAD part: 80 mm long along x, 40 mm wide along y and 5 mm thick along z, one corner at the origin. Tell me what it weighs."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "plate",
+         "values": {
+          "material": "steel"
+         },
+         "features": [
+          {
+           "kind": "box",
+           "id": "plate",
+           "size": [
+            80,
+            40,
+            5
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       1.6e-05,
+       0.01
+      ],
+      "size": [
+       0.08,
+       0.04,
+       0.005
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    },
+    {
+     "value": [
+      "plate",
+      "material",
+      "steel"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "bar",
+   "lang": "en",
+   "split": "hidden",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Make a round bar as one CAD part: 20 mm across and 100 mm long, standing on the xy plane with its axis on the z axis.",
+    "It is made of aluminium. What does it weigh?"
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "bar",
+         "features": [
+          {
+           "kind": "cylinder",
+           "id": "bar",
+           "diameter": 20,
+           "height": 100
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "name": "cad_edit",
+      "arguments": {
+       "ops": [
+        {
+         "op": "set",
+         "part": "bar",
+         "values": {
+          "material": "aluminium"
+         }
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       3.141593e-05,
+       0.01
+      ],
+      "size": [
+       0.02,
+       0.02,
+       0.1
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    },
+    {
+     "value": [
+      "bar",
+      "material",
+      "aluminium"
+     ]
+    }
+   ]
   }
  ]
 }

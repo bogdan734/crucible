@@ -129,6 +129,19 @@ private let engineIsThere = CADEngine.isAvailable()
     }
 }
 
+/// The material of a study: the part's own until the study is set by hand.
+@MainActor @Suite struct StrengthMaterialDefaultTests {
+    @Test func aStudyStartsWithTheMaterialOfThePartAndKeepsWhatWasSetByHandAfterwards() throws {
+        let rig = try Rig()
+        #expect(rig.strength.draft(of: "beam").material == "steel", "a part with no material starts as the example, in steel")
+        try rig.store.apply(.set("beam", "material", .choice("titanium")), origin: .user)
+        #expect(rig.strength.draft(of: "beam").material == "titanium")
+        rig.strength.update("beam") { $0.material = "aluminium" }
+        try rig.store.apply(.set("beam", "material", .choice("ABS")), origin: .user)
+        #expect(rig.strength.draft(of: "beam").material == "aluminium", "a study set by hand is not moved from under the hand")
+    }
+}
+
 /// The study run on a part; FreeCAD builds the solid and CalculiX solves it, so the suite waits for `vendor/FreeCAD.app`.
 @MainActor @Suite(.serialized, .enabled(if: engineIsThere, "vendor/FreeCAD.app is not installed")) struct StrengthModelTests {
     @Test func theExampleStudyOfABeamIsSolvedAndTheModelIsNotChanged() async throws {

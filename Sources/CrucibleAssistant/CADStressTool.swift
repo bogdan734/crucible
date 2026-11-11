@@ -11,8 +11,8 @@ extension ToolBox {
             description: """
                 Check whether a CAD part holds a load: FreeCAD meshes the exact solid with tetrahedra and CalculiX solves \
                 it, linear elastic, in seconds to a minute. part: a CAD part. material: steel, stainless steel, aluminium, \
-                titanium or ABS; for any other give youngsGPa, poisson, densityKgM3 and yieldMPa with it (material then \
-                names it). supports: the regions that hold the part still, fixed so that they do not move at all. loads: \
+                titanium or ABS (left out, it is the material the part has, if it has one); for any other give youngsGPa, \
+                poisson, densityKgM3 and yieldMPa with it (material then names it). supports: the regions that hold the part still, fixed so that they do not move at all. loads: \
                 what pushes, each {region, force} or {region, pressure}; force [fx, fy, fz] in N is spread over the region, \
                 pressure in MPa is positive when it presses into the face and negative when it pulls. A region is {face} or \
                 {axis}, with near? and radius?: face is how a flat face looks in the part's own drawing frame: top (+z), \
@@ -54,6 +54,11 @@ extension ToolBox {
         guard target.kind == CADPart.kind else { throw Failure("\(target.id.raw) is a \(target.kind); the strength of a CAD part can be checked") }
         guard case .object(var members) = arguments else { throw Failure("the arguments must be an object like {\"part\": …, \"material\": …, \"supports\": […], \"loads\": […]}") }
         members["part"] = nil
+        // A call that names no material at all is about the one the part is made of.
+        let ownNumbers = ["youngsGPa", "poisson", "densityKgM3", "yieldMPa"]
+        if members["material"] == nil, !ownNumbers.contains(where: { members[$0] != nil }), let own = CADPart.material(of: target) {
+            members["material"] = .string(own.name)
+        }
         let object = try Self.foundation(.object(members)) as? [String: Any] ?? [:]
         let study: CADStudy
         do {

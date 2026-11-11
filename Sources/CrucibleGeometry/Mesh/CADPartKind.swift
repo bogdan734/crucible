@@ -12,6 +12,19 @@ extension ShapeKinds {
                 key: "recipe", domain: .text, defaultValue: .text(""), names: [.ru: ["рецепт"], .uk: ["рецепт"], .en: ["recipe"]],
                 doc: [.ru: "Список операций детали: эскизы, выдавливание, вырезы, скругления."], group: "CAD", level: .expert),
             ParameterSpec(
+                key: "material",
+                domain: .choice([
+                    ChoiceOption(id: "none", names: [.ru: ["не задан", "без материала"], .uk: ["не задано"], .en: ["none", "no material"]]),
+                    ChoiceOption(id: "steel", names: [.ru: ["сталь"], .uk: ["сталь"], .en: ["steel"]]),
+                    ChoiceOption(id: "stainless steel", names: [.ru: ["нержавеющая сталь", "нержавейка"], .uk: ["нержавіюча сталь"], .en: ["stainless steel"]]),
+                    ChoiceOption(id: "aluminium", names: [.ru: ["алюминий"], .uk: ["алюміній"], .en: ["aluminium", "aluminum"]]),
+                    ChoiceOption(id: "titanium", names: [.ru: ["титан"], .uk: ["титан"], .en: ["titanium"]]),
+                    ChoiceOption(id: "ABS", names: [.ru: ["ABS-пластик", "пластик"], .uk: ["ABS-пластик", "пластик"], .en: ["ABS", "plastic"]]),
+                ]),
+                defaultValue: .choice("none"), names: [.ru: ["материал"], .uk: ["матеріал"], .en: ["material"]],
+                doc: [.ru: "Из чего деталь: по плотности считаются масса и моменты инерции, по пределу текучести — запас прочности."],
+                group: "CAD", level: .engineer),
+            ParameterSpec(
                 key: "cells", domain: .integer(32...512), defaultValue: .integer(128),
                 names: [.ru: ["точность сетки", "ячеек по длине"], .uk: ["точність сітки"], .en: ["volume cells"]],
                 doc: [.ru: "Сколько ячеек поля расстояний на длинную сторону: больше — точнее и медленнее."],

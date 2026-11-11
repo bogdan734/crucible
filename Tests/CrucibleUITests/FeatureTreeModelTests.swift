@@ -584,6 +584,44 @@ private let engineIsThere = CADEngine.isAvailable()
     }
 }
 
+/// The mass lines under the steps: read from the part as it is built, so they follow every change of the steps and the material.
+@MainActor @Suite(.serialized, .enabled(if: engineIsThere, "vendor/FreeCAD.app is not installed")) struct FeatureMassTests {
+    private func ru(_ value: Double) -> String { value.formatted(.number.precision(.significantDigits(3)).locale(Locale(identifier: "ru_RU"))) }
+
+    @Test func aPartWithoutAMaterialSaysWhereItsCentreIsAndWhatIsMissing() async throws {
+        let bench = try Bench(features: [.box("body", size: [40, 20, 10])])
+        #expect(await bench.tree.massLines(of: "block") == ["Центр масс \(ru(20)) · \(ru(10)) · \(ru(5)) мм", "Материал не выбран: с ним будут масса и моменты инерции"])
+        await bench.builder.stop()
+    }
+
+    @Test func aPartOfSteelSaysItsMassAndMoments() async throws {
+        let bench = try Bench(features: [.box("body", size: [100, 60, 40])])
+        try bench.store.apply(.set("block", "material", .choice("steel")), origin: .user)
+        // 7850 kg/m³ × 2.4e-4 m³; the moments are m (b² + c²) / 12 and so on, in g mm².
+        #expect(await bench.tree.massLines(of: "block") == [
+            "Сталь: масса \(ru(1.884)) кг", "Центр масс \(ru(50)) · \(ru(30)) · \(ru(20)) мм",
+            "Моменты инерции \(ru(8.164e5)) · \(ru(1.8212e6)) · \(ru(2.1352e6)) г·мм²",
+        ])
+        await bench.builder.stop()
+    }
+
+    @Test func theLinesAreAskedAgainWhenTheMaterialOrTheStepsChange() async throws {
+        let bench = try Bench(features: [.box("body", size: [40, 20, 10])])
+        let first = try #require(bench.tree.massKey(of: "block"))
+        try bench.store.apply(.set("block", "material", .choice("aluminium")), origin: .user)
+        let withMaterial = try #require(bench.tree.massKey(of: "block"))
+        #expect(withMaterial != first, "the material is part of what the lines say")
+        _ = await bench.tree.add(.hole, to: "block")
+        #expect(try #require(bench.tree.massKey(of: "block")) != withMaterial, "so are the steps")
+        await bench.builder.stop()
+    }
+
+    @Test func withoutFreeCADThereAreNoLines() async throws {
+        let bench = try Bench(builder: false)
+        #expect(await bench.tree.massLines(of: "block").isEmpty)
+    }
+}
+
 /// The one-click steps, worked out from the solid as it stands and built with FreeCAD. A block 40 × 20 × 10 mm.
 @MainActor @Suite(.serialized, .enabled(if: engineIsThere, "vendor/FreeCAD.app is not installed")) struct FeatureAdditionBuildTests {
     private static let plain: [CADFeature] = [.box("body", size: [40, 20, 10])]

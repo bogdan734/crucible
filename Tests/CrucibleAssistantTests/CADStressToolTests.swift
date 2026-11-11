@@ -57,6 +57,16 @@ private let engineIsThere = CADEngine.isAvailable()
         await builder.stop()
     }
 
+    @Test func aCallThatNamesNoMaterialIsAboutTheOneThePartHas() async throws {
+        _ = await call("cad_build", ["parts": [["id": "beam", "material": "aluminium", "features": [Self.box([100, 10, 10])]]]])
+        let result = await call("cad_stress", ["part": "beam", "supports": held, "loads": pushed([0, 0, -100])]).result
+        #expect(result["error"] == nil, "\(result)")
+        #expect(result["material"]?["name"]?.string == "aluminium" && number(result["material"]?["yieldMPa"]) == 276, "\(result["material"] ?? "none")")
+        // 100 × 10 × 10 mm of aluminium at 2700 kg/m³.
+        #expect(abs(number(result["massKg"]) - 0.027) < 1e-4, "\(number(result["massKg"]))")
+        await builder.stop()
+    }
+
     @Test func aPartThatYieldsOnlyAtTheSupportIsToldSoAndJudgedAwayFromIt() async throws {
         await make("bar", Self.box([100, 10, 5]))
         // 5 kN on 50 mm2 is 100 MPa. The clamp's edges show 139 MPa and more on finer meshes: a figure of the mesh.
