@@ -22,8 +22,9 @@ extension CADSheet {
     /// The sizes of the part and of its round holes, as lines and texts beside the views. Each size is written once: the width,
     /// the height and the depth on the first view in the order front, top, left, right, back, bottom that shows it, then each
     /// diameter on the view where the hole is a circle, the largest first, with the count when there are several of one size; a
-    /// hole cut for a thread has the thread in place of the diameter, and one that stops short has its depth to the floor after it
-    /// ("Ø9.5 ↧4.5"), so that holes of one size at two depths are two notes. A round hole also gets centre lines, and holes that stand
+    /// hole cut for a thread has the thread in place of the diameter, one that stops short has its depth to the floor after it
+    /// ("Ø9.5 ↧4.5"), so that holes of one size at two depths are two notes, and a countersink or a bevelled mouth the angle it
+    /// includes ("Ø24 ×90°"). A round hole also gets centre lines, and holes that stand
     /// on one circle at equal angles apart, the circle with its diameter. After the diameters of a view come where its holes and its
     /// edges parallel to its sides stand (ordinates from its corner) and the radius of its rounded corners. `placed` are the views
     /// of the grid, not the isometric one. A section comes last: it shows the half of the part that is left, which may be narrower
@@ -106,11 +107,12 @@ extension CADSheet {
     }
 
     /// What tells holes apart: the same radius to a thousandth of a millimetre and, when a tapped hole has its drill there, the
-    /// same thread, and when the hole stops short, the same depth to a thousandth.
+    /// same thread, and when the hole stops short, the same depth to a thousandth; a cone has its angle in place of a depth.
     struct HoleKind: Hashable {
         let thousandths: Double
         let thread: String?
         let depth: Double?
+        let angle: Double?
     }
 
     /// The holes of a view in groups of one kind, the largest first and for one size the threads before the plain holes, and then the
@@ -124,15 +126,19 @@ extension CADSheet {
         let tagged = circles.map { circle in
             let tapped = threads.first { at(circle, $0.radius, $0.centre) }
             let bored = bores.first { at(circle, $0.radius, $0.centre) }
+            func thousandth(_ value: Double) -> Double { (value * 1000).rounded() / 1000 }
             return (
                 circle: circle,
-                kind: HoleKind(thousandths: (circle.radius * 1000).rounded(), thread: tapped?.thread, depth: bored.map { ($0.depth * 1000).rounded() / 1000 })
+                kind: HoleKind(
+                    thousandths: (circle.radius * 1000).rounded(), thread: tapped?.thread,
+                    depth: bored.flatMap { $0.angle == nil ? thousandth($0.depth) : nil }, angle: bored?.angle.map(thousandth))
             )
         }
         let order = Set(tagged.map(\.kind)).sorted {
             if $0.thousandths != $1.thousandths { return $0.thousandths > $1.thousandths }
             if $0.thread != $1.thread { return ($0.thread ?? "~") < ($1.thread ?? "~") }
-            return ($0.depth ?? .infinity) < ($1.depth ?? .infinity)
+            if $0.depth != $1.depth { return ($0.depth ?? .infinity) < ($1.depth ?? .infinity) }
+            return ($0.angle ?? .infinity) < ($1.angle ?? .infinity)
         }
         return order.map { kind in (kind, tagged.filter { $0.kind == kind }.map(\.circle)) }
     }
@@ -167,7 +173,8 @@ extension CADSheet {
         for (size, same) in kinds(of: circles, threads: threads, bores: bores) {
             // The one farthest up and to the right: its leader runs out clear of the others.
             guard let chosen = same.max(by: { $0.centre.x + $0.centre.y < $1.centre.x + $1.centre.y }) else { continue }
-            let text = (same.count > 1 ? "\(same.count)× " : "") + (size.thread ?? "Ø" + written(2 * chosen.radius)) + (size.depth.map { " ↧" + written($0) } ?? "")
+            let text = (same.count > 1 ? "\(same.count)× " : "") + (size.thread ?? "Ø" + written(2 * chosen.radius))
+                + (size.angle.map { " ×" + written($0) + "°" } ?? size.depth.map { " ↧" + written($0) } ?? "")
             // Rings round one centre, as a counterbore round its hole, leave at different angles.
             let ring = annotated.filter { simd_distance($0, chosen.centre) < 0.5 }.count
             annotated.append(chosen.centre)

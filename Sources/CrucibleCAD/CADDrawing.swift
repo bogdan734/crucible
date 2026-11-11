@@ -43,12 +43,15 @@ public struct CADDrawing: Equatable, Sendable {
         public var thread: String
     }
 
-    /// A round hole that stops short of the other side, as a view looking straight into it sees it: where its circle is, its radius, and how
-    /// deep it runs from that circle to its floor. A counterbore and the hole in its floor are one each.
+    /// A round hole that stops short of the other side, or a cone that widens its mouth, as a view looking straight into it sees it:
+    /// where its circle is, its radius, and how deep it runs from that circle to its floor, or for a cone to where it ends. A counterbore
+    /// and the hole in its floor are one each. For a cone `angle` is the angle it includes, in degrees: a countersink, or an edge
+    /// of a hole bevelled.
     public struct Bore: Equatable, Sendable {
         public var centre: SIMD2<Double>
         public var radius: Double
         public var depth: Double
+        public var angle: Double? = nil
     }
 
     /// A piece of a circle that a view shows, a rounded corner or an edge rounded over, whose radius a drawing writes. `middle` is

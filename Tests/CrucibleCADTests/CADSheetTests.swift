@@ -108,6 +108,16 @@ private final class ElementCounter: NSObject, XMLParserDelegate {
         for text in blind.dimensions { #expect(texts(blind).contains(text), "\(text) is on the sheet") }
     }
 
+    @Test func aCountersinkIsWrittenWithTheAngleItIncludesAndItsHoleByItself() throws {
+        // A hole of 5 across with a countersink of 9 across, 90 degrees included: two circles about one centre.
+        var drawing = block(100, 50, 30, holes: [(30, 25, 2.5), (30, 25, 4.5)])
+        let top = try #require(drawing.views.firstIndex { $0.side == .top })
+        drawing.views[top].bores = [.init(centre: [30, 25], radius: 4.5, depth: 2, angle: 90)]
+        let sunk = try sheet(drawing)
+        #expect(sunk.dimensions.filter { $0.contains("Ø") } == ["Ø9 ×90°", "Ø5"], "\(sunk.dimensions)")
+        for text in sunk.dimensions { #expect(texts(sunk).contains(text), "\(text) is on the sheet") }
+    }
+
     @Test func aDepthWhoseCircleIsNotThereWritesNothing() throws {
         // One hole of 6.6 across, and depths for a circle a millimetre off and for one of another size: neither is this hole's.
         var drawing = block(100, 50, 30, holes: [(20, 25, 3.3)])

@@ -1555,32 +1555,47 @@ BORE_PROBE = 0.05  # mm: how far past the ends of a bore, and inside its wall, t
 
 
 def bores_seen(shape, side):
-    """The round holes that stop short of the other side and whose mouth the view of `side` looks straight into, as the sheet writes
-    their depth: where the circle is, its radius, and how far the wall of that circle runs, from the circle to the floor. A counterbore
-    and the hole in its floor are a bore each. Left out: a hole that goes through, one that opens the other way, a boss or a shaft
-    (there the axis stands in material), a cone, and a wall that is not a whole turn of a cylinder."""
+    """The round holes whose mouth the view of `side` looks straight into, as the sheet writes them after their diameter: where the
+    circle is and its radius, and for a cylinder that stops short of the other side how far its wall runs from the circle to the
+    floor ("depth"), for a cone that widens the mouth (a countersink, a bevelled edge) its height and the angle it includes ("angle").
+    A counterbore and the hole in its floor are a bore each. Left out: a hole that goes through, one that opens the other way, a boss
+    or a shaft (there the middle of the wall is material), a cone that narrows toward the viewer, and a wall that is not a whole turn."""
     right, up, toward = view_frame(side)
     found = []
     for face in shape.Faces:
         surface = face.Surface
-        if not isinstance(surface, Part.Cylinder) or abs(surface.Axis.dot(toward)) < PARALLEL:
+        if not isinstance(surface, (Part.Cylinder, Part.Cone)) or abs(surface.Axis.dot(toward)) < PARALLEL:
             continue
         u0, u1, v0, v1 = face.ParameterRange
         if u1 - u0 < 2 * math.pi - 1e-6:
             continue
-        # v runs along the axis from the centre of the surface: the end nearer the viewer is the mouth of the bore.
-        near_v, far_v = (max(v0, v1), min(v0, v1)) if surface.Axis.dot(toward) > 0 else (min(v0, v1), max(v0, v1))
-        inside = surface.Radius - min(BORE_PROBE, surface.Radius / 2)
-        # Looked at just inside the wall, not on the axis: below a counterbore the axis runs on into the hole in its floor.
-        aside = right * inside
-
-        def solid(v, nudge):
-            return shape.isInside(surface.Center + surface.Axis * v + aside + toward * nudge, 1e-6, False)
-
-        if solid((near_v + far_v) / 2, 0) or solid(near_v, BORE_PROBE) or not solid(far_v, -BORE_PROBE):
+        cone = isinstance(surface, Part.Cone)
+        sine, cosine = (math.sin(surface.SemiAngle), math.cos(surface.SemiAngle)) if cone else (0.0, 1.0)
+        # The two ends of the wall: how far along the axis from the centre of the surface, and how wide, the one nearer the viewer first.
+        facing = 1 if surface.Axis.dot(toward) > 0 else -1
+        (near_z, near_r), (far_z, far_r) = sorted(((v * cosine, surface.Radius + v * sine) for v in (v0, v1)), key=lambda end: -facing * end[0])
+        if cone and near_r <= far_r:
             continue
-        near = surface.Center + surface.Axis * near_v
-        found.append({"c": [mm(near.dot(right)), mm(near.dot(up))], "r": mm(surface.Radius), "depth": mm(abs(v1 - v0))})
+
+        def solid(z, radius, nudge):
+            return shape.isInside(surface.Center + surface.Axis * z + right * radius + toward * nudge, 1e-6, False)
+
+        def inside(radius):
+            # Looked at just inside the wall, not on the axis: below a counterbore the axis runs on into the hole in its floor.
+            return radius - min(BORE_PROBE, radius / 2)
+
+        if solid((near_z + far_z) / 2, inside((near_r + far_r) / 2), 0):
+            continue
+        if cone:
+            if solid(near_z, near_r + BORE_PROBE, BORE_PROBE):
+                continue
+        elif solid(near_z, inside(near_r), BORE_PROBE) or not solid(far_z, inside(far_r), -BORE_PROBE):
+            continue
+        near = surface.Center + surface.Axis * near_z
+        bore = {"c": [mm(near.dot(right)), mm(near.dot(up))], "r": mm(near_r), "depth": mm(abs(near_z - far_z))}
+        if cone:
+            bore["angle"] = mm(2 * abs(math.degrees(surface.SemiAngle)))
+        found.append(bore)
     return found
 
 

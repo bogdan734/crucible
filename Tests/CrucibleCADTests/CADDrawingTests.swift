@@ -79,6 +79,59 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(try view(.front, in: drawing).bores.isEmpty, "seen from the side a hole is no circle")
     }
 
+    @Test func aCountersinkAndABeveledHoleAreGivenWithTheAngleTheyInclude() async throws {
+        // A plate 40 × 30 × 10 with a countersink of 90 degrees through it, a hole 6 deep with one of 120 degrees, and a hole of 20 across
+        // through a second plate, bevelled by 2 at its mouth (a cone of 90 degrees between 12 and 10 in radius).
+        let sunk = [
+            CADFeature.box("plate", size: [40, 30, 10]),
+            .hole("through", base: "plate", at: [10, 15, 10], axis: "z", radius: 2, distance: -10, headRadius: 4, angle: 90),
+            .hole("blind", base: "through", at: [30, 15, 10], axis: "z", radius: 2, distance: -6, headRadius: 3.5, angle: 90),
+            // Sunk from below: seen from above its cone narrows toward the viewer, and the hole there is a plain one through.
+            .hole("below", base: "blind", at: [20, 15, 0], axis: "z", radius: 2, distance: 10, headRadius: 4, angle: 90),
+        ]
+        let seen = try await drawn(sunk, [.top, .bottom])
+        let found = try view(.top, in: seen).bores.sorted { ($0.centre.x, $0.radius) < ($1.centre.x, $1.radius) }
+        #expect(
+            found == [
+                .init(centre: [10, 15], radius: 4, depth: 2, angle: 90), .init(centre: [30, 15], radius: 2, depth: 4.5),
+                .init(centre: [30, 15], radius: 3.5, depth: 1.5, angle: 90),
+            ], "\(found)")
+        #expect(try view(.bottom, in: seen).bores == [.init(centre: [20, -15], radius: 4, depth: 2, angle: 90)], "from below it is the mouth")
+        let rim = [
+            CADFeature.box("plate", size: [50, 50, 8]), .cylinder("bore", radius: 10, height: 10, at: [25, 25, -1]),
+            .cut("holed", base: "plate", tool: "bore"), CADFeature(kind: .chamfer, id: "beveled", base: "holed", distance: 2, edges: "top", within: [[14, 14, -1], [36, 36, 9]]),
+        ]
+        let beveled = try view(.top, in: try await drawn(rim, [.top])).bores
+        #expect(beveled == [.init(centre: [25, 25], radius: 12, depth: 2, angle: 90)], "\(beveled)")
+    }
+
+    @Test func theConeAtTheFloorOfADrilledHoleIsNoCountersink() async throws {
+        // A plate 40 × 30 × 10 drilled 6 deep from its top by a tool with a point: the wall of 2 in radius is a bore, and the cone below it,
+        // which widens toward the viewer like a countersink but has the wall round its mouth, is not.
+        let point = CADSketch.polygon([[0, 2.3], [2, 4], [2, 11], [0, 11]], plane: .xz)
+        let drilled = [
+            CADFeature.box("plate", size: [40, 30, 10], at: [-20, -15, 0]),
+            CADFeature(kind: .revolve, id: "drill", sketch: point, angle: 360, axis: "y"),
+            .cut("drilled", base: "plate", tool: "drill"),
+        ]
+        let found = try view(.top, in: try await drawn(drilled, [.top])).bores
+        #expect(found == [.init(centre: [0, 0], radius: 2, depth: 6)], "\(found)")
+    }
+
+    @Test func aTaperedHoleSeenFromItsNarrowEndIsNoCountersink() async throws {
+        // A plate 40 × 30 × 10 with a hole through it that narrows upward, 3 in radius at the bottom and 2 at the top: from above its cone
+        // is open at the narrow end and empty inside, but it widens away from the viewer; from below it widens toward the viewer.
+        let taper = CADSketch.polygon([[0, -1], [3, -1], [2, 11], [0, 11]], plane: .xz)
+        let plate = [
+            CADFeature.box("plate", size: [40, 30, 10], at: [-20, -15, 0]),
+            CADFeature(kind: .revolve, id: "pin", sketch: taper, angle: 360, axis: "y"),
+            .cut("tapered", base: "plate", tool: "pin"),
+        ]
+        let seen = try await drawn(plate, [.top, .bottom])
+        #expect(try view(.top, in: seen).bores.isEmpty)
+        #expect(try view(.bottom, in: seen).bores.count == 1)
+    }
+
     @Test func aPocketIsABoreAndNeitherABossNorAClosedCavityIs() async throws {
         // A block 40 × 30 × 10 with a round pocket 4 deep (a bore), a round boss on it, and a round cavity inside it that opens nowhere.
         let drawing = try await drawn(

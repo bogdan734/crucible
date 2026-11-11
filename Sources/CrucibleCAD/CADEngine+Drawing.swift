@@ -60,7 +60,7 @@ extension CADEngine {
         guard let hole = entry as? [String: Any], let centre = hole["c"] as? [Double], centre.count == 2, let radius = hole["r"] as? Double,
             let depth = hole["depth"] as? Double
         else { throw CADError.failed("a bore of the drawing lacks its centre, its radius or its depth") }
-        return CADDrawing.Bore(centre: SIMD2(centre[0], centre[1]), radius: radius, depth: depth)
+        return CADDrawing.Bore(centre: SIMD2(centre[0], centre[1]), radius: radius, depth: depth, angle: hole["angle"] as? Double)
     }
 
     private static func tapped(_ entry: Any) throws -> CADDrawing.Tapped {
