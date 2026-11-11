@@ -49,6 +49,18 @@ import simd
         #expect(free.scale == held.scale, "the other views are drawn as before")
     }
 
+    @Test func anAxisOfAViewIsACentreLineAtTheScaleOfItsView() throws {
+        let axis: [SIMD2<Double>] = [[30, -2], [30, 42]]
+        let view = CADDrawing.View(side: .front, visible: [.line([[0, 0], [60, 0], [60, 40], [0, 40], [0, 0]])], smooth: [], hidden: [], axes: [axis])
+        let sheet = try CADSheet(CADDrawing(views: [view]), title: "t")
+        let front = try #require(sheet.placements.first { $0.side == .front })
+        let factor = (front.high.x - front.low.x) / 60
+        let found = centreLines(sheet)
+        #expect(found.count == 1, "\(found)")
+        let line = try #require(found.first)
+        #expect(simd_distance(line[0], front.low + axis[0] * factor) < 1e-9 && simd_distance(line[1], front.low + axis[1] * factor) < 1e-9, "\(line) in \(front)")
+    }
+
     @Test func aViewWithNoTrailsDrawsNoCentreLines() throws {
         let sheet = try CADSheet(CADDrawing(views: [square(.front), square(.iso)]), title: "t")
         #expect(centreLines(sheet).isEmpty)

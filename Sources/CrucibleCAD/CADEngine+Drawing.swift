@@ -57,12 +57,14 @@ extension CADEngine {
             side: side, visible: try strokes("visible"), smooth: try strokes("smooth"), hidden: try strokes("hidden"), threads: try threads.map(tapped),
             bores: try bores.map(bore), arcs: try arcs.map(arc), cut: try (entry["cut"] as? [String: Any]).map(cut),
             cutLine: try (entry["cutLine"] as? [String: Any]).map(cutLine), anchors: try (entry["anchors"] as? [Any] ?? []).map(anchor),
-            trails: try (entry["trails"] as? [Any] ?? []).map(trail))
+            trails: try (entry["trails"] as? [Any] ?? []).map { try ends($0, of: "trail") },
+            axes: try (entry["axes"] as? [Any] ?? []).map { try ends($0, of: "axis") })
     }
 
-    private static func trail(_ entry: Any) throws -> [SIMD2<Double>] {
+    /// The two ends of a line that a view carries, a trail or an axis.
+    private static func ends(_ entry: Any, of what: String) throws -> [SIMD2<Double>] {
         guard let points = entry as? [[Double]], points.count == 2, points.allSatisfy({ $0.count == 2 }) else {
-            throw CADError.failed("a trail of the drawing is not two points")
+            throw CADError.failed("a \(what) of the drawing is not two points")
         }
         return points.map { SIMD2($0[0], $0[1]) }
     }

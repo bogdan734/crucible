@@ -147,6 +147,10 @@ public struct CADDrawing: Equatable, Sendable {
         /// In the isometric view of an assembly drawn pulled apart: for each part that was moved, the line from where its middle stands
         /// in the assembly to where it stands now, drawn as a centre line. Empty in the other views and when no part was moved.
         public var trails: [[SIMD2<Double>]] = []
+        /// The axis of each round part (a cylinder or a cone that goes half round or more) that this side sees from the side, as the two
+        /// ends of a centre line a little beyond the ends of the round; rounds on one line share one. Empty in the isometric view and for
+        /// a side that looks along every axis there is.
+        public var axes: [[SIMD2<Double>]] = []
 
         /// The box round what is seen: the strokes, and the arcs out to their furthest points.
         public var bounds: Bounds {

@@ -1930,6 +1930,53 @@ def anchors_of(parts, seen, side, standing=None):
     return found
 
 
+AXIS_BEYOND = 2.0  # mm: how far the axis of a round that a view sees from the side runs beyond its ends
+AXIS_SAME = 0.01  # mm: how near two lines are to be one line of axis
+AXIS_ANGLE = 1e-4  # the angle, in radians, within which two directions are one
+
+
+def axes_seen(shape, side):
+    """The axis of each cylinder and cone of `shape` that goes half round or more (a corner rounded off is no axis) and that the view of
+    `side` sees from the side: a run of two points in the frame of the drawing, from the one end of the round to the other and
+    `AXIS_BEYOND` mm beyond each. Rounds that stand on one line of axis, a hole and the pin in it, have one run between them. A round
+    seen end on has none, and the isometric view has none."""
+    if side == "iso":
+        return []
+    right, up, toward = view_frame(side)
+    lines = {}  # (angle, distance from the origin of the frame) -> [direction, low, high], along the line
+    for face in shape.Faces:
+        surface = face.Surface
+        if not isinstance(surface, (Part.Cylinder, Part.Cone)) or not face.Vertexes:
+            continue
+        low_turn, high_turn = face.ParameterRange[:2]
+        if high_turn - low_turn < math.pi - 1e-3:
+            continue
+        axis, centre = surface.Axis, surface.Center
+        if abs(axis.dot(toward)) > 1 - 1e-6:
+            continue
+        along = [(vertex.Point - centre).dot(axis) for vertex in face.Vertexes]
+        ends = [centre + axis * min(along), centre + axis * max(along)]
+        start, finish = ([end.dot(right), end.dot(up)] for end in ends)
+        run = [finish[0] - start[0], finish[1] - start[1]]
+        length = math.hypot(*run)
+        if length < 1e-6:
+            continue
+        direction = [run[0] / length, run[1] / length]
+        if direction[0] < -1e-9 or (abs(direction[0]) <= 1e-9 and direction[1] < 0):
+            direction = [-direction[0], -direction[1]]
+        offset = start[0] * -direction[1] + start[1] * direction[0]
+        reach = [start[0] * direction[0] + start[1] * direction[1], finish[0] * direction[0] + finish[1] * direction[1]]
+        angle = math.atan2(direction[1], direction[0])
+        key = next((k for k in lines if abs(k[0] - angle) < AXIS_ANGLE and abs(k[1] - offset) < AXIS_SAME), (angle, offset))
+        kept = lines.setdefault(key, [direction, min(reach), max(reach)])
+        kept[1], kept[2] = min(kept[1], min(reach)), max(kept[2], max(reach))
+    found = []
+    for (angle, offset), (direction, low, high) in sorted(lines.items()):
+        foot = [-direction[1] * offset, direction[0] * offset]
+        found.append([[mm(foot[0] + direction[0] * s), mm(foot[1] + direction[1] * s)] for s in (low - AXIS_BEYOND, high + AXIS_BEYOND)])
+    return found
+
+
 def exploded_view(parts, offsets, side):
     """The view of `side` of the parts of an assembly, each moved by its offset in mm, as an exploded view of the assembly shows
     them: the anchors of the balloons are on the parts where they now stand, and for each part that moved there is a trail, the line
@@ -1992,9 +2039,9 @@ def drawing(request):
         if cut and side == cut["side"]:
             views.append(
                 {**lines_of(sectioned, side), "hidden": [], "threads": threads_seen(features, side), "bores": bores_seen(shape, side),
-                 "cut": {"at": mm(at), "loops": loops, "owners": owners}})
+                 "axes": axes_seen(sectioned, side), "cut": {"at": mm(at), "loops": loops, "owners": owners}})
             continue
-        view = {**lines_of(shape, side), "threads": threads_seen(features, side), "bores": bores_seen(shape, side)}
+        view = {**lines_of(shape, side), "threads": threads_seen(features, side), "bores": bores_seen(shape, side), "axes": axes_seen(shape, side)}
         if side == "iso" and parts:
             view["anchors"] = anchors_of(parts, view["visible"], side)
         line = cut_line(shape, axis, at, cut["side"], side) if cut else None
