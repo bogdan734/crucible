@@ -131,7 +131,25 @@ public struct CADDrawing: Equatable, Sendable {
         }
     }
 
+    /// One line of the list of parts an assembly's sheet carries: parts of one shape in one material are one line.
+    public struct BillLine: Equatable, Sendable {
+        public var name: String
+        public var count: Int
+        public var material: String?
+        /// Kilograms, of one; nil when the part is made of nothing the study knows, since then it cannot be weighed.
+        public var mass: Double?
+
+        public init(name: String, count: Int, material: String? = nil, mass: Double? = nil) {
+            self.name = name
+            self.count = count
+            self.material = material
+            self.mass = mass
+        }
+    }
+
     public var views: [View]
+    /// The parts of an assembly, in the order they are numbered; empty for the drawing of one part.
+    public var bill: [BillLine] = []
     /// The volume of the part in mm³ as FreeCAD measured it; nil for a drawing made by hand.
     public var volume: Double? = nil
     /// What the part is made of, when it is told: with the volume it gives the mass the title block writes.

@@ -52,6 +52,23 @@ private let engineIsThere = CADEngine.isAvailable()
         await engine.stop()
     }
 
+    @Test func twoPartsThatTouchKeepTheLineWhereTheyMeet() async throws {
+        // Two plates 40 x 20 x 10 mm laid one on the other. From the front the join, 10 mm up, is an edge of both parts: a line
+        // that merging the plates into one solid would lose.
+        let plate = CADRecipe(features: [.box("plate", size: [40, 20, 10])])
+        let drawing = try await engine.drawing(
+            placing: [try await part("lower", plate), try await part("upper", plate, at: [0, 0, 0.01])], sides: [.front])
+        let front = try #require(drawing.views.first)
+        #expect(abs(front.bounds.size.x - 40) < 1e-6 && abs(front.bounds.size.y - 20) < 1e-6, "\(front.bounds)")
+        let joins = front.visible.filter { stroke in
+            guard case .line(let points) = stroke, points.count == 2 else { return false }
+            let ends = points.sorted { $0.x < $1.x }
+            return abs(ends[0].x) < 1e-6 && abs(ends[0].y - 10) < 1e-6 && abs(ends[1].x - 40) < 1e-6 && abs(ends[1].y - 10) < 1e-6
+        }
+        #expect(joins.count == 1, "the join is drawn once: \(front.visible)")
+        await engine.stop()
+    }
+
     @Test func aSectionCutsAllTheParts() async throws {
         let block = try await part("block", Self.block)
         let pin = try await part("pin", Self.pin, at: [0.02, 0.01, 0])

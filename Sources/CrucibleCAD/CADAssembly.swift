@@ -157,6 +157,31 @@ public struct CADAssembly: Sendable {
         _ = try await builder.engine.assemble(try await placed(builder), mates: [], export: file)
     }
 
+    /// The parts, where they stand now, seen from `sides` as one solid, with the list of them. No mate is solved.
+    public func drawing(builder: CADPartBuilder, sides: [CADDrawing.Side] = CADDrawing.Side.usual, section: CADDrawing.Section? = nil) async throws -> CADDrawing {
+        var drawing = try await builder.engine.drawing(placing: try await placed(builder), sides: sides, section: section)
+        drawing.bill = try await billed(builder)
+        return drawing
+    }
+
+    /// One line for each shape in each material, in the order the parts come, with the mass of one when its material is known.
+    private func billed(_ builder: CADPartBuilder) async throws -> [CADDrawing.BillLine] {
+        var lines: [CADDrawing.BillLine] = []
+        var lineOf: [String: Int] = [:]
+        for part in parts {
+            let material = graph.components[part.id].flatMap(CADPart.material(of:))
+            let kind = part.key + "/" + (material?.name ?? "")
+            if let line = lineOf[kind] {
+                lines[line].count += 1
+                continue
+            }
+            let built = try await builder.build(part.id, in: graph, registry: registry)
+            lineOf[kind] = lines.count
+            lines.append(.init(name: part.name, count: 1, material: material?.name, mass: material.map { built.volume * $0.density }))
+        }
+        return lines
+    }
+
     /// The parts no mate reaches, which stay where they started; the ground part counts as reached.
     public var unmated: [ComponentID] {
         let reached = Set(spec.mates.flatMap { [$0.a.part, $0.b.part] } + parts.prefix(1).map(\.id.raw))

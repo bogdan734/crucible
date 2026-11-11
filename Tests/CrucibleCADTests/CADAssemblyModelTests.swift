@@ -206,4 +206,40 @@ private func message(_ work: () throws -> Void) -> String? {
         #expect(abs(lines[1].volume - Double.pi * 3 * 3 * 30 / 1e9) < 1e-12)
         await bench.builder.stop()
     }
+
+    /// The block stands at x = 100 mm with a pin in its hole and a second pin free beside it, at x = 160 mm.
+    private func beside(_ bench: Bench) throws {
+        try bench.setUp(pin: ["x": .number(0.12), "y": .number(0.01)], morePins: ["pin2"])
+        try bench.store.apply(.set("pin2", "x", .number(0.16)), origin: .user)
+    }
+
+    @Test func anAssemblyIsDrawnWhereItsPartsStandWithAListOfWhatItIsMadeOf() async throws {
+        let bench = Bench()
+        try beside(bench)
+        let stuff: [(ComponentID, String)] = [("block", "steel"), ("pin", "aluminium"), ("pin2", "aluminium")]
+        for (id, material) in stuff { try bench.store.apply(.set(id, "material", .choice(material)), origin: .user) }
+        let drawing = try await bench.read().drawing(builder: bench.builder, sides: [.front, .top])
+        // From the block's side at 100 to the far side of the second pin at 163; 30 tall, as the pins are.
+        let front = try #require(drawing.views.first { $0.side == .front })
+        #expect(abs(front.bounds.size.x - 63) < 1e-6 && abs(front.bounds.size.y - 30) < 1e-6, "\(front.bounds)")
+        #expect(drawing.bill.map(\.name) == ["Block", "Pin"] && drawing.bill.map(\.count) == [1, 2], "\(drawing.bill)")
+        #expect(drawing.bill.map(\.material) == ["steel", "aluminium"], "\(drawing.bill)")
+        let steel = try #require(CADMaterials.named("steel")), aluminium = try #require(CADMaterials.named("aluminium"))
+        let block = try #require(drawing.bill[0].mass), pin = try #require(drawing.bill[1].mass)
+        #expect(abs(block - (40 * 20 * 10 - Double.pi * 3.2 * 3.2 * 10) * 1e-9 * steel.density) < 1e-9, "\(block) kg")
+        #expect(abs(pin - Double.pi * 3 * 3 * 30 * 1e-9 * aluminium.density) < 1e-9, "\(pin) kg")
+        await bench.builder.stop()
+    }
+
+    @Test func partsOfOneShapeInTwoMaterialsAreTwoLinesAndAPartWithNoMaterialHasNoMass() async throws {
+        let bench = Bench()
+        try beside(bench)
+        try bench.store.apply(.set("pin", "material", .choice("steel")), origin: .user)
+        try bench.store.apply(.set("pin2", "material", .choice("aluminium")), origin: .user)
+        let bill = try await bench.read().drawing(builder: bench.builder, sides: [.front]).bill
+        #expect(bill.map(\.name) == ["Block", "Pin", "Pin"] && bill.map(\.count) == [1, 1, 1], "\(bill)")
+        #expect(bill.map(\.material) == [nil, "steel", "aluminium"], "\(bill)")
+        #expect(bill.map { $0.mass != nil } == [false, true, true], "\(bill)")
+        await bench.builder.stop()
+    }
 }
