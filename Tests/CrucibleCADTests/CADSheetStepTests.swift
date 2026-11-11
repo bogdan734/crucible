@@ -114,7 +114,8 @@ import simd
 
     @Test func aRingCutInPiecesIsNotTheEndOfAnything() throws {
         // A circle of 8 in three arcs, a quarter, a half and a quarter, as the end of a bent pipe is seen: the half turns far enough to round
-        // off a slot, but the other two close the circle with it.
+        // off a slot, but the other two close the circle with it. No place is written for the ends of the arcs, and the circle is sized by
+        // its diameter.
         let ring = CADDrawing.View(
             side: .top, visible: SheetFixtures.rectangle([0, 0], [80, 40]), smooth: [], hidden: [],
             arcs: [
@@ -122,7 +123,7 @@ import simd
                 .init(centre: [40, 20], radius: 8, middle: -45, span: 90),
             ])
         let written = try sheet(ring).dimensions
-        #expect(written == ["80", "40", "3× R8"], "\(written)")
+        #expect(written == ["80", "40", "Ø16"], "\(written)")
     }
 
     @Test func aRoundedCornerOrAFilletTurnsTooLittleToHaveItsTipsWritten() throws {

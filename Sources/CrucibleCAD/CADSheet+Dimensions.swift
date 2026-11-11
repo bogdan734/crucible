@@ -42,8 +42,9 @@ extension CADSheet {
     /// includes ("Ø24 ×90°"). A round hole also gets centre lines, and holes that stand
     /// on one circle at equal angles apart, the circle with its diameter. After the diameters of a view come where its holes and its
     /// edges parallel to its sides stand (ordinates from its corner; the edges of a view that are at the places of an earlier view,
-    /// the side of a round part, are not written again), the radius of its rounded corners and the size of the corners it shows cut
-    /// off at 45° ("2×45°", each size once on the first view that shows it). `placed` are the views
+    /// the side of a round part, are not written again), the diameter of a circle it draws in pieces that cover more than half a turn
+    /// (a shaft seen end on, with a keyway), the radius of its rounded corners and the size of the corners it shows cut off at 45°
+    /// ("2×45°", each size once on the first view that shows it). `placed` are the views
     /// of the grid, not the isometric one. A section comes last: it shows the half of the part that is left, which may be narrower
     /// than the whole.
     static func dimensions(of placed: [Placed]) -> (items: [Item], written: [String]) {
@@ -100,26 +101,41 @@ extension CADSheet {
         return (items, texts)
     }
 
-    /// The roundings of one view: the radius of each size once, the largest first, with the count when there are several of one
-    /// size ("4× R5"), on a leader from the arc farthest up and to the right, which runs out from its middle unless something stands
-    /// there (see `place`). A note that is written stands in the way of those after it.
+    /// The arcs of one view: first the circles that are more than half drawn (a shaft with a keyway, seen end on), each size once by its
+    /// diameter ("2× Ø20"), the largest first; then the radius of each size of the other arcs, the largest first, with the count when
+    /// there are several of one size ("4× R5"). A note stands on a leader from the arc farthest up and to the right (of a circle, from
+    /// its longest piece), which runs out from the middle of the arc unless something stands there (see `place`). A note that is
+    /// written stands in the way of those after it.
     static func radii(
         of arcs: [CADDrawing.Arc], at point: (SIMD2<Double>) -> SIMD2<Double>, factor: Double, among clearance: Clearance
     ) -> (items: [Item], written: [String]) {
         func middle(_ arc: CADDrawing.Arc) -> SIMD2<Double> {
             arc.centre + arc.radius * SIMD2(cos(arc.middle * .pi / 180), sin(arc.middle * .pi / 180))
         }
+        func reach(_ arc: CADDrawing.Arc) -> Double { middle(arc).x + middle(arc).y }
         var items: [Item] = []
         var texts: [String] = []
         var clearance = clearance
-        for thousandths in Set(arcs.map { ($0.radius * 1000).rounded() }).sorted(by: >) {
-            let same = arcs.filter { ($0.radius * 1000).rounded() == thousandths }
-            guard let chosen = same.max(by: { middle($0).x + middle($0).y < middle($1).x + middle($1).y }) else { continue }
-            let text = (same.count > 1 ? "\(same.count)× " : "") + "R" + written(chosen.radius)
-            let note = place(chosen, centre: point(chosen.centre), radius: chosen.radius * factor, text: text, among: clearance)
+        func write(_ text: String, on candidates: [Note]) {
+            let note = place(candidates, among: clearance)
             clearance.add(note.items)
             items += note.items
             texts.append(text)
+        }
+        let rings = rings(of: arcs)
+        let whole = rings.filter(\.isMajor)
+        for thousandths in Set(whole.map { ($0.radius * 1000).rounded() }).sorted(by: >) {
+            let same = whole.filter { ($0.radius * 1000).rounded() == thousandths }
+            guard let chosen = same.max(by: { reach($0.pieces[0]) < reach($1.pieces[0]) }) else { continue }
+            let text = (same.count > 1 ? "\(same.count)× " : "") + "Ø" + written(2 * chosen.radius)
+            write(text, on: chosen.pieces.flatMap { leaders(for: $0, centre: point(chosen.centre), radius: chosen.radius * factor, text: text) })
+        }
+        let pieces = rings.filter { !$0.isMajor }.flatMap(\.pieces)
+        for thousandths in Set(pieces.map { ($0.radius * 1000).rounded() }).sorted(by: >) {
+            let same = pieces.filter { ($0.radius * 1000).rounded() == thousandths }
+            guard let chosen = same.max(by: { reach($0) < reach($1) }) else { continue }
+            let text = (same.count > 1 ? "\(same.count)× " : "") + "R" + written(chosen.radius)
+            write(text, on: leaders(for: chosen, centre: point(chosen.centre), radius: chosen.radius * factor, text: text))
         }
         return (items, texts)
     }

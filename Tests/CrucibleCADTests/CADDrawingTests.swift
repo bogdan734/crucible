@@ -98,6 +98,16 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(front.arcs.isEmpty, "\(front.arcs)")
     }
 
+    @Test func aShaftWithAKeywaySeenEndOnIsSizedByItsDiameterOnTheSheet() async throws {
+        // The keyway takes 35° of the circle at the top: what is left of it is one or two arcs, and no radius is written of them.
+        let shaft: [CADFeature] = [
+            .cylinder("shaft", radius: 10, height: 100), .box("key", size: [6, 4, 100], at: [-3, 7, 0]),
+            .cut("keyed", base: "shaft", tool: "key"),
+        ]
+        let sheet = try CADSheet(try await drawn(shaft, [.front, .top]), title: "shaft", date: SheetFixtures.day)
+        #expect(sheet.dimensions.contains("Ø20") && !sheet.dimensions.contains { $0.contains("R10") }, "\(sheet.dimensions)")
+    }
+
     @Test func aRoundWhoseEdgeIsASplineIsDrawnAsACircle() async throws {
         // A loft through circles of 20, 50 and 20 along x: its edges are splines, which the view looking along the axis sees as a circle of
         // radius 10 at the ends and one of 25 at the belly.

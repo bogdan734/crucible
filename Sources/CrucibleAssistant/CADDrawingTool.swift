@@ -15,7 +15,7 @@ extension ToolBox {
                 hole, counterbore or pocket that stops short has its depth after it, "Ø9.5 ↧4.5"), \
                 where the holes stand (ordinates from the corner of the view; holes at equal angles on a circle by its diameter) \
                 and where the edges inside a view stand (a step of the outline such as the thickness of a bracket, the wall of a \
-                pocket), the radius of each rounded corner or edge (a fillet step), the size of each corner or edge cut off at 45° (a \
+                pocket), the radius of each rounded corner or edge (a fillet step; a circle that a keyway or a flat leaves more than half drawn is sized by its diameter), the size of each corner or edge cut off at 45° (a \
                 chamfer step, "2×45°"), \
                 a frame and a title block with the scale, the date and, for a part that has a material, the material and its \
                 mass. part: a CAD part. path: absolute, ending \
