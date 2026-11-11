@@ -28,6 +28,44 @@ private let engineIsThere = CADEngine.isAvailable()
         await engine.stop()
     }
 
+    @Test func aSocketHeadBoltIsARoundHeadWithAHexagonSocketOnTheSameShank() async throws {
+        let engine = CADEngine()
+        let result = try await engine.run(CADRecipe(features: [.bolt("b", thread: "M8", length: 30, head: "socket", at: [10, 20, 5])]))
+        // An M8 cap screw has a head 13 across and 8 high with a socket 6 across its flats and 4 deep; the shank is as before.
+        #expect(abs(cubic(result.volume) - (disc(13) * 8 - hexagon(6) * 4 + disc(8) * 30)) < 1e-6, "\(cubic(result.volume)) mm3")
+        let (low, high) = (result.bounds.min * 1000, result.bounds.max * 1000)
+        #expect(abs(low.x - 3.5) < 1e-3 && abs(high.x - 16.5) < 1e-3 && abs(low.y - 13.5) < 1e-3 && abs(high.y - 26.5) < 1e-3, "round, 13 across: \(low) \(high)")
+        #expect(abs(low.z - (5 - 30)) < 1e-6 && abs(high.z - (5 + 8)) < 1e-6, "the shank below the plane of the head, the head 8 above: \(low.z) \(high.z)")
+        #expect(result.solids == 1 && result.valid)
+        await engine.stop()
+    }
+
+    @Test func aBoltHasAHexagonHeadWhenNoOtherIsAsked() async throws {
+        let engine = CADEngine()
+        let plain = try await engine.run(CADRecipe(features: [.bolt("b", thread: "M8", length: 30)]))
+        let hex = try await engine.run(CADRecipe(features: [.bolt("b", thread: "M8", length: 30, head: "hex")]))
+        #expect(plain.volume == hex.volume, "\(cubic(plain.volume)) and \(cubic(hex.volume)) mm3")
+        let said = try #require(await refused(.bolt("b", thread: "M8", length: 30, head: "round"), by: engine))
+        #expect(said.contains("head must be hex or socket"), "\(said)")
+        await engine.stop()
+    }
+
+    @Test func everySizeOfSocketHeadBoltBuildsWithItsSocketInsideTheHead() async throws {
+        let engine = CADEngine()
+        // The head, the socket and the depth of the socket, as the table of the bridge gives them; the rest is the shank.
+        let heads: [String: (head: Double, high: Double, flats: Double, depth: Double)] = [
+            "M3": (5.5, 3, 2.5, 1.3), "M4": (7, 4, 3, 2), "M5": (8.5, 5, 4, 2.5), "M6": (10, 6, 5, 3), "M8": (13, 8, 6, 4),
+            "M10": (16, 10, 8, 5), "M12": (18, 12, 10, 6), "M16": (24, 16, 14, 8), "M20": (30, 20, 17, 10),
+        ]
+        for (size, found) in heads {
+            let thickness = try #require(Double(size.dropFirst()))
+            let result = try await engine.run(CADRecipe(features: [.bolt("b", thread: size, length: 25, head: "socket")]))
+            let wanted = disc(found.head) * found.high - hexagon(found.flats) * found.depth + disc(thickness) * 25
+            #expect(abs(cubic(result.volume) - wanted) < 1e-6 && result.valid && result.solids == 1, "\(size): \(cubic(result.volume)) against \(wanted) mm3")
+        }
+        await engine.stop()
+    }
+
     @Test func aNutIsAHexagonWithABoreAsWideAsTheThread() async throws {
         let engine = CADEngine()
         let result = try await engine.run(CADRecipe(features: [.nut("n", thread: "M8", at: [0, 0, 2])]))

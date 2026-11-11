@@ -433,6 +433,13 @@ FASTENERS = {
     "M20": Fastener(20, 30, 12.5, 18.0, 21, 22, 24, 17.5, 37, 3.0),
 }
 HOLE_FITS = ("tap", "fine", "medium", "coarse")
+# The head of a socket head cap screw (ISO 4762) by thread, in mm: its diameter and height, the width across flats of the hexagon
+# socket and the depth of the socket. As suppliers print them (boltsparts, McMaster-Carr); not checked against the standard.
+SOCKET_HEADS = {
+    "M3": (5.5, 3, 2.5, 1.3), "M4": (7, 4, 3, 2), "M5": (8.5, 5, 4, 2.5), "M6": (10, 6, 5, 3), "M8": (13, 8, 6, 4),
+    "M10": (16, 10, 8, 5), "M12": (18, 12, 10, 6), "M16": (24, 16, 14, 8), "M20": (30, 20, 17, 10),
+}
+HEADS = ("hex", "socket")
 
 
 def sized(thread):
@@ -452,15 +459,26 @@ def hexagon(flats, height):
 
 def fastener_of(feature):
     """A bolt, a nut or a washer of a metric thread, drawn without the thread and without the chamfers. The bolt hangs from its
-    head: the bearing face of the head on the plane z of `at`, the head above it and the shank, as thick as the thread, below.
-    The nut and the washer stand on that plane."""
+    head, a hexagon or a round head with a hexagon socket: the bearing face of the head on the plane z of `at`, the head above it
+    and the shank, as thick as the thread, below. The nut and the washer stand on that plane."""
     size = sized(feature["thread"])
     if feature["kind"] == "bolt":
         length = feature["length"]
         if not length > 0:
             raise ValueError("length must be above 0 mm, not %s" % length)
+        head = feature.get("head") or "hex"
+        if head not in HEADS:
+            raise ValueError("head must be hex or socket, not %r" % head)
         shank = Part.makeCylinder(size.diameter / 2, length, FreeCAD.Vector(0, 0, -length))
-        shape = hexagon(size.flats, size.head).fuse(shank).removeSplitter()
+        if head == "socket":
+            width, height, flats, depth = SOCKET_HEADS[feature["thread"]]
+            # The socket is longer than its depth, so that its end does not lie on the top of the head.
+            socket = hexagon(flats, depth + 1)
+            socket.translate(FreeCAD.Vector(0, 0, height - depth))
+            top = Part.makeCylinder(width / 2, height).cut(socket)
+        else:
+            top = hexagon(size.flats, size.head)
+        shape = top.fuse(shank).removeSplitter()
     elif feature["kind"] == "nut":
         # The bore is longer than the nut, so that its ends do not lie on the nut's faces.
         shape = hexagon(size.flats, size.nut).cut(Part.makeCylinder(size.diameter / 2, size.nut + 2, FreeCAD.Vector(0, 0, -1)))

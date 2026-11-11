@@ -47,9 +47,10 @@ extension ToolBox {
                 Engrave: put the text depth below the top of the part, make its height depth + 1 and cut it. Raise: put it \
                 on the top face and join it with union. Another line is another text step; for a side face turn and move it \
                 like any solid.
-                - bolt {thread, length, at?}, nut {thread, at?}, washer {thread, at?}: standard metric fasteners of the coarse \
-                thread M3, M4, M5, M6, M8, M10, M12, M16 or M20: a hexagon head screw (ISO 4017) length mm long under its head, a \
-                hexagon nut (ISO 4032), a plain washer (ISO 7089). The bolt hangs from its head: the bearing face of the head on the \
+                - bolt {thread, length, head?, at?}, nut {thread, at?}, washer {thread, at?}: standard metric fasteners of the \
+                coarse thread M3, M4, M5, M6, M8, M10, M12, M16 or M20: a hexagon head screw (ISO 4017) length mm long under its head, \
+                or with head: 'socket' a socket head cap screw (ISO 4762, a round head with a hexagon socket), a hexagon nut \
+                (ISO 4032), a plain washer (ISO 7089). The bolt hangs from its head: the bearing face of the head on the \
                 plane z of `at`, the head above it, the shank below; the nut and the washer stand on that plane. The thread is not \
                 drawn: the shank is as thick as the thread and the nut's bore as wide. Make each as a part of its own and put them \
                 together with cad_assemble. The hole a bolt goes through is a hole step with the thread and the fit "medium".

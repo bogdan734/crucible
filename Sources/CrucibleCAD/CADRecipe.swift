@@ -22,9 +22,10 @@ public struct CADFeature: Codable, Equatable, Sendable {
         /// from the plane z of `at`; the lower left corner of the box round the letters stands at `at`, or its middle when
         /// `centered`. Letters are joined to a part (raised) or cut out of it (engraved) by the step after it.
         case text
-        /// A metric hexagon head screw (ISO 4017) of the coarse `thread` ("M3" to "M20"), `length` mm under its head. It hangs from
-        /// the head: the bearing face of the head on the plane z of `at`, the head above, the shank below. The thread is not drawn:
-        /// the shank is as thick as the thread, and a corner of the head points along +x.
+        /// A metric hexagon head screw (ISO 4017) of the coarse `thread` ("M3" to "M20"), `length` mm under its head; with a `head` of
+        /// "socket" a socket head cap screw (ISO 4762) instead. It hangs from the head: the bearing face of the head on the plane z
+        /// of `at`, the head above, the shank below. The thread is not drawn: the shank is as thick as the thread, and a corner of
+        /// the hexagon points along +x.
         case bolt
         /// A metric hexagon nut (ISO 4032) of the coarse `thread`, with its bore as wide as the thread, standing on the plane z of
         /// `at` with a corner along +x.
@@ -132,6 +133,9 @@ public struct CADFeature: Codable, Equatable, Sendable {
     public var fit: String?
     /// How long a bolt is under its head, in mm.
     public var length: CADValue?
+    /// The head of a bolt: "hex", the hexagon head of ISO 4017 that a bolt has when none is given, or "socket", the round head with a
+    /// hexagon socket of ISO 4762.
+    public var head: String?
     /// The thickness of the wire of a spring, in mm.
     public var wire: CADValue?
     /// How many times the wire of a spring goes round its axis.
@@ -151,7 +155,7 @@ public struct CADFeature: Codable, Equatable, Sendable {
         headRadius: CADValue? = nil, sections: [CADSketch]? = nil, ruled: Bool? = nil, path: [[CADValue]]? = nil,
         within: [[CADValue]]? = nil, taper: CADValue? = nil, from: [CADValue]? = nil, to: [CADValue]? = nil, toward: String? = nil,
         module: CADValue? = nil, text: String? = nil, capHeight: CADValue? = nil, centered: Bool? = nil, thread: String? = nil,
-        length: CADValue? = nil, fit: String? = nil, wire: CADValue? = nil, turns: CADValue? = nil
+        length: CADValue? = nil, fit: String? = nil, wire: CADValue? = nil, turns: CADValue? = nil, head: String? = nil
     ) {
         self.kind = kind
         self.id = id
@@ -188,6 +192,7 @@ public struct CADFeature: Codable, Equatable, Sendable {
         self.fit = fit
         self.wire = wire
         self.turns = turns
+        self.head = head
     }
 
     public static func box(_ id: String, size: [CADValue], at: [CADValue] = [0, 0, 0]) -> CADFeature {
@@ -225,9 +230,9 @@ public struct CADFeature: Codable, Equatable, Sendable {
         CADFeature(kind: .text, id: id, height: height, at: at, text: words, capHeight: capHeight, centered: centered)
     }
 
-    /// A bolt of the thread `thread` ("M8"), `length` mm under its head, hanging from the plane z of `at`.
-    public static func bolt(_ id: String, thread: String, length: CADValue, at: [CADValue] = [0, 0, 0]) -> CADFeature {
-        CADFeature(kind: .bolt, id: id, at: at, thread: thread, length: length)
+    /// A bolt of the thread `thread` ("M8"), `length` mm under its head (a `head` of "hex" or "socket"), hanging from the plane z of `at`.
+    public static func bolt(_ id: String, thread: String, length: CADValue, head: String? = nil, at: [CADValue] = [0, 0, 0]) -> CADFeature {
+        CADFeature(kind: .bolt, id: id, at: at, thread: thread, length: length, head: head)
     }
 
     public static func nut(_ id: String, thread: String, at: [CADValue] = [0, 0, 0]) -> CADFeature {

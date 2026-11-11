@@ -160,6 +160,15 @@ import Testing
         #expect(try problem(#"{"kind": "nut", "id": "n", "thread": 8}"#) == "f.thread must be the size of the thread, like \"M8\"")
     }
 
+    @Test func aBoltMayAskForASocketHeadAndNothingElseHasAHead() throws {
+        #expect(try read(#"{"kind": "bolt", "id": "b", "thread": "M8", "length": 30, "head": "socket"}"#).head == "socket")
+        #expect(try read(#"{"kind": "bolt", "id": "b", "thread": "M8", "length": 30, "head": "hex"}"#).head == "hex")
+        #expect(try read(#"{"kind": "bolt", "id": "b", "thread": "M8", "length": 30}"#).head == nil)
+        #expect(try problem(#"{"kind": "bolt", "id": "b", "thread": "M8", "length": 30, "head": "round"}"#) == "f.head must be hex or socket")
+        #expect(try problem(#"{"kind": "bolt", "id": "b", "thread": "M8", "length": 30, "head": 5}"#) == "f.head must be hex or socket")
+        #expect(try problem(#"{"kind": "nut", "id": "n", "thread": "M8", "head": "socket"}"#) == "f.head belongs to a bolt, not a nut")
+    }
+
     @Test func aHoleTakesAThreadInPlaceOfARadiusAndAFitGoesWithTheThread() throws {
         let tapped = try read(#"{"kind": "hole", "id": "h", "base": "p", "at": [0, 0, 0], "axis": "z", "thread": "M6", "distance": -5}"#)
         #expect(tapped == CADFeature(kind: .hole, id: "h", at: [0, 0, 0], base: "p", distance: -5, axis: "z", thread: "M6"))

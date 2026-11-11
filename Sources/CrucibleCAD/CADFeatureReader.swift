@@ -13,7 +13,7 @@ public enum CADFeatureReader {
     private static let members = [
         "kind", "id", "size", "radius", "diameter", "height", "at", "base", "tool", "sketch", "distance", "angle", "axis", "edges",
         "count", "step", "faces", "headRadius", "headDiameter", "sections", "ruled", "path", "within", "taper", "from", "to", "toward",
-        "module", "text", "capHeight", "centered", "thread", "length", "fit", "wire", "turns",
+        "module", "text", "capHeight", "centered", "thread", "length", "fit", "wire", "turns", "head",
     ]
     private static let sketchShapes = ["rect", "circle", "diameter", "slot", "polygon"]
     private static let required: [CADFeature.Kind: [String]] = [
@@ -120,6 +120,8 @@ public enum CADFeatureReader {
             throw Failure(description: "\(path).thread belongs to a bolt, a nut, a washer or a hole, not a \(kind.rawValue)")
         }
         if kind != .bolt, object["length"] != nil { throw Failure(description: "\(path).length belongs to a bolt, not a \(kind.rawValue)") }
+        if kind != .bolt, object["head"] != nil { throw Failure(description: "\(path).head belongs to a bolt, not a \(kind.rawValue)") }
+        if let head = object["head"], !["hex", "socket"].contains(head as? String ?? "") { throw Failure(description: "\(path).head must be hex or socket") }
         if threaded.contains(kind), kind != .hole || object["thread"] != nil, (object["thread"] as? String)?.isEmpty != false {
             throw Failure(description: "\(path).thread must be the size of the thread, like \"M8\"")
         }
