@@ -23,7 +23,8 @@ extension CADSheet {
     /// the height and the depth on the first view in the order front, top, left, right, back, bottom that shows it, then each
     /// diameter on the view where the hole is a circle, the largest first, with the count when there are several of one size; a
     /// hole cut for a thread has the thread in place of the diameter. A round hole also gets centre lines, and holes that stand
-    /// on one circle at equal angles apart, the circle with its diameter. `placed` are the views
+    /// on one circle at equal angles apart, the circle with its diameter. After the diameters of a view come where its holes and its
+    /// edges parallel to its sides stand (ordinates from its corner) and the radius of its rounded corners. `placed` are the views
     /// of the grid, not the isometric one. A section comes last: it shows the half of the part that is left, which may be narrower
     /// than the whole.
     static func dimensions(of placed: [Placed]) -> (items: [Item], written: [String]) {
@@ -54,7 +55,7 @@ extension CADSheet {
         for view in views {
             let circles = rounds(of: view.view)
             let holes = holeSizes(circles, threads: view.view.threads, at: view.point, factor: view.scale.factor)
-            let places = ordinates(of: spots(of: circles, threads: view.view.threads), in: view)
+            let places = ordinates(of: spots(of: circles, threads: view.view.threads), steps: steps(of: view.view), in: view)
             let roundings = radii(of: view.view.arcs, at: view.point, factor: view.scale.factor)
             items += holes.items + places.items + roundings.items
             texts += holes.written + places.written + roundings.written

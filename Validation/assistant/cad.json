@@ -2929,6 +2929,143 @@
    ]
   },
   {
+   "id": "bracket-sheet",
+   "lang": "en",
+   "split": "tune",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Make an L bracket as one CAD part: a flange 80 mm long (x), a post 50 mm tall (z, counted from the underside of the flange), both 5 mm thick, 40 mm wide (y), with two through holes 6 mm across in the flange, 30 and 60 mm from the outer face of the post, in the middle of the width. Draw it as a PDF at /tmp/crucible-eval-bracket.pdf (replace the file if it is there)."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "bracket",
+         "features": [
+          {
+           "kind": "pad",
+           "id": "profile",
+           "distance": -40,
+           "sketch": {
+            "plane": "xz",
+            "polygon": [
+             [
+              0,
+              0
+             ],
+             [
+              80,
+              0
+             ],
+             [
+              80,
+              5
+             ],
+             [
+              5,
+              5
+             ],
+             [
+              5,
+              50
+             ],
+             [
+              0,
+              50
+             ]
+            ]
+           }
+          },
+          {
+           "kind": "pocket",
+           "id": "hole1",
+           "base": "profile",
+           "distance": 5,
+           "sketch": {
+            "circle": 3,
+            "at": [
+             30,
+             20
+            ]
+           }
+          },
+          {
+           "kind": "pocket",
+           "id": "hole2",
+           "base": "hole1",
+           "distance": 5,
+           "sketch": {
+            "circle": 3,
+            "at": [
+             60,
+             20
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "name": "cad_drawing",
+      "arguments": {
+       "part": "bracket",
+       "path": "/tmp/crucible-eval-bracket.pdf",
+       "overwrite": true
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       2.47173e-05,
+       0.01
+      ],
+      "size": [
+       0.08,
+       0.04,
+       0.05
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    },
+    {
+     "drawing": {
+      "format": "pdf",
+      "scale": "1:1",
+      "views": [
+       "front",
+       "top",
+       "left",
+       "iso"
+      ],
+      "dimensions": [
+       "80",
+       "50",
+       "40",
+       "0",
+       "5",
+       "0",
+       "5",
+       "2× Ø6",
+       "0",
+       "5",
+       "30",
+       "60"
+      ]
+     }
+    }
+   ]
+  },
+  {
    "id": "duct",
    "lang": "en",
    "split": "tune",

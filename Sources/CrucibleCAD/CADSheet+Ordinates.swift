@@ -7,9 +7,10 @@ extension CADSheet {
     /// How far past the box of a view the line of an ordinate runs.
     private static let ordinateRun = 3.0
 
-    /// Whether `view` has a hole whose height above the lower edge is written: one that is not on the middle line.
+    /// Whether `view` has a place whose height above the lower edge is written: a hole that is not on the middle line, or an edge
+    /// parallel to the sides.
     static func writesHeights(_ view: CADDrawing.View) -> Bool {
-        writesHeights(spots(of: rounds(of: view), threads: view.threads), in: view.bounds)
+        writesHeights(spots(of: rounds(of: view), threads: view.threads), in: view.bounds) || !steps(of: view).up.isEmpty
     }
 
     static func writesHeights(_ spots: [Round], in bounds: CADDrawing.Bounds) -> Bool {
@@ -17,11 +18,13 @@ extension CADSheet {
         return spots.contains { abs($0.centre.y - middle) > 1e-3 }
     }
 
-    /// Where holes stand, by ordinates from the lower left corner of the view: over the view how far across, right of it how far
-    /// up, each number at the end of a line that runs from the hole, and the corner itself written 0. A hole on the middle line
-    /// of the view is left out of that axis, which the centre lines of the part already show. Numbers that would run into each
-    /// other stand at two distances from the view.
-    static func ordinates(of spots: [Round], in view: Placed) -> (items: [Item], written: [String]) {
+    /// Where holes and edges stand, by ordinates from the lower left corner of the view: over the view how far across, right of it
+    /// how far up, each number at the end of a line that runs from the hole or the edge, and the corner itself written 0. A hole on
+    /// the middle line of the view is left out of that axis, which the centre lines of the part already show; an edge there is not.
+    /// Numbers that would run into each other stand at two distances from the view.
+    static func ordinates(
+        of spots: [Round], steps: (across: [Round], up: [Round]) = ([], []), in view: Placed
+    ) -> (items: [Item], written: [String]) {
         let factor = view.scale.factor
         let middle = view.bounds.size / 2
         var items: [Item] = []
@@ -30,10 +33,11 @@ extension CADSheet {
             let other = 1 - axis
             // Each distance once, from the hole nearest the end the lines run to: its line is the shortest, and crosses no other
             // hole at that distance.
+            var places = spots.filter { abs($0.centre[axis] - view.bounds.low[axis] - middle[axis]) > 1e-3 }
+            places += axis == 0 ? steps.across : steps.up
             var nearest: [Int: (distance: Double, spot: Round)] = [:]
-            for spot in spots {
+            for spot in places {
                 let distance = spot.centre[axis] - view.bounds.low[axis]
-                guard abs(distance - middle[axis]) > 1e-3 else { continue }
                 let key = Int((distance * 1000).rounded())
                 if let kept = nearest[key], kept.spot.centre[other] >= spot.centre[other] { continue }
                 nearest[key] = (distance, spot)
