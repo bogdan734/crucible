@@ -67,16 +67,31 @@ import simd
         #expect(flange.dimensions == ["100", "10", "100", "6× Ø9", "Ø70", "0", "40"], "the centre is 40 across and on the middle line up: \(flange.dimensions)")
     }
 
-    @Test func numbersThatWouldRunIntoEachOtherStandAtTwoHeights() throws {
+    @Test func numbersThatWouldRunIntoEachOtherLeanAwayFromTheirLinesOnOneRow() throws {
         let close = try sheet([(20, 10, 1), (24, 10, 1), (28, 10, 1)])
         #expect(close.dimensions == ["100", "6", "50", "3× Ø2", "0", "20", "24", "28", "0", "10"], "\(close.dimensions)")
         let top = try #require(close.placements.first { $0.side == .top })
-        func height(_ text: String, across value: Double) throws -> Double {
-            let at = top.low.x + value * close.scale.factor
-            return try #require(words(close).first { $0.text == text && abs($0.at.x - at) < 1e-9 }, "\(text)").at.y
+        func number(_ text: String, across value: Double) throws -> (at: SIMD2<Double>, anchor: CADSheet.Anchor) {
+            let line = top.low.x + value * close.scale.factor
+            let found = close.items.compactMap { item -> (SIMD2<Double>, CADSheet.Anchor)? in
+                if case .text(let word, let at, _, let anchor) = item, word == text, abs(at.x - line) < 1.5 { (at, anchor) } else { nil }
+            }
+            return try #require(found.first, "\(text) near \(line)")
         }
-        let first = try height("20", across: 20), second = try height("24", across: 24), third = try height("28", across: 28)
-        #expect(abs(first - third) < 1e-9 && second > first + 3, "\(first) \(second) \(third)")
+        // 20, 24 and 28 are 4 mm apart and two figures wide: the outer two lean outwards, the middle one is over its line.
+        let (first, second, third) = (try number("20", across: 20), try number("24", across: 24), try number("28", across: 28))
+        #expect(first.anchor == .right && second.anchor == .centre && third.anchor == .left, "\(first) \(second) \(third)")
+        #expect(abs(first.at.y - second.at.y) < 1e-9 && abs(third.at.y - second.at.y) < 1e-9, "one row: \(first) \(second) \(third)")
+    }
+
+    @Test func theNumbersOfTheViewAtTheTopStayInsideTheFrame() throws {
+        // Five holes 2 mm apart cannot be parted on one row, and a second row would stand outside the frame over the view at the top.
+        let view = CADDrawing.View(
+            side: .front, visible: SheetFixtures.rectangle([0, 0], [100, 40]) + [20.0, 22, 24, 26, 28].map { .circle(centre: [$0, 10], radius: 0.5) },
+            smooth: [], hidden: [])
+        let crowded = try CADSheet(CADDrawing(views: [view]), title: "bar", date: SheetFixtures.day)
+        let tops = words(crowded).filter { $0.at.x < 100 }.map { $0.at.y + 3.5 }
+        #expect(tops.allSatisfy { $0 <= CADSheet.frameBox.high.y - 2 + 1e-9 }, "\(tops)")
     }
 
     /// 250 mm across takes 272 of the 277 mm at 1:1 with no room for the numbers of a hole's height, which stand right of the view.
