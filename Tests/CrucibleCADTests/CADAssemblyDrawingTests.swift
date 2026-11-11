@@ -69,6 +69,47 @@ private let engineIsThere = CADEngine.isAvailable()
         await engine.stop()
     }
 
+    /// How far `point` is from the nearest of `strokes`.
+    private func gap(_ point: SIMD2<Double>, to strokes: [CADDrawing.Stroke]) -> Double {
+        func distance(_ from: SIMD2<Double>, _ to: SIMD2<Double>) -> Double {
+            let along = to - from, square = simd_dot(along, along)
+            let foot = square > 0 ? min(max(simd_dot(point - from, along) / square, 0), 1) : 0
+            return simd_distance(point, from + along * foot)
+        }
+        return strokes.map { stroke -> Double in
+            switch stroke {
+            case .circle(let centre, let radius): abs(simd_distance(point, centre) - radius)
+            case .line(let points): zip(points, points.dropFirst()).map(distance).min() ?? .infinity
+            }
+        }.min() ?? .infinity
+    }
+
+    @Test func eachPartThatShowsInTheIsometricViewHasPointsOnItsSeenEdges() async throws {
+        // The pin stands in the hole of the block; a cube of 4 mm lies inside the block's material, where nothing shows it.
+        let block = try await part("block", Self.block)
+        let pin = try await part("pin", Self.pin, at: [0.02, 0.01, 0])
+        let cube = try await part("cube", CADRecipe(features: [.box("cube", size: [4, 4, 4])]), at: [0.005, 0.005, 0.003])
+        let drawing = try await engine.drawing(placing: [block, pin, cube], sides: [.front, .iso])
+        let iso = try #require(drawing.views.first { $0.side == .iso })
+        #expect(try #require(drawing.views.first { $0.side == .front }).anchors.isEmpty, "only the isometric view has balloons")
+        #expect(iso.anchors.map(\.item) == [1, 2], "the parts in the order they were given, from 1; the cube is not seen: \(iso.anchors.map(\.item))")
+        let alone = try await engine.drawing(placing: [pin], sides: [.iso])
+        let pinAlone = try #require(alone.views.first).visible
+        for anchor in iso.anchors {
+            #expect(!anchor.points.isEmpty, "part \(anchor.item) has no point")
+            for point in anchor.points { #expect(gap(point, to: iso.visible) < 0.05, "part \(anchor.item): \(point) is not on a seen edge") }
+        }
+        // The longest edges come first: the block's first point is on one of its four edges 40 mm long, 40 × √(2/3) mm on paper.
+        let blockFirst = try #require(iso.anchors.first { $0.item == 1 }?.points.first)
+        let longest = iso.visible.filter { stroke in
+            if case .line(let points) = stroke, points.count == 2 { abs(simd_distance(points[0], points[1]) - 40 * (2.0 / 3).squareRoot()) < 1e-3 } else { false }
+        }
+        #expect(!longest.isEmpty && gap(blockFirst, to: longest) < 0.05, "\(blockFirst) is not on a long edge of the block")
+        let pinPoints = try #require(iso.anchors.first { $0.item == 2 }).points
+        for point in pinPoints { #expect(gap(point, to: pinAlone) < 0.05, "\(point) is not on an edge of the pin") }
+        await engine.stop()
+    }
+
     @Test func aSectionCutsAllTheParts() async throws {
         let block = try await part("block", Self.block)
         let pin = try await part("pin", Self.pin, at: [0.02, 0.01, 0])

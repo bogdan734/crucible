@@ -1700,23 +1700,82 @@ def cut_line(shape, axis, at, section_side, side):
     }
 
 
-def assembled(specs):
-    """The parts of an assembly where they stand, as one compound: each spec has the STEP file of a part and its pose."""
+def placed_parts(specs):
+    """The parts of an assembly, each where it stands: each spec has the STEP file of a part and its pose."""
     placed = []
     for spec in specs:
         shape = Part.read(spec["step"])
         shape.Placement = pose_of(spec)
         placed.append(shape)
-    return Part.makeCompound(placed)
+    return placed
+
+
+ANCHOR_POINTS = 12  # how many points of a part's seen edges the drawing offers for the leader of its balloon
+ANCHOR_EDGES = 30  # how many of a part's longest edges are looked at for them
+ON_EDGE = 0.05  # mm: how far a point may lie from a stroke and still be on it
+RAY_START = 1e-3  # mm: how far toward the viewer the look from a point of an edge starts, so that a face it lies on is not in the way
+
+
+def off_segment(point, start, end):
+    """How far `point` lies from the segment between `start` and `end`."""
+    dx, dy = end[0] - start[0], end[1] - start[1]
+    square = dx * dx + dy * dy
+    t = 0.0 if square == 0 else max(0.0, min(1.0, ((point[0] - start[0]) * dx + (point[1] - start[1]) * dy) / square))
+    return math.hypot(point[0] - start[0] - dx * t, point[1] - start[1] - dy * t)
+
+
+def off_strokes(point, strokes):
+    """How far `point` lies from the nearest of the strokes, which are polylines and whole circles as `stroke_of` keeps them."""
+    nearest = float("inf")
+    for stroke in strokes:
+        if isinstance(stroke, dict):
+            nearest = min(nearest, abs(math.hypot(point[0] - stroke["c"][0], point[1] - stroke["c"][1]) - stroke["r"]))
+        else:
+            nearest = min([nearest] + [off_segment(point, a, b) for a, b in zip(stroke, stroke[1:])])
+    return nearest
+
+
+def anchors_of(parts, seen, side):
+    """Where the view of `side` shows each part of an assembly: points on its own edges, the longest first, that the drawing shows.
+    A point of an edge behind another part can lie on a seen edge on paper, so a point is also looked at from the viewer's side:
+    nothing may stand in the way. An edge the drawing leaves out (the seam of a cylinder) is not a place to point at. A part
+    nothing shows has no points."""
+    right, up, toward = view_frame(side)
+    whole = Part.makeCompound(parts)
+    reach = whole.BoundBox.DiagonalLength * 2
+    found = []
+    for index, part in enumerate(parts):
+        points = []
+        for edge in sorted(part.Edges, key=lambda e: e.Length, reverse=True)[:ANCHOR_EDGES]:
+            here = edge.valueAt((edge.FirstParameter + edge.LastParameter) / 2)
+            point = [here.dot(right), here.dot(up)]
+            if off_strokes(point, seen) >= ON_EDGE:
+                continue
+            if whole.distToShape(Part.makeLine(here + toward * RAY_START, here + toward * reach))[0] < SAME_LINE:
+                continue
+            points.append([mm(point[0]), mm(point[1])])
+            if len(points) == ANCHOR_POINTS:
+                break
+        if points:
+            found.append({"part": index, "points": points})
+    return found
+
+
+def assembled(specs):
+    """The parts of an assembly where they stand, as one compound."""
+    return Part.makeCompound(placed_parts(specs))
 
 
 def drawing(request):
     """The lines of a part, or of the `parts` of an assembly where they stand, seen from each side asked for: millimetres, x to the
     right and y up, as on paper, and the holes cut for a thread that each side looks into (of a part, not of an assembly), and the
     volume in cubic millimetres. With a `section`, the view of its side is of the part cut across, without hidden edges and
-    with the face the plane cuts as loops; the views that look along the plane say where it stands."""
+    with the face the plane cuts as loops; the views that look along the plane say where it stands. The isometric view of an
+    assembly says where each part shows in it, for the balloons that number the parts."""
+    parts = []
     if "parts" in request:
-        shape, features = assembled(request["parts"]), []
+        parts = placed_parts(request["parts"])
+        shape, features = Part.makeCompound(parts), []
     else:
         shape, _, _ = built(request)
         features = request["recipe"]["features"]
@@ -1738,6 +1797,8 @@ def drawing(request):
                  "cut": {"at": mm(at), "loops": loops}})
             continue
         view = {**lines_of(shape, side), "threads": threads_seen(features, side), "bores": bores_seen(shape, side)}
+        if side == "iso" and parts:
+            view["anchors"] = anchors_of(parts, view["visible"], side)
         line = cut_line(shape, axis, at, cut["side"], side) if cut else None
         if line:
             view["cutLine"] = line

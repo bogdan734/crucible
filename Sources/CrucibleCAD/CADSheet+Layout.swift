@@ -18,6 +18,9 @@ extension CADSheet {
     static let isoRoom = SIMD2<Double>(45, 40)
     static let isoMargin = 4.0
     static let isoCaption = 6.0
+    /// The margin of a view that has balloons: room for a circle of 7 mm and a leader of 2 to 3 mm to it. A balloon can also stand in a
+    /// clear place of the view itself.
+    static let balloonMargin = 10.0
 
     /// The scales of GOST 2.302, largest first: from memory, not checked against the standard.
     static let scales: [Scale] = [
@@ -46,6 +49,8 @@ extension CADSheet {
         var bounds: CADDrawing.Bounds
         var scale: Scale
         var origin: SIMD2<Double>
+        /// The room kept round the isometric view inside its corner, which its balloons stand in; nothing for the views of the grid.
+        var margin = 0.0
 
         var low: SIMD2<Double> { origin }
         var high: SIMD2<Double> { origin + bounds.size * scale.factor }
@@ -80,11 +85,15 @@ extension CADSheet {
         /// isometric view, if there is one, has its corner. Nothing stands in `clear`, the room of the list of parts.
         init(_ views: [CADDrawing.View], keeping clear: Box? = nil) throws {
             let orthographic = views.filter { $0.side != .iso }
+            let iso = views.first { $0.side == .iso }
+            // A view with balloons is given room for them. (The corner of the largest table, 13 rows, is still 54 mm high at the
+            // smallest scale, and that is room enough.)
+            let margin = (iso?.anchors.isEmpty ?? true) ? CADSheet.isoMargin : CADSheet.balloonMargin
             for scale in CADSheet.scales {
-                guard let grid = Self.arrange(orthographic, at: scale, corner: views.count > orthographic.count, keeping: clear) else { continue }
+                guard let grid = Self.arrange(orthographic, at: scale, corner: iso != nil, margin: margin, keeping: clear) else { continue }
                 var placed = grid.placed
-                if let iso = views.first(where: { $0.side == .iso }), let corner = grid.corner {
-                    placed.append(try Self.fit(iso, in: corner, atMost: scale))
+                if let iso, let corner = grid.corner {
+                    placed.append(try Self.fit(iso, in: corner, atMost: scale, margin: margin))
                 }
                 self.scale = scale
                 self.placed = placed
@@ -94,7 +103,7 @@ extension CADSheet {
         }
 
         private static func arrange(
-            _ views: [CADDrawing.View], at scale: Scale, corner wanted: Bool, keeping clear: Box?
+            _ views: [CADDrawing.View], at scale: Scale, corner wanted: Bool, margin: Double, keeping clear: Box?
         ) -> (placed: [Placed], corner: (low: SIMD2<Double>, high: SIMD2<Double>)?)? {
             let area = CADSheet.area, gap = CADSheet.gap
             let cells = views.map { (view: $0, bounds: $0.bounds, at: CADSheet.cell(of: $0.side)) }
@@ -130,14 +139,16 @@ extension CADSheet {
             let under = rows.filter { $0 <= 1 }.map { top[$0, default: 0] - height(of: $0) - gap }.min() ?? area.high.y
             let corner = (low: SIMD2(beside, max(area.low.y, clear?.high.y ?? area.low.y)), high: SIMD2(area.high.x, under))
             let room = corner.high - corner.low
-            guard room.x >= CADSheet.isoRoom.x, room.y >= CADSheet.isoRoom.y else { return nil }
+            let extra = 2 * (margin - CADSheet.isoMargin)
+            guard room.x >= CADSheet.isoRoom.x + extra, room.y >= CADSheet.isoRoom.y + extra else { return nil }
             return (placed, corner)
         }
 
         /// The isometric view at the largest scale that is no larger than `limit` and lets it stand in `corner`, with its caption.
-        private static func fit(_ view: CADDrawing.View, in corner: (low: SIMD2<Double>, high: SIMD2<Double>), atMost limit: Scale) throws -> Placed {
+        private static func fit(
+            _ view: CADDrawing.View, in corner: (low: SIMD2<Double>, high: SIMD2<Double>), atMost limit: Scale, margin: Double
+        ) throws -> Placed {
             let bounds = view.bounds
-            let margin = CADSheet.isoMargin
             let room = SIMD2(corner.high.x - corner.low.x - 2 * margin, corner.high.y - corner.low.y - 2 * margin - CADSheet.isoCaption)
             guard
                 let scale = CADSheet.scales.first(where: {
@@ -146,7 +157,7 @@ extension CADSheet {
             else { throw CADSheetError.doesNotFit }
             let size = bounds.size * scale.factor
             let origin = SIMD2(corner.low.x + margin, corner.low.y + margin + CADSheet.isoCaption) + (room - size) / 2
-            return Placed(view: view, bounds: bounds, scale: scale, origin: origin)
+            return Placed(view: view, bounds: bounds, scale: scale, origin: origin, margin: margin)
         }
     }
 }

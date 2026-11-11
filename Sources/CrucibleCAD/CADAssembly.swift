@@ -157,29 +157,53 @@ public struct CADAssembly: Sendable {
         _ = try await builder.engine.assemble(try await placed(builder), mates: [], export: file)
     }
 
-    /// The parts, where they stand now, seen from `sides` as one solid, with the list of them. No mate is solved.
+    /// The parts, where they stand now, seen from `sides` as one solid, with the list of them and, in the isometric view, where each
+    /// line of it shows. No mate is solved.
     public func drawing(builder: CADPartBuilder, sides: [CADDrawing.Side] = CADDrawing.Side.usual, section: CADDrawing.Section? = nil) async throws -> CADDrawing {
         var drawing = try await builder.engine.drawing(placing: try await placed(builder), sides: sides, section: section)
-        drawing.bill = try await billed(builder)
+        let (bill, itemOf) = try await billed(builder)
+        drawing.bill = bill
+        for view in drawing.views.indices {
+            drawing.views[view].anchors = Self.numbered(drawing.views[view].anchors, by: itemOf)
+        }
         return drawing
     }
 
-    /// One line for each shape in each material, in the order the parts come, with the mass of one when its material is known.
-    private func billed(_ builder: CADPartBuilder) async throws -> [CADDrawing.BillLine] {
+    /// One line for each shape in each material, in the order the parts come, with the mass of one when its material is known; and
+    /// the number of the line, from 1, that each part is on.
+    private func billed(_ builder: CADPartBuilder) async throws -> (lines: [CADDrawing.BillLine], itemOf: [Int]) {
         var lines: [CADDrawing.BillLine] = []
         var lineOf: [String: Int] = [:]
+        var itemOf: [Int] = []
         for part in parts {
             let material = graph.components[part.id].flatMap(CADPart.material(of:))
             let kind = part.key + "/" + (material?.name ?? "")
             if let line = lineOf[kind] {
                 lines[line].count += 1
+                itemOf.append(line + 1)
                 continue
             }
             let built = try await builder.build(part.id, in: graph, registry: registry)
             lineOf[kind] = lines.count
+            itemOf.append(lines.count + 1)
             lines.append(.init(name: part.name, count: 1, material: material?.name, mass: material.map { built.volume * $0.density }))
         }
-        return lines
+        return (lines, itemOf)
+    }
+
+    /// The anchors of parts, numbered by the place of the part, as anchors of the lines of the bill: the points of parts on one line go
+    /// together, since a balloon points at one of them.
+    private static func numbered(_ anchors: [CADDrawing.Anchor], by itemOf: [Int]) -> [CADDrawing.Anchor] {
+        var merged: [CADDrawing.Anchor] = []
+        for anchor in anchors {
+            let item = itemOf[anchor.item - 1]
+            if let at = merged.firstIndex(where: { $0.item == item }) {
+                merged[at].points += anchor.points
+            } else {
+                merged.append(CADDrawing.Anchor(item: item, points: anchor.points))
+            }
+        }
+        return merged.sorted { $0.item < $1.item }
     }
 
     /// The parts no mate reaches, which stay where they started; the ground part counts as reached.

@@ -75,6 +75,19 @@ public struct CADDrawing: Equatable, Sendable {
         }
     }
 
+    /// Where a part of an assembly shows in a view: points on its seen edges, the middles of its longest strokes first, where the leader of
+    /// its balloon may end. `item` numbers the part: its place in the list the drawing was made of, from 1, until the assembly gives it
+    /// the number of its line in the bill.
+    public struct Anchor: Equatable, Sendable {
+        public var item: Int
+        public var points: [SIMD2<Double>]
+
+        public init(item: Int, points: [SIMD2<Double>]) {
+            self.item = item
+            self.points = points
+        }
+    }
+
     /// A section asked for: the part is cut across the line of sight of the view of `side` by a plane `at` mm along the axis it
     /// looks along (halfway through the part when nil), and the half between the plane and the viewer is taken away.
     public struct Section: Equatable, Sendable {
@@ -120,6 +133,8 @@ public struct CADDrawing: Equatable, Sendable {
         public var cut: Cut? = nil
         /// Set when this view looks along the plane of the section: where the plane stands.
         public var cutLine: CutLine? = nil
+        /// Where each part of an assembly shows in the isometric view; empty in the others and for a part.
+        public var anchors: [Anchor] = []
 
         /// The box round what is seen: the strokes, and the arcs out to their furthest points.
         public var bounds: Bounds {

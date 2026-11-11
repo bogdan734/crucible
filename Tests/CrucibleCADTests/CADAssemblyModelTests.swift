@@ -218,7 +218,7 @@ private func message(_ work: () throws -> Void) -> String? {
         try beside(bench)
         let stuff: [(ComponentID, String)] = [("block", "steel"), ("pin", "aluminium"), ("pin2", "aluminium")]
         for (id, material) in stuff { try bench.store.apply(.set(id, "material", .choice(material)), origin: .user) }
-        let drawing = try await bench.read().drawing(builder: bench.builder, sides: [.front, .top])
+        let drawing = try await bench.read().drawing(builder: bench.builder, sides: [.front, .top, .iso])
         // From the block's side at 100 to the far side of the second pin at 163; 30 tall, as the pins are.
         let front = try #require(drawing.views.first { $0.side == .front })
         #expect(abs(front.bounds.size.x - 63) < 1e-6 && abs(front.bounds.size.y - 30) < 1e-6, "\(front.bounds)")
@@ -228,6 +228,12 @@ private func message(_ work: () throws -> Void) -> String? {
         let block = try #require(drawing.bill[0].mass), pin = try #require(drawing.bill[1].mass)
         #expect(abs(block - (40 * 20 * 10 - Double.pi * 3.2 * 3.2 * 10) * 1e-9 * steel.density) < 1e-9, "\(block) kg")
         #expect(abs(pin - Double.pi * 3 * 3 * 30 * 1e-9 * aluminium.density) < 1e-9, "\(pin) kg")
+        // The isometric view says where each line of the bill shows: the two pins are one line, and its balloon may point at either.
+        let iso = try #require(drawing.views.first { $0.side == .iso })
+        #expect(iso.anchors.map(\.item) == [1, 2], "numbered by the bill, not by the parts: \(iso.anchors.map(\.item))")
+        let across = try #require(iso.anchors.first { $0.item == 2 }).points.map(\.x)
+        let reach = try #require(across.max()) - (try #require(across.min()))
+        #expect(reach > 20, "the points of both pins are offered to the one balloon: \(reach)")
         await bench.builder.stop()
     }
 

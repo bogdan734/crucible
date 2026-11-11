@@ -8,6 +8,8 @@ extension CADSheet {
         var items: [Item]
         /// The room it takes on the paper.
         var box: Box
+        /// How many lines of the bill it holds: the numbers from 1 to this are in it.
+        var shown: Int
     }
 
     private static let rowHeight = 6.0
@@ -55,6 +57,6 @@ extension CADSheet {
             }
             left += place.width
         }
-        return PartsList(items: items, box: Box(low: low, high: high))
+        return PartsList(items: items, box: Box(low: low, high: high), shown: shown.count)
     }
 }

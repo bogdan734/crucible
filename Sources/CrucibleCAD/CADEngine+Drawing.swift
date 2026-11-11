@@ -46,7 +46,13 @@ extension CADEngine {
         return CADDrawing.View(
             side: side, visible: try strokes("visible"), smooth: try strokes("smooth"), hidden: try strokes("hidden"), threads: try threads.map(tapped),
             bores: try bores.map(bore), arcs: try arcs.map(arc), cut: try (entry["cut"] as? [String: Any]).map(cut),
-            cutLine: try (entry["cutLine"] as? [String: Any]).map(cutLine))
+            cutLine: try (entry["cutLine"] as? [String: Any]).map(cutLine), anchors: try (entry["anchors"] as? [Any] ?? []).map(anchor))
+    }
+
+    private static func anchor(_ entry: Any) throws -> CADDrawing.Anchor {
+        guard let found = entry as? [String: Any], let part = found["part"] as? Int, let points = found["points"] as? [[Double]], points.allSatisfy({ $0.count == 2 })
+        else { throw CADError.failed("an anchor of the drawing lacks its part or its points") }
+        return CADDrawing.Anchor(item: part + 1, points: points.map { SIMD2($0[0], $0[1]) })
     }
 
     private static func arc(_ entry: Any) throws -> CADDrawing.Arc {
