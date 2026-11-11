@@ -43,6 +43,14 @@ import Testing
         #expect(CADStudy(material: steel, supports: [wall], loads: [push], meshSize: .nan).problem()?.contains("mesh size") == true)
     }
 
+    @Test func gravityIsALoadOfItsOwnAndMustBeAVector() {
+        #expect(CADStudy(material: steel, supports: [wall], loads: [], gravity: SIMD3(0, 0, -CADStudy.standardGravity)).problem() == nil)
+        #expect(CADStudy(material: steel, supports: [wall], loads: [push], gravity: SIMD3(0, -9.81, 0)).problem() == nil)
+        #expect(CADStudy(material: steel, supports: [wall], loads: [], gravity: .zero).problem()?.contains("gravity") == true)
+        #expect(CADStudy(material: steel, supports: [wall], loads: [], gravity: SIMD3(0, .nan, 0)).problem()?.contains("gravity") == true)
+        #expect(CADStudy(material: steel, supports: [wall], loads: []).problem()?.contains("or gravity") == true)
+    }
+
     @Test func aProblemSaysWhichSupportOrLoadHasIt() {
         let study = CADStudy(material: steel, supports: [wall, CADRegion()], loads: [push, CADLoad(region: wall)])
         #expect(study.problem()?.hasPrefix("support 2:") == true, "\(study.problem() ?? "")")

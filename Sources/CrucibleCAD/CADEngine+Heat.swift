@@ -22,6 +22,7 @@ extension CADEngine {
         ]
         if let power = study.power { body["power"] = power }
         if let size = study.meshSize { body["mesh_size"] = size }
+        if let gravity = study.gravity { body["gravity"] = [gravity.x, gravity.y, gravity.z] }
         let reply = try await request(body)
 
         func number(_ name: String, in entry: [String: Any] = reply) throws -> Double {

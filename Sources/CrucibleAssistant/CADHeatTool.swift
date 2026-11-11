@@ -21,7 +21,8 @@ extension ToolBox {
                 up to 20 000 for pumped water (Incropera, Fundamentals of Heat and Mass Transfer, table 1.1); air without a \
                 region covers every face that held, inflows and the other air leave free. The heat needs a way out: held or \
                 air. supports: regions that hold the part still; with them the answer gives the stress of the growth they \
-                stop, the part being free of stress at 20 °C. A region is as in cad_stress: {face} (top, bottom, left, right, \
+                stop, the part being free of stress at 20 °C; gravity, as in cad_stress, adds the weight of a part that is \
+                held. A region is as in cad_stress: {face} (top, bottom, left, right, \
                 front, back or +x … -z, in the part's own frame) or {axis} (x, y or z: every face of a hole or shaft along it), \
                 with near [x, y, z] in mm or radius in mm to pick one. probes: points [x, y, z] in mm, in the part's own frame, \
                 whose temperature (and stress, when it is held) the answer gives, read at the node of the mesh nearest each. \
@@ -54,6 +55,10 @@ extension ToolBox {
                     "yieldMPa": ["type": "number", "description": "yield strength in MPa, for a material of your own"],
                     "conductivityWmK": ["type": "number", "description": "thermal conductivity in W/(m K), for a material of your own"],
                     "expansionUmMK": ["type": "number", "description": "thermal expansion in µm/(m K), for a material of your own that is held"],
+                    "gravity": [
+                        "description": "true for the part's own weight, 9.81 m/s2 down its -z, or [gx, gy, gz] in m/s2 in its own frame",
+                        "anyOf": [["type": "boolean"], ["type": "array", "items": ["type": "number"]]],
+                    ],
                     "meshSize": ["type": "number", "description": "element size in mm; leave out to let the engine choose"],
                 ]))
     ) { box, arguments, _ in

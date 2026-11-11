@@ -3,7 +3,7 @@ import simd
 
 extension CADStudyReader {
     private static let thermalNumbers = ["conductivityWmK", "expansionUmMK"]
-    private static let heatMembers = ["material", "held", "inflows", "air", "power", "supports", "probes", "meshSize"] + numbers + thermalNumbers
+    private static let heatMembers = ["material", "held", "inflows", "air", "power", "supports", "gravity", "probes", "meshSize"] + numbers + thermalNumbers
 
     /// Reads a heat study the way a model writes it, temperatures in °C and heat in watts, `{"material": "aluminium", "held":
     /// [{"region": {"face": "left"}, "celsius": 80}], "air": [{"coefficient": 10, "celsius": 20}]}`, and names what is wrong with it
@@ -56,7 +56,7 @@ extension CADStudyReader {
         if let given = object["meshSize"] { size = try number(given, at: "meshSize", meaning: "the element size in mm") }
         let study = CADHeatStudy(
             material: try heatMaterial(object, supported: !supports.isEmpty), held: held, inflows: inflows, convection: air, power: power,
-            supports: supports, probes: probes, meshSize: size)
+            supports: supports, gravity: try gravity(object["gravity"]), probes: probes, meshSize: size)
         if let problem = study.problem() { throw Failure(description: placed(problem)) }
         return study
     }

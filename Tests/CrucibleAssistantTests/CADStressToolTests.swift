@@ -90,6 +90,15 @@ private let engineIsThere = CADEngine.isAvailable()
         await builder.stop()
     }
 
+    @Test func aBeamUnderItsOwnWeightIsAskedWithGravityAlone() async throws {
+        await make("beam", Self.box([500, 10, 10]))
+        let result = await call("cad_stress", ["part": "beam", "material": "steel", "supports": held, "gravity": true, "meshSize": 4]).result
+        #expect(result["error"] == nil, "\(result)")
+        // 500 mm of 10 x 10 mm steel: rho g A L^4 / (8 E I) = 0.3437 mm at the tip.
+        #expect(abs(number(result["movement"]?["largestMm"]) - 0.3437) < 0.01, "\(result["movement"] ?? "none")")
+        await builder.stop()
+    }
+
     @Test func aMistakeIsAnsweredWithItsPlaceAndWhatWouldWork() async throws {
         await make("rod", ["kind": "cylinder", "id": "rod", "radius": 5, "height": 50])
         let unknown = await call("cad_stress", ["part": "rod", "material": "brass", "supports": held, "loads": pushed([0, 0, -1])]).result["error"]?.string

@@ -50,6 +50,8 @@ public struct CADHeatStudy: Equatable, Sendable {
     public var power: Double?
     /// Regions that hold the part still. With none the temperature is all the study says.
     public var supports: [CADRegion]
+    /// The acceleration of gravity in the part's own frame, m/s², for the weight of a part that is held; nil for none.
+    public var gravity: SIMD3<Double>?
     /// The temperature at which the part is free of stress, kelvin: the one it was made or put together at.
     public var reference: Double
     /// Points in the part's frame, metres, whose temperature (and stress, when the part is held) the answer gives.
@@ -59,7 +61,7 @@ public struct CADHeatStudy: Equatable, Sendable {
 
     public init(
         material: CADMaterial, held: [CADHeldTemperature] = [], inflows: [CADHeatInflow] = [], convection: [CADConvection] = [], power: Double? = nil,
-        supports: [CADRegion] = [], reference: Double = 293.15, probes: [SIMD3<Double>] = [], meshSize: Double? = nil
+        supports: [CADRegion] = [], gravity: SIMD3<Double>? = nil, reference: Double = 293.15, probes: [SIMD3<Double>] = [], meshSize: Double? = nil
     ) {
         self.material = material
         self.held = held
@@ -67,6 +69,7 @@ public struct CADHeatStudy: Equatable, Sendable {
         self.convection = convection
         self.power = power
         self.supports = supports
+        self.gravity = gravity
         self.reference = reference
         self.probes = probes
         self.meshSize = meshSize
@@ -101,6 +104,10 @@ public struct CADHeatStudy: Equatable, Sendable {
         if let power, !(power > 0 && power.isFinite) { return "the power made inside must be a number of watts above 0" }
         for (index, support) in supports.enumerated() {
             if let problem = support.problem() { return "support \(index + 1): \(problem)" }
+        }
+        if let gravity {
+            if supports.isEmpty { return "gravity is felt only where the part is held: give supports with it" }
+            if let problem = CADStudy.problem(ofGravity: gravity) { return problem }
         }
         if !(reference > 0 && reference.isFinite) { return "the reference temperature must be above absolute zero" }
         if probes.contains(where: { !($0.x.isFinite && $0.y.isFinite && $0.z.isFinite) }) { return "a probe must be a point [x, y, z] of finite numbers" }

@@ -27,6 +27,30 @@ private let engineIsThere = CADEngine.isAvailable()
         return try await engine.stress(recipe, study: study)
     }
 
+    @Test func aCantileverUnderItsOwnWeightSagsByQL4Over8EI() async throws {
+        // 500 x 10 x 10 mm of steel held at x = 0 and nothing but its weight on it: q = rho g A, the tip sags by q L^4 / (8 E I).
+        let steel = try material("steel")
+        let study = CADStudy(material: steel, supports: [CADRegion(face: "left")], loads: [], gravity: SIMD3(0, 0, -9.80665), meshSize: 4)
+        let stress = try await engine.stress(CADRecipe(features: [.box("beam", size: [500, 10, 10])]), study: study)
+        let q = steel.density * 9.80665 * 1e-4
+        let tip = q * pow(0.5, 4) / (8 * steel.youngs * pow(0.01, 4) / 12)
+        #expect(abs(stress.maxDisplacement - tip) / tip < 0.03, "tip \(stress.maxDisplacement * 1000) mm against \(tip * 1000)")
+        #expect(stress.displacement.z < 0 && abs(stress.displacementAt.x - 0.5) < 1e-6, "down at the free end: \(stress.displacement) at \(stress.displacementAt)")
+        await engine.stop()
+    }
+
+    @Test func aBarHungFromItsTopStretchesByRhoGLSquaredOverTwoE() async throws {
+        // 10 x 10 x 1000 mm hung from its top face: the bottom drops by rho g L^2 / (2 E).
+        let steel = try material("steel")
+        let study = CADStudy(material: steel, supports: [CADRegion(face: "top")], loads: [], gravity: SIMD3(0, 0, -9.80665), meshSize: 5)
+        let stress = try await engine.stress(CADRecipe(features: [.box("bar", size: [10, 10, 1000])]), study: study)
+        let drop = steel.density * 9.80665 / (2 * steel.youngs)
+        #expect(abs(stress.maxDisplacement - drop) / drop < 0.02, "\(stress.maxDisplacement * 1e6) um against \(drop * 1e6)")
+        // The drop is flat near the free end, rho g (L^2 - z^2) / (2 E): the node that moves most is low down, not always at the bottom.
+        #expect(stress.displacementAt.z < 0.1 && stress.displacement.z < 0, "the lower end drops most: \(stress.displacement) at \(stress.displacementAt)")
+        await engine.stop()
+    }
+
     @Test func aCantileverBendsAsEulerBernoulliSays() async throws {
         // 100 x 10 x 10 mm, 100 N down on the free end: tip F L^3 / (3 E I) = 0.1905 mm, stress at the root M c / I = 60 MPa.
         let stress = try await pulled(CADRecipe(features: [.box("beam", size: [100, 10, 10])]), by: [0, 0, -100])

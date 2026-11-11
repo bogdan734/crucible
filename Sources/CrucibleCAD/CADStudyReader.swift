@@ -8,7 +8,7 @@ public enum CADStudyReader {
     }
 
     static let numbers = ["youngsGPa", "poisson", "densityKgM3", "yieldMPa"]
-    private static let members = ["material", "supports", "loads", "meshSize"] + numbers
+    private static let members = ["material", "supports", "loads", "gravity", "meshSize"] + numbers
     private static let regionMembers = ["face", "axis", "near", "radius"]
     private static let loadMembers = ["region", "force", "pressure"]
 
@@ -21,8 +21,12 @@ public enum CADStudyReader {
         for (index, item) in try list(object["supports"], name: "supports", hint: "regions that hold the part still, like [{\"face\": \"left\"}]").enumerated() {
             supports.append(try region(item, path: "supports[\(index)]"))
         }
+        let weight = try gravity(object["gravity"])
         var loads: [CADLoad] = []
-        for (index, item) in try list(object["loads"], name: "loads", hint: "loads like [{\"region\": {\"face\": \"right\"}, \"force\": [0, 0, -100]}]").enumerated() {
+        // The part's own weight may be all that loads it.
+        let unloaded = weight != nil && (object["loads"] == nil || (object["loads"] as? [Any])?.isEmpty == true)
+        let hint = "loads like [{\"region\": {\"face\": \"right\"}, \"force\": [0, 0, -100]}], or gravity: true for the part's own weight alone"
+        for (index, item) in try (unloaded ? [] : list(object["loads"], name: "loads", hint: hint)).enumerated() {
             loads.append(try load(item, path: "loads[\(index)]"))
         }
         var size: Double?
@@ -30,7 +34,7 @@ public enum CADStudyReader {
             guard let number = given as? Double else { throw Failure(description: "meshSize must be a number, the element size in mm") }
             size = number
         }
-        let study = CADStudy(material: try material(object), supports: supports, loads: loads, meshSize: size)
+        let study = CADStudy(material: try material(object), supports: supports, loads: loads, gravity: weight, meshSize: size)
         if let problem = study.problem() { throw Failure(description: placed(problem)) }
         return study
     }
@@ -44,6 +48,14 @@ public enum CADStudyReader {
             if let number = Int(rest.prefix(while: \.isNumber)) { return "\(list)[\(number - 1)]" + rest.drop(while: \.isNumber) }
         }
         return message
+    }
+
+    /// Gravity as a model writes it: true for the standard one down the part's -z, false for none, or a vector [gx, gy, gz] in m/s².
+    static func gravity(_ value: Any?) throws(Failure) -> SIMD3<Double>? {
+        guard let value else { return nil }
+        if let vector = value as? [Double], vector.count == 3 { return SIMD3(vector[0], vector[1], vector[2]) }
+        if let on = value as? Bool { return on ? SIMD3(0, 0, -CADStudy.standardGravity) : nil }
+        throw Failure(description: "gravity must be true, for the part's own weight at 9.81 m/s2 down its -z, false, or a vector [gx, gy, gz] in m/s2")
     }
 
     /// A material of the table by its name, or one of their own when all four numbers come with it.

@@ -62,17 +62,23 @@ public struct CADLoad: Codable, Equatable, Sendable {
 
 /// One part held somewhere and pushed somewhere else.
 public struct CADStudy: Equatable, Sendable {
+    /// The standard acceleration of gravity, m/s² (3rd CGPM, 1901).
+    public static let standardGravity = 9.80665
+
     public var material: CADMaterial
     /// Regions that hold the part still.
     public var supports: [CADRegion]
     public var loads: [CADLoad]
+    /// The acceleration of gravity in the part's own frame, m/s²; the part's weight is a load of its own. Nil for none.
+    public var gravity: SIMD3<Double>?
     /// The longest edge of a mesh element, millimetres; nil lets the engine choose from the size of the part.
     public var meshSize: Double?
 
-    public init(material: CADMaterial, supports: [CADRegion], loads: [CADLoad], meshSize: Double? = nil) {
+    public init(material: CADMaterial, supports: [CADRegion], loads: [CADLoad], gravity: SIMD3<Double>? = nil, meshSize: Double? = nil) {
         self.material = material
         self.supports = supports
         self.loads = loads
+        self.gravity = gravity
         self.meshSize = meshSize
     }
 
@@ -80,7 +86,8 @@ public struct CADStudy: Equatable, Sendable {
     public func problem() -> String? {
         if let problem = material.problem() { return problem }
         if supports.isEmpty { return "a study needs at least one support: a face that holds the part still" }
-        if loads.isEmpty { return "a study needs at least one load: a force or a pressure on a face" }
+        if loads.isEmpty && gravity == nil { return "a study needs at least one load: a force or a pressure on a face, or gravity" }
+        if let gravity, let problem = Self.problem(ofGravity: gravity) { return problem }
         for (index, support) in supports.enumerated() {
             if let problem = support.problem() { return "support \(index + 1): \(problem)" }
         }
@@ -89,6 +96,12 @@ public struct CADStudy: Equatable, Sendable {
         }
         if let meshSize, !(meshSize > 0 && meshSize.isFinite) { return "mesh size must be a positive length in mm" }
         return nil
+    }
+
+    /// What is wrong with a gravity of a study; nil when it is one.
+    static func problem(ofGravity gravity: SIMD3<Double>) -> String? {
+        gravity.x.isFinite && gravity.y.isFinite && gravity.z.isFinite && gravity != .zero
+            ? nil : "gravity must be a vector of finite numbers in m/s2, other than 0"
     }
 }
 

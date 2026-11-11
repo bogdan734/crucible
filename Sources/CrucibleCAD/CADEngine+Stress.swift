@@ -15,6 +15,7 @@ extension CADEngine {
             "supports": try study.supports.map(object), "loads": try study.loads.map(object),
         ]
         if let size = study.meshSize { body["mesh_size"] = size }
+        if let gravity = study.gravity { body["gravity"] = [gravity.x, gravity.y, gravity.z] }
         return try CADStress(engineReply: try await request(body), material: study.material)
     }
 }

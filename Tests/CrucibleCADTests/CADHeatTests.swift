@@ -88,6 +88,19 @@ private let engineIsThere = CADEngine.isAvailable()
         await engine.stop()
     }
 
+    @Test func aWarmCantileverGrowsAndSagsUnderItsOwnWeight() async throws {
+        // 500 x 10 x 10 mm held at x = 0, warmed by 100 K all over and weighed down: it grows by alpha L dT and sags by rho g A L^4 / (8 E I).
+        let material = try steel()
+        let growth = try #require(material.expansion) * 0.5 * 100
+        let sag = material.density * 9.80665 * 1e-4 * pow(0.5, 4) / (8 * material.youngs * pow(0.01, 4) / 12)
+        let study = CADHeatStudy(
+            material: material, held: everywhere(room + 100), supports: [CADRegion(face: "left")], gravity: SIMD3(0, 0, -9.80665), meshSize: 4)
+        let stress = try #require(try await engine.heat(CADRecipe(features: [.box("beam", size: [500, 10, 10])]), study: study).stress)
+        #expect(abs(stress.displacement.x - growth) / growth < 0.03, "\(stress.displacement.x * 1000) mm along against \(growth * 1000)")
+        #expect(abs(-stress.displacement.z - sag) / sag < 0.03, "\(-stress.displacement.z * 1000) mm down against \(sag * 1000)")
+        await engine.stop()
+    }
+
     @Test func aBarHeldAtOneEndAndWarmedGrowsByAlphaLDeltaT() async throws {
         let material = try steel()
         let growth = try #require(material.expansion) * 0.1 * 100

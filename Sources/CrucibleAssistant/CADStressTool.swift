@@ -17,7 +17,9 @@ extension ToolBox {
                 pressure in MPa is positive when it presses into the face and negative when it pulls. A region is {face} or \
                 {axis}, with near? and radius?: face is how a flat face looks in the part's own drawing frame: top (+z), \
                 bottom (-z), left (-x), right (+x), front (-y), back (+y), or +x … -z; axis (x, y or z) is every face of a \
-                hole or shaft along it, a bolt hole to hold or a bore to press. Where a part has several, near: [x, y, z] \
+                hole or shaft along it, a bolt hole to hold or a bore to press. gravity: true adds the part's own weight, \
+                9.81 m/s2 down the part's -z, or give [gx, gy, gz] in m/s2; with it the loads may be left out. Where a part \
+                has several, near: [x, y, z] \
                 (mm, a point of the part in its own frame) or radius (mm) picks one; the error lists the candidates. \
                 Directions and points are in the part's own frame, lengths in mm. meshSize: the element size in mm; leave \
                 it out and the engine chooses one (about 40 000 elements).
@@ -31,7 +33,7 @@ extension ToolBox {
                 """,
             parameters: schema(
                 ["part": "id of a CAD part", "material": "steel, stainless steel, aluminium, titanium, ABS, or the name of a material given by the four numbers"],
-                required: ["part", "supports", "loads"],
+                required: ["part", "supports"],
                 extra: [
                     "supports": ["type": "array", "description": "regions that hold the part still, like [{\"face\": \"left\"}]", "items": ["type": "object"]],
                     "loads": [
@@ -42,6 +44,10 @@ extension ToolBox {
                     "poisson": ["type": "number", "description": "Poisson's ratio, for a material of your own"],
                     "densityKgM3": ["type": "number", "description": "density in kg/m3, for a material of your own"],
                     "yieldMPa": ["type": "number", "description": "yield strength in MPa, for a material of your own"],
+                    "gravity": [
+                        "description": "true for the part's own weight, 9.81 m/s2 down its -z, or [gx, gy, gz] in m/s2 in its own frame",
+                        "anyOf": [["type": "boolean"], ["type": "array", "items": ["type": "number"]]],
+                    ],
                     "meshSize": ["type": "number", "description": "element size in mm; leave out to let the engine choose"],
                 ]))
     ) { box, arguments, _ in

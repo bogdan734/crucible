@@ -27,7 +27,7 @@ import simd
 
     @Test func aHeatStudyIsReadInCelsiusWattsAndFilmCoefficients() throws {
         let study = try read(
-            #"{"material": "Aluminium", \#(held), "inflows": [{"region": {"axis": "z", "radius": 4}, "watts": 5}], "air": [{"coefficient": 10, "celsius": 20}, {"region": {"face": "top"}, "coefficient": 50, "celsius": 30}], "power": 3, "supports": [{"face": "left"}], "probes": [[50, 5, 5]], "meshSize": 2}"#)
+            #"{"material": "Aluminium", \#(held), "inflows": [{"region": {"axis": "z", "radius": 4}, "watts": 5}], "air": [{"coefficient": 10, "celsius": 20}, {"region": {"face": "top"}, "coefficient": 50, "celsius": 30}], "power": 3, "supports": [{"face": "left"}], "gravity": true, "probes": [[50, 5, 5]], "meshSize": 2}"#)
         #expect(study.material.name == "aluminium" && study.material.conductivity == 167)
         #expect(study.held == [CADHeldTemperature(region: CADRegion(face: "left"), kelvin: 80 + 273.15)])
         #expect(study.inflows == [CADHeatInflow(region: CADRegion(axis: "z", radius: 4), watts: 5)])
@@ -37,9 +37,10 @@ import simd
             ])
         #expect(study.power == 3 && study.supports == [CADRegion(face: "left")] && study.meshSize == 2)
         #expect(study.probes == [SIMD3(0.05, 0.005, 0.005)], "probes are written in mm: \(study.probes)")
+        #expect(study.gravity == SIMD3(0, 0, -9.80665))
         #expect(study.reference == 293.15, "the part is free of stress at 20 °C")
         let bare = try read(#"{"material": "steel", \#(held), \#(air)}"#)
-        #expect(bare.inflows.isEmpty && bare.power == nil && bare.supports.isEmpty && bare.probes.isEmpty && bare.meshSize == nil)
+        #expect(bare.inflows.isEmpty && bare.power == nil && bare.supports.isEmpty && bare.probes.isEmpty && bare.meshSize == nil && bare.gravity == nil)
     }
 
     @Test func aMaterialOfTheirOwnNeedsItsConductivityAndWithSupportsItsExpansion() throws {

@@ -33,6 +33,13 @@ import Testing
         #expect(CADHeatStudy(material: stiff, held: held, supports: [left]).problem()?.contains("thermal expansion") == true)
     }
 
+    @Test func gravityIsFeltOnlyWhereThePartIsHeld() throws {
+        let held = [CADHeldTemperature(region: left, kelvin: 373.15)]
+        #expect(CADHeatStudy(material: try steel(), held: held, supports: [left], gravity: SIMD3(0, 0, -9.81)).problem() == nil)
+        #expect(CADHeatStudy(material: try steel(), held: held, gravity: SIMD3(0, 0, -9.81)).problem()?.contains("supports") == true)
+        #expect(CADHeatStudy(material: try steel(), held: held, supports: [left], gravity: .zero).problem()?.contains("gravity") == true)
+    }
+
     @Test func numbersThatMeanNothingAreRefusedByName() throws {
         let held = [CADHeldTemperature(region: left, kelvin: 373.15)]
         #expect(CADHeatStudy(material: try steel(), held: [CADHeldTemperature(region: left, kelvin: -5)]).problem()?.contains("above absolute zero") == true)

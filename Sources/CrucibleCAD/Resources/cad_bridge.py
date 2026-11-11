@@ -1404,6 +1404,13 @@ def solved(request, shape, kind, constrain, read):
         analysis.addObject(solver)
 
         held = constrain(doc, analysis, part)
+        if request.get("gravity"):
+            # The part's own weight, m/s^2 in the part's frame; FreeCAD writes the density for CalculiX once a weight is there.
+            pull = vec(request["gravity"])
+            weight = ObjectsFem.makeConstraintSelfWeight(doc, "Weight")
+            weight.GravityAcceleration = "%.12g m/s^2" % pull.Length
+            weight.GravityDirection = pull.normalize()
+            analysis.addObject(weight)
 
         size = mesh_size_for(shape, request.get("mesh_size"))
         mesh = analysis.addObject(ObjectsFem.makeMeshGmsh(doc, "Mesh"))[0]

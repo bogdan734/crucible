@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import simd
 
 @testable import CrucibleCAD
 
@@ -50,6 +51,19 @@ import Testing
         #expect(none.contains("material is required"), "\(none)")
         let absurd = try #require(try complaint(#"{"youngsGPa": 100, "poisson": 0.7, "densityKgM3": 8500, "yieldMPa": 200, \#(held), \#(pushed)}"#))
         #expect(absurd.contains("Poisson"), "\(absurd)")
+    }
+
+    @Test func gravityIsTrueOrAVectorAndCanBeTheOnlyLoad() throws {
+        let weighed = try read(#"{"material": "steel", \#(held), "gravity": true}"#)
+        #expect(weighed.gravity == SIMD3(0, 0, -9.80665) && weighed.loads.isEmpty, "\(String(describing: weighed.gravity))")
+        let sideways = try read(#"{"material": "steel", \#(held), \#(pushed), "gravity": [0, -9.81, 0]}"#)
+        #expect(sideways.gravity == SIMD3(0, -9.81, 0) && sideways.loads.count == 1)
+        #expect(try read(#"{"material": "steel", \#(held), "loads": [], "gravity": true}"#).loads.isEmpty)
+        #expect(try read(#"{"material": "steel", \#(held), \#(pushed), "gravity": false}"#).gravity == nil)
+        let word = try #require(try complaint(#"{"material": "steel", \#(held), "gravity": "down"}"#))
+        #expect(word.hasPrefix("gravity must be true"), "\(word)")
+        let none = try #require(try complaint(#"{"material": "steel", \#(held)}"#))
+        #expect(none.contains("loads is required") && none.contains("gravity"), "\(none)")
     }
 
     @Test func aMistakeIsNamedWithItsPlace() throws {
