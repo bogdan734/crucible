@@ -72,11 +72,28 @@ extension CADEngine {
 
     static func stroke(_ entry: Any) throws -> CADDrawing.Stroke {
         if let points = entry as? [[Double]], points.allSatisfy({ $0.count == 2 }) {
-            return .line(points.map { SIMD2($0[0], $0[1]) })
+            let run = points.map { SIMD2($0[0], $0[1]) }
+            return circle(through: run).map { .circle(centre: $0.centre, radius: $0.radius) } ?? .line(run)
         }
         if let circle = entry as? [String: Any], let centre = circle["c"] as? [Double], centre.count == 2, let radius = circle["r"] as? Double {
             return .circle(centre: SIMD2(centre[0], centre[1]), radius: radius)
         }
         throw CADError.failed("a stroke of the drawing is neither a line nor a circle")
+    }
+
+    /// The circle a run of points goes once round, for an edge that is a circle and is not described as one, a spline: the ends of a loft,
+    /// the outline of a sphere. Nil for a run that is not closed, for fewer than eight points (a polygon could pass for a circle), and for a
+    /// curve that leaves the circle through three of its points by more than a thousandth of a millimetre and a hundred-thousandth of its
+    /// radius.
+    static func circle(through run: [SIMD2<Double>]) -> (centre: SIMD2<Double>, radius: Double)? {
+        guard run.count >= 8, let first = run.first, simd_distance(first, run[run.count - 1]) < 1e-5 else { return nil }
+        let p = run[run.count / 3] - first, q = run[2 * run.count / 3] - first
+        let twice = 2 * (p.x * q.y - p.y * q.x)
+        guard abs(twice) > 1e-9 else { return nil }
+        let (pp, qq) = (simd_length_squared(p), simd_length_squared(q))
+        let centre = first + SIMD2((q.y * pp - p.y * qq) / twice, (p.x * qq - q.x * pp) / twice)
+        let radius = simd_distance(first, centre)
+        guard run.allSatisfy({ abs(simd_distance($0, centre) - radius) <= 1e-3 + 1e-5 * radius }) else { return nil }
+        return (centre, radius)
     }
 }

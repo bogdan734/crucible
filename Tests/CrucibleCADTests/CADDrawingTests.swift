@@ -43,6 +43,19 @@ private let engineIsThere = CADEngine.isAvailable()
         return nil
     }
 
+    @Test func aRoundWhoseEdgeIsASplineIsDrawnAsACircle() async throws {
+        // A loft through circles of 20, 50 and 20 along x: its edges are splines, which the view looking along the axis sees as a circle of
+        // radius 10 at the ends and one of 25 at the belly.
+        let through: [CADSketch] = [
+            .circle(radius: 10, plane: .yz), .circle(radius: 25, plane: .yz, offset: 40), .circle(radius: 10, plane: .yz, offset: 80),
+        ]
+        let end = try view(.left, in: try await drawn([.loft("body", sections: through)], [.left]))
+        let seen = circles(end.visible)
+        let radii = seen.map(\.radius).sorted()
+        #expect(radii.count == 2 && abs(radii[0] - 10) < 1e-3 && abs(radii[1] - 25) < 1e-3, "\(seen)")
+        #expect(seen.allSatisfy { near($0.centre, [0, 0], 1e-3) }, "\(seen)")
+    }
+
     @Test func aHoleCutForAThreadIsGivenToTheSidesThatLookIntoItAtTheirCircle() async throws {
         let hole = { (id: String, x: Double, thread: String, fit: String?) in
             CADFeature(kind: .hole, id: id, at: [.number(x), 15, 10], base: id == "tapped" ? "plate" : "tapped", distance: -10, axis: "z", thread: thread, fit: fit)
