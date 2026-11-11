@@ -133,12 +133,16 @@ extension CADSheet {
         let pieces = rings.filter { !$0.isMajor }.flatMap(\.pieces)
         for thousandths in Set(pieces.map { ($0.radius * 1000).rounded() }).sorted(by: >) {
             let same = pieces.filter { ($0.radius * 1000).rounded() == thousandths }
-            guard let chosen = same.max(by: { reach($0) < reach($1) }) else { continue }
+            // Pieces of one size by the dozen are a pattern, the roots of the teeth of a gear: the radius says nothing there.
+            guard same.count < patternCount, let chosen = same.max(by: { reach($0) < reach($1) }) else { continue }
             let text = (same.count > 1 ? "\(same.count)× " : "") + "R" + written(chosen.radius)
             write(text, on: leaders(for: chosen, centre: point(chosen.centre), radius: chosen.radius * factor, text: text))
         }
         return (items, texts)
     }
+
+    /// How many pieces of rounding of one size make a pattern (the roots of the teeth of a gear) that is not given a radius.
+    static let patternCount = 24
 
     /// A diameter as it is written, "Ø20", with the fit that `fits` has for it after it, "Ø20 H7": a fit is for a diameter to half a hundredth
     /// of a millimetre.

@@ -77,6 +77,21 @@ import simd
         #expect(Array(sheet.dimensions.prefix(2)) == ["20", "20"], "\(sheet.dimensions)")
     }
 
+    @Test func aSizeOfRoundingThatManyPiecesShareIsAPatternAndNotARadiusToWrite() throws {
+        // The roots of the teeth of a gear are many pieces of one small radius, round a circle. Twenty-three are written, as any count
+        // is; twenty-four are a pattern, which no radius says anything about.
+        func pieces(_ count: Int) -> [CADDrawing.Arc] {
+            (0..<count).map { number in
+                let turn = 360 * Double(number) / Double(count)
+                return CADDrawing.Arc(centre: [50 + 20 * cos(turn * .pi / 180), 25 + 20 * sin(turn * .pi / 180)], radius: 0.75, middle: turn > 180 ? turn - 360 : turn, span: 90)
+            }
+        }
+        #expect(try plate(arcs: pieces(23)).dimensions.contains("23× R0.75"))
+        let gear = try plate(arcs: pieces(24) + corners(5))
+        #expect(!gear.dimensions.contains { $0.contains("R0.75") }, "\(gear.dimensions)")
+        #expect(gear.dimensions.contains("4× R5"), "the corners of the plate are still written: \(gear.dimensions)")
+    }
+
     @Test func aViewWithNoArcsHasNoRadius() throws {
         #expect(try plate(arcs: []).dimensions == ["100", "6", "50"])
     }
