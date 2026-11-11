@@ -9,7 +9,8 @@ extension ToolBox {
             name: "cad_drawing",
             description: """
                 Draw a CAD part as an engineering drawing on an A4 sheet: its views in first-angle projection at one standard \
-                scale, hidden edges dashed, the overall width, height and depth, the diameter of each round hole with its \
+                scale, hidden edges dashed, the overall width, height and depth (a round outline, the top of a disc or a cup, is sized by its \
+                diameter in place of the width and depth it gives), the diameter of each round hole with its \
                 centre lines (a hole made for a thread, as a hole step with thread and no fit, is written as the thread, "M6"; a \
                 hole, counterbore or pocket that stops short has its depth after it, "Ø9.5 ↧4.5"), \
                 where the holes stand (ordinates from the corner of the view; holes at equal angles on a circle by its diameter) \

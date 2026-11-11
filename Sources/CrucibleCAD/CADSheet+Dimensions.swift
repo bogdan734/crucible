@@ -20,8 +20,22 @@ extension CADSheet {
         }
     }
 
+    /// The sizes a diameter gives: the two that a view shows across and up when a circle is the whole of its outline, such as the
+    /// top of a disc or a cup. The circle is sized with the holes, so the width or depth that equals it is not written again.
+    private static func given(by views: [Placed]) -> Set<Axis> {
+        var axes: Set<Axis> = []
+        for view in views {
+            let size = view.bounds.size
+            guard rounds(of: view.view).contains(where: { abs(2 * $0.radius - size.x) < 1e-3 && abs(2 * $0.radius - size.y) < 1e-3 }) else { continue }
+            let shown = Self.axes(of: view.view.side)
+            axes.formUnion([shown.horizontal, shown.vertical].compactMap { $0 })
+        }
+        return axes
+    }
+
     /// The sizes of the part and of its round holes, as lines and texts beside the views. Each size is written once: the width,
-    /// the height and the depth on the first view in the order front, top, left, right, back, bottom that shows it, then each
+    /// the height and the depth on the first view in the order front, top, left, right, back, bottom that shows it (not one that a
+    /// circle which is the whole outline of a view gives, see `given(by:)`), then each
     /// diameter on the view where the hole is a circle, the largest first, with the count when there are several of one size; a
     /// hole cut for a thread has the thread in place of the diameter, one that stops short has its depth to the floor after it
     /// ("Ø9.5 ↧4.5"), so that holes of one size at two depths are two notes, and a countersink or a bevelled mouth the angle it
@@ -38,7 +52,8 @@ extension CADSheet {
         var items: [Item] = []
         var texts: [String] = []
 
-        for axis in [Axis.width, .height, .depth] {
+        let covered = given(by: views)
+        for axis in [Axis.width, .height, .depth] where !covered.contains(axis) {
             for view in views {
                 let shown = axes(of: view.view.side)
                 if shown.horizontal == axis {
