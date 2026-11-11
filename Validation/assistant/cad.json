@@ -4113,6 +4113,178 @@
      }
     }
    ]
+  },
+  {
+   "id": "hexnut",
+   "lang": "en",
+   "split": "tune",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Make a hexagonal nut as one CAD part: 13 mm across the flats, 6.5 mm thick, with a hole 8 mm across through the middle. It lies on the xy plane with its middle on the z axis and two corners on the x axis."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "nut",
+         "parameters": [
+          {
+           "name": "s",
+           "unit": "mm",
+           "value": 13
+          }
+         ],
+         "features": [
+          {
+           "kind": "pad",
+           "id": "blank",
+           "distance": 6.5,
+           "sketch": {
+            "polygon": [
+             [
+              "s / (2 * cos(30)) * cos(0)",
+              "s / (2 * cos(30)) * sin(0)"
+             ],
+             [
+              "s / (2 * cos(30)) * cos(60)",
+              "s / (2 * cos(30)) * sin(60)"
+             ],
+             [
+              "s / (2 * cos(30)) * cos(120)",
+              "s / (2 * cos(30)) * sin(120)"
+             ],
+             [
+              "s / (2 * cos(30)) * cos(180)",
+              "s / (2 * cos(30)) * sin(180)"
+             ],
+             [
+              "s / (2 * cos(30)) * cos(240)",
+              "s / (2 * cos(30)) * sin(240)"
+             ],
+             [
+              "s / (2 * cos(30)) * cos(300)",
+              "s / (2 * cos(30)) * sin(300)"
+             ]
+            ]
+           }
+          },
+          {
+           "kind": "cylinder",
+           "id": "bore",
+           "radius": 4,
+           "height": 8,
+           "at": [
+            0,
+            0,
+            -1
+           ]
+          },
+          {
+           "kind": "cut",
+           "id": "nut",
+           "base": "blank",
+           "tool": "bore"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       6.246033e-07,
+       0.01
+      ],
+      "size": [
+       0.01501111,
+       0.013,
+       0.0065
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "pentagon",
+   "lang": "en",
+   "split": "hidden",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Make a pentagonal prism as one CAD part: a regular pentagon whose five corners lie on a circle of radius 20 mm round the z axis, one corner straight up the y axis, lying on the xy plane and 15 mm tall along z."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "prism",
+         "features": [
+          {
+           "kind": "pad",
+           "id": "prism",
+           "distance": 15,
+           "sketch": {
+            "polygon": [
+             [
+              "20 * cos(90)",
+              "20 * sin(90)"
+             ],
+             [
+              "20 * cos(162)",
+              "20 * sin(162)"
+             ],
+             [
+              "20 * cos(234)",
+              "20 * sin(234)"
+             ],
+             [
+              "20 * cos(306)",
+              "20 * sin(306)"
+             ],
+             [
+              "20 * cos(378)",
+              "20 * sin(378)"
+             ]
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       1.426585e-05,
+       0.01
+      ],
+      "size": [
+       0.03804226,
+       0.03618034,
+       0.015
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    }
+   ]
   }
  ]
 }

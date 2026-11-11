@@ -19,7 +19,8 @@ extension ToolBox {
                 origin of the drawing in the parent, place: {on: 'floor'} stands the part on the floor.
                 features: the steps, in order, each {kind, id, …}; a later one names an earlier one by its id; the result is \
                 the last one, or `result`. Lengths are in mm, angles in degrees, and any number may be a formula over the \
-                parameters. The kinds:
+                parameters: + - * /, brackets, pi, sin, cos and tan of degrees, asin, acos, atan and atan2 that answer in \
+                degrees, sqrt, abs, min and max ('cx + r * cos(60)'). The kinds:
                 - box {size: [x, y, z], at?: [x, y, z]}: a corner at `at`. cylinder {radius or diameter, height, at?}: its \
                 axis along z from `at`.
                 - cut {base, tool}: base minus tool. union {base, tool}. common {base, tool}: what they share.

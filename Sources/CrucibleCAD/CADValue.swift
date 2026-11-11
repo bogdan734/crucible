@@ -68,7 +68,9 @@ public struct CADResolver: Sendable {
     }
 }
 
-/// `+ - * /`, parentheses, unary minus, numbers and parameter names.
+/// `+ - * /`, parentheses, unary minus, numbers, parameter names, `pi` and these functions: `sin`, `cos` and `tan` of an angle in
+/// degrees, `asin`, `acos`, `atan` and `atan2(y, x)` that give one, `sqrt`, `abs`, and `min` and `max` of any numbers. Angles are
+/// degrees here because every angle of a recipe is.
 private struct FormulaParser {
     let characters: [Character]
     let lookup: (String) throws -> Double
@@ -85,6 +87,7 @@ private struct FormulaParser {
         let value = try sum()
         skipSpaces()
         if index < characters.count { throw CADError.failed("cannot read \"\(text)\" at \"\(characters[index])\"") }
+        guard value.isFinite else { throw CADError.failed("\"\(text)\" is not a number") }
         return value
     }
 
@@ -133,6 +136,59 @@ private struct FormulaParser {
             index += 1
         }
         if index == start { throw CADError.failed("expected a value in \"\(text)\"") }
-        return try lookup(String(characters[start..<index]))
+        let name = String(characters[start..<index])
+        if accept("(") { return try call(name) }
+        // A part's own `pi` is the one used; without one, the number.
+        do { return try lookup(name) } catch where name == "pi" { return Double.pi }
+    }
+
+    private static let functions = ["sin", "cos", "tan", "asin", "acos", "atan", "atan2", "sqrt", "abs", "min", "max"]
+
+    /// The function `name` of the arguments that follow the "(" just read, up to the ")".
+    private mutating func call(_ name: String) throws -> Double {
+        guard Self.functions.contains(name) else {
+            throw CADError.failed("unknown function \(name) in \"\(text)\"; the functions are \(Self.functions.joined(separator: ", "))")
+        }
+        var arguments: [Double] = []
+        if !accept(")") {
+            repeat { arguments.append(try sum()) } while accept(",")
+            if !accept(")") { throw CADError.failed("missing ) in \"\(text)\"") }
+        }
+        func wrong(_ wanted: String) -> CADError { .failed("\(name) takes \(wanted), not \(arguments.count), in \"\(text)\"") }
+        switch name {
+        case "atan2": guard arguments.count == 2 else { throw wrong("2 numbers") }
+        case "min", "max": guard !arguments.isEmpty else { throw wrong("at least 1 number") }
+        default: guard arguments.count == 1 else { throw wrong("1 number") }
+        }
+        let first = arguments[0]
+        let result: Double
+        switch name {
+        case "sin": result = Self.sine(degrees: first)
+        case "cos": result = Self.sine(degrees: first + 90)
+        case "tan": result = Self.sine(degrees: first) / Self.sine(degrees: first + 90)
+        case "asin": result = asin(first) * 180 / .pi
+        case "acos": result = acos(first) * 180 / .pi
+        case "atan": result = atan(first) * 180 / .pi
+        case "atan2": result = atan2(first, arguments[1]) * 180 / .pi
+        case "sqrt": result = first.squareRoot()
+        case "abs": result = abs(first)
+        case "min": result = arguments.min() ?? first
+        default: result = arguments.max() ?? first
+        }
+        guard result.isFinite else {
+            let given = arguments.map { "\($0)" }.joined(separator: ", ")
+            throw CADError.failed("\"\(text)\" is not a number: \(name) of \(given) has no value")
+        }
+        return result
+    }
+
+    /// The sine of an angle in degrees; exact at the quarter turns, where the radian way leaves 1.2e-16 for sin(180).
+    private static func sine(degrees: Double) -> Double {
+        switch degrees.truncatingRemainder(dividingBy: 360) {
+        case 0, 180, -180: return 0
+        case 90, -270: return 1
+        case 270, -90: return -1
+        case let turn: return sin(turn * .pi / 180)
+        }
     }
 }

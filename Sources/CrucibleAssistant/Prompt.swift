@@ -43,6 +43,10 @@ enum Prompt {
         changed nothing, so fix that step before going on.
         - Holes or bosses that repeat (a row, a bolt circle) are made once, repeated by a linear_array or circular_array \
         step, and cut from or joined to the part: not a pocket for each.
+        - A number that has to be worked out (a point on a circle, a corner of a hexagon, a length from two others) is \
+        written as a formula, not worked out by hand: + - * /, brackets, pi, sin, cos and tan of an angle in degrees, \
+        asin, acos, atan and atan2 that give degrees, sqrt, abs, min and max. The corners of a hexagon of corner radius \
+        R are at R * cos(60 * k) and R * sin(60 * k) for k from 0 to 5.
         - A hollow part (a cup, a box with its lid off, a tube) is one solid and a shell step that names the faces left \
         open: not a second, smaller solid cut out of it. A symmetric part is half of it, modelled against the plane of \
         symmetry, and a mirror step. One hole, with its counterbore or countersink if it has one, is a hole step: not a \
