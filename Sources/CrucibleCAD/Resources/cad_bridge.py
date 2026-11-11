@@ -1891,9 +1891,14 @@ def anchors_of(parts, seen, side, standing=None):
     right, up, toward = view_frame(side)
     whole = standing if standing is not None else Part.makeCompound(parts)
     reach = whole.BoundBox.DiagonalLength * 2
+    # Only a solid whose box the line of sight crosses can stand in the way: the distance is measured to those, not to the whole of an
+    # assembly of many parts, which is most of the time of a drawing.
+    solids = [(solid, solid.BoundBox) for solid in whole.Solids]
 
     def shown(here):
-        return whole.distToShape(Part.makeLine(here + toward * RAY_START, here + toward * reach))[0] >= SAME_LINE
+        start = here + toward * RAY_START
+        blocking = [solid for solid, box in solids if box.intersect(start, toward)]
+        return not blocking or Part.makeCompound(blocking).distToShape(Part.makeLine(start, here + toward * reach))[0] >= SAME_LINE
 
     found = []
     for index, part in enumerate(parts):
