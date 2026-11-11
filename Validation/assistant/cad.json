@@ -4285,6 +4285,139 @@
      }
     }
    ]
+  },
+  {
+   "id": "knob",
+   "lang": "en",
+   "split": "tune",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Make a knob as one CAD part: a post 6 mm across and 12 mm tall standing on the xy plane with its axis on the z axis, ending in a ball 16 mm across whose centre is at the top of the post."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "knob",
+         "features": [
+          {
+           "kind": "cylinder",
+           "id": "post",
+           "diameter": 6,
+           "height": 12
+          },
+          {
+           "kind": "sphere",
+           "id": "ball",
+           "diameter": 16,
+           "at": [
+            0,
+            0,
+            12
+           ]
+          },
+          {
+           "kind": "union",
+           "id": "knob",
+           "base": "post",
+           "tool": "ball"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       2.265907e-06,
+       0.01
+      ],
+      "size": [
+       0.016,
+       0.016,
+       0.02
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "dome",
+   "lang": "en",
+   "split": "hidden",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Make a dome as one CAD part: half a ball of radius 25 mm, its flat face down on the xy plane and its centre on the z axis."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "dome",
+         "features": [
+          {
+           "kind": "sphere",
+           "id": "ball",
+           "radius": 25
+          },
+          {
+           "kind": "box",
+           "id": "above",
+           "size": [
+            60,
+            60,
+            30
+           ],
+           "at": [
+            -30,
+            -30,
+            0
+           ]
+          },
+          {
+           "kind": "common",
+           "id": "dome",
+           "base": "ball",
+           "tool": "above"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       3.272492e-05,
+       0.01
+      ],
+      "size": [
+       0.05,
+       0.05,
+       0.025
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    }
+   ]
   }
  ]
 }

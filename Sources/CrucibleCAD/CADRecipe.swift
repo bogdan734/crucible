@@ -5,6 +5,8 @@ import Foundation
 public struct CADFeature: Codable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable, CaseIterable {
         case box, cylinder
+        /// A ball of `radius` whose centre is `at` (the origin when not given).
+        case sphere
         case cut, union, common
         /// Extrudes `sketch` by `distance` along its normal; joins `base` when one is named. With a `taper` the walls lean.
         case pad
@@ -139,6 +141,11 @@ public struct CADFeature: Codable, Equatable, Sendable {
 
     public static func cylinder(_ id: String, radius: CADValue, height: CADValue, at: [CADValue] = [0, 0, 0]) -> CADFeature {
         CADFeature(kind: .cylinder, id: id, radius: radius, height: height, at: at)
+    }
+
+    /// The ball of `radius` round the point `at`.
+    public static func sphere(_ id: String, radius: CADValue, at: [CADValue] = [0, 0, 0]) -> CADFeature {
+        CADFeature(kind: .sphere, id: id, radius: radius, at: at)
     }
 
     public static func cut(_ id: String, base: String, tool: String) -> CADFeature {

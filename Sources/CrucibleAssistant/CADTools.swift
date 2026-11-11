@@ -22,7 +22,7 @@ extension ToolBox {
                 parameters: + - * /, brackets, pi, sin, cos and tan of degrees, asin, acos, atan and atan2 that answer in \
                 degrees, sqrt, abs, min and max ('cx + r * cos(60)'). The kinds:
                 - box {size: [x, y, z], at?: [x, y, z]}: a corner at `at`. cylinder {radius or diameter, height, at?}: its \
-                axis along z from `at`.
+                axis along z from `at`. sphere {radius or diameter, at?}: a ball with its centre at `at`.
                 - cut {base, tool}: base minus tool. union {base, tool}. common {base, tool}: what they share.
                 - pad {sketch, distance, base?, taper?}: pushes the sketch out along its plane's normal (xy: +z, xz: -y, yz: +x); \
                 joins base when one is named. pocket {sketch, distance, base, taper?}: cuts base with the pushed-out sketch. A \
@@ -30,7 +30,8 @@ extension ToolBox {
                 along the push (out when negative), the far end the outline moved in by distance x tan(taper) on each side; \
                 the sketch is one outline without holes (cut a hole in another step, a pocket with a taper narrows the same way).
                 - revolve {sketch, angle, axis: 'x' or 'y', base?}: turns the sketch about its own x or y axis; for a lathe \
-                part draw half the profile on xz, x the radius and y the height, and turn it 360 about y.
+                part draw half the profile on xz, x the radius and y the height, and turn it 360 about y. A cone or a \
+                frustum is a trapezoid turned so, a ring (torus) a circle drawn off the axis and turned 360.
                 - fillet {base, radius, edges?, within?}, chamfer {base, distance, edges?, within?}: edges is all, vertical, \
                 top, bottom, parallel-x, parallel-y or parallel-z. within: [[x, y, z], [x, y, z]], two opposite corners of a \
                 box, takes only the edges of that rule that lie wholly inside it: the rim of one hole or one corner alone. Make \

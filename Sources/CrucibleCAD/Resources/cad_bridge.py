@@ -510,6 +510,8 @@ def solid_of(feature, shapes, sketches, imports):
         return Part.makeBox(length, width, height, vec(feature.get("at")))
     if kind == "cylinder":
         return Part.makeCylinder(feature["radius"], feature["height"], vec(feature.get("at")))
+    if kind == "sphere":
+        return Part.makeSphere(feature["radius"], vec(feature.get("at")))
     if kind in ("linear_array", "circular_array"):
         return array_of(feature, shapes[feature["base"]])
     if kind == "shell":

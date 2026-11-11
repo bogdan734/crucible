@@ -287,6 +287,9 @@ public final class FeatureTreeModel {
             add(.radius, "радиус", feature.radius)
             add(.height, "высота", feature.height)
             addPosition(of: feature, to: add)
+        case .sphere:
+            add(.radius, "радиус", feature.radius)
+            addPosition(of: feature, label: "центр", to: add)
         case .pad:
             add(.distance, "высота", feature.distance)
             add(.taper, "уклон", feature.taper)
@@ -387,6 +390,7 @@ public final class FeatureTreeModel {
         switch kind {
         case .box: "Ящик"
         case .cylinder: "Цилиндр"
+        case .sphere: "Шар"
         case .cut: "Вычитание"
         case .union: "Объединение"
         case .common: "Пересечение"
@@ -416,6 +420,7 @@ public final class FeatureTreeModel {
         switch feature.kind {
         case .box: return (feature.size ?? []).map(text(of:)).joined(separator: " × ") + " мм"
         case .cylinder: return "радиус \(shown(feature.radius)) · высота \(shown(feature.height)) мм"
+        case .sphere: return "радиус \(shown(feature.radius)) мм"
         case .cut: return "«\(base)» минус «\(tool)»"
         case .union: return "«\(base)» + «\(tool)»"
         case .common: return "«\(base)» ∩ «\(tool)»"

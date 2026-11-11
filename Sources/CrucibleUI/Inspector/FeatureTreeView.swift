@@ -187,6 +187,7 @@ extension CADFeature.Kind {
         switch self {
         case .box: "cube"
         case .cylinder: "cylinder"
+        case .sphere: "circle.fill"
         case .cut: "minus.square"
         case .union: "plus.square"
         case .common: "square.on.square.intersection.dashed"

@@ -57,6 +57,16 @@ import Testing
         #expect(try read(#"{"kind": "cylinder", "id": "c", "diameter": "d", "height": 20}"#).radius == "(d) / 2")
     }
 
+    @Test func aSphereTakesARadiusOrADiameterAndAPlaceForItsCentre() throws {
+        let ball = try read(#"{"kind": "sphere", "id": "s", "radius": 5, "at": [1, 2, 3]}"#)
+        #expect(ball.kind == .sphere && ball.radius == 5 && ball.at == [1, 2, 3])
+        #expect(try read(#"{"kind": "sphere", "id": "s", "diameter": 10}"#).radius == 5)
+        #expect(try read(#"{"kind": "sphere", "id": "s", "diameter": "d"}"#).radius == "(d) / 2")
+        #expect(try problem(#"{"kind": "sphere", "id": "s"}"#) == "f.radius is required for a sphere")
+        #expect(try problem(#"{"kind": "sphere", "id": "s", "radius": 5, "at": [1, 2]}"#) == "f.at must be three lengths [x, y, z]")
+        #expect(try problem(#"{"kind": "sphere", "id": "s", "radius": 5, "diameter": 10}"#)?.contains("not beside radius") == true)
+    }
+
     @Test func aSketchWrittenOutMayLeaveOutItsDefaults() throws {
         let sketch = try #require(try read(#"{"kind": "pocket", "id": "p", "base": "b", "distance": 5, "sketch": {"elements": [{"kind": "circle", "points": [[1, 2]], "radius": 3}]}}"#).sketch)
         #expect(sketch.plane == .xy && sketch.offset == 0 && sketch.constraints.isEmpty && sketch.elements[0].construction == false)
@@ -238,7 +248,7 @@ import Testing
 
     @Test func mistakesAreNamedWhereTheyAre() throws {
         #expect(try problem(#"{"kind": "pad", "id": "base", "sketch": {"rect": [80, 40]}}"#) == "f.distance is required for a pad")
-        #expect(try problem(#"{"kind": "weld", "id": "x"}"#)?.hasPrefix("f.kind must be one of box, cylinder, cut") == true)
+        #expect(try problem(#"{"kind": "weld", "id": "x"}"#)?.hasPrefix("f.kind must be one of box, cylinder, sphere, cut") == true)
         #expect(try problem(#"{"kind": "box", "id": "x", "size": [1, 2]}"#) == "f.size must be three lengths [x, y, z]")
         #expect(try problem(#"{"kind": "box", "id": "x", "size": [1, 2, 3], "width": 4}"#)?.hasPrefix("f.width is no member of a feature; the members are kind, id") == true)
         #expect(try problem(#"{"kind": "box", "size": [1, 2, 3]}"#)?.hasPrefix("f.id is required") == true)
