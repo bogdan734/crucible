@@ -82,7 +82,7 @@ extension CADSheet {
         var placed: [Placed]
 
         /// The largest scale of the series at which the views stand in their places, with their sizes beside them, and the
-        /// isometric view, if there is one, has its corner. Nothing stands in `clear`, the room of the list of parts.
+        /// isometric view, if there is one, has a room. Nothing stands in `clear`, the room of the list of parts.
         init(_ views: [CADDrawing.View], keeping clear: Box? = nil) throws {
             let orthographic = views.filter { $0.side != .iso }
             let iso = views.first { $0.side == .iso }
@@ -92,8 +92,11 @@ extension CADSheet {
             for scale in CADSheet.scales {
                 guard let grid = Self.arrange(orthographic, at: scale, corner: iso != nil, margin: margin, keeping: clear) else { continue }
                 var placed = grid.placed
-                if let iso, let corner = grid.corner {
-                    placed.append(try Self.fit(iso, in: corner, atMost: scale, margin: margin))
+                if let iso {
+                    // The room that gives it the largest scale; of equal ones the first, the corner under the left view.
+                    let fitted = grid.rooms.compactMap { Self.fit(iso, in: $0, atMost: scale, margin: margin) }
+                    guard let best = fitted.max(by: { $0.scale.factor < $1.scale.factor }) else { throw CADSheetError.doesNotFit }
+                    placed.append(best)
                 }
                 self.scale = scale
                 self.placed = placed
@@ -102,9 +105,12 @@ extension CADSheet {
             throw CADSheetError.doesNotFit
         }
 
+        /// The views of the grid at `scale`, and, when `wanted`, the rooms the isometric view may stand in, in the order they are tried:
+        /// the corner under the left view, and the strip right of all the views, as high as the sheet allows. The strip is the roomier
+        /// when a long list of parts takes the bottom of the corner; each room is at least as large as the least the view needs.
         private static func arrange(
             _ views: [CADDrawing.View], at scale: Scale, corner wanted: Bool, margin: Double, keeping clear: Box?
-        ) -> (placed: [Placed], corner: (low: SIMD2<Double>, high: SIMD2<Double>)?)? {
+        ) -> (placed: [Placed], rooms: [(low: SIMD2<Double>, high: SIMD2<Double>)])? {
             let area = CADSheet.area, gap = CADSheet.gap
             let cells = views.map { (view: $0, bounds: $0.bounds, at: CADSheet.cell(of: $0.side)) }
             let columns = Set(cells.map(\.at.column)).sorted(), rows = Set(cells.map(\.at.row)).sorted()
@@ -133,30 +139,35 @@ extension CADSheet {
                 return Placed(view: cell.view, bounds: cell.bounds, scale: scale, origin: origin)
             }
             if let clear, placed.contains(where: { $0.claim.overlaps(clear) }) { return nil }
-            guard wanted else { return (placed, nil) }
+            guard wanted else { return (placed, []) }
             // The corner of the isometric view: right of the front's column and the top view, below the front's row.
             let beside = columns.filter { $0 <= 1 }.map { left[$0, default: 0] + width(of: $0) + gap }.max() ?? area.low.x
             let under = rows.filter { $0 <= 1 }.map { top[$0, default: 0] - height(of: $0) - gap }.min() ?? area.high.y
-            let corner = (low: SIMD2(beside, max(area.low.y, clear?.high.y ?? area.low.y)), high: SIMD2(area.high.x, under))
-            let room = corner.high - corner.low
+            let floor = max(area.low.y, clear?.high.y ?? area.low.y)
+            let corner = (low: SIMD2(beside, floor), high: SIMD2(area.high.x, under))
+            // The strip: right of every view and what is written beside it, half a gap from them (the margin of the isometric view is the rest).
+            let strip = (low: SIMD2((placed.map(\.claim.high.x).max() ?? area.low.x) + gap / 2, floor), high: area.high)
             let extra = 2 * (margin - CADSheet.isoMargin)
-            guard room.x >= CADSheet.isoRoom.x + extra, room.y >= CADSheet.isoRoom.y + extra else { return nil }
-            return (placed, corner)
+            let rooms = [corner, strip].filter {
+                $0.high.x - $0.low.x >= CADSheet.isoRoom.x + extra && $0.high.y - $0.low.y >= CADSheet.isoRoom.y + extra
+            }
+            return rooms.isEmpty ? nil : (placed, rooms)
         }
 
-        /// The isometric view at the largest scale that is no larger than `limit` and lets it stand in `corner`, with its caption.
+        /// The isometric view at the largest scale that is no larger than `limit` and lets it stand in `room`, with its caption; nil when
+        /// it fits at none.
         private static func fit(
-            _ view: CADDrawing.View, in corner: (low: SIMD2<Double>, high: SIMD2<Double>), atMost limit: Scale, margin: Double
-        ) throws -> Placed {
+            _ view: CADDrawing.View, in room: (low: SIMD2<Double>, high: SIMD2<Double>), atMost limit: Scale, margin: Double
+        ) -> Placed? {
             let bounds = view.bounds
-            let room = SIMD2(corner.high.x - corner.low.x - 2 * margin, corner.high.y - corner.low.y - 2 * margin - CADSheet.isoCaption)
+            let inside = SIMD2(room.high.x - room.low.x - 2 * margin, room.high.y - room.low.y - 2 * margin - CADSheet.isoCaption)
             guard
                 let scale = CADSheet.scales.first(where: {
-                    $0.factor <= limit.factor && bounds.size.x * $0.factor <= room.x && bounds.size.y * $0.factor <= room.y
+                    $0.factor <= limit.factor && bounds.size.x * $0.factor <= inside.x && bounds.size.y * $0.factor <= inside.y
                 })
-            else { throw CADSheetError.doesNotFit }
+            else { return nil }
             let size = bounds.size * scale.factor
-            let origin = SIMD2(corner.low.x + margin, corner.low.y + margin + CADSheet.isoCaption) + (room - size) / 2
+            let origin = SIMD2(room.low.x + margin, room.low.y + margin + CADSheet.isoCaption) + (inside - size) / 2
             return Placed(view: view, bounds: bounds, scale: scale, origin: origin, margin: margin)
         }
     }

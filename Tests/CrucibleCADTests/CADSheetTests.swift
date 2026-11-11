@@ -71,6 +71,52 @@ private final class ElementCounter: NSObject, XMLParserDelegate {
         }
     }
 
+    @Test func anIsometricViewTooTallForTheCornerStandsRightOfTheViewsAtTheScaleOfTheGrid() throws {
+        // A plate 60 x 40 x 40 at 1:1 whose isometric view is 104 x 90 mm. The corner under the left view, 171 x 92 mm, is 14 mm too
+        // low for it at 1:1; the strip right of the views, from x = 168, is 119 x 156 mm, room for it with its margin and caption.
+        var drawing = block(60, 40, 40)
+        let iso = try #require(drawing.views.firstIndex { $0.side == .iso })
+        drawing.views[iso].visible = SheetFixtures.rectangle([0, 0], [104, 90])
+        let drawn = try sheet(drawing)
+        #expect(drawn.scale.label == "1:1" && texts(drawn).contains("Iso 1:1"), "\(texts(drawn).filter { $0.hasPrefix("Iso") })")
+        let placed = try #require(drawn.placements.first { $0.side == .iso })
+        let left = try #require(drawn.placements.first { $0.side == .left })
+        #expect(placed.low.x >= left.high.x + 12, "right of the left view and its room: \(placed) against \(left)")
+        for other in drawn.placements where other.side != .iso {
+            let overlap = placed.low.x < other.high.x && other.low.x < placed.high.x && placed.low.y < other.high.y && other.low.y < placed.high.y
+            #expect(!overlap, "\(other.side) and iso")
+        }
+    }
+
+    @Test func theIsometricViewKeepsTheCornerUnderTheLeftViewWhenTheStripRightOfTheViewsGivesNoLargerScale() throws {
+        // An isometric view of 50 x 50 mm stands at 1:1 in the corner, 171 x 92 mm, and in the strip, 119 x 156: the corner has it, below
+        // the row of the front and left views and the gap under it, 24 mm.
+        var drawing = block(60, 40, 40)
+        let iso = try #require(drawing.views.firstIndex { $0.side == .iso })
+        drawing.views[iso].visible = SheetFixtures.rectangle([0, 0], [50, 50])
+        let drawn = try sheet(drawing)
+        #expect(texts(drawn).contains("Iso 1:1"), "\(texts(drawn).filter { $0.hasPrefix("Iso") })")
+        let placed = try #require(drawn.placements.first { $0.side == .iso })
+        let left = try #require(drawn.placements.first { $0.side == .left })
+        #expect(placed.high.y <= left.low.y - CADSheet.gap + 1e-9, "\(placed) against \(left)")
+    }
+
+    @Test func theIsometricViewStandsRightOfTheHeightsWrittenBesideTheLeftView() throws {
+        // A hole in the left view, off its middle line, has its height written right of the view, 19 mm of room. An isometric view 111 mm
+        // wide fills the strip that would start only half a gap from the view (it would stand on the numbers); with the room kept, the
+        // strip is too narrow for it at 1:1 and it stands in the corner under the view.
+        var drawing = block(60, 40, 40)
+        let left = try #require(drawing.views.firstIndex { $0.side == .left })
+        drawing.views[left].visible += [.circle(centre: [-20, 10], radius: 3)]
+        let iso = try #require(drawing.views.firstIndex { $0.side == .iso })
+        drawing.views[iso].visible = SheetFixtures.rectangle([0, 0], [111, 90])
+        let drawn = try sheet(drawing)
+        let leftBox = try #require(drawn.placements.first { $0.side == .left })
+        let placed = try #require(drawn.placements.first { $0.side == .iso })
+        let numbers = CADSheet.Box(low: leftBox.low, high: leftBox.high + SIMD2(CADSheet.ordinateRoom, 0))
+        #expect(!numbers.overlaps(CADSheet.Box(low: placed.low, high: placed.high)), "the isometric view stands on the numbers: \(placed) against \(numbers)")
+    }
+
     @Test func theOverallSizesAreWrittenOnceEachAndTheHolesByDiameterWithTheirCount() throws {
         let plain = try sheet(block(100, 50, 30))
         #expect(plain.dimensions == ["100", "30", "50"], "width and height on the front, depth on the top")

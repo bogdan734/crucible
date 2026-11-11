@@ -30,6 +30,10 @@ import simd
         return found.sorted { $0.1 < $1.1 }.map(\.0)
     }
 
+    private func texts(_ sheet: CADSheet) -> [String] {
+        sheet.items.compactMap { if case .text(let text, _, _, _) = $0 { text } else { nil } }
+    }
+
     private func table(rows: Int) -> CADSheet.Box { .init(low: [167, Self.foot], high: [287, Self.foot + Double(rows) * Self.row]) }
 
     @Test func theBillIsATableAboveTheTitleBlockWithItsHeadAtTheFoot() throws {
@@ -74,6 +78,42 @@ import simd
         // The room the table takes may cost a step of the scale, never a gain.
         let free = try sheet([])
         #expect(crowded.scale.factor <= free.scale.factor, "\(crowded.scale.label) against \(free.scale.label)")
+    }
+
+    @Test func theIsometricViewStandsRightOfTheViewsWhenTheCornerUnderTheLeftViewIsTooLowForTheScaleOfTheGrid() throws {
+        // A plate 60 x 40 x 40 at 1:1, whose isometric view is 70 x 83 mm at that scale, and a list of eight lines, to y = 88. The corner
+        // under the left view is 38 mm high, too low for any isometric view; the strip right of the views is 119 x 102.
+        let lines = (1...8).map { Line(name: "Part \($0)", count: 1, material: "steel", mass: 0.01) }
+        let crowded = try sheet(lines, block: (60, 40, 40))
+        #expect(crowded.scale.label == "1:1", "the list costs the grid no step: \(crowded.scale.label)")
+        #expect(texts(crowded).contains("Iso 1:1"), "the isometric view is at the scale of the others: \(texts(crowded).filter { $0.hasPrefix("Iso") })")
+        let iso = try #require(crowded.placements.first { $0.side == .iso })
+        let left = try #require(crowded.placements.first { $0.side == .left })
+        #expect(iso.low.x >= left.high.x, "right of the left view: \(iso) against \(left)")
+        #expect(!CADSheet.Box(low: iso.low, high: iso.high).overlaps(table(rows: 9)), "iso stands in the table: \(iso)")
+        #expect(iso.high.y <= 190 && iso.high.x <= 287, "\(iso)")
+    }
+
+    @Test func aLongListCostsTheGridNoStepWhenTheIsometricViewCanStandRightOfIt() throws {
+        // The same plate and a list of fifteen lines (it holds eleven and a count of the rest, 78 mm, to y = 112): the corner under the
+        // left view is 14 mm high; the strip right of the views is 119 x 78 mm, room for the isometric view at 1:2.
+        let lines = (1...15).map { Line(name: "Part \($0)", count: 1, material: "steel", mass: 0.01) }
+        let free = try sheet([], block: (60, 40, 40))
+        let crowded = try sheet(lines, block: (60, 40, 40))
+        #expect(crowded.scale == free.scale, "\(crowded.scale.label) against \(free.scale.label)")
+        #expect(crowded.placements.count == 4, "no view was dropped")
+        let iso = try #require(crowded.placements.first { $0.side == .iso })
+        #expect(!CADSheet.Box(low: iso.low, high: iso.high).overlaps(table(rows: 13)), "iso stands in the table: \(iso)")
+    }
+
+    @Test func aListThatLeavesTheIsometricViewLessThanItsLeastRoomCostsTheGridAStep() throws {
+        // A plate 120 x 60 x 60 at 1:1 and a list of fifteen lines (to y = 112): under the left view there is no room at all, and right
+        // of the views 39 mm, less than the 45 the isometric view needs, so the views are set a step smaller.
+        let lines = (1...15).map { Line(name: "Part \($0)", count: 1, material: "steel", mass: 0.01) }
+        let free = try sheet([], block: (120, 60, 60))
+        let crowded = try sheet(lines, block: (120, 60, 60))
+        #expect(free.scale.label == "1:1", "the part alone: \(free.scale.label)")
+        #expect(crowded.scale.factor < free.scale.factor, "with the list: \(crowded.scale.label)")
     }
 
     @Test func aViewThatWouldStandOnTheTableIsSetSmaller() throws {
