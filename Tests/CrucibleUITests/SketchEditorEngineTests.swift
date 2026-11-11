@@ -116,6 +116,30 @@ private let engineIsThere = CADEngine.isAvailable()
         await engine.stop()
     }
 
+    @Test func anArcOfThreeClicksIsSolvedAsAnArcAndGivenItsRadius() async {
+        let engine = CADEngine()
+        let model = await editor(engine)
+        model.use(.arc)
+        await model.click(at: [10, 10], within: 1)
+        await model.click(at: [20, 10], within: 1)
+        await model.click(at: [10, 30], within: 1)
+        #expect(model.sketch.elements.count == 1 && model.sketch.elements[0].kind == .arc && model.problem == nil)
+        // The solver has it as it was drawn: a quarter of a circle of 10 mm about (10, 10), from (20, 10) up to (10, 20).
+        #expect(simd_distance(at(model, .init(0, 3)), SIMD2(10, 10)) < 1e-6)
+        #expect(simd_distance(at(model, .init(0, 1)), SIMD2(20, 10)) < 1e-6)
+        #expect(simd_distance(at(model, .init(0, 2)), SIMD2(10, 20)) < 1e-6)
+
+        model.use(.select)
+        await model.click(at: [17.1, 17.1], within: 1)
+        #expect(model.selection == [.init(0, 0)])
+        await choose("Радиус", in: model)
+        await model.setValue("15", ofConstraint: model.sketch.constraints.count - 1)
+        #expect(model.problem == nil)
+        #expect(abs(simd_distance(at(model, .init(0, 3)), at(model, .init(0, 1))) - 15) < 1e-6, "the radius is the one typed")
+        #expect(abs(simd_distance(at(model, .init(0, 3)), at(model, .init(0, 2))) - 15) < 1e-6, "and the end stays on the circle")
+        await engine.stop()
+    }
+
     @Test func aLooseLineSpoilsAClosedOutlineAndTheDraftCannotGoBackUntilItIsRemoved() async {
         let engine = CADEngine()
         let model = await editor(engine, sketch: .rectangle(width: 30, height: 12, at: [5, 2]))

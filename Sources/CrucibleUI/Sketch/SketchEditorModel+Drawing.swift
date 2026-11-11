@@ -17,6 +17,7 @@ extension SketchEditorModel {
         case .line: await drawLine(through: location, within: tolerance)
         case .rectangle: await drawRectangle(through: location, within: tolerance)
         case .circle: await drawCircle(through: location, within: tolerance)
+        case .arc: await drawArc(through: location, within: tolerance)
         }
     }
 
@@ -107,6 +108,39 @@ extension SketchEditorModel {
         let index = edited.elements.count
         edited.elements.append(.circle(center: Self.cad(centre.point), radius: .number(radius)))
         if let on = centre.on { edited.constraints.append(.init(.coincident, .init(index, 3), on)) }
+        if await adopt(edited) { anchor = nil }
+    }
+
+    // MARK: Arc
+
+    /// Three clicks: the centre, the start and the end. The radius is the distance from the centre to the start; the end only
+    /// gives the direction in which the arc stops, and the arc runs counter-clockwise from the start to there. The centre and
+    /// the start are joined to the points they are put on, the end to the one it is put on if that lies on the circle already.
+    private func drawArc(through location: SIMD2<Double>, within tolerance: Double) async {
+        guard let begun = anchor else {
+            anchor = place(location, within: tolerance)
+            return
+        }
+        let click = place(location, within: tolerance)
+        guard let start = begun.start else {
+            guard simd_distance(begun.point, click.point) > Self.tiny else { return }
+            anchor?.start = click.point
+            anchor?.startOn = click.on
+            return
+        }
+        let radius = simd_distance(begun.point, start)
+        let way = click.point - begun.point
+        let reach = simd_length(way)
+        guard reach > Self.tiny else { return }
+        let stop = begun.point + way / reach * radius
+
+        var edited = sketch
+        let index = edited.elements.count
+        edited.elements.append(
+            .arc(center: Self.cad(begun.point), start: Self.cad(start), end: Self.cad(SIMD2(Self.rounded(stop.x), Self.rounded(stop.y)))))
+        if let on = begun.on { edited.constraints.append(.init(.coincident, .init(index, 3), on)) }
+        if let on = begun.startOn { edited.constraints.append(.init(.coincident, .init(index, 1), on)) }
+        if let on = click.on, abs(reach - radius) <= Self.tiny { edited.constraints.append(.init(.coincident, .init(index, 2), on)) }
         if await adopt(edited) { anchor = nil }
     }
 }

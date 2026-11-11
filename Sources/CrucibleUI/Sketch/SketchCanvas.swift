@@ -65,7 +65,7 @@ struct SketchCanvas: View {
 }
 
 /// What the canvas shows at one moment, and how it is drawn.
-@MainActor private struct SketchPicture {
+@MainActor struct SketchPicture {
     private static let line = Color(red: 0.55, green: 0.72, blue: 0.98)
     private static let construction = Color.white.opacity(0.4)
     private static let picked = Color(red: 1, green: 0.72, blue: 0.28)
@@ -213,6 +213,13 @@ struct SketchCanvas: View {
             preview.addRect(CGRect(x: Swift.min(from.x, to.x), y: Swift.min(from.y, to.y), width: abs(to.x - from.x), height: abs(to.y - from.y)))
         case .circle:
             preview.addEllipse(in: circle(anchor.point, radius: simd_distance(anchor.point, pointer), size: size))
+        case .arc:
+            if let start = anchor.start {
+                // The arc the next click would make, and where it would stop.
+                preview.addLines(SketchGeometry.Arc(centre: anchor.point, from: start, to: pointer).outline().map { frame.location($0, size: size) })
+            } else {
+                preview.addEllipse(in: circle(anchor.point, radius: simd_distance(anchor.point, pointer), size: size))
+            }
         case .select:
             break
         }

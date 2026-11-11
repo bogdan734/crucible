@@ -135,6 +135,55 @@ import simd
         #expect(model.sketch.constraints == [.init(.coincident, .init(1, 3), .init(0, 2))])
     }
 
+    @Test func anArcIsACentreAStartAndAnEndAndRunsCounterClockwise() async {
+        let model = await editor(tool: .arc)
+        await clicks(model, [[10, 10], [20, 10]])
+        #expect(model.sketch.elements.isEmpty && model.anchor == .init(point: [10, 10], start: [20, 10]), "two clicks are not yet an arc")
+        // The end only gives the direction: straight up from the centre, 30 away, so the arc stops 10 up on its circle.
+        await model.click(at: [10, 40], within: 1)
+        #expect(model.sketch.elements == [.arc(center: [10, 10], start: [20, 10], end: [10, 20])])
+        #expect(model.sketch.constraints.isEmpty && model.anchor == nil)
+    }
+
+    @Test func anArcCentredAndStartedOnPointsIsJoinedToBoth() async {
+        let model = await editor(CADSketch(elements: [.line([10, 10], [30, 10])]), tool: .arc)
+        await clicks(model, [[10.2, 10.1], [30, 9.8], [10, 40]])
+        #expect(model.sketch.elements[1] == .arc(center: [10, 10], start: [30, 10], end: [10, 30]))
+        #expect(model.sketch.constraints == [.init(.coincident, .init(1, 3), .init(0, 1)), .init(.coincident, .init(1, 1), .init(0, 2))])
+    }
+
+    @Test func theEndOfAnArcIsJoinedOnlyToAPointThatIsOnItsCircle() async {
+        let model = await editor(CADSketch(elements: [.line([10, 20], [10, 40])]), tool: .arc)
+        // Near (10, 20), which is 10 from the centre, as the radius is: joined.
+        await clicks(model, [[10, 10], [20, 10], [10.1, 20.1]])
+        #expect(model.sketch.elements[1] == .arc(center: [10, 10], start: [20, 10], end: [10, 20]))
+        #expect(model.sketch.constraints == [.init(.coincident, .init(1, 2), .init(0, 1))])
+        // Near (10, 40), which is 50 from the next centre: the arc runs in the direction of that point and stops on its own circle.
+        await clicks(model, [[50, 10], [60, 10], [10.1, 39.9]])
+        #expect(model.sketch.elements[2] == .arc(center: [50, 10], start: [60, 10], end: [42, 16]))
+        #expect(model.sketch.constraints.count == 1)
+    }
+
+    @Test func anArcWithNoRadiusOrNoDirectionIsNotDrawn() async {
+        let model = await editor(tool: .arc)
+        await clicks(model, [[10, 10], [10.0004, 10]])
+        #expect(model.anchor == .init(point: [10, 10]), "a start on the centre is no start")
+        await clicks(model, [[20, 10], [10, 10]])
+        #expect(model.sketch.elements.isEmpty && model.anchor?.start == [20, 10], "an end on the centre gives no direction")
+    }
+
+    @Test func escapeOrAnotherToolDropsAHalfDrawnArc() async {
+        let model = await editor(tool: .arc)
+        await clicks(model, [[10, 10], [20, 10]])
+        model.escape()
+        #expect(model.anchor == nil)
+        await clicks(model, [[10, 10], [20, 10]])
+        model.use(.line)
+        model.use(.arc)
+        await model.click(at: [30, 30], within: 1)
+        #expect(model.anchor == .init(point: [30, 30]), "the next click is a centre again")
+    }
+
     @Test func takingAnotherToolDropsTheHalfDrawnElement() async {
         let model = await editor(tool: .line)
         await clicks(model, [[10, 10]])

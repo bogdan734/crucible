@@ -26,6 +26,12 @@ struct SketchGeometry {
 
         func point(at angle: Double) -> SIMD2<Double> { centre + radius * SIMD2(cos(angle), sin(angle)) }
 
+        /// Points along it from its start to its end, close enough together to draw as a curve.
+        func outline() -> [SIMD2<Double>] {
+            let steps = Swift.max(8, Int((sweep / (.pi / 32)).rounded(.up)))
+            return (0...steps).map { point(at: start + sweep * Double($0) / Double(steps)) }
+        }
+
         /// How far counter-clockwise from the start `angle` lies, from 0 up to a full turn.
         func distance(to angle: Double) -> Double { Self.turn(from: start, to: angle) }
 
@@ -72,12 +78,7 @@ struct SketchGeometry {
         return Arc(centre: centre, from: start, to: end)
     }
 
-    /// Points along an arc from its start to its end, close enough together to draw as a curve.
-    func outline(ofArc index: Int) -> [SIMD2<Double>] {
-        guard let arc = arc(index) else { return [] }
-        let steps = Swift.max(8, Int((arc.sweep / (.pi / 32)).rounded(.up)))
-        return (0...steps).map { arc.point(at: arc.start + arc.sweep * Double($0) / Double(steps)) }
-    }
+    func outline(ofArc index: Int) -> [SIMD2<Double>] { arc(index)?.outline() ?? [] }
 
     func length(ofLine element: Int) -> Double? {
         guard let start = position(of: .init(element, 1)), let end = position(of: .init(element, 2)) else { return nil }

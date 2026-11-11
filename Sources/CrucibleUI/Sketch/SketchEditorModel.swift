@@ -8,15 +8,18 @@ import simd
 /// when the person is done.
 @MainActor @Observable
 public final class SketchEditorModel {
-    public enum Tool: Hashable, Sendable { case select, line, rectangle, circle }
+    public enum Tool: Hashable, Sendable { case select, line, rectangle, circle, arc }
 
-    /// What has been clicked toward the next element: the first point of a line, a rectangle or a circle.
+    /// What has been clicked toward the next element: the first point of a line, a rectangle or a circle, the centre of an arc.
     public struct Anchor: Equatable, Sendable {
         public var point: SIMD2<Double>
         /// The point of the sketch it was put on; the new element is joined to it.
         public var on: CADSketch.Ref?
         /// For a chain of lines, where the first began: a line that ends there closes the chain.
         public var chainStart: SIMD2<Double>?
+        /// For an arc, where it starts once that is clicked, and the point of the sketch that was put on.
+        public var start: SIMD2<Double>?
+        public var startOn: CADSketch.Ref?
     }
 
     /// Solves a draft with the part's own numbers.

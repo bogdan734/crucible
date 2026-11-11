@@ -58,6 +58,7 @@ struct SketchEditor: View {
         case .line: "Клик — начало, клик — конец; линии идут цепью. Esc — закончить цепь."
         case .rectangle: "Два клика — противоположные углы. Размеры задаются после, выбрав линию."
         case .circle: "Клик — центр, клик — точка на круге."
+        case .arc: "Клик — центр, клик — начало, клик — конец: дуга идёт от начала против часовой стрелки."
         }
     }
 
@@ -70,6 +71,7 @@ struct SketchEditor: View {
                 Label("Линия", systemImage: "line.diagonal").tag(SketchEditorModel.Tool.line)
                 Label("Прямоугольник", systemImage: "rectangle").tag(SketchEditorModel.Tool.rectangle)
                 Label("Круг", systemImage: "circle").tag(SketchEditorModel.Tool.circle)
+                Label("Дуга", systemImage: "point.topleft.down.curvedto.point.bottomright.up").tag(SketchEditorModel.Tool.arc)
             }
             .pickerStyle(.segmented)
             .labelsHidden()

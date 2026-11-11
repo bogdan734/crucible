@@ -56,4 +56,44 @@ import Testing
         #expect(!model.canFinish && model.constraintRows[10].trouble == .conflicting)
         #expect(model.troubledElements == [0], "the length 10 holds the first line")
     }
+
+    @Test func aSlotIsDrawnWithItsHalfRoundEndsAndAnArcCanBePicked() async throws {
+        // 30 by 10 at the origin, as the slot is first drawn before the solver sizes it.
+        let slot = CADSketch.slot(length: 30, width: 10)
+        let model = SketchEditorModel(sketch: slot) { sketch in
+            CADSketchSolution(elements: sketch.elements, freedom: 0, conflicting: [], redundant: [], solved: true, closed: true)
+        }
+        await model.start()
+        await model.click(at: [30, 5], within: 1)
+        #expect(model.selection == [.init(1, 0)], "the right end, picked by its curve")
+        let view = SketchEditor(title: "Эскиз шага «slot»", editor: model, commit: { _ in .rejected("нет") }, close: {})
+        let image = try hostedSnapshot(view.background(.white), size: CGSize(width: 900, height: 640), name: "sketch-editor-slot")
+        #expect(lineColoured(image) > 400, "the bar and its two round ends are drawn: \(lineColoured(image))")
+    }
+
+    @Test func aHalfDrawnArcIsPreviewedFromItsStartToWhereThePointerPoints() throws {
+        let frame = SketchFrame(centre: [10, 10], pixelsPerUnit: 15)
+        let size = CGSize(width: 400, height: 400)
+        // The centre at (10, 10), the start at (20, 10) and the pointer straight above the centre: a quarter of a circle.
+        let picture = SketchPicture(
+            frame: frame, geometry: SketchGeometry([]), troubled: [], picked: [], constraints: [], tool: .arc,
+            anchor: .init(point: [10, 10], start: [20, 10]), pointer: [10, 30], joinTarget: nil)
+        let image = try hostedSnapshot(
+            Canvas { context, size in picture.draw(in: &context, size: size) }.background(.black), size: size, name: "sketch-arc-preview")
+        let scale = Double(image.pixelsWide) / size.width
+        /// Whether something bright is drawn within 6 pixels of the point, which a dash of the preview is and the grid is not.
+        func lit(near point: SIMD2<Double>) -> Bool {
+            let at = frame.location(point, size: size)
+            for dy in -6...6 {
+                for dx in -6...6 {
+                    guard let colour = image.colorAt(x: Int(at.x * scale) + dx, y: Int(at.y * scale) + dy)?.usingColorSpace(.sRGB) else { continue }
+                    if colour.redComponent + colour.greenComponent + colour.blueComponent > 1.2 { return true }
+                }
+            }
+            return false
+        }
+        let diagonal = 10 / 2.0.squareRoot()
+        #expect(lit(near: SIMD2(10 + diagonal, 10 + diagonal)), "the middle of the quarter, up and to the right of the centre")
+        #expect(!lit(near: SIMD2(10 - diagonal, 10 - diagonal)), "and not the opposite side of the circle")
+    }
 }
