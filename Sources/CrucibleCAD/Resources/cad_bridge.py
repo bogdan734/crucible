@@ -551,9 +551,9 @@ def step_of(feature, shape, volumes):
     return step
 
 
-def build(recipe, sketches, imports, trace=None):
-    """The solid of the recipe; `trace`, when given, collects what each step made."""
-    shapes = {}
+def build(recipe, sketches, imports, trace=None, shapes=None):
+    """The solid of the recipe; `trace`, when given, collects what each step made, and `shapes` the solid of each step by its id."""
+    shapes = {} if shapes is None else shapes
     volumes = {}
     last = None
     for index, feature in enumerate(recipe["features"]):
@@ -590,12 +590,13 @@ def write_whole(path, write):
     os.replace(part, path)
 
 
-def built(request):
-    """The solid the recipe of a request makes, the sketches that still have freedom and what each step made."""
+def built(request, shapes=None):
+    """The solid the recipe of a request makes, the sketches that still have freedom and what each step made; `shapes`, when given,
+    collects the solid of each step by its id."""
     sketches = Sketches()
     trace = []
     try:
-        shape = build(request["recipe"], sketches, request.get("imports"), trace)
+        shape = build(request["recipe"], sketches, request.get("imports"), trace, shapes)
     finally:
         loose = sketches.loose
         sketches.close()
@@ -1190,21 +1191,21 @@ def seen_from(shape, side):
     return turned
 
 
+def off_line(point, start, end):
+    """How far `point` lies from the line through `start` and `end`, or from `start` when they are one point."""
+    length = math.hypot(end[0] - start[0], end[1] - start[1])
+    if length == 0:
+        return math.hypot(point[0] - start[0], point[1] - start[1])
+    return abs((end[0] - start[0]) * (start[1] - point[1]) - (start[0] - point[0]) * (end[1] - start[1])) / length
+
+
 def simplified(points):
     """The polyline without the points that lie on the line between the ones kept: FreeCAD gives a straight edge it cannot tell
     is straight (a circle seen edge-on) a dozen points."""
     if len(points) < 3:
         return points
-    (x0, y0), (x1, y1) = points[0], points[-1]
-    length = math.hypot(x1 - x0, y1 - y0)
-
-    def off(point):
-        if length == 0:
-            return math.hypot(point[0] - x0, point[1] - y0)
-        return abs((x1 - x0) * (y0 - point[1]) - (x0 - point[0]) * (y1 - y0)) / length
-
-    far = max(range(1, len(points) - 1), key=lambda i: off(points[i]))
-    if off(points[far]) <= SAME_LINE:
+    far = max(range(1, len(points) - 1), key=lambda i: off_line(points[i], points[0], points[-1]))
+    if off_line(points[far], points[0], points[-1]) <= SAME_LINE:
         return [points[0], points[-1]]
     return simplified(points[: far + 1])[:-1] + simplified(points[far:])
 
@@ -1267,9 +1268,120 @@ def drawing(request):
     return {"ok": True, "views": [lines_of(shape, side) for side in request["views"]]}
 
 
+def sheet_and_flanges(recipe):
+    """The flanges that end the recipe, in the order they were bent, and the step they were bent from, the sheet: the result and
+    what it bends from, back while the step is a flange."""
+    steps = {feature["id"]: feature for feature in recipe["features"]}
+    result = steps[recipe.get("result") or recipe["features"][-1]["id"]]
+    flanges, step = [], result
+    while step["kind"] == "flange":
+        flanges.append(step)
+        step = steps[step["base"]]
+    if not flanges:
+        raise Refused(
+            "the result, %s, is a %s, not a flange: a flat pattern is laid out from a flat sheet and the flanges bent from it, and nothing comes after them"
+            % (result["id"], result["kind"])
+        )
+    return flanges[::-1], step
+
+
+def corners_of(wire):
+    """A closed wire in the plane of the pattern as the points where it turns, the first one again at the end: the points it
+    passes through, less those on the line between their neighbours."""
+    points = [(mm(p.x), mm(p.y)) for p in wire.discretize(Deflection=DRAWING_DEFLECTION)]
+    if len(points) > 1 and points[0] == points[-1]:
+        points.pop()
+    while len(points) > 3:
+        flat = [i for i, point in enumerate(points) if off_line(point, points[i - 1], points[(i + 1) % len(points)]) <= SAME_LINE]
+        if not flat:
+            break
+        del points[flat[0]]  # one at a time: it changes the neighbours of the next
+    return [list(point) for point in points + points[:1]]
+
+
+def circle_of(wire):
+    """The circle a closed wire is when each of its edges is a piece of one circle, as a stroke, else None."""
+    curves = [edge.Curve for edge in wire.Edges]
+    if not all(isinstance(curve, Part.Circle) for curve in curves):
+        return None
+    first = curves[0]
+    if all(abs(c.Radius - first.Radius) < SAME_LINE and c.Center.distanceToPoint(first.Center) < SAME_LINE for c in curves):
+        return {"c": [mm(first.Center.x), mm(first.Center.y)], "r": mm(first.Radius)}
+    return None
+
+
+def flat(request):
+    """The flat pattern of a sheet and the flanges bent from its edges, one after the other: the blank to cut, its holes and the
+    line of each bend, in millimetres seen along the axis the walls rise on, from the positive side, x to the right and y up. A bend
+    of `angle` degrees, inside radius `radius` in a sheet `thickness` thick takes angle x (radius + k x thickness) of the flat sheet,
+    on its neutral line; the strip of a flange is that and the wall (`height`) beyond the sheet's edge."""
+    k = request.get("k", 0.44)
+    if not 0 <= k <= 1:
+        raise Refused("k must be between 0 and 1, not %.4g" % k)
+    shapes = {}
+    built(request, shapes)
+    flanges, base = sheet_and_flanges(request["recipe"])
+    sheet = shapes[base["id"]]
+    axes = [FreeCAD.Vector(1, 0, 0), FreeCAD.Vector(0, 1, 0), FreeCAD.Vector(0, 0, 1)]
+    first = FreeCAD.Vector(*FACINGS[flanges[0]["toward"]])
+    number = max(range(3), key=lambda i: abs((first.x, first.y, first.z)[i]))
+    view, right, upward = axes[number], axes[(number + 1) % 3], axes[(number + 2) % 3]
+    for flange in flanges:
+        if abs(FreeCAD.Vector(*FACINGS[flange["toward"]]).dot(view)) < PARALLEL:
+            raise Refused(
+                "the flange %s rises toward %s, along another axis than %s, the first flange, which rises toward %s: a flat pattern is laid out from one flat sheet and flanges bent from its edges along one axis"
+                % (flange["id"], flange["toward"], flanges[0]["id"], flanges[0]["toward"])
+            )
+    faces = [face for _, face, _ in flat_faces(sheet, view)]
+    if not faces:
+        raise Refused("the sheet, %s, has no flat face toward +%s to lay the pattern out on" % (base["id"], "xyz"[number]))
+    face = max(faces, key=lambda face: face.Area)
+    frames = [flange_frame(flange, shapes[flange["base"]]) for flange in flanges]
+    thickness = frames[0][4]
+    for flange, frame in zip(flanges, frames):
+        if abs(frame[4] - thickness) > 1e-6:
+            raise Refused("the flange %s bends a sheet %.4g mm thick, and the first flange, %s, one of %.4g mm" % (flange["id"], frame[4], flanges[0]["id"], thickness))
+    if abs(sheet.Volume - face.Area * thickness) > 1e-6 * sheet.Volume:
+        raise Refused(
+            "the sheet, %s, is not a plate of one thickness: it holds %.4g mm3 and a plate as thick as the first flange's sheet (%.4g mm) over its flat face (%.4g mm2) would hold %.4g mm3"
+            % (base["id"], sheet.Volume, thickness, face.Area, face.Area * thickness)
+        )
+
+    def on_paper(vector):
+        return FreeCAD.Vector(vector.dot(right), vector.dot(upward), 0)
+
+    blank = face.copy()
+    blank.transformShape(FreeCAD.Matrix(right.x, right.y, right.z, 0, upward.x, upward.y, upward.z, 0, view.x, view.y, view.z, 0, 0, 0, 0, 1))
+    blank.translate(FreeCAD.Vector(0, 0, -blank.Vertexes[0].Point.z))  # the strips are drawn on z = 0
+    strips, bends = [], []
+    for flange, (origin, line, _, outward, _, length) in zip(flanges, frames):
+        radius = flange.get("radius")
+        radius = thickness if radius is None else radius
+        angle = flange.get("angle", 90)
+        allowance = math.radians(angle) * (radius + k * thickness)
+        start, direction, away = on_paper(origin), on_paper(line), on_paper(outward)
+        end = start + direction * length
+        reach = allowance + flange["height"]
+        corners = [start, end, end + away * reach, start + away * reach]
+        if direction.cross(away).z < 0:
+            corners.reverse()  # the same way round as the sheet's face, which faces the viewer
+        strips.append(Part.Face(Part.makePolygon(corners + corners[:1])))
+        bend_from, bend_to = start + away * (allowance / 2), end + away * (allowance / 2)
+        bends.append({
+            "from": [mm(bend_from.x), mm(bend_from.y)], "to": [mm(bend_to.x), mm(bend_to.y)], "angle": angle, "radius": mm(radius),
+            "raised": FreeCAD.Vector(*FACINGS[flange["toward"]]).dot(view) > 0,
+        })
+    joined = blank.fuse(strips).removeSplitter()
+    if len(joined.Faces) != 1:
+        raise Refused("the flat pattern comes in %d pieces: a flange does not join the sheet" % len(joined.Faces))
+    pattern = joined.Faces[0]
+    holes = [circle_of(wire) or corners_of(wire) for wire in pattern.Wires if not wire.isSame(pattern.OuterWire)]
+    return {"ok": True, "outline": corners_of(pattern.OuterWire), "holes": holes, "bends": bends, "thickness": mm(thickness)}
+
+
 OPS = {
     "build": answer, "assemble": assemble, "inspect_step": inspect_step, "sketch": solve_sketch, "stress": stress,
-    "drawing": drawing,
+    "drawing": drawing, "flat": flat,
 }
 
 

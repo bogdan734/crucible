@@ -22,7 +22,7 @@ extension CADEngine {
         return CADDrawing.View(side: side, visible: try strokes("visible"), smooth: try strokes("smooth"), hidden: try strokes("hidden"))
     }
 
-    private static func stroke(_ entry: Any) throws -> CADDrawing.Stroke {
+    static func stroke(_ entry: Any) throws -> CADDrawing.Stroke {
         if let points = entry as? [[Double]], points.allSatisfy({ $0.count == 2 }) {
             return .line(points.map { SIMD2($0[0], $0[1]) })
         }
