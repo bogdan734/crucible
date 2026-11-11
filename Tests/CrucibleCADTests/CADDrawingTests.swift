@@ -65,6 +65,39 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(cuts.count == 1 && abs((cuts.first?.leg ?? 0) - 2) < 1e-6, "\(cuts) in \(lines(side.visible))")
     }
 
+    /// A pipe of 40 and 32 across bent 90° round the y axis, then turned about that axis by `turn` degrees: the view along y sees each
+    /// end of the pipe as a ring, and the projection splits a ring into arcs.
+    private func bentPipe(turnedBy turn: Double = 0) -> [CADFeature] {
+        var features: [CADFeature] = [
+            CADFeature(kind: .revolve, id: "outer", sketch: .circle(radius: 20, at: [100, 0], plane: .xz), angle: 90, axis: "y"),
+            CADFeature(kind: .revolve, id: "inner", sketch: .circle(radius: 16, at: [100, 0], plane: .xz), angle: 90, axis: "y"),
+            .cut("pipe", base: "outer", tool: "inner"),
+        ]
+        if turn != 0 { features.append(.rotate("turned", base: "pipe", axis: "y", angle: .number(turn))) }
+        return features
+    }
+
+    @Test func ringsTheProjectionCutsIntoPiecesAreWholeCircles() async throws {
+        // Straight, the pieces of a ring are arcs of 90, 180 and 90 degrees. Whole, they are circles to be sized by their diameter, and
+        // no roundings.
+        let front = try view(.front, in: try await drawn(bentPipe(), [.front]))
+        let seen = circles(front.visible).sorted { $0.radius < $1.radius }
+        #expect(seen.count == 2 && abs(seen[0].radius - 16) < 1e-6 && abs(seen[1].radius - 20) < 1e-6, "\(seen)")
+        #expect(seen.allSatisfy { near($0.centre, [100, 0]) }, "\(seen)")
+        #expect(front.arcs.isEmpty, "the pieces of a whole circle are no roundings: \(front.arcs)")
+        #expect(!lines(front.visible).contains { $0.count > 10 }, "no piece of the rings is left as a run of points")
+    }
+
+    @Test func aRingWhoseArcRunsPastTheStartOfTheTurnIsStillWhole() async throws {
+        // Turned by 30° in the picture, the pieces of each ring are 30° on from where they were: the last of them now straddles the
+        // direction of the x axis, which is where the turn is counted from.
+        let front = try view(.front, in: try await drawn(bentPipe(turnedBy: 30), [.front]))
+        let seen = circles(front.visible).sorted { $0.radius < $1.radius }
+        #expect(seen.count == 2 && abs(seen[0].radius - 16) < 1e-6 && abs(seen[1].radius - 20) < 1e-6, "\(seen)")
+        #expect(seen.allSatisfy { near($0.centre, seen[0].centre) && abs(simd_length($0.centre) - 100) < 1e-6 }, "\(seen)")
+        #expect(front.arcs.isEmpty, "\(front.arcs)")
+    }
+
     @Test func aRoundWhoseEdgeIsASplineIsDrawnAsACircle() async throws {
         // A loft through circles of 20, 50 and 20 along x: its edges are splines, which the view looking along the axis sees as a circle of
         // radius 10 at the ends and one of 25 at the belly.

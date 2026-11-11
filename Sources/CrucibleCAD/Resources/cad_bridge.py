@@ -1478,21 +1478,56 @@ def stroke_of(edge):
 
 
 ARC_SWEEP = math.radians(30)  # an arc is a rounding to write the radius of when it turns this much: less is the tip of a tooth
+TURN = 2 * math.pi
 
 
-def rounding_of(edge):
-    """A piece of a circle as the drawing keeps it to write its radius: where the circle is, how big, the direction in degrees of the
-    middle of the piece from its centre, and how many degrees it turns. None for a whole circle (a hole, a stroke of its own), anything
-    that is not a circle, and a piece that turns less than ARC_SWEEP."""
+def piece_of(edge):
+    """An open piece of a circle as the drawing sees it: its centre, its radius, the direction of its middle from the centre and how
+    far it turns, the last two in radians. None for anything else, a whole circle (a hole, a stroke of its own) among it."""
     curve = edge.Curve
-    if not isinstance(curve, Part.Circle) or edge.isClosed() or abs(edge.LastParameter - edge.FirstParameter) < ARC_SWEEP:
+    if not isinstance(curve, Part.Circle) or edge.isClosed():
         return None
+    centre = curve.Center
     middle = edge.valueAt((edge.FirstParameter + edge.LastParameter) / 2)
-    return {
-        "c": [mm(curve.Center.x), mm(curve.Center.y)], "r": mm(curve.Radius),
-        "mid": mm(math.degrees(math.atan2(middle.y - curve.Center.y, middle.x - curve.Center.x))),
-        "span": mm(math.degrees(abs(edge.LastParameter - edge.FirstParameter))),
-    }
+    return (centre.x, centre.y), curve.Radius, math.atan2(middle.y - centre.y, middle.x - centre.x), abs(edge.LastParameter - edge.FirstParameter)
+
+
+def rounding_of(piece):
+    """A piece of a circle as the drawing keeps it to write its radius: where the circle is, how big, the direction in degrees of the
+    middle of the piece from its centre, and how many degrees it turns. None for a piece that turns less than ARC_SWEEP."""
+    (x, y), radius, middle, turn = piece
+    if turn < ARC_SWEEP:
+        return None
+    return {"c": [mm(x), mm(y)], "r": mm(radius), "mid": mm(math.degrees(middle)), "span": mm(math.degrees(turn))}
+
+
+def turned(pieces):
+    """How much of a turn of one circle the pieces cover between them, in radians; where pieces lie on one another it counts once."""
+    spans = []
+    for _, _, middle, turn in pieces:
+        start = (middle - turn / 2) % TURN
+        spans += [(start, TURN), (0.0, start + turn - TURN)] if start + turn > TURN else [(start, start + turn)]
+    covered = reach = 0.0
+    for start, end in sorted(spans):
+        if end > reach:
+            covered += end - max(start, reach)
+            reach = end
+    return covered
+
+
+def rings_of(pieces):
+    """The circles that the open pieces make whole between them, as the centre, the radius and the places of their pieces, the first
+    place first. `pieces` are the pieces of a view as (place of its stroke among the visible ones, the piece as `piece_of` gives it). A
+    gap of 0.0001 mm along the circle is no gap."""
+    circles = {}
+    for place, piece in pieces:
+        (x, y), radius = piece[0], piece[1]
+        circles.setdefault((round(x / SAME_LINE), round(y / SAME_LINE), round(radius / SAME_LINE)), []).append((place, piece))
+    return [
+        (found[0][1][0], found[0][1][1], [place for place, _ in found])
+        for found in circles.values()
+        if TURN - turned([piece for _, piece in found]) <= SAME_LINE / found[0][1][1]
+    ]
 
 
 def box_of(edge):
@@ -1516,22 +1551,31 @@ def along(edge, box, kept):
 def lines_of(shape, side):
     """What TechDraw projects of the part seen from `side`, one stroke for each edge: the edges seen, the seen ones where a round
     runs on into a flat face, and the edges behind the part. An edge on one kept before it is left out, so that a hidden edge
-    under a seen one is not drawn twice. Seams (the line a cylinder is cut along) and isoparametric lines are not edges."""
+    under a seen one is not drawn twice. Seams (the line a cylinder is cut along) and isoparametric lines are not edges. The seen
+    pieces of a ring the projection has cut up (the end of a bent pipe, seen end on) are the circle they make, not roundings."""
     import TechDraw
 
     seen, smooth, _, outline, _, behind, _, _, behind_outline, _ = TechDraw.projectEx(seen_from(shape, side), Z)
     kept = []
-    lines = {"arcs": []}
+    pieces = []
+    lines = {}
     for name, edges in (("visible", seen.Edges + outline.Edges), ("smooth", smooth.Edges), ("hidden", behind.Edges + behind_outline.Edges)):
         lines[name] = []
         for edge in edges:
             box = box_of(edge)
             if not along(edge, box, kept):
                 kept.append((box, edge))
+                piece = piece_of(edge) if name == "visible" else None
+                if piece:
+                    pieces.append((len(lines[name]), piece))
                 lines[name].append(stroke_of(edge))
-                arc = rounding_of(edge) if name == "visible" else None
-                if arc:
-                    lines["arcs"].append(arc)
+    whole = rings_of(pieces)
+    gone = {place for _, _, places in whole for place in places[1:]}
+    joined = gone | {places[0] for _, _, places in whole}
+    for (x, y), radius, places in whole:
+        lines["visible"][places[0]] = {"c": [mm(x), mm(y)], "r": mm(radius)}
+    lines["visible"] = [stroke for place, stroke in enumerate(lines["visible"]) if place not in gone]
+    lines["arcs"] = [arc for place, piece in pieces if place not in joined and (arc := rounding_of(piece))]
     return lines
 
 
