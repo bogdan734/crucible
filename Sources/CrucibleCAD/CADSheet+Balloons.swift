@@ -17,8 +17,8 @@ extension CADSheet {
     /// `Clearance` (a balloon stands clear of the lines, the texts and the balloons before it, and a leader crosses as little as it can;
     /// of two equal places the nearer wins). A balloon of the isometric view stands in the margin round the view, or in a clear place of
     /// the view. A balloon of a view of the grid, the section, stands in the margin round it, off its box, and its leader may be as long
-    /// as the view is wide: a part can lie deep inside a section.
-    static func balloons(of view: Placed, upTo lines: Int, among clearance: Clearance) -> [Item] {
+    /// as the view is wide: a part can lie deep inside a section. `numbers` are the lines that got a balloon.
+    static func balloons(of view: Placed, upTo lines: Int, among clearance: Clearance) -> (items: [Item], numbers: [Int]) {
         var clearance = clearance
         let isometric = view.view.side == .iso
         let reach = balloonRadius, margin = isometric ? view.margin : balloonMargin
@@ -26,6 +26,7 @@ extension CADSheet {
         let box = Box(low: view.low, high: view.high)
         let reaches = balloonReaches(upTo: isometric ? 30 : max(30, simd_distance(view.low, view.high)))
         var items: [Item] = []
+        var numbers: [Int] = []
         for anchor in view.view.anchors where anchor.item <= lines {
             var best: (cost: Int, reach: Double, from: SIMD2<Double>, centre: SIMD2<Double>)?
             for point in anchor.points {
@@ -48,8 +49,9 @@ extension CADSheet {
             let balloon = balloon(anchor.item, from: best.from, centre: best.centre)
             clearance.add(balloon)
             items += balloon
+            numbers.append(anchor.item)
         }
-        return items
+        return (items, numbers)
     }
 
     /// One balloon: the circle, the number in it, and the leader from the point `from` to the circle, with a dot where it starts.

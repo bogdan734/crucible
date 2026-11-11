@@ -21,7 +21,9 @@ extension ToolBox {
                 a frame and a title block with the scale, the date and, for a part that has a material, the material and its \
                 mass. An assembly, a group of CAD parts, is drawn as one solid with the parts where they stand, and its sheet has a list of \
                 parts above the title block (number, name, quantity, material, mass of one; parts of one shape in one material are one \
-                line) and the number of each part in a circle on a leader in the isometric view; the title block gives the mass of the \
+                line) and the number of each part in a circle on a leader in the isometric view, and in the section for a part the isometric \
+                view hides (a part that no view shows has no circle: the answer names it in noBalloon, and a section through it gives it \
+                one); the title block gives the mass of the \
                 assembly when every line has a material. part: a CAD part, or an assembly (a group of CAD parts). path: absolute, ending \
                 in .pdf, .svg or .dxf (a DXF opens in any CAD or cutting program), in a folder that exists; a file that exists \
                 is kept unless overwrite is true. views: the sides to draw, from front, back, top, bottom, left, right and iso \
@@ -96,6 +98,12 @@ extension ToolBox {
             answer["section"] = ["view": .string(section.side.rawValue), "at": .number(cutAt)]
         }
         if !drawing.bill.isEmpty { answer["parts"] = .array(drawing.bill.enumerated().map { .string(Self.partLine($0.offset + 1, $0.element)) }) }
+        if !sheet.unnumbered.isEmpty {
+            answer["noBalloon"] = .array(sheet.unnumbered.map { .string("\($0) \(drawing.bill[$0 - 1].name)") })
+            answer["hint"] = .string(
+                "no circle on the sheet points at the parts in noBalloon: every view hides them, or the list has no row for them. A section "
+                    + "(section: {view, at}) through a hidden part shows it and gives it its circle.")
+        }
         return .object(answer)
     }
 

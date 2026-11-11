@@ -56,6 +56,9 @@ public struct CADSheet: Equatable, Sendable {
     public var placements: [Placement]
     /// What was written as a size, in the order written: width, height, depth, then each diameter of a round hole.
     public var dimensions: [String]
+    /// The lines of the list of parts that no balloon points at, by number: a part every view hides, or one the list has no row for.
+    /// Empty for the drawing of one part, which has no list.
+    public var unnumbered: [Int] = []
 
     /// Puts `drawing` on a sheet titled `title`, dated `date`, with the material and the mass of the part in the title block when the
     /// drawing has them. A drawing of an assembly has the list of its parts above the title block and the mass of all of them in it.
@@ -74,9 +77,13 @@ public struct CADSheet: Equatable, Sendable {
             items.append(.text("Iso \(placed.scale.label)", at: [(placed.low.x + placed.high.x) / 2, placed.low.y - 4.5], height: 3.5, anchor: .centre))
         }
         if let list {
+            var pointed: Set<Int> = []
             for placed in layout.placed where !placed.view.anchors.isEmpty {
-                items += Self.balloons(of: placed, upTo: list.shown, among: Clearance(items, reserved: [list.box]))
+                let found = Self.balloons(of: placed, upTo: list.shown, among: Clearance(items, reserved: [list.box]))
+                items += found.items
+                pointed.formUnion(found.numbers)
             }
+            unnumbered = drawing.bill.indices.map { $0 + 1 }.filter { !pointed.contains($0) }
         }
     }
 

@@ -124,7 +124,7 @@ import simd
         let ruled = room.inflated(by: 1)
         let ruling = stride(from: ruled.low.y, through: ruled.high.y, by: 3).map { CADSheet.Item.polyline([[ruled.low.x, $0], [ruled.high.x, $0]], .visible) }
             + stride(from: ruled.low.x, through: ruled.high.x, by: 3).map { CADSheet.Item.polyline([[$0, ruled.low.y], [$0, ruled.high.y]], .visible) }
-        let found = balloons(in: CADSheet.balloons(of: placed, upTo: 4, among: CADSheet.Clearance(ruling)))
+        let found = balloons(in: CADSheet.balloons(of: placed, upTo: 4, among: CADSheet.Clearance(ruling)).items)
         #expect(found.count == 4, "\(found)")
         for balloon in found {
             let box = CADSheet.Box(low: balloon.centre - Self.radius, high: balloon.centre + Self.radius)
@@ -157,7 +157,7 @@ import simd
         let view = CADDrawing.View(
             side: .front, visible: SheetFixtures.rectangle([0, 0], [120, 120]), smooth: [], hidden: [], anchors: [CADDrawing.Anchor(item: 1, points: [[60, 60]])])
         let placed = CADSheet.Placed(view: view, bounds: view.bounds, scale: .init(drawing: 1, part: 1), origin: [100, 40])
-        let found = balloons(in: CADSheet.balloons(of: placed, upTo: 1, among: CADSheet.Clearance()))
+        let found = balloons(in: CADSheet.balloons(of: placed, upTo: 1, among: CADSheet.Clearance()).items)
         #expect(found.count == 1, "\(found)")
         for balloon in found {
             let box = CADSheet.Box(low: balloon.centre - Self.radius, high: balloon.centre + Self.radius)
@@ -179,6 +179,25 @@ import simd
 
     @Test func aDrawingWithoutPointsHasNoBalloons() throws {
         #expect(balloons(try sheet(bill(2), anchors: [:])).isEmpty)
+    }
+
+    @Test func aLineNothingShowsIsNamedUnnumbered() throws {
+        #expect(try sheet(bill(3), anchors: [1: [[0, 20]], 3: [[105, 30]]]).unnumbered == [2])
+        #expect(try sheet(bill(2), anchors: [:]).unnumbered == [1, 2])
+    }
+
+    @Test func everyLineThatShowsLeavesNoneUnnumbered() throws {
+        #expect(try sheet(bill(2), anchors: both).unnumbered.isEmpty)
+    }
+
+    @Test func aLineThatTheListCutsOffIsUnnumberedToo() throws {
+        // Fifteen lines, the list holds eleven: 12 shows in the view but has no row, so no balloon.
+        let drawn = try sheet(bill(15), anchors: [3: [[0, 20]], 12: [[105, 30]]])
+        #expect(drawn.unnumbered == [1, 2] + Array(4...15), "\(drawn.unnumbered)")
+    }
+
+    @Test func aDrawingWithoutAListHasNoUnnumberedLines() throws {
+        #expect(try SheetFixtures.sheet(SheetFixtures.block(100, 50, 40), title: "block").unnumbered.isEmpty)
     }
 
     @Test func balloonsStandClearOfEachOtherAndOfTheLinesOfTheView() throws {

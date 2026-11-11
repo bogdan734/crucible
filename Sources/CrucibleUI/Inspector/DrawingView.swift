@@ -78,6 +78,10 @@ struct DrawingView: View {
             }
             Text("Масштаб \(sheet.scale.label). Размеры, мм: \(sheet.dimensions.joined(separator: ", "))")
                 .font(.caption).foregroundStyle(.secondary)
+            if !sheet.unnumbered.isEmpty {
+                Text("Позиции без шарика: \(sheet.unnumbered.map(String.init).joined(separator: ", ")). Ни один вид их не показывает: проведите разрез через них.")
+                    .font(.caption).foregroundStyle(.orange)
+            }
             HStack {
                 Menu("Сохранить", systemImage: "square.and.arrow.up") {
                     ForEach(CADSheet.Format.allCases, id: \.self) { format in

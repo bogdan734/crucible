@@ -169,12 +169,42 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(outcome.result["views"] == ["front", "top", "left", "iso"], "\(outcome.result)")
         // 7678.3 mm³ of steel at 7850 kg/m³ is 60.3 g; 848.2 mm³ of aluminium at 2700 kg/m³ is 2.29 g. The mass of one.
         #expect(outcome.result["parts"] == ["1 Block ×1 steel 60.3 g", "2 Pin ×1 aluminium 2.29 g"], "\(outcome.result)")
+        #expect(outcome.result["noBalloon"] == nil && outcome.result["hint"] == nil, "both parts show in the isometric view: \(outcome.result)")
         let written = try text(file)
         #expect(written.contains(">Qty<") && written.contains(">Block<") && written.contains(">Pin<") && written.contains(">Unit<"), "the list and the title")
         // Two balloons, circles of 3.5 mm, one for each part; the title block weighs the whole.
         #expect(written.components(separatedBy: "r=\"3.5\"").count - 1 == 2, "a balloon for each of the two parts")
         #expect(written.contains(">62.6 g<"), "60.3 + 2.29 g in the title block")
         #expect(outcome.edits.isEmpty && store.graph == before, "the model is not touched")
+        await builder.stop()
+    }
+
+    /// A steel block 40 x 20 x 10 mm hollowed by a chamber 10 x 6 x 4 mm that no side opens, and a steel cube 4 x 4 x 2 mm lying in the chamber.
+    private func assembleTheChamber() async {
+        let shell: JSONValue = [
+            "id": "shell", "name": "Shell", "material": "steel",
+            "features": [
+                ["kind": "box", "id": "body", "size": [40, 20, 10]],
+                ["kind": "box", "id": "void", "size": [10, 6, 4], "at": [15, 7, 3]],
+                ["kind": "cut", "id": "shell", "base": "body", "tool": "void"],
+            ],
+        ]
+        let cube: JSONValue = [
+            "id": "cube", "name": "Cube", "material": "steel", "x": "18 mm", "y": "8 mm", "z": "4 mm", "features": [["kind": "box", "id": "cube", "size": [4, 4, 2]]],
+        ]
+        let outcome = await call("cad_assemble", ["id": "chamber", "name": "Chamber", "parts": [shell, cube], "ground": "shell", "mates": []])
+        #expect(outcome.result["error"] == nil, "\(outcome.result)")
+    }
+
+    @Test func aPartEveryViewHidesIsNamedAndASectionThroughItGivesItsBalloon() async throws {
+        await assembleTheChamber()
+        let plain = await call("cad_drawing", ["part": "chamber", "path": .string(folder.appendingPathComponent("chamber.svg").path)])
+        #expect(plain.result["error"] == nil, "\(plain.result)")
+        #expect(plain.result["noBalloon"] == ["2 Cube"], "\(plain.result)")
+        #expect(plain.result["hint"]?.string?.contains("section") == true, "\(plain.result)")
+        let cut = await call(
+            "cad_drawing", ["part": "chamber", "path": .string(folder.appendingPathComponent("cut.svg").path), "section": ["view": "front", "at": 10]])
+        #expect(cut.result["error"] == nil && cut.result["noBalloon"] == nil && cut.result["hint"] == nil, "\(cut.result)")
         await builder.stop()
     }
 
