@@ -8,7 +8,7 @@ public enum CADStudyReader {
     }
 
     static let numbers = ["youngsGPa", "poisson", "densityKgM3", "yieldMPa"]
-    private static let members = ["material", "supports", "loads", "gravity", "meshSize"] + numbers
+    private static let members = ["material", "supports", "loads", "gravity", "plastic", "hardeningMPa", "meshSize"] + numbers
     private static let regionMembers = ["face", "axis", "near", "radius"]
     private static let loadMembers = ["region", "force", "pressure"]
 
@@ -34,7 +34,7 @@ public enum CADStudyReader {
             guard let number = given as? Double else { throw Failure(description: "meshSize must be a number, the element size in mm") }
             size = number
         }
-        let study = CADStudy(material: try material(object), supports: supports, loads: loads, gravity: weight, meshSize: size)
+        let study = CADStudy(material: try material(object), supports: supports, loads: loads, gravity: weight, hardening: try hardening(object), meshSize: size)
         if let problem = study.problem() { throw Failure(description: placed(problem)) }
         return study
     }
@@ -48,6 +48,23 @@ public enum CADStudyReader {
             if let number = Int(rest.prefix(while: \.isNumber)) { return "\(list)[\(number - 1)]" + rest.drop(while: \.isNumber) }
         }
         return message
+    }
+
+    /// How the material flows past its yield strength, pascals per unit of plastic strain: nil unless `plastic` is true, 0 unless
+    /// `hardeningMPa` says otherwise.
+    private static func hardening(_ object: [String: Any]) throws(Failure) -> Double? {
+        guard let given = object["plastic"] else {
+            if object["hardeningMPa"] != nil { throw Failure(description: "hardeningMPa goes with plastic: true") }
+            return nil
+        }
+        guard let plastic = given as? Bool else { throw Failure(description: "plastic must be true or false") }
+        guard plastic else {
+            if object["hardeningMPa"] != nil { throw Failure(description: "hardeningMPa goes with plastic: true") }
+            return nil
+        }
+        guard let slope = object["hardeningMPa"] else { return 0 }
+        guard let number = slope as? Double else { throw Failure(description: "hardeningMPa must be a number, MPa per unit of plastic strain") }
+        return number * 1e6
     }
 
     /// Gravity as a model writes it: true for the standard one down the part's -z, false for none, or a vector [gx, gy, gz] in m/s².

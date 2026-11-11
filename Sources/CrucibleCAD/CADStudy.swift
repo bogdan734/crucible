@@ -71,14 +71,20 @@ public struct CADStudy: Equatable, Sendable {
     public var loads: [CADLoad]
     /// The acceleration of gravity in the part's own frame, m/s²; the part's weight is a load of its own. Nil for none.
     public var gravity: SIMD3<Double>?
+    /// Nil keeps the material elastic past its yield strength. A number lets it flow there: the stress then rises by that many pascals
+    /// for each unit of plastic strain, 0 for a material that does not harden.
+    public var hardening: Double?
     /// The longest edge of a mesh element, millimetres; nil lets the engine choose from the size of the part.
     public var meshSize: Double?
 
-    public init(material: CADMaterial, supports: [CADRegion], loads: [CADLoad], gravity: SIMD3<Double>? = nil, meshSize: Double? = nil) {
+    public init(
+        material: CADMaterial, supports: [CADRegion], loads: [CADLoad], gravity: SIMD3<Double>? = nil, hardening: Double? = nil, meshSize: Double? = nil
+    ) {
         self.material = material
         self.supports = supports
         self.loads = loads
         self.gravity = gravity
+        self.hardening = hardening
         self.meshSize = meshSize
     }
 
@@ -88,6 +94,7 @@ public struct CADStudy: Equatable, Sendable {
         if supports.isEmpty { return "a study needs at least one support: a face that holds the part still" }
         if loads.isEmpty && gravity == nil { return "a study needs at least one load: a force or a pressure on a face, or gravity" }
         if let gravity, let problem = Self.problem(ofGravity: gravity) { return problem }
+        if let hardening, !(hardening >= 0 && hardening.isFinite) { return "hardening must be 0 or more pascals per unit of plastic strain" }
         for (index, support) in supports.enumerated() {
             if let problem = support.problem() { return "support \(index + 1): \(problem)" }
         }
@@ -133,6 +140,9 @@ public struct CADStress: Equatable, Sendable {
     public var safetyFactor: Double
     /// Yield strength over `maxVonMisesAway`.
     public var safetyFactorAway: Double
+    /// The largest plastic strain, when the study lets the material flow, and where, metres: what stays once the loads are off.
+    public var maxPlasticStrain: Double = 0
+    public var plasticStrainAt: SIMD3<Double> = .zero
     /// Cubic metres and kilograms of the whole part.
     public var volume: Double
     public var mass: Double

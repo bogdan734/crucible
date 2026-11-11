@@ -66,6 +66,16 @@ import simd
         #expect(none.contains("loads is required") && none.contains("gravity"), "\(none)")
     }
 
+    @Test func aPlasticStudyFlowsPastYieldWithTheHardeningItIsGiven() throws {
+        #expect(try read(#"{"material": "steel", \#(held), \#(pushed)}"#).hardening == nil, "elastic unless it says so")
+        #expect(try read(#"{"material": "steel", \#(held), \#(pushed), "plastic": true}"#).hardening == 0)
+        #expect(try read(#"{"material": "steel", \#(held), \#(pushed), "plastic": true, "hardeningMPa": 2100}"#).hardening == 2100e6)
+        #expect(try read(#"{"material": "steel", \#(held), \#(pushed), "plastic": false}"#).hardening == nil)
+        #expect(try complaint(#"{"material": "steel", \#(held), \#(pushed), "hardeningMPa": 2100}"#) == "hardeningMPa goes with plastic: true")
+        #expect(try complaint(#"{"material": "steel", \#(held), \#(pushed), "plastic": "yes"}"#) == "plastic must be true or false")
+        #expect(try complaint(#"{"material": "steel", \#(held), \#(pushed), "plastic": true, "hardeningMPa": -5}"#)?.contains("hardening") == true)
+    }
+
     @Test func aMistakeIsNamedWithItsPlace() throws {
         let noSupports = try #require(try complaint(#"{"material": "steel", \#(pushed)}"#))
         #expect(noSupports.contains("supports is required"), "\(noSupports)")

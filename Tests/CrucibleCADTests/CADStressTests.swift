@@ -51,6 +51,47 @@ private let engineIsThere = CADEngine.isAvailable()
         await engine.stop()
     }
 
+    @Test func aBarPulledPastYieldStretchesAsItsHardeningSays() async throws {
+        // 200 x 10 x 10 mm of steel, 235 MPa yield rising by 2100 MPa per unit of plastic strain, pulled by 30 kN: 300 MPa, so
+        // 65 / 2100 of plastic strain on top of 300 / 210 000 of elastic strain all along it.
+        let steel = try material("steel")
+        let study = CADStudy(
+            material: steel, supports: [CADRegion(face: "left")], loads: [CADLoad(region: CADRegion(face: "right"), force: [30000, 0, 0])],
+            hardening: 2100e6, meshSize: 5)
+        let stress = try await engine.stress(CADRecipe(features: [.box("bar", size: [200, 10, 10])]), study: study)
+        let stretch = 0.2 * (300e6 / steel.youngs + 65.0 / 2100)
+        #expect(abs(stress.maxDisplacement - stretch) / stretch < 0.03, "\(stress.maxDisplacement * 1000) mm against \(stretch * 1000)")
+        #expect(stress.maxPlasticStrain > 65.0 / 2100 && stress.maxPlasticStrain < 1.3 * 65 / 2100, "\(stress.maxPlasticStrain)")
+        await engine.stop()
+    }
+
+    @Test func aBarPulledPastItsYieldLoadGivesWayAtYieldTimesArea() async throws {
+        // Without hardening a bar of 100 mm2 at 235 MPa carries 23.5 kN and no more: pulled by 25 kN it gives way at 94 % of it.
+        let study = CADStudy(
+            material: try material("steel"), supports: [CADRegion(face: "left")],
+            loads: [CADLoad(region: CADRegion(face: "right"), force: [25000, 0, 0])], hardening: 0, meshSize: 5)
+        do {
+            _ = try await engine.stress(CADRecipe(features: [.box("bar", size: [200, 10, 10])]), study: study)
+            Issue.record("a bar pulled past its yield load held")
+        } catch CADError.collapsed(let carried) {
+            #expect(abs(carried * 25000 - 23500) / 23500 < 0.02, "it gave way at \(carried * 25000) N")
+        }
+        await engine.stop()
+    }
+
+    @Test func aCantileverBelowItsCollapseLoadFlowsOnlyAtItsRoot() async throws {
+        // 100 x 10 x 10 mm, its root yields at sigma b h^2 / (6 L) = 392 N and a beam's hinge forms at 1.5 times that: 500 N bends it
+        // past the first, short of the second, so it flows at the root, a little, and still carries the load.
+        let study = CADStudy(
+            material: try material("steel"), supports: [CADRegion(face: "left")],
+            loads: [CADLoad(region: CADRegion(face: "right"), force: [0, 0, -500])], hardening: 0, meshSize: 2.5)
+        let stress = try await engine.stress(CADRecipe(features: [.box("beam", size: [100, 10, 10])]), study: study)
+        let elastic = 500.0 * pow(0.1, 3) / (3 * 210e9 * pow(0.01, 4) / 12)
+        #expect(stress.maxPlasticStrain > 0 && stress.plasticStrainAt.x < 0.01, "\(stress.maxPlasticStrain) at \(stress.plasticStrainAt)")
+        #expect(stress.maxDisplacement > elastic, "it bends more than it would were it elastic: \(stress.maxDisplacement) against \(elastic)")
+        await engine.stop()
+    }
+
     @Test func aCantileverBendsAsEulerBernoulliSays() async throws {
         // 100 x 10 x 10 mm, 100 N down on the free end: tip F L^3 / (3 E I) = 0.1905 mm, stress at the root M c / I = 60 MPa.
         let stress = try await pulled(CADRecipe(features: [.box("beam", size: [100, 10, 10])]), by: [0, 0, -100])

@@ -16,7 +16,10 @@ extension CADEngine {
         ]
         if let size = study.meshSize { body["mesh_size"] = size }
         if let gravity = study.gravity { body["gravity"] = [gravity.x, gravity.y, gravity.z] }
-        return try CADStress(engineReply: try await request(body), material: study.material)
+        if let hardening = study.hardening { body["plastic"] = ["yield": study.material.yieldStrength / 1e6, "hardening": hardening / 1e6] }
+        let reply = try await request(body)
+        if let carried = reply["collapsed"] as? Double { throw CADError.collapsed(carried: carried) }
+        return try CADStress(engineReply: reply, material: study.material)
     }
 }
 
@@ -44,5 +47,9 @@ extension CADStress {
             volume: volume, mass: volume * material.density,
             nodes: reply["nodes"] as? Int ?? 0, elements: reply["elements"] as? Int ?? 0,
             meshSize: try number("mesh_size"), seconds: try number("seconds"))
+        if let strain = reply["max_plastic_strain"] as? Double {
+            maxPlasticStrain = strain
+            plasticStrainAt = try point("plastic_strain_at")
+        }
     }
 }

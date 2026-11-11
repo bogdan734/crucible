@@ -51,6 +51,13 @@ import Testing
         #expect(CADStudy(material: steel, supports: [wall], loads: []).problem()?.contains("or gravity") == true)
     }
 
+    @Test func hardeningIsNoneOrMore() {
+        #expect(CADStudy(material: steel, supports: [wall], loads: [push], hardening: 0).problem() == nil)
+        #expect(CADStudy(material: steel, supports: [wall], loads: [push], hardening: 2e9).problem() == nil)
+        #expect(CADStudy(material: steel, supports: [wall], loads: [push], hardening: -1).problem()?.contains("hardening") == true)
+        #expect(CADStudy(material: steel, supports: [wall], loads: [push], hardening: .infinity).problem()?.contains("hardening") == true)
+    }
+
     @Test func aProblemSaysWhichSupportOrLoadHasIt() {
         let study = CADStudy(material: steel, supports: [wall, CADRegion()], loads: [push, CADLoad(region: wall)])
         #expect(study.problem()?.hasPrefix("support 2:") == true, "\(study.problem() ?? "")")

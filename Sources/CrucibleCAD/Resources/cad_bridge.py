@@ -1400,6 +1400,14 @@ def solved(request, shape, kind, constrain, read):
             values["SpecificHeat"] = "%.12g J/kg/K" % given["specific_heat"]
         material.Material = values
         analysis.addObject(material)
+        plastic = request.get("plastic")
+        if plastic:
+            # Past the yield strength the material flows: stress (MPa) against plastic strain, rising by the hardening, as CalculiX's
+            # *PLASTIC takes it; beyond the last point the stress stays where it is.
+            flowing = ObjectsFem.makeMaterialMechanicalNonlinear(doc, material, "Plastic")
+            flowing.MaterialModelNonlinearity = "isotropic hardening"
+            flowing.YieldPoints = ["%.12g, 0" % plastic["yield"], "%.12g, 1" % (plastic["yield"] + plastic["hardening"])]
+            analysis.addObject(flowing)
 
         solver = ObjectsFem.makeSolverCalculiXCcxTools(doc, "Solver")
         solver.WorkingDir = work
@@ -1415,6 +1423,8 @@ def solved(request, shape, kind, constrain, read):
             solver.EigenmodesCount = request["count"] + 6
             solver.EigenmodeLowLimit = LOWEST_MODE_HZ
         solver.MatrixSolverType = "default"
+        if plastic:
+            solver.MaterialNonlinearity = "nonlinear"
         solver.IterationsControlParameterTimeUse = False
         analysis.addObject(solver)
 
@@ -1451,6 +1461,12 @@ def solved(request, shape, kind, constrain, read):
         fea.purge_results()
         fea.write_inp_file()
         code = fea.ccx_run()
+        if code != 0 and plastic:
+            # A material that flows without end finds no balance past some share of the loads: the part gives way there.
+            return {
+                "ok": True, "collapsed": carried_share(os.path.splitext(fea.inp_file_name)[0] + ".sta"),
+                "nodes": mesh.FemMesh.NodeCount, "elements": mesh.FemMesh.VolumeCount, "mesh_size": size,
+            }
         if code != 0:
             tail = " ".join((fea.ccx_stderr or fea.ccx_stdout or "").split()[-40:])
             raise Refused("CalculiX stopped with code %s: %s" % (code, tail))
@@ -1467,6 +1483,18 @@ def solved(request, shape, kind, constrain, read):
     finally:
         FreeCAD.closeDocument(doc.Name)
         shutil.rmtree(work, ignore_errors=True)
+
+
+def carried_share(status):
+    """The share of the loads at the last step CalculiX balanced, from its status file: a line per attempt, `step increment attempt
+    iterations total-time step-time increment-time`, an attempt that did not balance marked with a U."""
+    share = 0.0
+    with open(status) as lines:
+        for line in lines:
+            words = line.split()
+            if len(words) == 7 and words[0].isdigit() and words[1].isdigit() and not words[2].endswith("U"):
+                share = float(words[5])
+    return share
 
 
 def pushed(doc, analysis, part, shape, loads):
@@ -1522,8 +1550,13 @@ def stress(request):
         return held
 
     def read(results, mesh, size, held):
-        reply = strained(results[0], mesh, size, held, shape)
+        result = results[0]
+        reply = strained(result, mesh, size, held, shape)
         reply.update(ok=True, nodes=mesh.FemMesh.NodeCount, elements=mesh.FemMesh.VolumeCount, mesh_size=size, seconds=time.time() - started)
+        if request.get("plastic"):
+            flow = list(result.Peeq)
+            most = max(range(len(flow)), key=flow.__getitem__)
+            reply.update(max_plastic_strain=flow[most], plastic_strain_at=list(mesh.FemMesh.Nodes[result.NodeNumbers[most]]))
         return reply
 
     return solved(request, shape, "static", constrain, read)

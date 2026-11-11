@@ -48,6 +48,8 @@ public enum CADError: Error, Equatable, CustomStringConvertible {
     case timedOut(seconds: Int)
     case feature(index: Int, name: String, message: String)
     case failed(String)
+    /// A study that lets the material flow found no balance past this share of its loads: the part gives way there.
+    case collapsed(carried: Double)
 
     public var description: String {
         switch self {
@@ -57,6 +59,7 @@ public enum CADError: Error, Equatable, CustomStringConvertible {
             "the CAD engine did not answer in \(seconds) s and was stopped: the part is too heavy, or a step has got stuck; make it simpler"
         case .feature(let index, let name, let message): "feature \(index) (\(name)): \(message)"
         case .failed(let message): message
+        case .collapsed(let carried): String(format: "the part gives way at about %.0f %% of the loads", carried * 100)
         }
     }
 }

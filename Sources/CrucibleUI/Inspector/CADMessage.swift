@@ -25,6 +25,7 @@ enum CADMessage {
             case .timedOut(let seconds): "Движок CAD не ответил за \(seconds) с и был остановлен: деталь слишком тяжёлая или шаг завис, упростите её"
             case .feature(_, let name, let message): "Шаг «\(name)»: \(message)"
             case .failed(let message): message
+            case .collapsed(let carried): String(format: "Деталь не держит: сдаётся примерно на %.0f %% нагрузки", carried * 100)
             }
         case let error as CADExportError:
             switch error {

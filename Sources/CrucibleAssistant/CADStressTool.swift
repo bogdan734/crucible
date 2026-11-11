@@ -20,7 +20,10 @@ extension ToolBox {
                 hole or shaft along it, a bolt hole to hold or a bore to press. gravity: true adds the part's own weight, \
                 9.81 m/s2 down the part's -z, or give [gx, gy, gz] in m/s2; with it the loads may be left out. buckling: true \
                 also finds how many times the loads would have to grow for the part to buckle, bow out of its line: ask it of \
-                anything slender that is pressed along its length, a column, a strut, a thin wall. Where a part \
+                anything slender that is pressed along its length, a column, a strut, a thin wall. plastic: true lets the \
+                material flow past its yield strength instead of staying elastic (without hardening, or rising by hardeningMPa \
+                per unit of plastic strain): the answer then says how far it flows and where, or that it gives way, collapses, \
+                at some share of the loads. Where a part \
                 has several, near: [x, y, z] \
                 (mm, a point of the part in its own frame) or radius (mm) picks one; the error lists the candidates. \
                 Directions and points are in the part's own frame, lengths in mm. meshSize: the element size in mm; leave \
@@ -51,6 +54,8 @@ extension ToolBox {
                         "anyOf": [["type": "boolean"], ["type": "array", "items": ["type": "number"]]],
                     ],
                     "buckling": ["type": "boolean", "description": "true to find the factor of the loads at which the part buckles"],
+                    "plastic": ["type": "boolean", "description": "true to let the material flow past its yield strength"],
+                    "hardeningMPa": ["type": "number", "description": "with plastic: how much the stress rises per unit of plastic strain, MPa; 0 if left out"],
                     "meshSize": ["type": "number", "description": "element size in mm; leave out to let the engine choose"],
                 ]))
     ) { box, arguments, _ in
@@ -83,12 +88,34 @@ extension ToolBox {
         do {
             found = try await cad.stress(target.id, in: store.graph, registry: store.registry, study: study)
             if buckling == .bool(true) { bowed = try await cad.buckling(target.id, in: store.graph, registry: store.registry, study: study, count: 1) }
+        } catch CADError.collapsed(let carried) {
+            return [
+                "verdict": .string(
+                    String(format: "gives way: it carries about %.0f %% of these loads, and past that the material flows without end (plastic collapse)", carried * 100)),
+                "carried": .number(Digits.significant(carried)), "material": ["name": .string(study.material.name)],
+            ]
         } catch {
             throw Failure(Self.describeStudy(error, of: target.id.raw))
         }
         var answer = Self.stressAnswer(found, study: study)
+        if study.hardening != nil {
+            // Past the yield the stress stops near it, so a safety factor against it says nothing; how far the material flows does.
+            answer["safetyFactor"] = nil
+            answer["safetyFactorAwayFromSupports"] = nil
+            let percent = String(format: "%.3g", found.maxPlasticStrain * 100)
+            answer["verdict"] = .string(
+                found.maxPlasticStrain > 0
+                    ? "flows and carries the loads: plastic strain up to \(percent) % at \(Self.place(found.plasticStrainAt)), and that much stays once the loads are off"
+                    : "holds without flowing: the stress stays below the yield strength everywhere")
+            answer["plasticStrain"] = ["largestPercent": .number(Digits.significant(found.maxPlasticStrain * 100)), "atMm": Self.millimetres(found.plasticStrainAt)]
+        }
         if let mode = bowed?.modes.first { answer["buckling"] = Self.bucklingAnswer(mode) }
         return .object(answer)
+    }
+
+    /// A point of the part as the words of an answer give it, mm.
+    static func place(_ point: SIMD3<Double>) -> String {
+        "(" + [point.x, point.y, point.z].map { String(format: "%.3g", $0 * 1000) }.joined(separator: ", ") + ") mm"
     }
 
     /// When the part buckles, in words and numbers. The factor is of an ideal part: a real one, never quite straight, bows out sooner.
@@ -151,7 +178,6 @@ extension ToolBox {
 
     private static func verdict(_ stress: CADStress, yieldMPa: Double) -> String {
         func number(_ value: Double) -> String { String(format: "%.3g", value) }
-        func place(_ point: SIMD3<Double>) -> String { "(\(number(point.x * 1000)), \(number(point.y * 1000)), \(number(point.z * 1000))) mm" }
         let limit = "the yield strength of \(number(yieldMPa)) MPa"
         switch stress.verdict {
         case .holds:

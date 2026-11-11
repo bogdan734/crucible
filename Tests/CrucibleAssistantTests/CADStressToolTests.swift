@@ -123,6 +123,24 @@ private let engineIsThere = CADEngine.isAvailable()
         await builder.stop()
     }
 
+    @Test func aPlasticStudySaysHowFarThePartFlowsAndWhenItGivesWay() async throws {
+        await make("bar", Self.box([200, 10, 10]))
+        // 25 kN on 100 mm2 of steel that does not harden: it carries 23.5 kN, 94 % of that, and gives way.
+        let pulled = await call("cad_stress", ["part": "bar", "material": "steel", "supports": held, "loads": pushed([25000, 0, 0]), "plastic": true, "meshSize": 5]).result
+        #expect(pulled["error"] == nil, "\(pulled)")
+        #expect(pulled["verdict"]?.string?.hasPrefix("gives way: it carries about 94 % of these loads") == true, "\(pulled["verdict"] ?? "none")")
+        #expect(abs(number(pulled["carried"]) - 0.94) < 0.02, "\(pulled["carried"] ?? "none")")
+        // 20 kN is 200 MPa: below the yield, it does not flow at all.
+        let below = await call("cad_stress", ["part": "bar", "material": "steel", "supports": held, "loads": pushed([20000, 0, 0]), "plastic": true, "meshSize": 5]).result
+        #expect(below["verdict"]?.string?.hasPrefix("holds without flowing") == true && below["safetyFactor"] == nil, "\(below)")
+        // 30 kN with 2100 MPa of hardening: 300 MPa, and 65 / 2100 = 3.1 % of plastic strain all along it.
+        let flowing = await call(
+            "cad_stress", ["part": "bar", "material": "steel", "supports": held, "loads": pushed([30000, 0, 0]), "plastic": true, "hardeningMPa": 2100, "meshSize": 5]).result
+        #expect(flowing["verdict"]?.string?.hasPrefix("flows and carries the loads") == true, "\(flowing["verdict"] ?? "none")")
+        #expect(number(flowing["plasticStrain"]?["largestPercent"]) > 3.1, "\(flowing["plasticStrain"] ?? "none")")
+        await builder.stop()
+    }
+
     @Test func aMistakeIsAnsweredWithItsPlaceAndWhatWouldWork() async throws {
         await make("rod", ["kind": "cylinder", "id": "rod", "radius": 5, "height": 50])
         let unknown = await call("cad_stress", ["part": "rod", "material": "brass", "supports": held, "loads": pushed([0, 0, -1])]).result["error"]?.string
