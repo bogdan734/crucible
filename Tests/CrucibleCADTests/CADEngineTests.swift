@@ -78,7 +78,11 @@ private let engineIsThere = CADEngine.isAvailable()
     }
 
     @Test func sameRecipeIsServedFromCache() async throws {
-        let engine = CADEngine()
+        // A work folder of its own: files are named by the recipe's hash, so another suite that builds the same recipe at the same
+        // time would rewrite the file under the stamp this test sets.
+        let work = FileManager.default.temporaryDirectory.appendingPathComponent("crucible-cad-cache-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: work) }
+        let engine = CADEngine(work: work)
         let first = try await engine.run(plate)
         try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 0)], ofItemAtPath: first.step.path)
         _ = try await engine.run(plate)
