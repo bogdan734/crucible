@@ -64,6 +64,15 @@ private let engineIsThere = CADEngine.isAvailable()
         await builder.stop()
     }
 
+    @Test func aPartIsToldToBeLeftWholeByASectionAsItsMaterialIsToldTheMaterial() async throws {
+        let rod: JSONValue = ["kind": "cylinder", "id": "rod", "diameter": 8, "height": 30]
+        let outcome = await call("cad_build", ["parts": [["id": "shaft", "values": ["section": "whole"], "features": [rod]], ["id": "pin", "features": [rod]]]])
+        #expect(outcome.result["error"] == nil, "\(outcome.result)")
+        #expect(store.graph.components["shaft"].map(CADPart.isLeftWhole) == true)
+        #expect(store.graph.components["pin"].map(CADPart.isLeftWhole) == false, "a part that says nothing is cut")
+        await builder.stop()
+    }
+
     @Test func theAnswerListsTheVolumeAndSizeAfterEachStep() async throws {
         let outcome = await call("cad_build", ["parts": [Self.plate()]])
         let row = try #require(solid(outcome), "\(outcome.result)")

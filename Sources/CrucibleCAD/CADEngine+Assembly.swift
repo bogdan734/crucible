@@ -23,12 +23,15 @@ public struct CADAssemblyPart: Equatable, Sendable {
     public var pose: CADPose
     /// A screw, a nut or a washer: a section that runs along its axis leaves it whole (`CADPartRecipe.isFastener`).
     public var fastener: Bool
+    /// A shaft, a pin or a key, which the owner marked (`CADPart.isLeftWhole`): a section that runs along its long side leaves it whole.
+    public var whole: Bool
 
-    public init(name: String, step: URL, pose: CADPose = .identity, fastener: Bool = false) {
+    public init(name: String, step: URL, pose: CADPose = .identity, fastener: Bool = false, whole: Bool = false) {
         self.name = name
         self.step = step
         self.pose = pose
         self.fastener = fastener
+        self.whole = whole
     }
 }
 

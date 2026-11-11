@@ -79,7 +79,9 @@ enum Prompt {
         assembly (the group `cad_assemble` made) goes on paper the same way: its parts stand where they are, the sheet lists them \
         (number, name, quantity, material, mass of one) and numbers each part on the isometric view; say what the list holds. A \
         section of an assembly cuts every part: parts that meet are hatched the other way, and a bolt, nut or washer the plane runs \
-        along the axis of stays whole, as drawings show them; for a bolted joint cut through the bolt, at the middle of the bolt.
+        along the axis of stays whole, as drawings show them; so does a shaft, key or pin made with {section: 'whole'} (set it when \
+        you build one) where the plane runs along its length. For a bolted joint cut through the bolt, at the middle of the bolt; \
+        for a shaft in a housing, along the shaft, through its middle.
         - A sheet-metal part (a plate and the flange steps bent from its edges) is laid flat with `cad_flat`: the size of \
         the blank, its holes and each bend, and, where the user says, a sheet as PDF, SVG or DXF with the bend lines on a \
         layer of their own. Bends take k 0.44 of the thickness unless the user gives the k of their press; say the size \

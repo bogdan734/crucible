@@ -25,6 +25,15 @@ extension ShapeKinds {
                 doc: [.ru: "Из чего деталь: по плотности считаются масса и моменты инерции, по пределу текучести — запас прочности."],
                 group: "CAD", level: .engineer),
             ParameterSpec(
+                key: "section",
+                domain: .choice([
+                    ChoiceOption(id: "cut", names: [.ru: ["разрезать", "штриховать"], .uk: ["розрізати", "штрихувати"], .en: ["cut", "hatched"]]),
+                    ChoiceOption(id: "whole", names: [.ru: ["целиком", "не разрезать"], .uk: ["цілком", "не розрізати"], .en: ["whole", "unhatched"]]),
+                ]),
+                defaultValue: .choice("cut"), names: [.ru: ["продольный разрез"], .uk: ["поздовжній розріз"], .en: ["section", "lengthwise section"]],
+                doc: [.ru: "Как деталь выглядит на разрезе вдоль её длины: «целиком» — вал, шпонка и штифт не штрихуются, как принято на чертежах (болты, гайки и шайбы так рисуются сами)."],
+                group: "CAD", level: .engineer),
+            ParameterSpec(
                 key: "cells", domain: .integer(32...512), defaultValue: .integer(128),
                 names: [.ru: ["точность сетки", "ячеек по длине"], .uk: ["точність сітки"], .en: ["volume cells"]],
                 doc: [.ru: "Сколько ячеек поля расстояний на длинную сторону: больше — точнее и медленнее."],

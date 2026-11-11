@@ -1664,26 +1664,44 @@ def bores_seen(shape, side):
 
 
 CUT_MARGIN = 1.0  # mm: how far past the part the box that takes the near half away reaches
-BARE_OFF_AXIS = 0.5  # mm: how far from the axis of a screw, nut or washer a plane may run and still cut it along the axis
+BARE_OFF_AXIS = 0.5  # mm: how far from the axis of a screw, nut, washer, shaft, key or pin a plane may run and still cut it along the axis
 AXIS_IN_PLANE = 0.01  # the cosine within which an axis lies in a plane
+LONG_SIDE = 1.5  # how many times longer than the side next to it the long side of a shaft, key or pin is; a rounder part has no length
 
 
-def cut_along_axis(part, axis, at):
-    """Whether the plane across `axis` at `at` runs along the axis of `part`, a screw, nut or washer: its axis is z of its pose and
-    passes through its centre of mass."""
-    direction = part.Placement.Rotation.multVec(FreeCAD.Vector(0, 0, 1))
+def lengthwise_axis(part, fastener):
+    """The direction, in the frame of the assembly, that `part` runs along: z of its pose for a screw, nut or washer (`fastener`), the
+    longest side of the box round it, as it was built, for a shaft, key or pin that the owner marked. None for a marked part with no
+    side `LONG_SIDE` times the next: a ball or a cube has no length for a plane to run along."""
+    rotation = part.Placement.Rotation
+    if fastener:
+        return rotation.multVec(FreeCAD.Vector(0, 0, 1))
+    built = part.copy()
+    built.Placement = FreeCAD.Placement()
+    box = tight_box(built)
+    sides = [box.XLength, box.YLength, box.ZLength]
+    long = max(range(3), key=lambda i: sides[i])
+    if sides[long] < LONG_SIDE * max(side for i, side in enumerate(sides) if i != long):
+        return None
+    return rotation.multVec(FreeCAD.Vector(*[1.0 if i == long else 0.0 for i in range(3)]))
+
+
+def cut_along_axis(part, direction, axis, at):
+    """Whether the plane across `axis` at `at` runs along `direction`, the length of `part` (`lengthwise_axis`), and passes through its
+    centre of mass."""
     volume = sum(solid.Volume for solid in part.Solids)
     centre = sum((solid.CenterOfMass * solid.Volume for solid in part.Solids), FreeCAD.Vector()) * (1.0 / volume)
     return abs((direction.x, direction.y, direction.z)[axis]) < AXIS_IN_PLANE and abs((centre.x, centre.y, centre.z)[axis] - at) <= BARE_OFF_AXIS
 
 
-def cut_across(shape, side, at, parts=(), fasteners=()):
+def cut_across(shape, side, at, parts=(), lengthwise=None):
     """The part cut across the line of sight of `side` by the plane `at` mm along that axis of the part (halfway through when `at`
     is None), the half between the plane and the viewer taken away. Returns what is left, where the plane is, the index of its axis,
     the face it cuts as loops in the frame of the drawing (a hole in the face is a loop inside another), and whose each loop is:
     the index of its part among `parts`, the parts of an assembly that `shape` is made of, each cut on its own; 0 for a part. Of
-    `parts`, the indices in `fasteners` are screws, nuts and washers: one that the plane cuts along its axis is left whole, with no
-    loop, as drawings show it (ISO 128-40). The last is a function that gives what is left of the part of an index."""
+    `parts`, `lengthwise` has the index of each screw, nut, washer, shaft, key or pin and the direction it runs along (`lengthwise_axis`):
+    one that the plane cuts along that direction is left whole, with no loop, as drawings show it (ISO 128-40). The last is a function
+    that gives what is left of the part of an index."""
     right, up, toward = view_frame(side)
     look = (toward.x, toward.y, toward.z)
     axis = max(range(3), key=lambda i: abs(look[i]))
@@ -1699,11 +1717,12 @@ def cut_across(shape, side, at, parts=(), fasteners=()):
             % (mm(at), "xyz"[axis], mm(low[axis]), mm(high[axis])))
     normal = FreeCAD.Vector(*[1.0 if i == axis else 0.0 for i in range(3)])
     pieces = [part.removeSplitter() for part in parts] or [shape]
+    lengthwise = lengthwise or {}
     loops, owners, bare, met = [], [], [], False
     for owner, piece in enumerate(pieces):
         wires = piece.slice(normal, at)
         met = met or bool(wires)
-        if owner in fasteners and wires and cut_along_axis(parts[owner], axis, at):  # the pose is the placed part's: `removeSplitter` leaves none
+        if owner in lengthwise and wires and cut_along_axis(parts[owner], lengthwise[owner], axis, at):  # the pose is the placed part's: `removeSplitter` leaves none
             bare.append(owner)
             continue
         for wire in wires:
@@ -1862,8 +1881,12 @@ def drawing(request):
     if cut and cut["side"] not in sides:
         raise Refused("the section is of the %s view, which is not among the views drawn: %s" % (cut["side"], ", ".join(sides)))
     if cut:
-        fasteners = [number for number, spec in enumerate(request.get("parts", [])) if spec.get("fastener")]
-        sectioned, at, axis, loops, owners, left_of = cut_across(shape, cut["side"], cut.get("at"), parts, fasteners)
+        lengthwise = {}
+        for number, spec in enumerate(request.get("parts", [])):
+            direction = lengthwise_axis(parts[number], bool(spec.get("fastener"))) if spec.get("fastener") or spec.get("whole") else None
+            if direction is not None:
+                lengthwise[number] = direction
+        sectioned, at, axis, loops, owners, left_of = cut_across(shape, cut["side"], cut.get("at"), parts, lengthwise)
     views = []
     for side in sides:
         if cut and side == cut["side"]:

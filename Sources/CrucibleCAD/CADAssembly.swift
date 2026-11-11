@@ -147,7 +147,8 @@ public struct CADAssembly: Sendable {
         var placed: [CADAssemblyPart] = []
         for part in parts {
             let built = try await builder.build(part.id, in: graph, registry: registry)
-            placed.append(CADAssemblyPart(name: part.id.raw, step: built.step, pose: part.pose, fastener: try isFastener(part.id)))
+            placed.append(CADAssemblyPart(
+                name: part.id.raw, step: built.step, pose: part.pose, fastener: try isFastener(part.id), whole: graph.components[part.id].map(CADPart.isLeftWhole) ?? false))
         }
         return placed
     }

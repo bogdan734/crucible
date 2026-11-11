@@ -18,7 +18,10 @@ extension ToolBox {
                 ('w / 2'); change one later with cad_edit. values, formulas and place are as in build: x, y, z put the \
                 origin of the drawing in the parent, place: {on: 'floor'} stands the part on the floor. values can name the \
                 part's material too, {material: 'steel'} (steel, stainless steel, aluminium, titanium or ABS): the answer then \
-                gives its mass and moments of inertia, so a weight is asked for and not worked out from the volume.
+                gives its mass and moments of inertia, so a weight is asked for and not worked out from the volume. A shaft, a \
+                key or a pin is marked {section: 'whole'}: a section of an assembly that runs along its length then leaves it \
+                uncut and unhatched, as drawings show them (the default is 'cut'; bolts, nuts and washers are left whole by \
+                themselves).
                 features: the steps, in order, each {kind, id, …}; a later one names an earlier one by its id; the result is \
                 the last one, or `result`. Lengths are in mm, angles in degrees, and any number may be a formula over the \
                 parameters: + - * /, brackets, pi, sin, cos and tan of degrees, asin, acos, atan and atan2 that answer in \

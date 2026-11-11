@@ -130,12 +130,15 @@ private let engineIsThere = CADEngine.isAvailable()
         await engine.stop()
     }
 
-    /// A plate 60 x 40 x 10 mm with a 9 mm hole through it at (30, 20) and an M8 bolt 30 mm long hanging from its head on the plate,
-    /// in the hole: the bolt's axis is the line x = 30, y = 20; its head stands from z = 10 to 15.3.
+    /// A plate 60 x 40 x 10 mm with a 9 mm hole through it at (30, 20).
+    private static let drilledPlate = CADRecipe(features: [
+        .box("body", size: [60, 40, 10]), .cylinder("bore", radius: 4.5, height: 10, at: [30, 20, 0]), .cut("plate", base: "body", tool: "bore"),
+    ])
+
+    /// The drilled plate and an M8 bolt 30 mm long hanging from its head on the plate, in the hole: the bolt's axis is the line
+    /// x = 30, y = 20; its head stands from z = 10 to 15.3.
     private func bolted(fastener: Bool) async throws -> [CADAssemblyPart] {
-        let plate = CADRecipe(features: [
-            .box("body", size: [60, 40, 10]), .cylinder("bore", radius: 4.5, height: 10, at: [30, 20, 0]), .cut("plate", base: "body", tool: "bore"),
-        ])
+        let plate = Self.drilledPlate
         let bolt = CADAssemblyPart(
             name: "bolt", step: try await engine.run(CADRecipe(features: [.bolt("bolt", thread: "M8", length: 30)])).step,
             pose: CADPose(position: [0.03, 0.02, 0.01]), fastener: fastener)
@@ -204,6 +207,94 @@ private let engineIsThere = CADEngine.isAvailable()
         let front = try #require(drawing.views.first)
         #expect(try #require(front.cut).owners.sorted() == [0, 0, 1], "the bolt is cut, so its outline is one of the loops")
         #expect(uprights(front, at: 30 - 13 / 3.0.squareRoot() / 2).isEmpty, "and its head is a flat face with no edges")
+        await engine.stop()
+    }
+
+    /// The drilled plate and a rod of 8 mm across and 30 long in its hole: the rod's axis is the line x = 30, y = 20, from z = -10 to 20.
+    private func rodded(whole: Bool) async throws -> [CADAssemblyPart] {
+        let step = try await engine.run(CADRecipe(features: [.cylinder("rod", radius: 4, height: 30)])).step
+        let rod = CADAssemblyPart(name: "rod", step: step, pose: CADPose(position: [0.03, 0.02, -0.01]), whole: whole)
+        return [try await part("plate", Self.drilledPlate), rod]
+    }
+
+    /// A block 60 x 40 x 10 mm with a slot 30 x 8 x 6 in its top, and a key that fills the slot: it lies along x, 15 to 45, y from 16 to 24,
+    /// z from 4 to 10, so its centre of mass is at (30, 20, 7).
+    private func keyed(whole: Bool) async throws -> [CADAssemblyPart] {
+        let block = CADRecipe(features: [
+            .box("body", size: [60, 40, 10]), .box("slot", size: [30, 8, 6], at: [15, 16, 4]), .cut("block", base: "body", tool: "slot"),
+        ])
+        let step = try await engine.run(CADRecipe(features: [.box("key", size: [30, 8, 6])])).step
+        let key = CADAssemblyPart(name: "key", step: step, pose: CADPose(position: [0.015, 0.016, 0.004]), whole: whole)
+        return [try await part("block", block), key]
+    }
+
+    /// Who owns the loops of the face a section of `parts` cuts, sorted.
+    private func owners(_ parts: [CADAssemblyPart], _ side: CADDrawing.Side, at: Double) async throws -> [Int] {
+        let drawing = try await engine.drawing(placing: parts, sides: [side], section: .init(side: side, at: at))
+        return try #require(drawing.views.first?.cut).owners.sorted()
+    }
+
+    @Test func aPartMarkedWholeIsLeftWholeWhereTheSectionRunsAlongItsAxis() async throws {
+        #expect(try await owners(try await rodded(whole: true), .front, at: 20) == [0, 0], "the plate's two strips, and nothing of the rod")
+        #expect(try await owners(try await rodded(whole: false), .front, at: 20) == [0, 0, 1], "a rod that is not marked is cut")
+        await engine.stop()
+    }
+
+    @Test func aMarkedPartIsJudgedByItsLongSideAndNotByTheAxisOfItsPose() async throws {
+        // The key lies along x with its pose as it was built. Its centre is at y = 20 and at z = 7: both planes run along its length.
+        #expect(try await owners(try await keyed(whole: true), .front, at: 20) == [0], "the block's one outline, with the slot a notch in it")
+        #expect(try await owners(try await keyed(whole: true), .top, at: 7) == [0, 0], "the block's two outlines, with the slot a hole in it")
+        #expect(try await owners(try await keyed(whole: false), .top, at: 7) == [0, 0, 1], "a key that is not marked is cut")
+        await engine.stop()
+    }
+
+    @Test func aMarkedPartThatTheSectionCutsAcrossItsLongSideIsCutAsAnyPartIs() async throws {
+        #expect(try await owners(try await keyed(whole: true), .left, at: 30) == [0, 1], "across the key, a rectangle of 8 by 6")
+        #expect(try await owners(try await rodded(whole: true), .top, at: 5) == [0, 0, 1], "across the rod, a disc in the hole")
+        await engine.stop()
+    }
+
+    @Test func aMarkedPartThatThePlaneMissesByMoreThanAHalfMillimetreFromItsCentreIsCut() async throws {
+        #expect(try await owners(try await keyed(whole: true), .top, at: 7.3) == [0, 0], "0.3 mm above the centre still runs along it")
+        #expect(try await owners(try await keyed(whole: true), .top, at: 8) == [0, 0, 1], "1 mm above it cuts a strip of the key")
+        await engine.stop()
+    }
+
+    @Test func aMarkedPartWithNoLongSideIsCutAsAnyPartIs() async throws {
+        // A cube and a flat piece of 20 x 18 x 5, both with their centre of mass at y = 20: neither has a side 1.5 times the next, so
+        // neither has a length for a plane to run along.
+        let pieces: [(CADRecipe, SIMD3<Double>)] = [
+            (CADRecipe(features: [.box("cube", size: [10, 10, 10])]), [0.025, 0.015, 0.01]),
+            (CADRecipe(features: [.box("flat", size: [20, 18, 5])]), [0.015, 0.011, 0.01]),
+        ]
+        for (recipe, position) in pieces {
+            let step = try await engine.run(recipe).step
+            let piece = CADAssemblyPart(name: "piece", step: step, pose: CADPose(position: position), whole: true)
+            let parts = [try await part("base", CADRecipe(features: [.box("base", size: [60, 40, 10])])), piece]
+            #expect(try await owners(parts, .front, at: 20) == [0, 1], "\(recipe.features[0].id) has no axis a plane could run along")
+        }
+        await engine.stop()
+    }
+
+    @Test func aNutOrAWasherThatTheSectionCutsAlongItsAxisIsLeftWholeThoughItHasNoLongSide() async throws {
+        for feature in [CADFeature.washer("washer", thread: "M8"), .nut("nut", thread: "M8")] {
+            let step = try await engine.run(CADRecipe(features: [feature])).step
+            let fastener = CADAssemblyPart(name: feature.id, step: step, pose: CADPose(position: [0.03, 0.02, 0.01]), fastener: true)
+            #expect(try await owners([fastener], .front, at: 20) == [], "\(feature.id): its axis is z of its pose, whatever its sides")
+        }
+        await engine.stop()
+    }
+
+    @Test func aMarkedPartThatLiesOnItsSideIsJudgedByThePoseItStandsIn() async throws {
+        // The rod turned a quarter about x lies along y, its axis the line x = 30, z = 10, from y = 20 to -10 and its centre of mass at
+        // y = 5. A plane across z at 10 runs along that axis; a plane across y at 5 cuts across it.
+        let step = try await engine.run(CADRecipe(features: [.cylinder("rod", radius: 4, height: 30)])).step
+        func lying(whole: Bool) -> [CADAssemblyPart] {
+            [CADAssemblyPart(name: "rod", step: step, pose: CADPose(position: [0.03, 0.02, 0.01], rotation: [.pi / 2, 0, 0]), whole: whole)]
+        }
+        #expect(try await owners(lying(whole: true), .top, at: 10) == [], "along its length, so it is left whole")
+        #expect(try await owners(lying(whole: false), .top, at: 10) == [0], "the same plane cuts a rod that is not marked")
+        #expect(try await owners(lying(whole: true), .front, at: 5) == [0], "across its length a marked part is cut")
         await engine.stop()
     }
 

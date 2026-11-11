@@ -17,7 +17,7 @@ extension CADEngine {
         let placed = parts.map { part -> [String: Any] in
             [
                 "name": part.name, "step": part.step.path, "position": Self.millimetres(part.pose.position), "rotation": Self.degrees(part.pose.rotation),
-                "fastener": part.fastener,
+                "fastener": part.fastener, "whole": part.whole,
             ]
         }
         return try await drawn(["parts": placed], sides: sides, section: section)

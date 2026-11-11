@@ -270,6 +270,19 @@ private func message(_ work: () throws -> Void) -> String? {
         await bench.builder.stop()
     }
 
+    @Test func aPartMarkedWholeIsLeftWholeWhereASectionRunsAlongItsLength() async throws {
+        let bench = Bench()
+        try bench.setUp(pin: ["x": .number(0.12), "y": .number(0.01)])
+        // Along y = 10 the plane runs through the axes of the hole and of the pin, which stands in it.
+        let section = CADDrawing.Section(side: .front, at: 10)
+        let before = try #require(try await bench.read().drawing(builder: bench.builder, sides: [.front], section: section).views.first?.cut)
+        #expect(before.owners.sorted() == [0, 0, 1], "the block's two strips and the pin, which nothing marks: \(before.owners)")
+        try bench.store.apply(.set("pin", "section", .choice("whole")), origin: .user)
+        let after = try #require(try await bench.read().drawing(builder: bench.builder, sides: [.front], section: section).views.first?.cut)
+        #expect(after.owners == [0, 0], "marked, the pin has no outline to hatch: \(after.owners)")
+        await bench.builder.stop()
+    }
+
     @Test func partsOfOneShapeInTwoMaterialsAreTwoLinesAndAPartWithNoMaterialHasNoMass() async throws {
         let bench = Bench()
         try beside(bench)

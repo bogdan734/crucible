@@ -96,6 +96,11 @@ public enum CADPart {
         return CADMaterials.named(name)
     }
 
+    /// Whether the owner marked the part to be left whole where a section runs along its length, as a shaft, a key or a pin is.
+    public static func isLeftWhole(_ component: Component) -> Bool {
+        component.kind == kind && component.values["section"] == .choice("whole")
+    }
+
     /// The recipe FreeCAD builds: the stored steps with the part's current numbers.
     public static func engineRecipe(of id: ComponentID, in graph: ModelGraph, registry: ComponentRegistry) throws -> CADRecipe {
         guard let component = graph.components[id] else { throw CADPartError.notACADPart(id) }
