@@ -77,6 +77,19 @@ public final class CADPartsModel {
         }
     }
 
+    /// Writes one CAD part as an STL file for a 3D printer's slicer; the save panel has already asked about replacing a file that
+    /// is there.
+    public func exportSTL(_ id: ComponentID, to file: URL) async -> Outcome {
+        await exclusively { builder in
+            do {
+                try await builder.exportSTL(id, in: store.graph, registry: store.registry, to: file)
+                return .done(id)
+            } catch {
+                return .rejected(CADMessage.describe(error))
+            }
+        }
+    }
+
     /// One piece of work at a time: two that started from the same model would let the second undo the first.
     private func exclusively(_ work: (CADPartBuilder) async -> Outcome) async -> Outcome {
         guard let builder else { return .rejected(CADMessage.noEngine) }

@@ -29,6 +29,7 @@ enum CADMessage {
             switch error {
             case .notExportable(let id, _): "«\(id.raw)» — не деталь и не сборка: выберите CAD-деталь или группу деталей"
             case .noParts(let id): "В группе «\(id.raw)» нет CAD-деталей"
+            case .notOnePart(let id, _): "«\(id.raw)» — не одна CAD-деталь: в STL уходит одна деталь, а группу деталей записывают как STEP"
             }
         case let error as CADSheetError:
             switch error {

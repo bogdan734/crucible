@@ -4,6 +4,7 @@ import CrucibleFlow
 import CrucibleGeometry
 import Foundation
 import Testing
+import simd
 
 @testable import CrucibleUI
 
@@ -52,6 +53,7 @@ private let engineIsThere = CADEngine.isAvailable()
         let file = desk.folder.appendingPathComponent("unit.step")
         #expect(await desk.parts.importSTEP(file, into: nil) == .rejected(CADMessage.noEngine))
         #expect(await desk.parts.exportSTEP("tunnel", to: file) == .rejected(CADMessage.noEngine))
+        #expect(await desk.parts.exportSTL("tunnel", to: file) == .rejected(CADMessage.noEngine))
         #expect(await desk.parts.newPart(into: nil) == .rejected(CADMessage.noEngine))
         #expect(desk.store.graph == before)
     }
@@ -62,6 +64,16 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(await desk.parts.exportSTEP("tunnel", to: file) == .rejected("«tunnel» — не деталь и не сборка: выберите CAD-деталь или группу деталей"))
         try desk.store.apply(.add(Component(id: "empty", kind: ShapeKinds.group.kind, name: "Пусто", parent: "tunnel")), origin: .user)
         #expect(await desk.parts.exportSTEP("empty", to: file) == .rejected("В группе «empty» нет CAD-деталей"))
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+    }
+
+    @Test func onlyOneCADPartIsWrittenAsAnStl() async throws {
+        let desk = try Desk()
+        let file = desk.folder.appendingPathComponent("tunnel.stl")
+        let said = "в STL уходит одна деталь, а группу деталей записывают как STEP"
+        #expect(await desk.parts.exportSTL("tunnel", to: file) == .rejected("«tunnel» — не одна CAD-деталь: \(said)"))
+        try desk.store.apply(.add(Component(id: "empty", kind: ShapeKinds.group.kind, name: "Пусто", parent: "tunnel")), origin: .user)
+        #expect(await desk.parts.exportSTL("empty", to: file) == .rejected("«empty» — не одна CAD-деталь: \(said)"))
         #expect(!FileManager.default.fileExists(atPath: file.path))
     }
 }
@@ -144,6 +156,24 @@ private let engineIsThere = CADEngine.isAvailable()
         // A file that is there is replaced: the save panel has asked.
         #expect(await desk.parts.exportSTEP("block", to: both) == .done("block"))
         #expect(try await engine.inspectSTEP(both).count == 1)
+        await desk.builder.stop()
+    }
+
+    @Test func aPartIsWrittenAsAnStlAndAGroupIsNot() async throws {
+        let desk = try Desk()
+        let unit = try await desk.writeUnit()
+        #expect(await desk.parts.importSTEP(unit, into: nil) == .done("unit"))
+
+        let file = desk.folder.appendingPathComponent("block.stl")
+        #expect(await desk.parts.exportSTL("block", to: file) == .done("block"))
+        let mesh = try MeshImport.load(file)
+        #expect(simd_distance(mesh.bounds.size, SIMD3(40, 20, 10)) < 1e-4, "\(mesh.bounds.size): the block alone, in millimetres")
+        let group = desk.folder.appendingPathComponent("unit.stl")
+        guard case .rejected = await desk.parts.exportSTL("unit", to: group) else {
+            Issue.record("a group was written as an STL")
+            return
+        }
+        #expect(!FileManager.default.fileExists(atPath: group.path))
         await desk.builder.stop()
     }
 }

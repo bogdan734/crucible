@@ -81,13 +81,38 @@ private let engineIsThere = CADEngine.isAvailable()
         await builder.stop()
     }
 
+    @Test func aPartIsWrittenAsAnStlForASlicer() async throws {
+        await assembleThePin()
+        let file = folder.appendingPathComponent("block.stl")
+        let outcome = await call("cad_export", ["part": "block", "path": .string(file.path)])
+        #expect(outcome.result["error"] == nil && outcome.result["parts"] == 1 && outcome.result["exported"] == .string(file.path), "\(outcome.result)")
+        #expect(outcome.edits.isEmpty, "the model is not touched")
+        let bytes = try #require(try file.resourceValues(forKeys: [.fileSizeKey]).fileSize)
+        let triangles = try #require(outcome.result["triangles"]?.number)
+        #expect(bytes == 84 + 50 * Int(triangles) && outcome.result["bytes"] == .number(Double(bytes)), "\(outcome.result): \(bytes) bytes")
+        let mesh = try MeshImport.load(file)
+        #expect(simd_distance(mesh.bounds.size, [40, 20, 10]) < 1e-4, "\(mesh.bounds.size): the block alone, in millimetres")
+        #expect(mesh.report().isClosed, "\(mesh.report())")
+        await builder.stop()
+    }
+
+    @Test func aGroupOfPartsAndWhatIsNoPartAreNotWrittenAsAnStl() async throws {
+        await assembleThePin()
+        let file = folder.appendingPathComponent("unit.stl")
+        func said(_ part: String) async -> String? { await call("cad_export", ["part": .string(part), "path": .string(file.path)]).result["error"]?.string }
+        #expect(await said("unit") == "unit is a group: an STL holds one CAD part, and a group of parts is written as STEP")
+        #expect(await said("tunnel") == "tunnel is a wind_tunnel: an STL holds one CAD part, and a group of parts is written as STEP")
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        await builder.stop()
+    }
+
     @Test func whatCannotBeWrittenIsNamedAndNothingIsTouched() async throws {
         await assembleThePin()
         let before = store.graph
         let file = folder.appendingPathComponent("unit.step")
         func said(_ arguments: JSONValue) async -> String? { await call("cad_export", arguments).result["error"]?.string }
         #expect(await said(["part": "unit", "path": "unit.step"]) == "path must be absolute, like /Users/you/Desktop/unit.step")
-        #expect(await said(["part": "unit", "path": .string(folder.appendingPathComponent("unit.iges").path)]) == "path must end in .step or .stp")
+        #expect(await said(["part": "unit", "path": .string(folder.appendingPathComponent("unit.iges").path)]) == "path must end in .step, .stp or .stl")
         #expect(
             await said(["part": "unit", "path": .string(folder.appendingPathComponent("no/unit.step").path)])
                 == "the folder \(folder.appendingPathComponent("no").path) does not exist")

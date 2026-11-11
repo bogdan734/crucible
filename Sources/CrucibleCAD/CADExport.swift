@@ -6,11 +6,14 @@ import Foundation
 public enum CADExportError: Error, Equatable, CustomStringConvertible {
     case notExportable(ComponentID, kind: String)
     case noParts(ComponentID)
+    /// An STL holds the one body of a part, not an assembly.
+    case notOnePart(ComponentID, kind: String)
 
     public var description: String {
         switch self {
         case .notExportable(let id, let kind): "\(id.raw) is a \(kind); export a CAD part, or a group of CAD parts"
         case .noParts(let id): "\(id.raw) holds no CAD parts"
+        case .notOnePart(let id, let kind): "\(id.raw) is a \(kind): an STL holds one CAD part, and a group of parts is written as STEP"
         }
     }
 }
@@ -35,5 +38,14 @@ extension CADPartBuilder {
         default:
             throw CADExportError.notExportable(id, kind: target.kind)
         }
+    }
+
+    /// Writes a CAD part alone as a binary STL file for a 3D printer's slicer: millimetres, a fine mesh (`CADEngine.mesh`); a file
+    /// that is there is replaced. Returns how many triangles the file holds. The model is not touched.
+    @discardableResult
+    public func exportSTL(_ id: ComponentID, in graph: ModelGraph, registry: ComponentRegistry, to file: URL) async throws -> Int {
+        guard let target = graph.components[id] else { throw CADPartError.notACADPart(id) }
+        guard target.kind == CADPart.kind else { throw CADExportError.notOnePart(id, kind: target.kind) }
+        return try await engine.mesh(try CADPart.engineRecipe(of: id, in: graph, registry: registry), to: file)
     }
 }

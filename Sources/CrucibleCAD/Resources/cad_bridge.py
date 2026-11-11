@@ -827,6 +827,18 @@ def answer(request):
     }
 
 
+PRINT_DEFLECTION = 0.01  # mm: how far a chord of the print mesh may lie inside the surface; the screen's mesh allows 0.05
+PRINT_ANGLE = math.radians(10)  # how far the surface may turn between two neighbouring facets
+
+
+def print_mesh(request):
+    """The part as a fine mesh in a binary STL file at request["out"], for a 3D printer's slicer: millimetres, closed."""
+    shape, _, _ = built(request)
+    fine = MeshPart.meshFromShape(shape, LinearDeflection=PRINT_DEFLECTION, AngularDeflection=PRINT_ANGLE)
+    write_whole(request["out"], fine.write)
+    return {"ok": True, "triangles": fine.CountFacets}
+
+
 def element_json(sketch, index):
     shape = sketch.Geometry[index]
     construction = sketch.getConstruction(index)
@@ -1610,7 +1622,7 @@ def flat(request):
 
 OPS = {
     "build": answer, "assemble": assemble, "inspect_step": inspect_step, "sketch": solve_sketch, "stress": stress,
-    "drawing": drawing, "flat": flat,
+    "drawing": drawing, "flat": flat, "mesh": print_mesh,
 }
 
 

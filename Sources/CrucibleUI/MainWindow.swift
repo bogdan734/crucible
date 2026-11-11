@@ -135,12 +135,13 @@ public struct MainWindow: View {
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItemGroup {
             AddShapeMenu(onAdd: addShape, onImport: importMesh, onAddCAD: newCADPart)
-            Menu("STEP", systemImage: "square.and.arrow.down.on.square") {
+            Menu("STEP и STL", systemImage: "square.and.arrow.down.on.square") {
                 Button("Импорт STEP…", systemImage: "square.and.arrow.down", action: importSTEP)
                 Button("Экспорт STEP…", systemImage: "square.and.arrow.up", action: exportSTEP).disabled(!canExportSTEP)
+                Button("Экспорт STL для печати…", systemImage: "printer", action: exportSTL).disabled(!canExportSTL)
             }
             .disabled(cad == nil)
-            .help(cad == nil ? "FreeCAD не найден" : "Файлы STEP из других CAD-программ и в них")
+            .help(cad == nil ? "FreeCAD не найден" : "Файлы STEP из других CAD-программ и в них; STL одной детали для слайсера 3D-принтера")
             Menu("Заготовки", systemImage: "shippingbox") {
                 ForEach(ShapePresets.all) { preset in
                     Button(preset.title) { insert(preset) }.help(preset.source)
@@ -299,6 +300,7 @@ public struct MainWindow: View {
     }
 
     private static let stepTypes = ["step", "stp"].compactMap { UTType(filenameExtension: $0) }
+    private static let stlTypes = ["stl"].compactMap { UTType(filenameExtension: $0) }
 
     /// Picks a STEP file and brings its solids in as CAD parts; one undo takes them back.
     private func importSTEP() {
@@ -327,6 +329,22 @@ public struct MainWindow: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         Task {
             if case .rejected(let why) = await parts.exportSTEP(id, to: url) { Self.alert("Не записал файл", why) }
+        }
+    }
+
+    /// An STL holds one CAD part: a group of parts is written as STEP.
+    private var canExportSTL: Bool {
+        selection.flatMap { store.graph.components[$0]?.kind } == CADPart.kind
+    }
+
+    private func exportSTL() {
+        guard let id = selection, let component = store.graph.components[id] else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = Self.stlTypes
+        panel.nameFieldStringValue = component.name + ".stl"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task {
+            if case .rejected(let why) = await parts.exportSTL(id, to: url) { Self.alert("Не записал файл", why) }
         }
     }
 

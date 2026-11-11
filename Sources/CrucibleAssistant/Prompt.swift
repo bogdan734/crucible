@@ -67,7 +67,9 @@ enum Prompt {
         hole, a gap, an angle); the answer says where each part ended, what overlaps and what no mate reaches. An \
         assembly stays assembled: `cad_edit` and `edit` solve it again after a part in it changes, and `cad_edit` adds \
         and takes out mates (addMate, removeMate).
-        - To hand a part or an assembly to other CAD programs, `cad_export` writes it as a STEP file where the user says.
+        - To hand a part or an assembly to other CAD programs, `cad_export` writes it as a STEP file where the user says; to hand \
+        a part to a 3D printer's slicer it writes one part as an STL file (millimetres), and the parts of an assembly go \
+        one by one.
         - A part goes on paper with `cad_drawing`: a sheet as PDF, SVG or DXF with its views, its overall sizes and the \
         diameters of its holes (a tapped one as its thread, "M6"), in a file where the user says. It draws the front, top, left and the isometric corner \
         unless the user wants other sides; say which sides it drew and at what scale.
