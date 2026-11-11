@@ -7,9 +7,11 @@ extension CADSheet {
     static let titleBlock = (low: SIMD2<Double>(167, 10), high: SIMD2<Double>(287, 34))
     /// The room for views and their sizes: inside the frame, above the title block, and 10 mm down from the top of the frame.
     static let area = (low: SIMD2<Double>(frameBox.low.x, titleBlock.high.y), high: SIMD2<Double>(frameBox.high.x, frameBox.high.y - 10))
-    /// Room left of the first view for the number of a vertical size, and between views for a size and its number.
-    static let edge = 22.0
+    /// Room between views for a size and its number.
     static let gap = 24.0
+    /// Room left of the first view for a vertical size and its number of `figures` characters, 2 mm clear of the frame: 22 mm for the
+    /// three of a size like 120, more for one like 19.54.
+    static func edge(figures: Int) -> Double { max(22, verticalReach(figures: figures) + 2) }
     /// Room under the last row for the width written below it.
     static let bottomRoom = 12.0
     /// The smallest corner the isometric view may be put in, and the margin and caption inside it.
@@ -97,7 +99,8 @@ extension CADSheet {
             func height(of row: Int) -> Double { (cells.filter { $0.at.row == row }.map { $0.bounds.size.y }.max() ?? 0) * scale.factor }
 
             var left: [Int: Double] = [:], top: [Int: Double] = [:]
-            var x = area.low.x + CADSheet.edge, y = area.high.y
+            let figures = cells.filter { $0.at.column == columns.first }.map { written($0.bounds.size.y).count }.max() ?? 0
+            var x = area.low.x + CADSheet.edge(figures: figures), y = area.high.y
             for column in columns {
                 left[column] = x
                 x += width(of: column) + gap

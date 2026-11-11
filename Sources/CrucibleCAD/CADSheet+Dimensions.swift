@@ -4,8 +4,9 @@ import simd
 extension CADSheet {
     static let textHeight = 3.5
     private static let arrowLength = 2.5
-    /// How far a dimension line stands from the view it measures.
+    /// How far a dimension line stands from the view it measures, and how far its number stands from the line.
     private static let offset = 9.0
+    private static let numberGap = 1.5
 
     private enum Axis { case width, height, depth }
 
@@ -217,6 +218,9 @@ extension CADSheet {
         ]
     }
 
+    /// How far left of a view a vertical size reaches: its line, the gap to its number, and the number of `figures` characters.
+    static func verticalReach(figures: Int) -> Double { offset + numberGap + Double(figures) * 0.8 * textHeight }
+
     /// A size up and down, left of the box: the number stands left of the line, upright.
     static func vertical(_ low: SIMD2<Double>, _ high: SIMD2<Double>, text: String) -> [Item] {
         let x = low.x - offset
@@ -224,7 +228,7 @@ extension CADSheet {
             .polyline([[low.x - 1, low.y], [x - 2, low.y]], .dimension), .polyline([[low.x - 1, high.y], [x - 2, high.y]], .dimension),
             .polyline([[x, low.y], [x, high.y]], .dimension),
             arrow(at: [x, low.y], toward: [0, 1]), arrow(at: [x, high.y], toward: [0, -1]),
-            .text(text, at: [x - 1.5, (low.y + high.y) / 2 - textHeight / 2], height: textHeight, anchor: .right),
+            .text(text, at: [x - numberGap, (low.y + high.y) / 2 - textHeight / 2], height: textHeight, anchor: .right),
         ]
     }
 

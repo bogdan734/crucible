@@ -126,6 +126,20 @@ private final class ElementCounter: NSObject, XMLParserDelegate {
         #expect(try sheet(drawing).dimensions.filter { $0.contains("Ø") } == ["Ø6.6"])
     }
 
+    @Test func theNumberOfAVerticalSizeStandsInsideTheFrameHoweverManyFiguresItHas() throws {
+        // 19.54 is five characters wide: more than the room left of the views is made for, which is three.
+        for height in [120.0, 19.54, 1250.5] {
+            let text = CADSheet.written(height)
+            let drawing = try sheet(block(100, 50, height))
+            let number = try #require(
+                drawing.items.compactMap { item -> SIMD2<Double>? in
+                    if case .text(text, let at, _, .right) = item { at } else { nil }
+                }.first, "no \(text)")
+            let left = number.x - Double(text.count) * 0.8 * CADSheet.textHeight
+            #expect(left >= CADSheet.frameBox.low.x + 2 - 1e-9, "\(text) starts at \(left) on a frame at \(CADSheet.frameBox.low.x)")
+        }
+    }
+
     @Test func aDimensionLineIsAsLongAsThePartIsOnPaper() throws {
         let sheet = try sheet(block(100, 50, 30))
         // The width: a horizontal line of the dimension style 100 mm long.
