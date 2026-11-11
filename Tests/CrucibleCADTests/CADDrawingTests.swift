@@ -327,6 +327,41 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(narrow.isEmpty, "\(narrow)")
     }
 
+    @Test func theTipOfAnArcThatTurnsLittleIsInTheLineSoTheViewIsAsLongAsThePartIs() async throws {
+        // A strip cut from a disc of 50 mm radius reaches 50 mm out at the tip of the arc at each end; a polyline kept to 0.02 mm of the
+        // curve may have no point there, and the drawing would write 99.96 for the 100 mm of the part. Up and down, and right and left,
+        // from a disc whose circles start at the x axis and from one turned 30 degrees, whose circles start elsewhere.
+        for width in [12.0, 14, 18, 22] {
+            for along in [1, 0] {
+                for turn in [0.0, 30] {
+                    var size: [CADValue] = [.number(width), .number(width), 10], at: [CADValue] = [.number(-width / 2), .number(-width / 2), 0]
+                    size[along] = 120
+                    at[along] = -60
+                    let features: [CADFeature] = [
+                        .cylinder("disc", radius: 50, height: 10), .rotate("turned", base: "disc", axis: "z", angle: .number(turn)),
+                        .box("band", size: size, at: at), CADFeature(kind: .common, id: "strip", base: "turned", tool: "band"),
+                    ]
+                    let bounds = try view(.top, in: try await drawn(features, [.top])).bounds
+                    let (long, across) = (bounds.size[along], bounds.size[1 - along])
+                    #expect(
+                        abs(long - 100) < 1e-6 && abs(across - width) < 1e-6,
+                        "a strip \(width) mm wide, long along \(along == 1 ? "y" : "x"), the disc turned \(turn)°: \(bounds)")
+                }
+            }
+        }
+    }
+
+    @Test func anArcThatStopsShortOfItsTipHasNoPointAtTheTip() async throws {
+        // The strip from x = 10 to x = 40 of the disc: its arcs run from 37 to 78 degrees and the tip, at 90, is past their end.
+        let features: [CADFeature] = [
+            .cylinder("disc", radius: 50, height: 10), .box("band", size: [30, 120, 10], at: [10, -60, 0]),
+            CADFeature(kind: .common, id: "strip", base: "disc", tool: "band"),
+        ]
+        let bounds = try view(.top, in: try await drawn(features, [.top])).bounds
+        #expect(abs(bounds.low.x - 10) < 1e-6 && abs(bounds.high.x - 40) < 1e-6, "\(bounds)")
+        #expect(abs(bounds.high.y - 2400.0.squareRoot()) < 1e-3 && abs(bounds.low.y + 2400.0.squareRoot()) < 1e-3, "\(bounds)")
+    }
+
     @Test func aSectionHasTheCutFaceAsLoopsNoHiddenLinesAndTheTopViewShowsWhereItWasCut() async throws {
         // A plate 40 × 20 × 10 with a hole of 8 mm through it along z at (20, 10), cut across y halfway, which is through the hole.
         let drawing = try await drawn(

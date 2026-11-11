@@ -1469,11 +1469,31 @@ def mm(number):
     return round(number, 6) + 0.0  # + 0.0: no -0.0
 
 
+def arc_points(edge):
+    """The points of an open piece of a circle: evenly along it, within DRAWING_DEFLECTION of the curve, and where it reaches furthest
+    right, left, up and down when it does. A polyline with no point there would draw the part a little narrower than it is: the
+    tip of a gear tooth, or the outline of a plate that is an arc, 100 mm across, written 99.96."""
+    curve = edge.Curve
+    first, last = edge.FirstParameter, edge.LastParameter
+    count = max(1, math.ceil((last - first) / (2 * math.acos(max(-1.0, 1 - DRAWING_DEFLECTION / curve.Radius)))))
+    places = [first + (last - first) * number / count for number in range(count + 1)]
+    right, up = curve.XAxis, curve.YAxis
+    for peak in (math.atan2(up.x, right.x), math.atan2(up.y, right.y)):
+        for apex in (peak, peak + math.pi):
+            place = apex + TURN * math.ceil((first - apex) / TURN)
+            if place <= last:
+                places.append(place)
+    places.sort()
+    return [curve.value(place) for index, place in enumerate(places) if index == 0 or place - places[index - 1] > 1e-9]
+
+
 def stroke_of(edge):
     """An edge as the drawing keeps it: a whole circle as its centre and radius, anything else as the points along it."""
     curve = edge.Curve
-    if isinstance(curve, Part.Circle) and edge.isClosed():
-        return {"c": [mm(curve.Center.x), mm(curve.Center.y)], "r": mm(curve.Radius)}
+    if isinstance(curve, Part.Circle):
+        if edge.isClosed():
+            return {"c": [mm(curve.Center.x), mm(curve.Center.y)], "r": mm(curve.Radius)}
+        return simplified([[mm(p.x), mm(p.y)] for p in arc_points(edge)])
     return simplified([[mm(p.x), mm(p.y)] for p in edge.discretize(Deflection=DRAWING_DEFLECTION)])
 
 
