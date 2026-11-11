@@ -57,7 +57,7 @@ private extension Array where Element == DXFPairs.Pair {
         #expect(count("TEXT") == sheet.items.filter { if case .text = $0 { true } else { false } }.count)
         let layers = Set(dxf.section("TABLES").filter { $0.kind == "LAYER" }.compactMap { $0.pairs.first(2) })
         let linetypes = Set(dxf.section("TABLES").filter { $0.kind == "LTYPE" }.compactMap { $0.pairs.first(2) })
-        #expect(layers == ["FRAME", "TITLE", "VISIBLE", "SMOOTH", "HIDDEN", "CENTRE", "DIM", "BEND", "TEXT"], "\(layers)")
+        #expect(layers == ["FRAME", "TITLE", "VISIBLE", "SMOOTH", "HIDDEN", "CENTRE", "DIM", "BEND", "HATCH", "CUTTING", "TEXT"], "\(layers)")
         #expect(linetypes == ["CONTINUOUS", "DASHED", "CENTER"], "\(linetypes)")
         for entity in entities { #expect(layers.contains(entity.pairs.first(8) ?? ""), "\(entity.kind) on \(entity.pairs.first(8) ?? "no layer")") }
         let hidden = entities.filter { $0.pairs.first(8) == "HIDDEN" }

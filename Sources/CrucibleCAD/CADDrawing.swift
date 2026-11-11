@@ -43,6 +43,33 @@ public struct CADDrawing: Equatable, Sendable {
         public var thread: String
     }
 
+    /// A section asked for: the part is cut across the line of sight of the view of `side` by a plane `at` mm along the axis it
+    /// looks along (halfway through the part when nil), and the half between the plane and the viewer is taken away.
+    public struct Section: Equatable, Sendable {
+        public var side: Side
+        public var at: Double?
+
+        public init(side: Side, at: Double? = nil) {
+            self.side = side
+            self.at = at
+        }
+    }
+
+    /// The face a section cuts, as the outlines it is hatched inside: the plane stands `at` mm along the axis the view looks along.
+    /// A hole in the face is a loop inside another.
+    public struct Cut: Equatable, Sendable {
+        public var at: Double
+        public var loops: [[SIMD2<Double>]]
+    }
+
+    /// Where the plane of a section stands in a view that looks along it: the line across the part, from one end to the other, and
+    /// the way the section is looked at, a unit vector across the line.
+    public struct CutLine: Equatable, Sendable {
+        public var from: SIMD2<Double>
+        public var to: SIMD2<Double>
+        public var look: SIMD2<Double>
+    }
+
     public struct View: Equatable, Sendable {
         public var side: Side
         /// Edges that can be seen, drawn solid.
@@ -53,6 +80,10 @@ public struct CADDrawing: Equatable, Sendable {
         public var hidden: [Stroke]
         /// The holes cut for a thread that this side looks straight into.
         public var threads: [Tapped] = []
+        /// Set when this view is the section: the face the plane cuts. A section has no hidden edges.
+        public var cut: Cut? = nil
+        /// Set when this view looks along the plane of the section: where the plane stands.
+        public var cutLine: CutLine? = nil
 
         /// The box round what is seen.
         public var bounds: Bounds {

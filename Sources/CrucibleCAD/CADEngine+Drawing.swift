@@ -3,11 +3,18 @@ import simd
 
 extension CADEngine {
     /// The lines of `recipe`'s solid seen from each of `sides`, in that order: FreeCAD's TechDraw projects the exact solid and
-    /// sorts the edges into seen, smooth and hidden. Throws when a step of the recipe fails.
-    public func drawing(_ recipe: CADRecipe, sides: [CADDrawing.Side]) async throws -> CADDrawing {
-        let reply = try await request([
+    /// sorts the edges into seen, smooth and hidden. With a `section`, the view of its side is of the part cut across and the views
+    /// that look along the plane say where it stands. Throws when a step of the recipe fails or the section cannot be cut.
+    public func drawing(_ recipe: CADRecipe, sides: [CADDrawing.Side], section: CADDrawing.Section? = nil) async throws -> CADDrawing {
+        var message: [String: Any] = [
             "op": "drawing", "recipe": try recipe.resolvedJSON(), "imports": try stageImports(of: recipe).path, "views": sides.map(\.rawValue),
-        ])
+        ]
+        if let section {
+            var cut: [String: Any] = ["side": section.side.rawValue]
+            if let at = section.at { cut["at"] = at }
+            message["section"] = cut
+        }
+        let reply = try await request(message)
         guard let views = reply["views"] as? [[String: Any]], views.count == sides.count else {
             throw CADError.failed("the engine's drawing reply does not hold a view for each side")
         }
@@ -21,7 +28,22 @@ extension CADEngine {
         }
         guard let threads = entry["threads"] as? [Any] else { throw CADError.failed("the engine's \(side.rawValue) view lacks threads") }
         return CADDrawing.View(
-            side: side, visible: try strokes("visible"), smooth: try strokes("smooth"), hidden: try strokes("hidden"), threads: try threads.map(tapped))
+            side: side, visible: try strokes("visible"), smooth: try strokes("smooth"), hidden: try strokes("hidden"), threads: try threads.map(tapped),
+            cut: try (entry["cut"] as? [String: Any]).map(cut), cutLine: try (entry["cutLine"] as? [String: Any]).map(cutLine))
+    }
+
+    private static func cut(_ entry: [String: Any]) throws -> CADDrawing.Cut {
+        guard let at = entry["at"] as? Double, let loops = entry["loops"] as? [[[Double]]], loops.allSatisfy({ $0.allSatisfy { $0.count == 2 } }) else {
+            throw CADError.failed("the cut face of a section lacks its place or its outlines")
+        }
+        return CADDrawing.Cut(at: at, loops: loops.map { $0.map { SIMD2($0[0], $0[1]) } })
+    }
+
+    private static func cutLine(_ entry: [String: Any]) throws -> CADDrawing.CutLine {
+        guard let from = entry["from"] as? [Double], from.count == 2, let to = entry["to"] as? [Double], to.count == 2, let look = entry["look"] as? [Double],
+            look.count == 2
+        else { throw CADError.failed("the cutting line of a section lacks its ends or the way it is looked at") }
+        return CADDrawing.CutLine(from: SIMD2(from[0], from[1]), to: SIMD2(to[0], to[1]), look: SIMD2(look[0], look[1]))
     }
 
     private static func tapped(_ entry: Any) throws -> CADDrawing.Tapped {

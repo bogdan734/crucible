@@ -23,8 +23,9 @@ public enum CADSheetError: Error, Equatable, CustomStringConvertible {
 public struct CADSheet: Equatable, Sendable {
     public static let size = SIMD2<Double>(297, 210)
 
-    /// How a line is drawn: its weight and dashes are the writers' business. `bend` is the line a flat pattern is folded along.
-    public enum Style: Equatable, Sendable { case frame, title, visible, smooth, hidden, centre, dimension, bend }
+    /// How a line is drawn: its weight and dashes are the writers' business. `bend` is the line a flat pattern is folded along,
+    /// `hatch` the lines that fill the face a section cuts, and `cutting` the marks that show where the section was cut.
+    public enum Style: Equatable, Sendable { case frame, title, visible, smooth, hidden, centre, dimension, bend, hatch, cutting }
     public enum Anchor: Equatable, Sendable { case left, centre, right }
 
     public enum Item: Equatable, Sendable {

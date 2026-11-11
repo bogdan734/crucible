@@ -2,13 +2,13 @@ import Foundation
 import simd
 
 extension CADSheet.Style {
-    /// Line weight in millimetres: thick for what is seen and the frame, thin for the rest.
+    /// Line weight in millimetres: thick for what is seen, the frame and the cutting line, thin for the rest.
     var weight: Double {
         switch self {
-        case .frame: 0.7
+        case .frame, .cutting: 0.7
         case .visible: 0.5
         case .title: 0.35
-        case .smooth, .hidden, .centre, .dimension, .bend: 0.25
+        case .smooth, .hidden, .centre, .dimension, .bend, .hatch: 0.25
         }
     }
 
@@ -17,7 +17,7 @@ extension CADSheet.Style {
         switch self {
         case .hidden: [3, 1]
         case .centre, .bend: [8, 1.5, 1, 1.5]
-        case .frame, .title, .visible, .smooth, .dimension: []
+        case .frame, .title, .visible, .smooth, .dimension, .hatch, .cutting: []
         }
     }
 }

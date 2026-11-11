@@ -1498,15 +1498,89 @@ def threads_seen(features, side):
     return seen
 
 
+CUT_MARGIN = 1.0  # mm: how far past the part the box that takes the near half away reaches
+
+
+def cut_across(shape, side, at):
+    """The part cut across the line of sight of `side` by the plane `at` mm along that axis of the part (halfway through when `at`
+    is None), the half between the plane and the viewer taken away. Returns what is left, where the plane is, the index of its axis,
+    and the face it cuts as loops in the frame of the drawing: a hole in the face is a loop inside another."""
+    right, up, toward = view_frame(side)
+    look = (toward.x, toward.y, toward.z)
+    axis = max(range(3), key=lambda i: abs(look[i]))
+    if abs(look[axis]) < PARALLEL:
+        raise Refused("the isometric view looks along no axis of the part, so a section cannot be cut across it")
+    box = tight_box(shape)
+    low, high = [box.XMin, box.YMin, box.ZMin], [box.XMax, box.YMax, box.ZMax]
+    if at is None:
+        at = (low[axis] + high[axis]) / 2
+    if not low[axis] < at < high[axis]:
+        raise Refused(
+            "the cutting plane at %s mm along %s misses the part, which spans %s to %s mm along it"
+            % (mm(at), "xyz"[axis], mm(low[axis]), mm(high[axis])))
+    wires = shape.slice(FreeCAD.Vector(*[1.0 if i == axis else 0.0 for i in range(3)]), at)
+    if not wires:
+        raise Refused("the cutting plane at %s mm along %s meets no material of the part" % (mm(at), "xyz"[axis]))
+    loops = [simplified([[mm(p.dot(right)), mm(p.dot(up))] for p in wire.discretize(Deflection=DRAWING_DEFLECTION)]) for wire in wires]
+    near_low, near_high = [v - CUT_MARGIN for v in low], [v + CUT_MARGIN for v in high]
+    if look[axis] > 0:
+        near_low[axis] = at
+    else:
+        near_high[axis] = at
+    near = Part.makeBox(*(h - l for l, h in zip(near_low, near_high)), FreeCAD.Vector(*near_low))
+    return shape.cut(near).removeSplitter(), at, axis, loops
+
+
+def cut_line(shape, axis, at, section_side, side):
+    """Where the plane of a section (across `axis`, at `at`) stands in the view of `side` when that view looks along the plane: the
+    line across the part from one end to the other, running to the right or up, and the way the section is looked at, a unit vector
+    across the line. None for a view that looks across the plane."""
+    right, up, toward = view_frame(side)
+    unit = FreeCAD.Vector(*[1.0 if i == axis else 0.0 for i in range(3)])
+    if abs(unit.dot(toward)) > 1e-9:
+        return None
+    across = (unit.dot(right), unit.dot(up))
+    along = (-across[1], across[0])
+    if along[0] < -1e-9 or along[1] < -1e-9:
+        along = (-along[0], -along[1])
+    box = tight_box(shape)
+    corners = [FreeCAD.Vector(x, y, z) for x in (box.XMin, box.XMax) for y in (box.YMin, box.YMax) for z in (box.ZMin, box.ZMax)]
+    reach = [p.dot(right) * along[0] + p.dot(up) * along[1] for p in corners]
+    seen = view_frame(section_side)[2]
+    base = (at * across[0], at * across[1])
+    return {
+        "from": [mm(base[0] + along[0] * min(reach)), mm(base[1] + along[1] * min(reach))],
+        "to": [mm(base[0] + along[0] * max(reach)), mm(base[1] + along[1] * max(reach))],
+        "look": [mm(-seen.dot(right)), mm(-seen.dot(up))],
+    }
+
+
 def drawing(request):
     """The lines of a part seen from each side asked for: millimetres, x to the right and y up, as on paper, and the holes cut for a
-    thread that each side looks into."""
+    thread that each side looks into. With a `section`, the view of its side is of the part cut across, without hidden edges and
+    with the face the plane cuts as loops; the views that look along the plane say where it stands."""
     shape, _, _ = built(request)
     # Faces that lie in one plane, such as the front of a wall and the front of the base it stands on, are one face on paper:
     # without this the edge between them is drawn as a line across the part.
     shape = shape.removeSplitter()
     features = request["recipe"]["features"]
-    return {"ok": True, "views": [{**lines_of(shape, side), "threads": threads_seen(features, side)} for side in request["views"]]}
+    sides = request["views"]
+    cut = request.get("section")
+    if cut and cut["side"] not in sides:
+        raise Refused("the section is of the %s view, which is not among the views drawn: %s" % (cut["side"], ", ".join(sides)))
+    if cut:
+        sectioned, at, axis, loops = cut_across(shape, cut["side"], cut.get("at"))
+    views = []
+    for side in sides:
+        if cut and side == cut["side"]:
+            views.append({**lines_of(sectioned, side), "hidden": [], "threads": threads_seen(features, side), "cut": {"at": mm(at), "loops": loops}})
+            continue
+        view = {**lines_of(shape, side), "threads": threads_seen(features, side)}
+        line = cut_line(shape, axis, at, cut["side"], side) if cut else None
+        if line:
+            view["cutLine"] = line
+        views.append(view)
+    return {"ok": True, "views": views}
 
 
 def sheet_and_flanges(recipe):

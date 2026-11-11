@@ -23,10 +23,12 @@ extension CADSheet {
     /// the height and the depth on the first view in the order front, top, left, right, back, bottom that shows it, then each
     /// diameter on the view where the hole is a circle, the largest first, with the count when there are several of one size; a
     /// hole cut for a thread has the thread in place of the diameter. A round hole also gets centre lines. `placed` are the views
-    /// of the grid, not the isometric one.
+    /// of the grid, not the isometric one. A section comes last: it shows the half of the part that is left, which may be narrower
+    /// than the whole.
     static func dimensions(of placed: [Placed]) -> (items: [Item], written: [String]) {
         let order: [CADDrawing.Side] = [.front, .top, .left, .right, .back, .bottom]
-        let views = order.compactMap { side in placed.first { $0.view.side == side } }
+        let ordered = order.compactMap { side in placed.first { $0.view.side == side } }
+        let views = ordered.filter { $0.view.cut == nil } + ordered.filter { $0.view.cut != nil }
         var items: [Item] = []
         var texts: [String] = []
 
@@ -142,12 +144,12 @@ extension CADSheet {
     }
 
     /// An open arrowhead, two strokes 30 degrees apart, its tip at `tip` and its tail the way of `direction`.
-    private static func arrow(at tip: SIMD2<Double>, toward direction: SIMD2<Double>) -> Item {
+    static func arrow(at tip: SIMD2<Double>, toward direction: SIMD2<Double>, style: Style = .dimension) -> Item {
         func tail(_ turn: Double) -> SIMD2<Double> {
             let c = cos(turn), s = sin(turn)
             return tip + SIMD2(direction.x * c - direction.y * s, direction.x * s + direction.y * c) * arrowLength
         }
         let spread = 15.0 * .pi / 180
-        return .polyline([tail(spread), tip, tail(-spread)], .dimension)
+        return .polyline([tail(spread), tip, tail(-spread)], style)
     }
 }

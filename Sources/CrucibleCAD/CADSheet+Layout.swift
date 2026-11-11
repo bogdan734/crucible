@@ -54,7 +54,7 @@ extension CADSheet {
             // What is behind comes first, so that what is seen is drawn over it. The isometric view shows what is seen.
             var sets: [(strokes: [CADDrawing.Stroke], style: Style)] = [(view.smooth, .smooth), (view.visible, .visible)]
             if view.side != .iso { sets.insert((view.hidden, .hidden), at: 0) }
-            return sets.flatMap { set in
+            let strokes = sets.flatMap { set in
                 set.strokes.map { stroke -> Item in
                     switch stroke {
                     case .line(let points): .polyline(points.map(point), set.style)
@@ -62,6 +62,7 @@ extension CADSheet {
                     }
                 }
             }
+            return strokes + sectionItems() + cutMarks()
         }
     }
 

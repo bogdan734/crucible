@@ -8,10 +8,10 @@ private let engineIsThere = CADEngine.isAvailable()
 
 /// A part seen from its sides, projected by FreeCAD's TechDraw: millimetres, x to the right and y up, as on paper.
 @Suite(.serialized, .enabled(if: engineIsThere, "vendor/FreeCAD.app is not installed")) struct CADDrawingTests {
-    private func drawn(_ features: [CADFeature], _ sides: [CADDrawing.Side]) async throws -> CADDrawing {
+    private func drawn(_ features: [CADFeature], _ sides: [CADDrawing.Side], section: CADDrawing.Section? = nil) async throws -> CADDrawing {
         let engine = CADEngine()
         let drawing: CADDrawing
-        do { drawing = try await engine.drawing(CADRecipe(features: features), sides: sides) } catch {
+        do { drawing = try await engine.drawing(CADRecipe(features: features), sides: sides, section: section) } catch {
             await engine.stop()
             throw error
         }
@@ -32,6 +32,16 @@ private let engineIsThere = CADEngine.isAvailable()
     }
 
     private func near(_ a: SIMD2<Double>, _ b: SIMD2<Double>, _ tolerance: Double = 1e-6) -> Bool { simd_distance(a, b) < tolerance }
+
+    /// The area a closed polyline encloses, by the shoelace rule.
+    private func area(_ loop: [SIMD2<Double>]) -> Double {
+        abs(loop.indices.reduce(0) { sum, index in sum + loop[index].x * loop[(index + 1) % loop.count].y - loop[(index + 1) % loop.count].x * loop[index].y }) / 2
+    }
+
+    private func refusal(_ features: [CADFeature], _ sides: [CADDrawing.Side], _ section: CADDrawing.Section) async -> String? {
+        do { _ = try await drawn(features, sides, section: section) } catch let CADError.failed(message) { return message } catch { return "\(error)" }
+        return nil
+    }
 
     @Test func aHoleCutForAThreadIsGivenToTheSidesThatLookIntoItAtTheirCircle() async throws {
         let hole = { (id: String, x: Double, thread: String, fit: String?) in
@@ -113,5 +123,56 @@ private let engineIsThere = CADEngine.isAvailable()
         let upright = lines(front.smooth).filter { $0.count == 2 && abs($0[0].x - $0[1].x) < 1e-9 }.map { $0[0].x }.sorted()
         #expect(upright.contains { abs($0 - 3) < 1e-6 } && upright.contains { abs($0 - 37) < 1e-6 }, "\(front.smooth)")
         #expect(abs(front.bounds.size.x - 40) < 1e-6 && abs(front.bounds.size.y - 10) < 1e-6, "\(front.bounds)")
+    }
+
+    @Test func aSectionHasTheCutFaceAsLoopsNoHiddenLinesAndTheTopViewShowsWhereItWasCut() async throws {
+        // A plate 40 × 20 × 10 with a hole of 8 mm through it along z at (20, 10), cut across y halfway, which is through the hole.
+        let drawing = try await drawn(
+            [.box("plate", size: [40, 20, 10]), .cylinder("pin", radius: 4, height: 10, at: [20, 10, 0]), .cut("holed", base: "plate", tool: "pin")],
+            [.front, .top], section: .init(side: .front, at: nil))
+        let front = try view(.front, in: drawing)
+        let cut = try #require(front.cut)
+        #expect(abs(cut.at - 10) < 1e-9, "halfway through the part when no place is given: \(cut.at)")
+        // The plane meets the plate in two slabs, 16 mm wide and 10 tall: the hole is no material.
+        #expect(cut.loops.count == 2 && abs(cut.loops.map(area).reduce(0, +) - 320) < 1e-6, "\(cut.loops)")
+        #expect(front.hidden.isEmpty, "a section shows no hidden edges")
+        // The two walls of the hole, cut through, stand where the cut face ends.
+        let upright = lines(front.visible).filter { $0.count == 2 && abs($0[0].x - $0[1].x) < 1e-9 }.map { $0[0].x }
+        #expect(upright.contains { abs($0 - 16) < 1e-6 } && upright.contains { abs($0 - 24) < 1e-6 }, "\(front.visible)")
+        // The top view looks along the plane, which it draws as a line across the part; the viewer looks toward the back, up the sheet.
+        let top = try view(.top, in: drawing)
+        let line = try #require(top.cutLine)
+        #expect(near(line.from, [0, 10]) && near(line.to, [40, 10]) && near(line.look, [0, 1]), "\(line)")
+        #expect(top.cut == nil && front.cutLine == nil, "the section has no line of its own, the other view no cut face")
+    }
+
+    @Test func theHalfBetweenThePlaneAndTheViewerIsTakenAwayWhetherTheViewerIsAboveOrInFront() async throws {
+        // A pin 3 mm in radius stands on a plate 40 × 20 × 10, from z = 10 to 15. Cut across z at 4 and seen from above, the pin
+        // goes with the half above the plane, and the cut face is the whole plate.
+        let pinned: [CADFeature] = [.box("plate", size: [40, 20, 10]), .cylinder("pin", radius: 3, height: 5, at: [20, 10, 10]), .union("both", base: "plate", tool: "pin")]
+        let above = try await drawn(pinned, [.top, .front], section: .init(side: .top, at: 4))
+        let top = try view(.top, in: above)
+        #expect(circles(top.visible).isEmpty, "the pin is above the plane: \(top.visible)")
+        let face = try #require(top.cut)
+        #expect(face.at == 4 && face.loops.count == 1 && abs(area(face.loops[0]) - 800) < 1e-6, "\(face)")
+        // The front view sees the plane edge-on at the height of the cut, and the viewer looks down.
+        let line = try #require(try view(.front, in: above).cutLine)
+        #expect(near(line.from, [0, 4]) && near(line.to, [40, 4]) && near(line.look, [0, -1]), "\(line)")
+
+        // A lug stands out of the front of the plate, from y = -5 to 0. Cut across y at 10 and seen from the front, it goes with the
+        // half in front of the plane: what is left is a block 40 wide and 10 tall, four edges.
+        let lugged: [CADFeature] = [.box("plate", size: [40, 20, 10]), .box("lug", size: [10, 5, 4], at: [15, -5, 3]), .union("both", base: "plate", tool: "lug")]
+        let front = try view(.front, in: try await drawn(lugged, [.front], section: .init(side: .front, at: 10)))
+        #expect(front.visible.count == 4 && near(front.bounds.low, [0, 0]) && near(front.bounds.high, [40, 10]), "\(front.visible)")
+    }
+
+    @Test func aSectionIsRefusedWhereItCannotBeCut() async throws {
+        let plate: [CADFeature] = [.box("plate", size: [40, 20, 10])]
+        let outside = await refusal(plate, [.front], .init(side: .front, at: 25))
+        #expect(outside?.contains("misses the part") == true, "the plate spans y 0 to 20: \(String(describing: outside))")
+        let slanted = await refusal(plate, [.iso], .init(side: .iso, at: nil))
+        #expect(slanted?.contains("isometric") == true, "\(String(describing: slanted))")
+        let missing = await refusal(plate, [.top], .init(side: .front, at: nil))
+        #expect(missing?.contains("not among the views") == true, "\(String(describing: missing))")
     }
 }

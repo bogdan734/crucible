@@ -12,13 +12,15 @@ extension CADSheet.Style {
         case .centre: "CENTRE"
         case .dimension: "DIM"
         case .bend: "BEND"
+        case .hatch: "HATCH"
+        case .cutting: "CUTTING"
         }
     }
 
     /// An AutoCAD colour index; a plotter assigns its pens by colour.
     fileprivate var colour: Int {
         switch self {
-        case .frame, .title, .visible, .smooth: 7
+        case .frame, .title, .visible, .smooth, .hatch, .cutting: 7
         case .hidden: 8
         case .centre: 1
         case .dimension: 3
@@ -30,7 +32,7 @@ extension CADSheet.Style {
         switch self {
         case .hidden: "DASHED"
         case .centre, .bend: "CENTER"
-        case .frame, .title, .visible, .smooth, .dimension: "CONTINUOUS"
+        case .frame, .title, .visible, .smooth, .dimension, .hatch, .cutting: "CONTINUOUS"
         }
     }
 }
@@ -58,7 +60,7 @@ extension CADSheet {
         put(1, "AC1009")
         put(0, "ENDSEC")
 
-        let styles: [Style] = [.frame, .title, .visible, .smooth, .hidden, .centre, .dimension, .bend]
+        let styles: [Style] = [.frame, .title, .visible, .smooth, .hidden, .centre, .dimension, .bend, .hatch, .cutting]
         put(0, "SECTION")
         put(2, "TABLES")
         put(0, "TABLE")
