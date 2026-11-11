@@ -65,7 +65,7 @@ public struct CADDrawing: Equatable, Sendable {
 
         /// The points where the piece stands furthest left, right, down and up, as far as it turns that way: the stroke is a run of points
         /// that can stop short of them.
-        fileprivate var extremes: [SIMD2<Double>] {
+        var extremes: [SIMD2<Double>] {
             [0.0, 90, 180, -90].compactMap { direction in
                 var off = (direction - middle).truncatingRemainder(dividingBy: 360)
                 if off > 180 { off -= 360 } else if off < -180 { off += 360 }

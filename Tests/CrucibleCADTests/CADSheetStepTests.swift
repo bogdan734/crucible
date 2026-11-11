@@ -79,6 +79,47 @@ import simd
         #expect(try sheet(ribs(9)).dimensions == ["100", "20"], "nine ribs crowd the numbers, so none is written")
     }
 
+    @Test func aSlotIsLocatedByTheTipsOfItsRoundedEndsAndByItsStraightEdges() throws {
+        // A slot 8 wide in a plate 80 × 40, its straight edges at 16 and 24 from x 28 to 52 and its ends half circles of 4 about (28, 20)
+        // and (52, 20): the tips stand at 24 and 56, where no edge of the view does.
+        let slot = CADDrawing.View(
+            side: .top, visible: SheetFixtures.rectangle([0, 0], [80, 40]) + [.line([[28, 16], [52, 16]]), .line([[28, 24], [52, 24]])],
+            smooth: [], hidden: [],
+            arcs: [.init(centre: [28, 20], radius: 4, middle: 180, span: 180), .init(centre: [52, 20], radius: 4, middle: 0, span: 180)])
+        let plate = try sheet(slot)
+        #expect(plate.dimensions == ["80", "40", "0", "24", "56", "0", "16", "24", "2× R4"], "\(plate.dimensions)")
+    }
+
+    @Test func theRoundedEndOfABarAtTheSideOfTheViewIsNoPlaceOfItsOwn() throws {
+        // A bar 80 × 12 with its right end half round: the arc stands furthest right at the side of the view, and furthest up and down at the
+        // two sides of it, where the straight edges meet it.
+        let bar = CADDrawing.View(
+            side: .top, visible: [.line([[0, 0], [74, 0]]), .line([[74, 12], [0, 12]]), .line([[0, 12], [0, 0]])], smooth: [], hidden: [],
+            arcs: [.init(centre: [74, 6], radius: 6, middle: 0, span: 180)])
+        #expect(try sheet(bar).dimensions == ["80", "12", "R6"])
+    }
+
+    @Test func aRingCutInPiecesIsNotTheEndOfAnything() throws {
+        // A circle of 8 in three arcs, a quarter, a half and a quarter, as the end of a bent pipe is seen: the half turns far enough to round
+        // off a slot, but the other two close the circle with it.
+        let ring = CADDrawing.View(
+            side: .top, visible: SheetFixtures.rectangle([0, 0], [80, 40]), smooth: [], hidden: [],
+            arcs: [
+                .init(centre: [40, 20], radius: 8, middle: 45, span: 90), .init(centre: [40, 20], radius: 8, middle: 180, span: 180),
+                .init(centre: [40, 20], radius: 8, middle: -45, span: 90),
+            ])
+        let written = try sheet(ring).dimensions
+        #expect(written == ["80", "40", "3× R8"], "\(written)")
+    }
+
+    @Test func aRoundedCornerOrAFilletTurnsTooLittleToHaveItsTipsWritten() throws {
+        // A quarter and a third of a circle of 6, away from the sides of the view: the radius is written, the tips of the arcs are not.
+        let rounded = CADDrawing.View(
+            side: .top, visible: SheetFixtures.rectangle([0, 0], [80, 40]), smooth: [], hidden: [],
+            arcs: [.init(centre: [20, 20], radius: 6, middle: 45, span: 90), .init(centre: [60, 20], radius: 6, middle: 90, span: 120)])
+        #expect(try sheet(rounded).dimensions == ["80", "40", "2× R6"])
+    }
+
     @Test func edgesBehindThePartAndASectionAreLeftAlone() throws {
         let hidden = CADDrawing.View(
             side: .front, visible: SheetFixtures.rectangle([0, 0], [80, 50]), smooth: [], hidden: [.line([[5, 0], [5, 50]]), .line([[0, 5], [80, 5]])])
