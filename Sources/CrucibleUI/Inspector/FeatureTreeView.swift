@@ -37,6 +37,12 @@ struct FeatureTreeView: View {
                         if let thread = row.thread {
                             TypedField(label: "резьба", text: thread) { typed in report(await model.edit(thread: typed, of: row.id, in: part)) }
                         }
+                        if let designation = row.designation {
+                            TypedField(label: "номер", text: designation) { typed in report(await model.edit(designation: typed, of: row.id, in: part)) }
+                        }
+                        if let head = row.head {
+                            TypedField(label: "головка", text: head) { typed in report(await model.edit(head: typed, of: row.id, in: part)) }
+                        }
                         ForEach(row.numbers) { number in
                             NumberField(number: number) { typed in await commit(typed, number: number, of: row) }
                         }

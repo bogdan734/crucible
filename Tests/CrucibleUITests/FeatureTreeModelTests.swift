@@ -457,6 +457,63 @@ private let engineIsThere = CADEngine.isAvailable()
         await bench.builder.stop()
     }
 
+    @Test func aBearingShowsItsNumberAsTypedAndAKeyItsShaftAndLengthAsNumbers() throws {
+        let bench = try Bench(features: Bench.block + [.bearing("brg", designation: "6204", at: [0, 0, 20]), .key("k", shaft: 20, length: 30)])
+        let rows = bench.tree.rows(of: "block")
+        let bearing = try #require(rows.first { $0.id == "brg" }), key = try #require(rows.first { $0.id == "k" })
+        #expect(bearing.title == "Подшипник" && bearing.summary == "6204" && bearing.designation == "6204" && bearing.numbers.map(\.field) == [.at(0), .at(1), .at(2)])
+        #expect(key.title == "Шпонка" && key.summary == "для вала 20 мм × 30 мм" && key.designation == nil)
+        #expect(key.numbers.map(\.field) == [.shaft, .length, .at(0), .at(1), .at(2)] && key.numbers.prefix(2).map(\.label) == ["диаметр вала", "длина"])
+        #expect(rows.filter { $0.id != "brg" }.allSatisfy { $0.designation == nil }, "a step that is no bearing has no number")
+    }
+
+    @Test func aBoltShowsItsHeadAsTypedAndNothingElseHasOne() throws {
+        let bench = try Bench(features: Bench.block + [.bolt("hexed", thread: "M8", length: 30), .bolt("capped", thread: "M8", length: 30, head: "socket"), .nut("nut", thread: "M8")])
+        let rows = bench.tree.rows(of: "block")
+        #expect(rows.first { $0.id == "hexed" }?.head == "hex" && rows.first { $0.id == "capped" }?.head == "socket", "a bolt that says nothing has the hexagon head")
+        #expect(rows.filter { $0.id != "hexed" && $0.id != "capped" }.allSatisfy { $0.head == nil })
+    }
+
+    @Test func anotherBearingNumberReplacesTheBearingAndOneThatIsNotMadeIsRefused() async throws {
+        let bench = try Bench(features: [.bearing("brg", designation: "6204")])
+        let bigger = volume(await bench.tree.edit(designation: "6205", of: "brg", in: "block"))
+        #expect(try bench.step("brg").designation == "6205")
+        #expect(abs(bigger - Double.pi / 4 * (52 * 52 - 25 * 25) * 15 / 1e9) < 1e-12, "a 6205 is 25 inside, 52 outside and 15 wide: \(bigger)")
+        let before = bench.store.graph
+        guard case .rejected(let why) = await bench.tree.edit(designation: "7000", of: "brg", in: "block") else {
+            Issue.record("a bearing that is not made was taken")
+            return
+        }
+        #expect(why.contains("no bearing 7000"), "\(why)")
+        #expect(bench.store.graph == before)
+        await bench.builder.stop()
+    }
+
+    @Test func anotherHeadIsPutOnABoltAndAnyOtherWordIsRefused() async throws {
+        let bench = try Bench(features: [.bolt("screw", thread: "M8", length: 30)])
+        let capped = volume(await bench.tree.edit(head: "socket", of: "screw", in: "block"))
+        #expect(try bench.step("screw").head == "socket")
+        #expect(abs(capped - (Double.pi / 4 * 169 * 8 - 3.0.squareRoot() / 2 * 36 * 4 + Double.pi / 4 * 64 * 30) / 1e9) < 1e-12, "\(capped)")
+        let before = bench.store.graph
+        guard case .rejected(let why) = await bench.tree.edit(head: "round", of: "screw", in: "block") else {
+            Issue.record("a head that is not made was taken")
+            return
+        }
+        #expect(why.contains("head must be hex or socket"), "\(why)")
+        #expect(bench.store.graph == before)
+        await bench.builder.stop()
+    }
+
+    @Test func aBearingNumberAndABoltHeadBelongToTheirOwnSteps() async throws {
+        let bench = try Bench(features: Bench.block + [.bolt("screw", thread: "M8", length: 30), .nut("nut", thread: "M8"), .bearing("brg", designation: "6204")])
+        for other in ["body", "nut", "screw"] {
+            #expect(await bench.tree.edit(designation: "6204", of: other, in: "block") == .rejected("Шаг «\(other)» — не подшипник"))
+        }
+        for other in ["body", "nut", "brg"] {
+            #expect(await bench.tree.edit(head: "socket", of: other, in: "block") == .rejected("Шаг «\(other)» — не болт"))
+        }
+    }
+
     @Test func aThreadBelongsToAFastenerOnly() async throws {
         let bench = try Bench()
         #expect(await bench.tree.edit(thread: "M8", of: "body", in: "block") == .rejected("Шаг «body» — не болт, гайка, шайба или отверстие"))

@@ -76,6 +76,10 @@ public final class FeatureTreeModel {
         /// The size of the thread of a bolt, a nut or a washer, or of a hole that has one, typed as it is named ("M8"); nil for any
         /// other step.
         public let thread: String?
+        /// The number of a bearing ("6204"), typed; nil for any other step.
+        public let designation: String?
+        /// The head of a bolt, "hex" or "socket", typed; nil for any other step.
+        public let head: String?
     }
 
     public enum Outcome: Equatable, Sendable {
@@ -107,7 +111,8 @@ public final class FeatureTreeModel {
                 uses: [feature.base, feature.tool].compactMap { $0 }, isResult: feature.id == result,
                 canRemove: recipe.result != feature.id && !recipe.features.contains { $0.base == feature.id || $0.tool == feature.id },
                 numbers: Self.numbers(of: feature), hasSketch: feature.sketch != nil, words: feature.kind == .text ? feature.text ?? "" : nil,
-                thread: feature.kind == .hole ? feature.thread : Self.fasteners.contains(feature.kind) ? feature.thread ?? "" : nil)
+                thread: feature.kind == .hole ? feature.thread : Self.fasteners.contains(feature.kind) ? feature.thread ?? "" : nil,
+                designation: feature.kind == .bearing ? feature.designation ?? "" : nil, head: feature.kind == .bolt ? feature.head ?? "hex" : nil)
         }
     }
 
@@ -138,6 +143,16 @@ public final class FeatureTreeModel {
     /// refused with the ones that are.
     public func edit(thread: String, of feature: String, in part: ComponentID) async -> Outcome {
         await retype(feature, of: Self.fasteners + [.hole], called: "болт, гайка, шайба или отверстие", in: part) { $0.thread = thread }
+    }
+
+    /// Puts another number in a bearing: built with it first, so a number that is not made is refused with the ones that are.
+    public func edit(designation: String, of feature: String, in part: ComponentID) async -> Outcome {
+        await retype(feature, of: [.bearing], called: "подшипник", in: part) { $0.designation = designation }
+    }
+
+    /// Puts another head on a bolt, "hex" or "socket": built with it first, so any other word is refused.
+    public func edit(head: String, of feature: String, in part: ComponentID) async -> Outcome {
+        await retype(feature, of: [.bolt], called: "болт", in: part) { $0.head = head }
     }
 
     private static let fasteners: [CADFeature.Kind] = [.bolt, .nut, .washer]
