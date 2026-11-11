@@ -18,6 +18,21 @@ import Testing
         #expect(features(.cylinder) == [.cylinder("cylinder1", radius: 5, height: 10, at: [20, 10, 10]), .union("union1", base: "block", tool: "cylinder1")])
     }
 
+    @Test func aBallIsHalfSunkInTheTopAndAGearStandsOnItAtTheMiddle() {
+        #expect(features(.sphere) == [.sphere("sphere1", radius: 5, at: [20, 10, 10]), .union("union1", base: "block", tool: "sphere1")])
+        #expect(features(.gear) == [
+            .gear("gear1", module: 0.7, teeth: 12, height: 5, at: [20, 10, 10]), .union("union1", base: "block", tool: "gear1"),
+        ])
+    }
+
+    @Test func aGearOfASmallPartKeepsTheSmallestModuleThatIsBuilt() {
+        // Half the wide side is 3 mm, and 12 teeth of a module of a fourteenth of it would be 0.2: the least is 0.5.
+        let small = AABB(min: [0, 0, 0], max: [0.006, 0.006, 0.004])
+        #expect(FeatureAddition.gear.features(for: block, in: small) == [
+            .gear("gear1", module: 0.5, teeth: 12, height: 1.5, at: [3, 3, 4]), .union("union1", base: "block", tool: "gear1"),
+        ])
+    }
+
     @Test func extrudingAddsAPatchOnTheTopAndCuttingMakesAPocketFromIt() {
         let patch = CADSketch.rectangle(width: 10, height: 10, at: [15, 5], plane: .xy, offset: 10)
         #expect(features(.extrude) == [.pad("pad1", sketch: patch, distance: 5, base: "block")])

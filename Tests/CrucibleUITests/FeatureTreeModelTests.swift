@@ -630,6 +630,23 @@ private let engineIsThere = CADEngine.isAvailable()
         await bench.builder.stop()
     }
 
+    @Test func aBallSunkHalfwayIntoTheTopRaisesADome() async throws {
+        let bench = try Bench(features: Self.plain)
+        #expect(abs(volume(await bench.tree.add(.sphere, to: "block")) - (8000 + 2.0 / 3 * Double.pi * 125) / 1e9) < 1e-12)
+        #expect(try bench.recipe().features.map(\.id) == ["body", "sphere1", "union1"])
+        await bench.builder.stop()
+    }
+
+    @Test func aGearStandsOnTheTopAndAddsWhatTheGearIsAlone() async throws {
+        let engine = CADEngine()
+        let gear = try await engine.run(CADRecipe(features: [.gear("g", module: 0.7, teeth: 12, height: 5)])).volume
+        await engine.stop()
+        let bench = try Bench(features: Self.plain)
+        #expect(abs(volume(await bench.tree.add(.gear, to: "block")) - (8000 / 1e9 + gear)) < 1e-12)
+        #expect(try bench.recipe().features.map(\.id) == ["body", "gear1", "union1"])
+        await bench.builder.stop()
+    }
+
     @Test func aBoxAndThenACylinderStandOnWhatIsThere() async throws {
         let bench = try Bench(features: Self.plain)
         #expect(abs(volume(await bench.tree.add(.box, to: "block")) - (8000 + 10 * 10 * 10) / 1e9) < 1e-12)

@@ -5,12 +5,14 @@ import Foundation
 /// A step the window adds with one click. The numbers fit the part as it stands, on its top and at its middle, and the person
 /// changes them in the tree afterwards.
 public enum FeatureAddition: Hashable, Sendable {
-    case box, cylinder, extrude, cut, hole, holeRow, holeCircle, fillet, chamfer, shell, mirror
+    case box, cylinder, sphere, gear, extrude, cut, hole, holeRow, holeCircle, fillet, chamfer, shell, mirror
 
     var title: String {
         switch self {
         case .box: "Ящик"
         case .cylinder: "Цилиндр"
+        case .sphere: "Шар"
+        case .gear: "Шестерня"
         case .extrude: "Выдавить"
         case .cut: "Вырезать"
         case .hole: "Отверстие"
@@ -50,6 +52,18 @@ public enum FeatureAddition: Hashable, Sendable {
             let name = fresh("cylinder"), join = fresh("union")
             return [
                 .cylinder(name, radius: mm(width / 2), height: mm(width), at: [mm(middle.x), mm(middle.y), mm(high.z)]),
+                .union(join, base: result, tool: name),
+            ]
+        case .sphere:
+            // Half sunk into the top: a ball that only touched it would be joined at a point.
+            let name = fresh("sphere"), join = fresh("union")
+            return [.sphere(name, radius: mm(width / 2), at: [mm(middle.x), mm(middle.y), mm(high.z)]), .union(join, base: result, tool: name)]
+        case .gear:
+            // Twelve teeth, as wide across the tips as the other steps are, but of a module of at least 0.5, the least that is built.
+            let name = fresh("gear"), join = fresh("union")
+            let module = Swift.max(0.5, (width / 14 * 20).rounded() / 20)
+            return [
+                .gear(name, module: mm(module), teeth: 12, height: mm(width / 2), at: [mm(middle.x), mm(middle.y), mm(high.z)]),
                 .union(join, base: result, tool: name),
             ]
         case .extrude:

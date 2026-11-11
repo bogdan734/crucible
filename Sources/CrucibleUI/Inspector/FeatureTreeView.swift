@@ -71,6 +71,8 @@ struct FeatureTreeView: View {
             Menu("Добавить шаг", systemImage: "plus") {
                 item(.box)
                 item(.cylinder)
+                item(.sphere)
+                item(.gear)
                 Divider()
                 item(.extrude)
                 item(.cut)
@@ -169,6 +171,8 @@ extension FeatureAddition {
         switch self {
         case .box: "cube"
         case .cylinder: "cylinder"
+        case .sphere: "circle.fill"
+        case .gear: "gearshape"
         case .extrude: "arrow.up.to.line"
         case .cut: "arrow.down.to.line"
         case .hole: "circle.dashed"
