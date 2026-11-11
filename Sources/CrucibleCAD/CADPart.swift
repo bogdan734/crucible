@@ -17,6 +17,11 @@ public struct CADPartRecipe: Codable, Equatable, Sendable {
     public var isFastener: Bool {
         !features.isEmpty && features.allSatisfy { [.bolt, .nut, .washer].contains($0.kind) }
     }
+
+    /// Whether the part is a key and nothing else: a section that runs along it leaves it whole, as drawings show keys.
+    public var isKey: Bool {
+        !features.isEmpty && features.allSatisfy { $0.kind == .key }
+    }
 }
 
 public enum CADPartError: Error, Equatable, CustomStringConvertible {
@@ -96,9 +101,11 @@ public enum CADPart {
         return CADMaterials.named(name)
     }
 
-    /// Whether the owner marked the part to be left whole where a section runs along its length, as a shaft, a key or a pin is.
+    /// Whether the part is left whole where a section runs along its length, as a shaft, a key or a pin is: the owner marked it, or
+    /// it is only a key.
     public static func isLeftWhole(_ component: Component) -> Bool {
-        component.kind == kind && component.values["section"] == .choice("whole")
+        guard component.kind == kind else { return false }
+        return component.values["section"] == .choice("whole") || ((try? recipe(of: component))?.isKey ?? false)
     }
 
     /// The recipe FreeCAD builds: the stored steps with the part's current numbers.

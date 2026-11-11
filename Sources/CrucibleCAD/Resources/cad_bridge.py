@@ -4,6 +4,7 @@ FreeCAD prints its own progress to stdout, so every reply is one line of its own
 The bridge keeps no state between requests: a recipe in, a solid (STEP, STL, numbers) out.
 """
 import collections
+import itertools
 import json
 import math
 import os
@@ -440,6 +441,23 @@ SOCKET_HEADS = {
     "M10": (16, 10, 8, 5), "M12": (18, 12, 10, 6), "M16": (24, 16, 14, 8), "M20": (30, 20, 17, 10),
 }
 HEADS = ("hex", "socket")
+# The parallel keys of DIN 6885-1, form A (rounded ends), by the diameter of the shaft: for a shaft over the first and up to the second
+# diameter, the width and the height of the key, in mm. As suppliers print them; not checked against the standard.
+KEYS = (
+    (6, 8, 2, 2), (8, 10, 3, 3), (10, 12, 4, 4), (12, 17, 5, 5), (17, 22, 6, 6), (22, 30, 8, 7), (30, 38, 10, 8), (38, 44, 12, 8),
+    (44, 50, 14, 9), (50, 58, 16, 10), (58, 65, 18, 11), (65, 75, 20, 12), (75, 85, 22, 14), (85, 95, 25, 14), (95, 110, 28, 16),
+)
+# The deep groove ball bearings of ISO 15 by number (series 60, 62 and 63, and the miniature ones 623 to 609): the bore, the outside
+# diameter and the width, in mm. As suppliers print them; not checked against the standard.
+BEARINGS = {
+    "6000": (10, 26, 8), "6001": (12, 28, 8), "6002": (15, 32, 9), "6003": (17, 35, 10), "6004": (20, 42, 12), "6005": (25, 47, 12),
+    "6006": (30, 55, 13), "6007": (35, 62, 14), "6008": (40, 68, 15), "6009": (45, 75, 16), "6010": (50, 80, 16),
+    "6200": (10, 30, 9), "6201": (12, 32, 10), "6202": (15, 35, 11), "6203": (17, 40, 12), "6204": (20, 47, 14), "6205": (25, 52, 15),
+    "6206": (30, 62, 16), "6207": (35, 72, 17), "6208": (40, 80, 18), "6209": (45, 85, 19), "6210": (50, 90, 20),
+    "6300": (10, 35, 11), "6301": (12, 37, 12), "6302": (15, 42, 13), "6303": (17, 47, 14), "6304": (20, 52, 15), "6305": (25, 62, 17),
+    "6306": (30, 72, 19), "6307": (35, 80, 21), "6308": (40, 90, 23), "6309": (45, 100, 25), "6310": (50, 110, 27),
+    "623": (3, 10, 4), "624": (4, 13, 5), "625": (5, 16, 5), "626": (6, 19, 6), "607": (7, 19, 6), "608": (8, 22, 7), "609": (9, 24, 7),
+}
 
 
 def sized(thread):
@@ -485,6 +503,38 @@ def fastener_of(feature):
     else:
         bore = Part.makeCylinder(size.fine / 2, size.washer + 2, FreeCAD.Vector(0, 0, -1))
         shape = Part.makeCylinder(size.outside / 2, size.washer).cut(bore)
+    shape.translate(vec(feature.get("at")))
+    return shape
+
+
+def key_of(feature):
+    """A parallel key for a shaft of `shaft` mm: its width and height from the table, its ends half circles of the width, `length`
+    long with them. It lies along +x from `at`, the width centred on y of `at`, the height standing on the plane z of `at`."""
+    shaft, length = feature["shaft"], feature["length"]
+    for over, up_to, width, height in KEYS:
+        if over < shaft <= up_to:
+            break
+    else:
+        raise ValueError("no key for a shaft of %g mm: the keys of DIN 6885 are for shafts over 6 and up to 110 mm" % shaft)
+    if not length > width:
+        raise ValueError("length must be above the width of the key, %g mm, not %g" % (width, length))
+    radius = width / 2
+    body = Part.makeBox(length - width, width, height, FreeCAD.Vector(radius, -radius, 0))
+    ends = [Part.makeCylinder(radius, height, FreeCAD.Vector(x, 0, 0)) for x in (radius, length - radius)]
+    shape = body.fuse(ends[0]).fuse(ends[1]).removeSplitter()
+    shape.translate(vec(feature.get("at")))
+    return shape
+
+
+def bearing_of(feature):
+    """A deep groove ball bearing of the number `designation`, drawn as one ring of the bore, the outside diameter and the width the
+    number gives, standing on the plane z of `at` with its axis along z. What follows the number (6204-2RS, 6204 ZZ) is left out."""
+    given = str(feature["designation"])
+    size = BEARINGS.get("".join(itertools.takewhile(str.isdigit, given.strip())))
+    if size is None:
+        raise ValueError("no bearing %s: the bearings are %s" % (given, ", ".join(BEARINGS)))
+    bore, outside, width = size
+    shape = Part.makeCylinder(outside / 2, width).cut(Part.makeCylinder(bore / 2, width + 2, FreeCAD.Vector(0, 0, -1)))
     shape.translate(vec(feature.get("at")))
     return shape
 
@@ -727,6 +777,10 @@ def solid_of(feature, shapes, sketches, imports):
         return text_of(feature)
     if kind in ("bolt", "nut", "washer"):
         return fastener_of(feature)
+    if kind == "key":
+        return key_of(feature)
+    if kind == "bearing":
+        return bearing_of(feature)
     if kind in ("linear_array", "circular_array"):
         return array_of(feature, shapes[feature["base"]])
     if kind == "shell":

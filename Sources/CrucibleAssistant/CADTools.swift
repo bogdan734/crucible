@@ -54,6 +54,13 @@ extension ToolBox {
                 plane z of `at`, the head above it, the shank below; the nut and the washer stand on that plane. The thread is not \
                 drawn: the shank is as thick as the thread and the nut's bore as wide. Make each as a part of its own and put them \
                 together with cad_assemble. The hole a bolt goes through is a hole step with the thread and the fit "medium".
+                - key {shaft, length, at?}: a parallel key (DIN 6885-1, form A, rounded ends) for a shaft of that diameter in mm \
+                (over 6 and up to 110): its width and height are the standard's, and the answer's size gives them; length counts the \
+                ends. It lies along +x from `at`, its width centred on y of `at`, its height standing on the plane z of `at`; cut the \
+                keyway in the shaft with a box. bearing {designation, at?}: a deep groove ball bearing of ISO 15, 6000 to 6010, 6200 \
+                to 6210, 6300 to 6310, 623 to 626, 607, 608 or 609 (a suffix like -2RS is left out), drawn as one ring of the bore, \
+                the outside diameter and the width of the number (no balls, so its mass is more than a real one's), standing on the \
+                plane z of `at` with its axis along z. A part that is only a key is left uncut by a section along it.
                 - cut {base, tool}: base minus tool. union {base, tool}. common {base, tool}: what they share.
                 - pad {sketch, distance, base?, taper?}: pushes the sketch out along its plane's normal (xy: +z, xz: -y, yz: +x); \
                 joins base when one is named. pocket {sketch, distance, base, taper?}: cuts base with the pushed-out sketch. A \

@@ -73,6 +73,22 @@ private let engineIsThere = CADEngine.isAvailable()
         await builder.stop()
     }
 
+    @Test func buildsAKeyAndABearingByTheirStandardSizes() async throws {
+        let parts: JSONValue = [
+            ["id": "key", "features": [["kind": "key", "id": "k", "shaft": 20, "length": 30]]],
+            ["id": "bearing", "features": [["kind": "bearing", "id": "b", "designation": "6204"]]],
+        ]
+        let outcome = await call("cad_build", ["parts": parts])
+        #expect(outcome.result["error"] == nil, "\(outcome.result)")
+        let key = try #require(solid(outcome, 0), "\(outcome.result)"), bearing = try #require(solid(outcome, 1), "\(outcome.result)")
+        // A shaft of 20 mm takes a key of 6 by 6, rounded at the ends; a 6204 is 20 inside, 47 outside and 14 wide.
+        #expect(close(key["volume"]?.number, (6 * 24 + Double.pi * 9) * 6 * 1e-9), "\(key)")
+        #expect(close(bearing["volume"]?.number, Double.pi / 4 * (47 * 47 - 20 * 20) * 14 * 1e-9), "\(bearing)")
+        let refused = await call("cad_build", ["parts": [["id": "b", "features": [["kind": "bearing", "id": "b", "designation": "7000"]]]]])
+        #expect(refused.result["error"]?.string?.contains("no bearing 7000") == true, "\(refused.result)")
+        await builder.stop()
+    }
+
     @Test func theAnswerListsTheVolumeAndSizeAfterEachStep() async throws {
         let outcome = await call("cad_build", ["parts": [Self.plate()]])
         let row = try #require(solid(outcome), "\(outcome.result)")

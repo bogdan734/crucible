@@ -16,6 +16,18 @@ import Testing
         #expect(spec.defaultValue == .choice("cut"))
     }
 
+    @Test func aPartThatIsOnlyAKeyIsLeftWholeWithoutBeingTold() throws {
+        func part(_ features: [CADFeature]) throws -> Component {
+            var part = Component(id: "p", kind: CADPart.kind, name: "P")
+            part.values["recipe"] = .text(try CADPart.text(of: CADPartRecipe(features: features)))
+            return part
+        }
+        let key = CADFeature.key("k", shaft: 20, length: 30)
+        #expect(CADPart.isLeftWhole(try part([key])), "a key is never hatched where a section runs along it")
+        #expect(!CADPart.isLeftWhole(try part([key, .box("b", size: [1, 1, 1])])), "a part that has more than a key is cut unless it is marked")
+        #expect(!CADPart.isLeftWhole(try part([])), "a part with no steps is cut")
+    }
+
     @Test func aPartIsLeftWholeOnlyWhenItSaysSo() {
         var part = Component(id: "p", kind: CADPart.kind, name: "P")
         #expect(!CADPart.isLeftWhole(part), "nothing set is cut")

@@ -283,6 +283,18 @@ private func message(_ work: () throws -> Void) -> String? {
         await bench.builder.stop()
     }
 
+    @Test func aKeyOfTheGroupIsLeftWholeWithoutBeingMarked() async throws {
+        let bench = Bench()
+        try bench.setUp(pin: ["x": .number(0.12), "y": .number(0.01)])
+        let key = CADPartRecipe(features: [.key("key", shaft: 12, length: 20)])
+        let place: [ParamKey: ParamValue] = ["x": .number(0.15), "y": .number(0.01)]
+        try bench.store.apply(try CADPart.new("key", name: "Key", parent: "asm", parameters: [], recipe: key, values: place), origin: .user)
+        // Along y = 10 the plane runs through the middle of the key, which lies along x beside the block, and through the pin.
+        let cut = try #require(try await bench.read().drawing(builder: bench.builder, sides: [.front], section: .init(side: .front, at: 10)).views.first?.cut)
+        #expect(cut.owners.sorted() == [0, 0, 2], "the block's two strips and the pin; the key, between them in the order, has no outline: \(cut.owners)")
+        await bench.builder.stop()
+    }
+
     @Test func partsOfOneShapeInTwoMaterialsAreTwoLinesAndAPartWithNoMaterialHasNoMass() async throws {
         let bench = Bench()
         try beside(bench)

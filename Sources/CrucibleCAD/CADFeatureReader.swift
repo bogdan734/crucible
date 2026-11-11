@@ -14,11 +14,12 @@ public enum CADFeatureReader {
         "kind", "id", "size", "radius", "diameter", "height", "at", "base", "tool", "sketch", "distance", "angle", "axis", "edges",
         "count", "step", "faces", "headRadius", "headDiameter", "sections", "ruled", "path", "within", "taper", "from", "to", "toward",
         "module", "text", "capHeight", "centered", "thread", "length", "fit", "wire", "turns", "head",
+        "shaft", "designation",
     ]
     private static let sketchShapes = ["rect", "circle", "diameter", "slot", "polygon"]
     private static let required: [CADFeature.Kind: [String]] = [
         .box: ["size"], .cylinder: ["radius", "height"], .sphere: ["radius"], .spring: ["radius", "wire", "height", "turns"], .gear: ["module", "count", "height"], .text: ["text", "capHeight", "height"],
-        .bolt: ["thread", "length"], .nut: ["thread"], .washer: ["thread"], .cut: ["base", "tool"], .union: ["base", "tool"], .common: ["base", "tool"],
+        .bolt: ["thread", "length"], .nut: ["thread"], .washer: ["thread"], .key: ["shaft", "length"], .bearing: ["designation"], .cut: ["base", "tool"], .union: ["base", "tool"], .common: ["base", "tool"],
         .pad: ["sketch", "distance"], .pocket: ["sketch", "distance", "base"], .revolve: ["sketch", "angle", "axis"],
         .fillet: ["base", "radius"], .chamfer: ["base", "distance"],
         .linearArray: ["base", "count", "step"], .circularArray: ["base", "count", "axis"],
@@ -119,7 +120,16 @@ public enum CADFeatureReader {
         if !threaded.contains(kind), object["thread"] != nil {
             throw Failure(description: "\(path).thread belongs to a bolt, a nut, a washer or a hole, not a \(kind.rawValue)")
         }
-        if kind != .bolt, object["length"] != nil { throw Failure(description: "\(path).length belongs to a bolt, not a \(kind.rawValue)") }
+        if kind != .bolt, kind != .key, object["length"] != nil {
+            throw Failure(description: "\(path).length belongs to a bolt or a key, not a \(kind.rawValue)")
+        }
+        if kind != .key, object["shaft"] != nil { throw Failure(description: "\(path).shaft belongs to a key, not a \(kind.rawValue)") }
+        if kind != .bearing, object["designation"] != nil {
+            throw Failure(description: "\(path).designation belongs to a bearing, not a \(kind.rawValue)")
+        }
+        if kind == .bearing, (object["designation"] as? String)?.isEmpty != false {
+            throw Failure(description: "\(path).designation must be the number of the bearing, like \"6204\"")
+        }
         if kind != .bolt, object["head"] != nil { throw Failure(description: "\(path).head belongs to a bolt, not a \(kind.rawValue)") }
         if let head = object["head"], !["hex", "socket"].contains(head as? String ?? "") { throw Failure(description: "\(path).head must be hex or socket") }
         if threaded.contains(kind), kind != .hole || object["thread"] != nil, (object["thread"] as? String)?.isEmpty != false {

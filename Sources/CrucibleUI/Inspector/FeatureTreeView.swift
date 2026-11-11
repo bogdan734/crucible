@@ -237,6 +237,8 @@ extension CADFeature.Kind {
         case .bolt: "wrench.and.screwdriver"
         case .nut: "hexagon"
         case .washer: "circle.circle"
+        case .key: "capsule"
+        case .bearing: "circle.dashed"
         case .cut: "minus.square"
         case .union: "plus.square"
         case .common: "square.on.square.intersection.dashed"

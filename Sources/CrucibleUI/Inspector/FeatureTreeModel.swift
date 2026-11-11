@@ -37,8 +37,10 @@ public final class FeatureTreeModel {
         case module
         /// How tall the capitals of a text step are.
         case capHeight
-        /// How long a bolt is under its head.
+        /// How long a bolt is under its head, or a key.
         case length
+        /// The diameter of the shaft a key is for.
+        case shaft
         /// The thickness of the wire of a spring.
         case wire
         /// How many times the wire of a spring goes round its axis.
@@ -316,6 +318,9 @@ public final class FeatureTreeModel {
         case .length:
             guard feature.length != nil else { return nil }
             changed.length = value
+        case .shaft:
+            guard feature.shaft != nil else { return nil }
+            changed.shaft = value
         case .wire:
             guard feature.wire != nil else { return nil }
             changed.wire = value
@@ -342,7 +347,7 @@ public final class FeatureTreeModel {
             filled.angle = feature.angle ?? 90
         case .gear:
             filled.angle = feature.angle ?? 20
-        case .text, .bolt, .nut, .washer, .spring:
+        case .text, .bolt, .nut, .washer, .key, .bearing, .spring:
             filled.at = feature.at ?? [0, 0, 0]
         case .mirror, .rotate:
             filled.at = feature.at ?? [0, 0, 0]
@@ -389,7 +394,11 @@ public final class FeatureTreeModel {
         case .bolt:
             add(.length, "длина под головкой", feature.length)
             addPosition(of: feature, to: add)
-        case .nut, .washer:
+        case .nut, .washer, .bearing:
+            addPosition(of: feature, to: add)
+        case .key:
+            add(.shaft, "диаметр вала", feature.shaft)
+            add(.length, "длина", feature.length)
             addPosition(of: feature, to: add)
         case .pad:
             add(.distance, "высота", feature.distance)
@@ -498,6 +507,8 @@ public final class FeatureTreeModel {
         case .bolt: "Болт"
         case .nut: "Гайка"
         case .washer: "Шайба"
+        case .key: "Шпонка"
+        case .bearing: "Подшипник"
         case .cut: "Вычитание"
         case .union: "Объединение"
         case .common: "Пересечение"
@@ -536,6 +547,8 @@ public final class FeatureTreeModel {
         case .text: return "«\(feature.text ?? "")», буквы \(shown(feature.capHeight)) мм · толщина \(shown(feature.height)) мм"
         case .bolt: return "\(feature.thread ?? "?") × \(shown(feature.length)) мм"
         case .nut, .washer: return feature.thread ?? "?"
+        case .key: return "для вала \(shown(feature.shaft)) мм × \(shown(feature.length)) мм"
+        case .bearing: return feature.designation ?? "?"
         case .cut: return "«\(base)» минус «\(tool)»"
         case .union: return "«\(base)» + «\(tool)»"
         case .common: return "«\(base)» ∩ «\(tool)»"

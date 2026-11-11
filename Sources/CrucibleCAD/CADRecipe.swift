@@ -32,6 +32,14 @@ public struct CADFeature: Codable, Equatable, Sendable {
         case nut
         /// A metric plain washer (ISO 7089) of the coarse `thread`, standing on the plane z of `at`.
         case washer
+        /// A parallel key (DIN 6885-1, form A, with rounded ends) for a shaft `shaft` mm across, `length` mm long with its ends counted.
+        /// Its width and height are the standard's for that shaft. It lies along +x from `at`: its width centred on y of `at`, its
+        /// height standing on the plane z of `at`.
+        case key
+        /// A deep groove ball bearing of the number `designation` ("6204"; a suffix such as "-2RS" is left out), drawn as one ring of
+        /// the bore, the outside diameter and the width the number gives (ISO 15), standing on the plane z of `at` with its axis
+        /// along z.
+        case bearing
         case cut, union, common
         /// Extrudes `sketch` by `distance` along its normal; joins `base` when one is named. With a `taper` the walls lean.
         case pad
@@ -136,6 +144,10 @@ public struct CADFeature: Codable, Equatable, Sendable {
     /// The head of a bolt: "hex", the hexagon head of ISO 4017 that a bolt has when none is given, or "socket", the round head with a
     /// hexagon socket of ISO 4762.
     public var head: String?
+    /// The diameter of the shaft a key is for, in mm.
+    public var shaft: CADValue?
+    /// The number of a bearing, "6204".
+    public var designation: String?
     /// The thickness of the wire of a spring, in mm.
     public var wire: CADValue?
     /// How many times the wire of a spring goes round its axis.
@@ -155,7 +167,8 @@ public struct CADFeature: Codable, Equatable, Sendable {
         headRadius: CADValue? = nil, sections: [CADSketch]? = nil, ruled: Bool? = nil, path: [[CADValue]]? = nil,
         within: [[CADValue]]? = nil, taper: CADValue? = nil, from: [CADValue]? = nil, to: [CADValue]? = nil, toward: String? = nil,
         module: CADValue? = nil, text: String? = nil, capHeight: CADValue? = nil, centered: Bool? = nil, thread: String? = nil,
-        length: CADValue? = nil, fit: String? = nil, wire: CADValue? = nil, turns: CADValue? = nil, head: String? = nil
+        length: CADValue? = nil, fit: String? = nil, wire: CADValue? = nil, turns: CADValue? = nil, head: String? = nil,
+        shaft: CADValue? = nil, designation: String? = nil
     ) {
         self.kind = kind
         self.id = id
@@ -193,6 +206,8 @@ public struct CADFeature: Codable, Equatable, Sendable {
         self.wire = wire
         self.turns = turns
         self.head = head
+        self.shaft = shaft
+        self.designation = designation
     }
 
     public static func box(_ id: String, size: [CADValue], at: [CADValue] = [0, 0, 0]) -> CADFeature {
@@ -233,6 +248,16 @@ public struct CADFeature: Codable, Equatable, Sendable {
     /// A bolt of the thread `thread` ("M8"), `length` mm under its head (a `head` of "hex" or "socket"), hanging from the plane z of `at`.
     public static func bolt(_ id: String, thread: String, length: CADValue, head: String? = nil, at: [CADValue] = [0, 0, 0]) -> CADFeature {
         CADFeature(kind: .bolt, id: id, at: at, thread: thread, length: length, head: head)
+    }
+
+    /// The parallel key for a shaft of `shaft` mm across, `length` mm long, lying along x from the point `at`.
+    public static func key(_ id: String, shaft: CADValue, length: CADValue, at: [CADValue] = [0, 0, 0]) -> CADFeature {
+        CADFeature(kind: .key, id: id, at: at, length: length, shaft: shaft)
+    }
+
+    /// The bearing of the number `designation`, standing on the plane z of `at`.
+    public static func bearing(_ id: String, designation: String, at: [CADValue] = [0, 0, 0]) -> CADFeature {
+        CADFeature(kind: .bearing, id: id, at: at, designation: designation)
     }
 
     public static func nut(_ id: String, thread: String, at: [CADValue] = [0, 0, 0]) -> CADFeature {

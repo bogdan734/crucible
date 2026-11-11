@@ -154,7 +154,7 @@ import Testing
         #expect(try read(#"{"kind": "washer", "id": "w", "thread": "M6", "at": [0, 0, 5]}"#).kind == .washer)
         #expect(try problem(#"{"kind": "bolt", "id": "b", "length": 30}"#) == "f.thread is required for a bolt")
         #expect(try problem(#"{"kind": "bolt", "id": "b", "thread": "M8"}"#) == "f.length is required for a bolt")
-        #expect(try problem(#"{"kind": "nut", "id": "n", "thread": "M8", "length": 6}"#) == "f.length belongs to a bolt, not a nut")
+        #expect(try problem(#"{"kind": "nut", "id": "n", "thread": "M8", "length": 6}"#) == "f.length belongs to a bolt or a key, not a nut")
         #expect(try problem(#"{"kind": "box", "id": "b", "size": [1, 2, 3], "thread": "M8"}"#) == "f.thread belongs to a bolt, a nut, a washer or a hole, not a box")
         #expect(try problem(#"{"kind": "nut", "id": "n", "thread": ""}"#) == "f.thread must be the size of the thread, like \"M8\"")
         #expect(try problem(#"{"kind": "nut", "id": "n", "thread": 8}"#) == "f.thread must be the size of the thread, like \"M8\"")
@@ -167,6 +167,20 @@ import Testing
         #expect(try problem(#"{"kind": "bolt", "id": "b", "thread": "M8", "length": 30, "head": "round"}"#) == "f.head must be hex or socket")
         #expect(try problem(#"{"kind": "bolt", "id": "b", "thread": "M8", "length": 30, "head": 5}"#) == "f.head must be hex or socket")
         #expect(try problem(#"{"kind": "nut", "id": "n", "thread": "M8", "head": "socket"}"#) == "f.head belongs to a bolt, not a nut")
+    }
+
+    @Test func aKeyTakesTheShaftAndALengthAndABearingItsNumber() throws {
+        let key = try read(#"{"kind": "key", "id": "k", "shaft": 20, "length": 30, "at": [1, 2, 3]}"#)
+        #expect(key.kind == .key && key.shaft == 20 && key.length == 30 && key.at == [1, 2, 3])
+        let bearing = try read(#"{"kind": "bearing", "id": "b", "designation": "6204", "at": [0, 0, 5]}"#)
+        #expect(bearing.kind == .bearing && bearing.designation == "6204" && bearing.at == [0, 0, 5])
+        #expect(try problem(#"{"kind": "key", "id": "k", "length": 30}"#) == "f.shaft is required for a key")
+        #expect(try problem(#"{"kind": "key", "id": "k", "shaft": 20}"#) == "f.length is required for a key")
+        #expect(try problem(#"{"kind": "bearing", "id": "b"}"#) == "f.designation is required for a bearing")
+        #expect(try problem(#"{"kind": "bearing", "id": "b", "designation": ""}"#) == "f.designation must be the number of the bearing, like \"6204\"")
+        #expect(try problem(#"{"kind": "bearing", "id": "b", "designation": 6204}"#) == "f.designation must be the number of the bearing, like \"6204\"")
+        #expect(try problem(#"{"kind": "box", "id": "b", "size": [1, 2, 3], "shaft": 20}"#) == "f.shaft belongs to a key, not a box")
+        #expect(try problem(#"{"kind": "box", "id": "b", "size": [1, 2, 3], "designation": "6204"}"#) == "f.designation belongs to a bearing, not a box")
     }
 
     @Test func aHoleTakesAThreadInPlaceOfARadiusAndAFitGoesWithTheThread() throws {
@@ -366,7 +380,7 @@ import Testing
 
     @Test func mistakesAreNamedWhereTheyAre() throws {
         #expect(try problem(#"{"kind": "pad", "id": "base", "sketch": {"rect": [80, 40]}}"#) == "f.distance is required for a pad")
-        #expect(try problem(#"{"kind": "weld", "id": "x"}"#)?.hasPrefix("f.kind must be one of box, cylinder, sphere, spring, gear, text, bolt, nut, washer, cut") == true)
+        #expect(try problem(#"{"kind": "weld", "id": "x"}"#)?.hasPrefix("f.kind must be one of box, cylinder, sphere, spring, gear, text, bolt, nut, washer, key, bearing, cut") == true)
         #expect(try problem(#"{"kind": "box", "id": "x", "size": [1, 2]}"#) == "f.size must be three lengths [x, y, z]")
         #expect(try problem(#"{"kind": "box", "id": "x", "size": [1, 2, 3], "width": 4}"#)?.hasPrefix("f.width is no member of a feature; the members are kind, id") == true)
         #expect(try problem(#"{"kind": "box", "size": [1, 2, 3]}"#)?.hasPrefix("f.id is required") == true)
