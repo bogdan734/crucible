@@ -42,10 +42,34 @@ import simd
 
     @Test func theSizesAreWrittenAcrossAndUpThenTheDiameterOfEachRoundHole() throws {
         let sheet = try CADSheet(pattern(), title: "Bracket", date: date)
-        #expect(sheet.dimensions == ["100", "80", "Ø10"], "\(sheet.dimensions)")
+        // The hole stands 30 across and 50 up from the corner of the blank, which is written after its diameter.
+        #expect(sheet.dimensions == ["100", "80", "Ø10", "0", "30", "0", "50"], "\(sheet.dimensions)")
         #expect(sheet.placements.isEmpty)
         let written = texts(sheet)
         #expect(written.contains("100") && written.contains("80") && written.contains("Ø10") && written.contains("Bracket"))
+    }
+
+    @Test func aRoundHoleOffTheMiddleIsLocatedByOrdinatesOverAndRightOfTheBlank() throws {
+        let sheet = try CADSheet(pattern(), title: "Bracket", date: date)
+        let outline = try #require(polylines(sheet, .visible).first { $0.count == 5 })
+        let corner = try #require(outline.min { $0.x + $0.y < $1.x + $1.y }), top = outline.map(\.y).max() ?? 0, right = outline.map(\.x).max() ?? 0
+        let factor = sheet.scale.factor
+        let words = sheet.items.compactMap { item -> (String, SIMD2<Double>)? in
+            if case .text(let text, let at, _, _) = item { (text, at) } else { nil }
+        }
+        let across = try #require(words.first { $0.0 == "30" }, "30 across")
+        #expect(abs(across.1.x - (corner.x + 30 * factor)) < 1e-9 && across.1.y > top, "\(across)")
+        let up = try #require(words.first { $0.0 == "50" }, "50 up")
+        #expect(abs(up.1.y + 3.5 / 2 - (corner.y + 50 * factor)) < 1e-9 && up.1.x > right, "\(up)")
+        #expect(words.allSatisfy { $0.1.x < 287 && $0.1.y < 200 }, "everything stays inside the frame")
+    }
+
+    /// 230 mm across takes 230 of the 239 mm of the room at 1:1; the numbers of a hole's height need 11 mm more.
+    @Test func theRoomForTheNumbersOfHeightsIsKeptRightOfTheBlankOnlyWhenThereAreHeightsToWrite() throws {
+        let plain = try CADSheet(pattern(width: 230, holes: [.circle(centre: [115, 20], radius: 5)]), title: "Bracket", date: date)
+        #expect(plain.scale.label == "1:1", "a hole at the middle of the blank needs nothing written: \(plain.dimensions)")
+        let off = try CADSheet(pattern(width: 230, holes: [.circle(centre: [30, 30], radius: 5)]), title: "Bracket", date: date)
+        #expect(off.scale.label == "1:2", "\(off.scale.label)")
     }
 
     @Test func theTitleBlockCarriesTheScaleAndTheSheetsThicknessAndKAreNoted() throws {

@@ -9,9 +9,12 @@ extension CADSheet {
 
     /// Whether `view` has a hole whose height above the lower edge is written: one that is not on the middle line.
     static func writesHeights(_ view: CADDrawing.View) -> Bool {
-        let bounds = view.bounds
+        writesHeights(spots(of: rounds(of: view), threads: view.threads), in: view.bounds)
+    }
+
+    static func writesHeights(_ spots: [Round], in bounds: CADDrawing.Bounds) -> Bool {
         let middle = bounds.low.y + bounds.size.y / 2
-        return spots(of: rounds(of: view), threads: view.threads).contains { abs($0.centre.y - middle) > 1e-3 }
+        return spots.contains { abs($0.centre.y - middle) > 1e-3 }
     }
 
     /// Where holes stand, by ordinates from the lower left corner of the view: over the view how far across, right of it how far
