@@ -176,10 +176,12 @@ private struct AddParameterRow: View {
     ]
 
     var body: some View {
+        // Two lines, and the fields say what they are in a hint: a form turns a field's title into a label beside it, and in the
+        // width of the inspector the label leaves the field no room and wraps letter by letter.
         VStack(alignment: .leading, spacing: 6) {
+            TextField("Имя", text: $name, prompt: Text("Имя")).labelsHidden().textFieldStyle(.roundedBorder)
             HStack(spacing: 6) {
-                TextField("Имя", text: $name).textFieldStyle(.roundedBorder)
-                TextField("Значение", text: $value).textFieldStyle(.roundedBorder).frame(width: 80)
+                TextField("Значение", text: $value, prompt: Text("Значение")).labelsHidden().textFieldStyle(.roundedBorder)
                 Picker("", selection: $unit) {
                     ForEach(Self.units, id: \.0) { Text($0.1).tag($0.0) }
                 }
