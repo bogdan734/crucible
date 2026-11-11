@@ -55,8 +55,29 @@ extension CADSheet {
             let circles = rounds(of: view.view)
             let holes = holeSizes(circles, threads: view.view.threads, at: view.point, factor: view.scale.factor)
             let places = ordinates(of: spots(of: circles, threads: view.view.threads), in: view)
-            items += holes.items + places.items
-            texts += holes.written + places.written
+            let roundings = radii(of: view.view.arcs, at: view.point, factor: view.scale.factor)
+            items += holes.items + places.items + roundings.items
+            texts += holes.written + places.written + roundings.written
+        }
+        return (items, texts)
+    }
+
+    /// The roundings of one view: the radius of each size once, the largest first, with the count when there are several of one
+    /// size ("4× R5"), on a leader that runs out from the middle of the arc farthest up and to the right.
+    static func radii(
+        of arcs: [CADDrawing.Arc], at point: (SIMD2<Double>) -> SIMD2<Double>, factor: Double
+    ) -> (items: [Item], written: [String]) {
+        func middle(_ arc: CADDrawing.Arc) -> SIMD2<Double> {
+            arc.centre + arc.radius * SIMD2(cos(arc.middle * .pi / 180), sin(arc.middle * .pi / 180))
+        }
+        var items: [Item] = []
+        var texts: [String] = []
+        for thousandths in Set(arcs.map { ($0.radius * 1000).rounded() }).sorted(by: >) {
+            let same = arcs.filter { ($0.radius * 1000).rounded() == thousandths }
+            guard let chosen = same.max(by: { middle($0).x + middle($0).y < middle($1).x + middle($1).y }) else { continue }
+            let text = (same.count > 1 ? "\(same.count)× " : "") + "R" + written(chosen.radius)
+            items += leader(from: point(chosen.centre), radius: chosen.radius * factor, angle: chosen.middle, text: text)
+            texts.append(text)
         }
         return (items, texts)
     }

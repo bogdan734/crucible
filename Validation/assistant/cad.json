@@ -2814,6 +2814,121 @@
    ]
   },
   {
+   "id": "rounded-sheet",
+   "lang": "en",
+   "split": "tune",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Make a plate 80 x 40 x 6 mm (x, y, z, corner at the origin) with all four corners rounded to a radius of 5 mm and two through holes 6 mm across, their centres 12 mm from the front edge (y = 12) and 12 mm from each end. Draw it as a PDF at /tmp/crucible-eval-rounded-sheet.pdf (replace the file if it is there)."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "plate",
+         "features": [
+          {
+           "kind": "pad",
+           "id": "body",
+           "sketch": {
+            "rect": [
+             80,
+             40
+            ],
+            "round": 5
+           },
+           "distance": 6
+          },
+          {
+           "kind": "cylinder",
+           "id": "hole",
+           "diameter": 6,
+           "height": 6,
+           "at": [
+            12,
+            12,
+            0
+           ]
+          },
+          {
+           "kind": "linear_array",
+           "id": "holes",
+           "base": "hole",
+           "count": 2,
+           "step": [
+            56,
+            0,
+            0
+           ]
+          },
+          {
+           "kind": "cut",
+           "id": "result",
+           "base": "body",
+           "tool": "holes"
+          }
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "name": "cad_drawing",
+      "arguments": {
+       "part": "plate",
+       "path": "/tmp/crucible-eval-rounded-sheet.pdf",
+       "overwrite": true
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       1.8731947e-05,
+       0.002
+      ],
+      "size": [
+       0.08,
+       0.04,
+       0.006
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    },
+    {
+     "drawing": {
+      "format": "pdf",
+      "scale": "1:1",
+      "views": [
+       "front",
+       "top",
+       "left",
+       "iso"
+      ],
+      "dimensions": [
+       "80",
+       "6",
+       "40",
+       "2× Ø6",
+       "0",
+       "12",
+       "68",
+       "0",
+       "12",
+       "4× R5"
+      ]
+     }
+    }
+   ]
+  },
+  {
    "id": "duct",
    "lang": "en",
    "split": "tune",

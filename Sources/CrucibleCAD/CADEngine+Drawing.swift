@@ -27,9 +27,17 @@ extension CADEngine {
             return try list.map(stroke)
         }
         guard let threads = entry["threads"] as? [Any] else { throw CADError.failed("the engine's \(side.rawValue) view lacks threads") }
+        guard let arcs = entry["arcs"] as? [Any] else { throw CADError.failed("the engine's \(side.rawValue) view lacks arcs") }
         return CADDrawing.View(
             side: side, visible: try strokes("visible"), smooth: try strokes("smooth"), hidden: try strokes("hidden"), threads: try threads.map(tapped),
-            cut: try (entry["cut"] as? [String: Any]).map(cut), cutLine: try (entry["cutLine"] as? [String: Any]).map(cutLine))
+            arcs: try arcs.map(arc), cut: try (entry["cut"] as? [String: Any]).map(cut), cutLine: try (entry["cutLine"] as? [String: Any]).map(cutLine))
+    }
+
+    private static func arc(_ entry: Any) throws -> CADDrawing.Arc {
+        guard let piece = entry as? [String: Any], let centre = piece["c"] as? [Double], centre.count == 2, let radius = piece["r"] as? Double,
+            let middle = piece["mid"] as? Double
+        else { throw CADError.failed("an arc of the drawing lacks its centre, its radius or its middle") }
+        return CADDrawing.Arc(centre: SIMD2(centre[0], centre[1]), radius: radius, middle: middle)
     }
 
     private static func cut(_ entry: [String: Any]) throws -> CADDrawing.Cut {

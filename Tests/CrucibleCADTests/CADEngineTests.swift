@@ -20,6 +20,20 @@ private let engineIsThere = CADEngine.isAvailable()
         try Data("print(1)".utf8).write(to: script)
         #expect(CADEngine.packagedBridge(in: resources)?.path == script.path)
     }
+
+    /// Python lets a second `def` of a name take the place of the first without a word, and every caller of the first then calls the
+    /// second: a new helper named as an old one broke the arcs of sketches once.
+    @Test func noFunctionOfTheBridgeIsDefinedTwice() throws {
+        let path = try #require(CADEngine.bridge, "the bridge is a resource of the module").path
+        let script = try String(contentsOfFile: path, encoding: .utf8)
+        let names = script.split(separator: "\n").compactMap { line -> String? in
+            guard line.hasPrefix("def "), let open = line.firstIndex(of: "(") else { return nil }
+            return String(line[line.index(line.startIndex, offsetBy: 4)..<open])
+        }
+        var seen = Set<String>(), twice: [String] = []
+        for name in names where !seen.insert(name).inserted { twice.append(name) }
+        #expect(!names.isEmpty && twice.isEmpty, "defined more than once: \(twice)")
+    }
 }
 
 @Suite(.enabled(if: engineIsThere, "vendor/FreeCAD.app is not installed")) struct CADEngineTests {

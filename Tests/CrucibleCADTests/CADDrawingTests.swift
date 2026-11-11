@@ -125,6 +125,40 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(abs(front.bounds.size.x - 40) < 1e-6 && abs(front.bounds.size.y - 10) < 1e-6, "\(front.bounds)")
     }
 
+    @Test func theRoundedCornersOfAPlateAreArcsWithTheirCentreRadiusAndTheDirectionOfTheirMiddle() async throws {
+        let drawing = try await drawn(
+            [.box("block", size: [40, 20, 10]), .fillet("round", base: "block", radius: 3, edges: "vertical")], [.top, .front])
+        let top = try view(.top, in: drawing)
+        let arcs = top.arcs.sorted { $0.middle < $1.middle }
+        #expect(arcs.count == 4 && arcs.allSatisfy { abs($0.radius - 3) < 1e-6 }, "\(top.arcs)")
+        // Lower left, lower right, upper right, upper left: each corner's arc is centred 3 mm in from both its sides.
+        let wanted: [(centre: SIMD2<Double>, middle: Double)] = [([3, 3], -135), ([37, 3], -45), ([37, 17], 45), ([3, 17], 135)]
+        for (arc, want) in zip(arcs, wanted) {
+            #expect(near(arc.centre, want.centre) && abs(arc.middle - want.middle) < 1e-6, "\(arc) for \(want)")
+        }
+        #expect(try view(.front, in: drawing).arcs.isEmpty, "seen from the side a rounded corner is a line")
+    }
+
+    @Test func aWholeCircleIsAHoleAndAnArcThatTurnsLittleIsNoRadiusToWrite() async throws {
+        let drilled = try await drawn(
+            [.box("block", size: [40, 20, 10]), .cylinder("bore", radius: 4, height: 10, at: [20, 10, 0]), .cut("plate", base: "block", tool: "bore")], [.top])
+        #expect(try view(.top, in: drilled).arcs.isEmpty, "a hole is a circle, not an arc")
+        // A strip cut from a disc of 50 mm radius has the disc's arc at each end: 60 mm wide it turns 74 degrees at each end, 20 mm
+        // wide only 23, which is what the tip of a gear tooth does, and is no radius to write.
+        func strip(_ width: Double) async throws -> [CADDrawing.Arc] {
+            let features: [CADFeature] = [
+                .cylinder("disc", radius: 50, height: 10), .box("band", size: [.number(width), 120, 10], at: [.number(-width / 2), -60, 0]),
+                CADFeature(kind: .common, id: "strip", base: "disc", tool: "band"),
+            ]
+            return try view(.top, in: try await drawn(features, [.top])).arcs.sorted { $0.middle < $1.middle }
+        }
+        let wide = try await strip(60)
+        #expect(wide.count == 2 && wide.allSatisfy { abs($0.radius - 50) < 1e-6 && near($0.centre, [0, 0]) }, "\(wide)")
+        #expect(abs(wide[0].middle + 90) < 1e-6 && abs(wide[1].middle - 90) < 1e-6, "\(wide)")
+        let narrow = try await strip(20)
+        #expect(narrow.isEmpty, "\(narrow)")
+    }
+
     @Test func aSectionHasTheCutFaceAsLoopsNoHiddenLinesAndTheTopViewShowsWhereItWasCut() async throws {
         // A plate 40 × 20 × 10 with a hole of 8 mm through it along z at (20, 10), cut across y halfway, which is through the hole.
         let drawing = try await drawn(

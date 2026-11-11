@@ -43,6 +43,14 @@ public struct CADDrawing: Equatable, Sendable {
         public var thread: String
     }
 
+    /// A piece of a circle that a view shows, a rounded corner or an edge rounded over, whose radius a drawing writes. `middle` is
+    /// the direction of the middle of the piece from the centre, in degrees from the x axis, in (-180, 180].
+    public struct Arc: Equatable, Sendable {
+        public var centre: SIMD2<Double>
+        public var radius: Double
+        public var middle: Double
+    }
+
     /// A section asked for: the part is cut across the line of sight of the view of `side` by a plane `at` mm along the axis it
     /// looks along (halfway through the part when nil), and the half between the plane and the viewer is taken away.
     public struct Section: Equatable, Sendable {
@@ -80,6 +88,8 @@ public struct CADDrawing: Equatable, Sendable {
         public var hidden: [Stroke]
         /// The holes cut for a thread that this side looks straight into.
         public var threads: [Tapped] = []
+        /// The seen edges that are pieces of a circle and turn a good deal: the roundings whose radius is written.
+        public var arcs: [Arc] = []
         /// Set when this view is the section: the face the plane cuts. A section has no hidden edges.
         public var cut: Cut? = nil
         /// Set when this view looks along the plane of the section: where the plane stands.

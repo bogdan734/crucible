@@ -1477,6 +1477,23 @@ def stroke_of(edge):
     return simplified([[mm(p.x), mm(p.y)] for p in edge.discretize(Deflection=DRAWING_DEFLECTION)])
 
 
+ARC_SWEEP = math.radians(30)  # an arc is a rounding to write the radius of when it turns this much: less is the tip of a tooth
+
+
+def rounding_of(edge):
+    """A piece of a circle as the drawing keeps it to write its radius: where the circle is, how big, and the direction in degrees of
+    the middle of the piece from its centre. None for a whole circle (a hole, a stroke of its own), anything that is not a circle, and a
+    piece that turns less than ARC_SWEEP."""
+    curve = edge.Curve
+    if not isinstance(curve, Part.Circle) or edge.isClosed() or abs(edge.LastParameter - edge.FirstParameter) < ARC_SWEEP:
+        return None
+    middle = edge.valueAt((edge.FirstParameter + edge.LastParameter) / 2)
+    return {
+        "c": [mm(curve.Center.x), mm(curve.Center.y)], "r": mm(curve.Radius),
+        "mid": mm(math.degrees(math.atan2(middle.y - curve.Center.y, middle.x - curve.Center.x))),
+    }
+
+
 def box_of(edge):
     """The box round an edge in the plane of the drawing, a little wide."""
     box = edge.BoundBox
@@ -1503,7 +1520,7 @@ def lines_of(shape, side):
 
     seen, smooth, _, outline, _, behind, _, _, behind_outline, _ = TechDraw.projectEx(seen_from(shape, side), Z)
     kept = []
-    lines = {}
+    lines = {"arcs": []}
     for name, edges in (("visible", seen.Edges + outline.Edges), ("smooth", smooth.Edges), ("hidden", behind.Edges + behind_outline.Edges)):
         lines[name] = []
         for edge in edges:
@@ -1511,6 +1528,9 @@ def lines_of(shape, side):
             if not along(edge, box, kept):
                 kept.append((box, edge))
                 lines[name].append(stroke_of(edge))
+                arc = rounding_of(edge) if name == "visible" else None
+                if arc:
+                    lines["arcs"].append(arc)
     return lines
 
 

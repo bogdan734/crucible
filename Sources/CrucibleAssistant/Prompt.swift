@@ -72,7 +72,7 @@ enum Prompt {
         a part to a 3D printer's slicer it writes one part as an STL file (millimetres), and the parts of an assembly go \
         one by one.
         - A part goes on paper with `cad_drawing`: a sheet as PDF, SVG or DXF with its views, its overall sizes and the \
-        diameters of its holes (a tapped one as its thread, "M6") and where they stand (ordinates from the corner of the view), in a file where the user says. It draws the front, top, left and the isometric corner \
+        diameters of its holes (a tapped one as its thread, "M6") where they stand (ordinates from the corner of the view) and the radius of its rounded corners, in a file where the user says. It draws the front, top, left and the isometric corner \
         unless the user wants other sides; say which sides it drew and at what scale. What is inside a part (a hole's walls, a cavity, \
         a wall's thickness) is shown by a section: section {view, at} cuts the part across the line of sight of one of the views, \
         hatches the cut face, names it A-A and marks the cut on the other views; say where the plane stood (the answer gives it).
