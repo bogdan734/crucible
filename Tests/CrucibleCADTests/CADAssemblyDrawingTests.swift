@@ -298,6 +298,57 @@ private let engineIsThere = CADEngine.isAvailable()
         await engine.stop()
     }
 
+    @Test func anExplodedIsometricViewHasThePartsApartAndATrailFromEachPartThatMoved() async throws {
+        let block = try await part("block", Self.block)
+        let pin = try await part("pin", Self.pin, at: [0.02, 0.01, 0])
+        var lifted = pin
+        lifted.pose = CADPose(position: [0.02, 0.01, 0.05])
+        // What 50 mm along z is on the paper, and where the pin stands when it is 50 mm up: the pin alone, at the two heights.
+        let low = try #require(try await engine.drawing(placing: [pin], sides: [.iso]).views.first)
+        let high = try #require(try await engine.drawing(placing: [lifted], sides: [.iso]).views.first)
+        let shift = high.bounds.high.y - low.bounds.high.y
+        #expect(shift > 30 && shift < 50, "z is foreshortened, not drawn as it is: \(shift)")
+        let whole = try await engine.drawing(placing: [block, pin], sides: [.front, .iso])
+        let apart = try await engine.drawing(placing: [block, pin], sides: [.front, .iso], explode: [.zero, [0, 0, 0.05]])
+        let iso = try #require(whole.views.first { $0.side == .iso }), exploded = try #require(apart.views.first { $0.side == .iso })
+        #expect(iso.trails.isEmpty, "a view that is not pulled apart has no trails")
+        #expect(exploded.trails.count == 1, "one trail, for the pin; the block stays where it is: \(exploded.trails)")
+        let trail = try #require(exploded.trails.first)
+        #expect(trail.count == 2 && abs(trail[1].x - trail[0].x) < 1e-6 && abs(trail[1].y - trail[0].y - shift) < 1e-3, "straight up, as far as 50 mm: \(trail) against \(shift)")
+        // The pin is a cylinder along z, so the middle of its box is the middle of its outline on the paper: the trail runs from the middle
+        // of the pin where it stands to the middle of the pin where it was lifted to (the ellipses of its ends are good to 0.01 mm).
+        let middle = { (box: CADDrawing.Bounds) in (box.low + box.high) / 2 }
+        #expect(simd_distance(trail[0], middle(low.bounds)) < 0.05 && simd_distance(trail[1], middle(high.bounds)) < 0.05, "\(trail) from \(middle(low.bounds)) to \(middle(high.bounds))")
+        #expect(abs(exploded.bounds.high.y - iso.bounds.high.y - shift) < 1e-3, "the top of the pin went up by as much: \(exploded.bounds) \(iso.bounds)")
+        let front = try #require(apart.views.first { $0.side == .front }), plain = try #require(whole.views.first { $0.side == .front })
+        #expect(front.bounds == plain.bounds && front.trails.isEmpty, "the other views stay as the parts stand")
+        let anchor = try #require(exploded.anchors.first { $0.item == 2 })
+        let box = high.bounds
+        #expect(anchor.points.allSatisfy { $0.x >= box.low.x - 1e-3 && $0.x <= box.high.x + 1e-3 && $0.y >= box.low.y - 1e-3 && $0.y <= box.high.y + 1e-3 },
+            "the balloon of the pin points at the pin where it was lifted to: \(anchor.points) in \(box)")
+        await engine.stop()
+    }
+
+    @Test func partsThatDoNotMoveLeaveTheIsometricViewAsItWasAndWithoutTrails() async throws {
+        let block = try await part("block", Self.block)
+        let pin = try await part("pin", Self.pin, at: [0.02, 0.01, 0])
+        let whole = try await engine.drawing(placing: [block, pin], sides: [.iso])
+        let still = try await engine.drawing(placing: [block, pin], sides: [.iso], explode: [.zero, .zero])
+        #expect(still == whole, "no part is moved, so nothing is drawn differently")
+        await engine.stop()
+    }
+
+    @Test func anExplodedViewWithAMoveMissingForAPartIsRefused() async throws {
+        let parts = [try await part("block", Self.block), try await part("pin", Self.pin, at: [0.02, 0.01, 0])]
+        do {
+            _ = try await engine.drawing(placing: parts, sides: [.iso], explode: [.zero])
+            Issue.record("one move for two parts must be refused")
+        } catch {
+            #expect("\(error)".contains("needs one move for each part: 1 for 2"), "\(error)")
+        }
+        await engine.stop()
+    }
+
     @Test func aSectionCutsAllTheParts() async throws {
         let block = try await part("block", Self.block)
         let pin = try await part("pin", Self.pin, at: [0.02, 0.01, 0])

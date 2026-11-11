@@ -1925,6 +1925,25 @@ def anchors_of(parts, seen, side, standing=None):
     return found
 
 
+def exploded_view(parts, offsets, side):
+    """The view of `side` of the parts of an assembly, each moved by its offset in mm, as an exploded view of the assembly shows
+    them: the anchors of the balloons are on the parts where they now stand, and for each part that moved there is a trail, the line
+    from the middle of the part where it stands in the assembly to where it stands now."""
+    right, up, _ = view_frame(side)
+    moved, trails = [], []
+    for part, offset in zip(parts, offsets):
+        shifted = part.copy()
+        shifted.translate(vec(offset))
+        moved.append(shifted)
+        if any(offset):
+            middle = tight_box(part).Center
+            trails.append([[mm(point.dot(right)), mm(point.dot(up))] for point in (middle, middle + vec(offset))])
+    whole = Part.makeCompound(moved).removeSplitter()
+    view = {**lines_of(whole, side), "threads": [], "bores": bores_seen(whole, side), "trails": trails}
+    view["anchors"] = anchors_of(moved, view["visible"], side)
+    return view
+
+
 def assembled(specs):
     """The parts of an assembly where they stand, as one compound."""
     return Part.makeCompound(placed_parts(specs))
@@ -1960,7 +1979,11 @@ def drawing(request):
                 lengthwise[number] = direction
         sectioned, at, axis, loops, owners, left_of = cut_across(shape, cut["side"], cut.get("at"), parts, lengthwise)
     views = []
+    explode = request.get("explode") or []
     for side in sides:
+        if side == "iso" and parts and any(any(offset) for offset in explode):
+            views.append(exploded_view(parts, explode, side))
+            continue
         if cut and side == cut["side"]:
             views.append(
                 {**lines_of(sectioned, side), "hidden": [], "threads": threads_seen(features, side), "bores": bores_seen(shape, side),

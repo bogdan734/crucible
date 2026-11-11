@@ -179,6 +179,40 @@ private let engineIsThere = CADEngine.isAvailable()
         await builder.stop()
     }
 
+    @Test func anAssemblyIsDrawnPulledApartWithATrailForEachPartThatMoved() async throws {
+        await assembleTheUnit()
+        let centre = "stroke-dasharray=\"8 1.5 1 1.5\""
+        let plain = folder.appendingPathComponent("plain.svg"), apart = folder.appendingPathComponent("apart.svg")
+        let first = await call("cad_drawing", ["part": "unit", "path": .string(plain.path), "views": ["front", "iso"]])
+        #expect(first.result["error"] == nil && first.result["exploded"] == nil, "\(first.result)")
+        let before = store.graph
+        let outcome = await call("cad_drawing", ["part": "unit", "path": .string(apart.path), "views": ["front", "iso"], "exploded": ["axis": "z", "factor": 1.5]])
+        #expect(outcome.result["error"] == nil, "\(outcome.result)")
+        #expect(outcome.result["exploded"] == ["axis": "z", "factor": 1.5], "\(outcome.result)")
+        // The box round the assembly is 30 mm high, so its middle is at 15 mm, where the pin's middle is: the pin stays, and the block, whose
+        // middle is at 5 mm, goes 15 mm down along a trail drawn as a centre line.
+        let added = try text(apart).components(separatedBy: centre).count - (try text(plain)).components(separatedBy: centre).count
+        #expect(added == 1, "one trail, for the block: \(added)")
+        #expect(outcome.result["parts"] == first.result["parts"] && outcome.edits.isEmpty && store.graph == before, "the list is the same and the model is not touched")
+        await builder.stop()
+    }
+
+    @Test func anExplodedViewNeedsAnAssemblyTheIsometricViewAndAnAxis() async throws {
+        await assembleTheUnit()
+        await buildTheBlock()
+        let file = folder.appendingPathComponent("never.svg")
+        let part = await call("cad_drawing", ["part": "block", "path": .string(file.path), "exploded": ["axis": "z"]])
+        #expect(part.result["error"]?.string?.contains("exploded is for an assembly") == true, "\(part.result)")
+        let noIso = await call("cad_drawing", ["part": "unit", "path": .string(file.path), "views": ["front"], "exploded": ["axis": "z"]])
+        #expect(noIso.result["error"]?.string?.contains("put iso among the views") == true, "\(noIso.result)")
+        let wrong = await call("cad_drawing", ["part": "unit", "path": .string(file.path), "exploded": ["axis": "w"]])
+        #expect(wrong.result["error"]?.string?.contains("exploded.axis must be x, y or z") == true, "\(wrong.result)")
+        let none = await call("cad_drawing", ["part": "unit", "path": .string(file.path), "exploded": ["axis": "z", "factor": 0]])
+        #expect(none.result["error"]?.string?.contains("exploded.factor must be a number above 0") == true, "\(none.result)")
+        #expect(!FileManager.default.fileExists(atPath: file.path), "nothing is written for a call that fails")
+        await builder.stop()
+    }
+
     /// A steel block 40 x 20 x 10 mm hollowed by a chamber 10 x 6 x 4 mm that no side opens, and a steel cube 4 x 4 x 2 mm lying in the chamber.
     private func assembleTheChamber() async {
         let shell: JSONValue = [

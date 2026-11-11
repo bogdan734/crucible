@@ -167,8 +167,18 @@ public struct CADAssembly: Sendable {
 
     /// The parts, where they stand now, seen from `sides` as one solid, with the list of them and, in the isometric view, where each
     /// line of it shows. No mate is solved.
-    public func drawing(builder: CADPartBuilder, sides: [CADDrawing.Side] = CADDrawing.Side.usual, section: CADDrawing.Section? = nil) async throws -> CADDrawing {
-        var drawing = try await builder.engine.drawing(placing: try await placed(builder), sides: sides, section: section)
+    public func drawing(
+        builder: CADPartBuilder, sides: [CADDrawing.Side] = CADDrawing.Side.usual, section: CADDrawing.Section? = nil, exploded: Explosion? = nil
+    ) async throws -> CADDrawing {
+        let standing = try await placed(builder)
+        var moves: [SIMD3<Double>]?
+        if let exploded {
+            // The same pulling apart as the 3D view's, measured on the box round each part where it stands.
+            let boxes = try await builder.engine.assemble(standing, mates: []).bounds
+            let offsets = Explosion.offsets(boxes: Dictionary(uniqueKeysWithValues: boxes.map { (ComponentID($0.key), $0.value) }), axis: exploded.axis, factor: exploded.factor)
+            moves = standing.map { offsets[ComponentID($0.name)] ?? .zero }
+        }
+        var drawing = try await builder.engine.drawing(placing: standing, sides: sides, section: section, explode: moves)
         let (bill, itemOf) = try await billed(builder)
         drawing.bill = bill
         drawing.views = Self.numbered(drawing.views, by: itemOf)

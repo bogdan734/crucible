@@ -144,6 +144,9 @@ public struct CADDrawing: Equatable, Sendable {
         /// Where each part of an assembly shows in the isometric view, and in the section where it shows a part the isometric view hides
         /// (or all of them, when the drawing has no isometric view); empty in the others and for a part.
         public var anchors: [Anchor] = []
+        /// In the isometric view of an assembly drawn pulled apart: for each part that was moved, the line from where its middle stands
+        /// in the assembly to where it stands now, drawn as a centre line. Empty in the other views and when no part was moved.
+        public var trails: [[SIMD2<Double>]] = []
 
         /// The box round what is seen: the strokes, and the arcs out to their furthest points.
         public var bounds: Bounds {

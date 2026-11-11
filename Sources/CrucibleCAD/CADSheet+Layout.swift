@@ -73,7 +73,8 @@ extension CADSheet {
                     }
                 }
             }
-            return strokes + sectionItems() + cutMarks()
+            let trails = view.trails.map { Item.polyline($0.map(point), .centre) }
+            return strokes + trails + sectionItems() + cutMarks()
         }
     }
 

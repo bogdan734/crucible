@@ -35,7 +35,11 @@ extension ToolBox {
                 the axis of, or a shaft, key or pin marked {section: 'whole'} that it runs along the length of, is left whole and \
                 not hatched, as drawings show them; view is front, back, top, bottom, left or \
                 right and must be one of views, at is where the plane stands in mm along that axis of the part (halfway \
-                through the part when not given). title: the name in the title block, the name of the part when not given. The \
+                through the part when not given). exploded: {axis, factor?} draws the isometric view of an assembly pulled apart \
+                (iso must be one of views): each part moves along the axis (x, y or z) away from the middle of the assembly, the \
+                farther the farther it already stands, and factor 1 (the default) puts each part twice as far from the middle as it \
+                was; a dash-dot trail runs from each part that moved to where it stood, and the balloons number the parts where they \
+                now are. The other views and the section show the assembly as it stands. title: the name in the title block, the name of the part when not given. The \
                 model is not changed. The answer says what was drawn: the file, its format, the scale, the views, the section \
                 with the place of its plane, the sizes written on the sheet (mm), for an assembly the list of parts as the sheet numbers \
                 them ("1 Block ×1 steel 60.3 g", the mass of one) and the bytes.
@@ -53,6 +57,14 @@ extension ToolBox {
                         ],
                         "required": ["view"],
                     ],
+                    "exploded": [
+                        "type": "object", "description": "pull the isometric view of an assembly apart: {\"axis\": \"z\", \"factor\": 1}",
+                        "properties": [
+                            "axis": ["type": "string", "description": "x, y or z: the parts move along it"],
+                            "factor": ["type": "number", "description": "how far, as a multiple of the distance of each part from the middle; 1 when not given"],
+                        ],
+                        "required": ["axis"],
+                    ],
                     "overwrite": ["type": "boolean", "description": "replace the file when it exists"],
                 ]))
     ) { box, arguments, _ in
@@ -69,10 +81,11 @@ extension ToolBox {
         guard let format = CADSheet.Format(rawValue: file.pathExtension.lowercased()) else { preconditionFailure("newFile admits only these endings") }
         let sides = try Self.sides(arguments["views"])
         let section = try Self.section(arguments["section"])
+        let exploded = try Self.exploded(arguments["exploded"], of: target, among: sides)
         let sheet: CADSheet
         let drawing: CADDrawing
         do {
-            drawing = try await cad.drawing(target.id, in: store.graph, registry: store.registry, sides: sides, section: section)
+            drawing = try await cad.drawing(target.id, in: store.graph, registry: store.registry, sides: sides, section: section, exploded: exploded)
             sheet = try CADSheet(drawing, title: arguments["title"]?.string ?? target.name)
         } catch let error as CADSheetError {
             throw Failure("\(error)")
@@ -95,6 +108,7 @@ extension ToolBox {
             "views": .array(sheet.placements.map { .string($0.side.rawValue) }), "dimensions": .array(sheet.dimensions.map { .string($0) }),
             "bytes": .number(Double(data.count)),
         ]
+        if let exploded { answer["exploded"] = ["axis": .string(exploded.axis.letter.lowercased()), "factor": .number(exploded.factor)] }
         if let section, let cutAt = drawing.views.compactMap({ $0.cut?.at }).first {
             answer["section"] = ["view": .string(section.side.rawValue), "at": .number(cutAt)]
         }
@@ -125,6 +139,22 @@ extension ToolBox {
             throw Failure("section.at must be a number: the place of the plane in mm along the axis the view looks along")
         }
         return CADDrawing.Section(side: side, at: place)
+    }
+
+    /// How an assembly is pulled apart, if the call asks for it: the axis and how far, for an assembly drawn with its isometric view.
+    private static func exploded(_ value: JSONValue?, of target: Component, among sides: [CADDrawing.Side]) throws -> Explosion? {
+        guard let value else { return nil }
+        guard case .object(let members) = value else { throw Failure("exploded must be an object like {\"axis\": \"z\", \"factor\": 1}") }
+        guard target.kind == ShapeKinds.group.kind else { throw Failure("exploded is for an assembly: \(target.id.raw) is a part") }
+        guard sides.contains(.iso) else { throw Failure("exploded pulls the isometric view apart: put iso among the views") }
+        guard let word = members["axis"]?.string, let axis = WorldAxis.allCases.first(where: { $0.letter.lowercased() == word }) else {
+            throw Failure("exploded.axis must be x, y or z")
+        }
+        guard let given = members["factor"] else { return Explosion(group: target.id, axis: axis, factor: 1) }
+        guard let factor = given.number, factor.isFinite, factor > 0 else {
+            throw Failure("exploded.factor must be a number above 0: how many times as far from the middle of the assembly each part goes, beyond its place")
+        }
+        return Explosion(group: target.id, axis: axis, factor: factor)
     }
 
     /// The sides a call names, in its order; the usual ones when it names none.

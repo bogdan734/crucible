@@ -12,15 +12,22 @@ extension CADEngine {
 
     /// The lines of the parts of an assembly, each where it stands, as one solid: what a view of the assembly shows, with the parts
     /// in front hiding those behind. A section cuts every part it meets. There are no holes cut for threads to name (the parts'
-    /// steps are not here), so the sheet writes the diameter of each.
-    public func drawing(placing parts: [CADAssemblyPart], sides: [CADDrawing.Side], section: CADDrawing.Section? = nil) async throws -> CADDrawing {
+    /// steps are not here), so the sheet writes the diameter of each. With `explode`, a move for each part in metres, the isometric view
+    /// shows the parts moved apart that way, with a trail from the middle of each part that moved to where it went; the other views show
+    /// the parts where they stand.
+    public func drawing(
+        placing parts: [CADAssemblyPart], sides: [CADDrawing.Side], section: CADDrawing.Section? = nil, explode: [SIMD3<Double>]? = nil
+    ) async throws -> CADDrawing {
+        if let explode, explode.count != parts.count { throw CADError.failed("an exploded view needs one move for each part: \(explode.count) for \(parts.count)") }
         let placed = parts.map { part -> [String: Any] in
             [
                 "name": part.name, "step": part.step.path, "position": Self.millimetres(part.pose.position), "rotation": Self.degrees(part.pose.rotation),
                 "fastener": part.fastener, "whole": part.whole,
             ]
         }
-        return try await drawn(["parts": placed], sides: sides, section: section)
+        var what: [String: Any] = ["parts": placed]
+        if let explode { what["explode"] = explode.map(Self.millimetres) }
+        return try await drawn(what, sides: sides, section: section)
     }
 
     private func drawn(_ what: [String: Any], sides: [CADDrawing.Side], section: CADDrawing.Section?) async throws -> CADDrawing {
@@ -49,7 +56,15 @@ extension CADEngine {
         return CADDrawing.View(
             side: side, visible: try strokes("visible"), smooth: try strokes("smooth"), hidden: try strokes("hidden"), threads: try threads.map(tapped),
             bores: try bores.map(bore), arcs: try arcs.map(arc), cut: try (entry["cut"] as? [String: Any]).map(cut),
-            cutLine: try (entry["cutLine"] as? [String: Any]).map(cutLine), anchors: try (entry["anchors"] as? [Any] ?? []).map(anchor))
+            cutLine: try (entry["cutLine"] as? [String: Any]).map(cutLine), anchors: try (entry["anchors"] as? [Any] ?? []).map(anchor),
+            trails: try (entry["trails"] as? [Any] ?? []).map(trail))
+    }
+
+    private static func trail(_ entry: Any) throws -> [SIMD2<Double>] {
+        guard let points = entry as? [[Double]], points.count == 2, points.allSatisfy({ $0.count == 2 }) else {
+            throw CADError.failed("a trail of the drawing is not two points")
+        }
+        return points.map { SIMD2($0[0], $0[1]) }
     }
 
     private static func anchor(_ entry: Any) throws -> CADDrawing.Anchor {

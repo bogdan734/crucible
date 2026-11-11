@@ -295,6 +295,24 @@ private func message(_ work: () throws -> Void) -> String? {
         await bench.builder.stop()
     }
 
+    @Test func anAssemblyIsDrawnPulledApartAlongAnAxisInItsIsometricViewOnly() async throws {
+        let bench = Bench()
+        try bench.setUp(pin: ["x": .number(0.12), "y": .number(0.01)])
+        let sides: [CADDrawing.Side] = [.front, .iso]
+        let whole = try await bench.read().drawing(builder: bench.builder, sides: sides)
+        let apart = try await bench.read().drawing(builder: bench.builder, sides: sides, exploded: Explosion(group: "asm", axis: .z, factor: 1))
+        // The block stands z 0 to 10 and the pin z 0 to 30: the middle of the group is at 15, the block's at 5, the pin's at 15. With a
+        // factor of 1 the block goes 10 mm down and the pin does not move.
+        let iso = try #require(apart.views.first { $0.side == .iso })
+        let trail = try #require(iso.trails.first)
+        #expect(iso.trails.count == 1 && trail.count == 2, "one trail, for the block: \(iso.trails)")
+        #expect(trail[1].y < trail[0].y && abs(trail[1].x - trail[0].x) < 1e-6, "straight down: \(trail)")
+        #expect(abs(simd_length(trail[1] - trail[0]) - 10 * (2.0 / 3).squareRoot()) < 1e-3, "10 mm along z, foreshortened by the isometric view: \(trail)")
+        #expect(apart.views.first { $0.side == .front } == whole.views.first { $0.side == .front }, "the other views are not pulled apart")
+        #expect(apart.bill == whole.bill, "the list is the same")
+        await bench.builder.stop()
+    }
+
     @Test func partsOfOneShapeInTwoMaterialsAreTwoLinesAndAPartWithNoMaterialHasNoMass() async throws {
         let bench = Bench()
         try beside(bench)
