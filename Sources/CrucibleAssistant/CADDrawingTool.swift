@@ -15,7 +15,8 @@ extension ToolBox {
                 where the holes stand (ordinates from the corner of the view; holes at equal angles on a circle by its diameter) \
                 and where the edges inside a view stand (a step of the outline such as the thickness of a bracket, the wall of a \
                 pocket), the radius of each rounded corner or edge (a fillet step), \
-                a frame and a title block with the scale and the date. part: a CAD part. path: absolute, ending \
+                a frame and a title block with the scale, the date and, for a part that has a material, the material and its \
+                mass. part: a CAD part. path: absolute, ending \
                 in .pdf, .svg or .dxf (a DXF opens in any CAD or cutting program), in a folder that exists; a file that exists \
                 is kept unless overwrite is true. views: the sides to draw, from front, back, top, bottom, left, right and iso \
                 (the isometric corner); front, top, left and iso when not given. section: {view, at} draws one of the views as \

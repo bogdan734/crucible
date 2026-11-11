@@ -57,14 +57,15 @@ public struct CADSheet: Equatable, Sendable {
     /// What was written as a size, in the order written: width, height, depth, then each diameter of a round hole.
     public var dimensions: [String]
 
-    /// Puts `drawing` on a sheet titled `title`, dated `date`. Throws when the views do not fit at the smallest scale.
+    /// Puts `drawing` on a sheet titled `title`, dated `date`, with the material and the mass of the part in the title block when the
+    /// drawing has them. Throws when the views do not fit at the smallest scale.
     public init(_ drawing: CADDrawing, title: String, date: Date = .now) throws {
         let layout = try Layout(drawing.views)
         let sizes = Self.dimensions(of: layout.placed.filter { $0.view.side != .iso })
         scale = layout.scale
         placements = layout.placed.map { Placement(side: $0.view.side, low: $0.low, high: $0.high) }
         dimensions = sizes.written
-        items = Self.frame(title: title, scale: layout.scale, date: date) + layout.placed.flatMap { $0.items() } + sizes.items
+        items = Self.frame(title: title, scale: layout.scale, date: date, made: Self.made(of: drawing)) + layout.placed.flatMap { $0.items() } + sizes.items
         for placed in layout.placed where placed.view.side == .iso {
             items.append(.text("Iso \(placed.scale.label)", at: [(placed.low.x + placed.high.x) / 2, placed.low.y - 4.5], height: 3.5, anchor: .centre))
         }

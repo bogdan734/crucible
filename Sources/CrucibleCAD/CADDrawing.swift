@@ -132,4 +132,8 @@ public struct CADDrawing: Equatable, Sendable {
     }
 
     public var views: [View]
+    /// The volume of the part in mm³ as FreeCAD measured it; nil for a drawing made by hand.
+    public var volume: Double? = nil
+    /// What the part is made of, when it is told: with the volume it gives the mass the title block writes.
+    public var material: CADMaterial? = nil
 }

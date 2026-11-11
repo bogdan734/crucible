@@ -1658,9 +1658,10 @@ def cut_line(shape, axis, at, section_side, side):
 
 def drawing(request):
     """The lines of a part seen from each side asked for: millimetres, x to the right and y up, as on paper, and the holes cut for a
-    thread that each side looks into. With a `section`, the view of its side is of the part cut across, without hidden edges and
+    thread that each side looks into, and the volume of the part in cubic millimetres. With a `section`, the view of its side is of the part cut across, without hidden edges and
     with the face the plane cuts as loops; the views that look along the plane say where it stands."""
     shape, _, _ = built(request)
+    volume = shape.Volume
     # Faces that lie in one plane, such as the front of a wall and the front of the base it stands on, are one face on paper:
     # without this the edge between them is drawn as a line across the part.
     shape = shape.removeSplitter()
@@ -1683,7 +1684,7 @@ def drawing(request):
         if line:
             view["cutLine"] = line
         views.append(view)
-    return {"ok": True, "views": views}
+    return {"ok": True, "views": views, "volume": mm(volume)}
 
 
 def sheet_and_flanges(recipe):

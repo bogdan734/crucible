@@ -28,17 +28,18 @@ private let engineIsThere = CADEngine.isAvailable()
         await tools.call(ToolCall(id: "call", name: name, arguments: arguments), turn: UUID())
     }
 
-    /// A block 40 x 20 x 10 mm called Block, with a 6.4 mm hole through it at (20, 10).
-    private func buildTheBlock() async {
-        let block: JSONValue = [
-            "id": "block", "name": "Block",
+    /// A block 40 x 20 x 10 mm called Block, with a 6.4 mm hole through it at (20, 10), made of `material` when it is given.
+    private func buildTheBlock(id: String = "block", material: String? = nil) async {
+        var block: [String: JSONValue] = [
+            "id": .string(id), "name": "Block",
             "features": [
                 ["kind": "box", "id": "body", "size": [40, 20, 10]],
                 ["kind": "cylinder", "id": "bore", "radius": 3.2, "height": 10, "at": [20, 10, 0]],
                 ["kind": "cut", "id": "block", "base": "body", "tool": "bore"],
             ],
         ]
-        let outcome = await call("cad_build", ["parts": [block]])
+        if let material { block["material"] = .string(material) }
+        let outcome = await call("cad_build", ["parts": [.object(block)]])
         #expect(outcome.result["error"] == nil, "\(outcome.result)")
     }
 
@@ -63,6 +64,20 @@ private let engineIsThere = CADEngine.isAvailable()
         let dxf = try text(folder.appendingPathComponent("block.dxf"))
         #expect(dxf.contains("AC1009") && dxf.hasSuffix("0\nEOF\n"))
         #expect(store.graph == before)
+        await builder.stop()
+    }
+
+    @Test func aPartMadeOfSomethingHasItsMaterialAndMassInTheTitleBlock() async throws {
+        // 8000 mm³ less the bore, 7678.3 mm³, of steel at 7850 kg/m³ is 60.27 g.
+        await buildTheBlock(material: "steel")
+        let steel = folder.appendingPathComponent("steel.svg")
+        #expect(await call("cad_drawing", ["part": "block", "path": .string(steel.path)]).result["error"] == nil)
+        let written = try text(steel)
+        #expect(written.contains(">Material<") && written.contains(">steel<") && written.contains(">60.3 g<"), "no material and mass in the title block")
+        await buildTheBlock(id: "plain", material: "none")
+        let plain = folder.appendingPathComponent("plain.svg")
+        #expect(await call("cad_drawing", ["part": "plain", "path": .string(plain.path)]).result["error"] == nil)
+        #expect(!(try text(plain)).contains("Material"), "a part that is made of nothing in particular weighs nothing on paper")
         await builder.stop()
     }
 

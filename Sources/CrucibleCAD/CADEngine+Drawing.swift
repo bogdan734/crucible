@@ -18,7 +18,8 @@ extension CADEngine {
         guard let views = reply["views"] as? [[String: Any]], views.count == sides.count else {
             throw CADError.failed("the engine's drawing reply does not hold a view for each side")
         }
-        return CADDrawing(views: try zip(sides, views).map { try Self.view($1, side: $0) })
+        guard let volume = reply["volume"] as? Double else { throw CADError.failed("the engine's drawing reply does not hold the volume of the part") }
+        return CADDrawing(views: try zip(sides, views).map { try Self.view($1, side: $0) }, volume: volume)
     }
 
     private static func view(_ entry: [String: Any], side: CADDrawing.Side) throws -> CADDrawing.View {

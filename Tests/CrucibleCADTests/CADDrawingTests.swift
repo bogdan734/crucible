@@ -43,6 +43,17 @@ private let engineIsThere = CADEngine.isAvailable()
         return nil
     }
 
+    @Test func aDrawingKnowsTheVolumeOfThePartInCubicMillimetres() async throws {
+        // 40 × 20 × 10 mm less a bore of 3.2 mm radius through the 10 mm: the volume of the solid, not of anything the lines are made from.
+        let part: [CADFeature] = [
+            .box("body", size: [40, 20, 10]), .cylinder("bore", radius: 3.2, height: 10, at: [20, 10, 0]), .cut("block", base: "body", tool: "bore"),
+        ]
+        let drawing = try await drawn(part, [.front])
+        let volume = try #require(drawing.volume, "the drawing has no volume")
+        #expect(abs(volume - (8000 - Double.pi * 3.2 * 3.2 * 10)) < 1e-3, "\(volume) mm³")
+        #expect(drawing.material == nil, "the engine knows no material; the part builder tells it")
+    }
+
     @Test func aRoundWhoseEdgeIsASplineIsDrawnAsACircle() async throws {
         // A loft through circles of 20, 50 and 20 along x: its edges are splines, which the view looking along the axis sees as a circle of
         // radius 10 at the ends and one of 25 at the belly.
