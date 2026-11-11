@@ -109,6 +109,9 @@ enum Prompt {
         in through faces (inflows, in W), the watts made inside (power) and the air round it (air: a film coefficient in \
         W/(m2 K) and its °C). Supports added to that give the stress its growth makes; that stress is judged against the \
         yield strength at room temperature, so say that a hot part is weaker.
+        - How a part vibrates is asked with `cad_modes`: its natural frequencies in Hz, lowest first, and how it moves in \
+        each, held by its supports or free. A part shaken or turning near one of them resonates: compare them with the \
+        speeds of what drives it, in revolutions a second.
 
         """
 

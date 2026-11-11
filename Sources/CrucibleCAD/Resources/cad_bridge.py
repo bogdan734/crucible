@@ -1338,6 +1338,9 @@ TETRAHEDRON = 1 / (6 * math.sqrt(2))  # the volume of a regular tetrahedron of e
 DEFAULT_ELEMENTS = 40000  # about 15 s to solve, on a 36 GB Mac
 LARGEST_ELEMENTS = 300000  # the solver's matrix grows faster than the mesh: 114 000 elements took 80 s
 AWAY_ELEMENTS = 2  # element sizes from a support within which a stress is the support's more than the part's
+# Hz: CalculiX looks for modes from here up and drops the ones below. Below it a mode is the part moving as a whole where nothing
+# holds it; searched from 0, CalculiX found those at about 0 Hz but lost some of them.
+LOWEST_MODE_HZ = 0.1
 
 
 def mesh_size_for(shape, asked):
@@ -1399,6 +1402,11 @@ def solved(request, shape, kind, constrain, read):
         solver.AnalysisType = kind
         solver.GeometricalNonlinearity = "linear"
         solver.ThermoMechSteadyState = kind == "thermomech"
+        if kind == "frequency":
+            # The modes nearest the start of the search come first, and the ones of the part moving as a whole are among them, counted
+            # and then dropped for being under the start: six more are asked for, one for each way a free part can move.
+            solver.EigenmodesCount = request["count"] + 6
+            solver.EigenmodeLowLimit = LOWEST_MODE_HZ
         solver.MatrixSolverType = "default"
         solver.IterationsControlParameterTimeUse = False
         analysis.addObject(solver)
@@ -1439,11 +1447,16 @@ def solved(request, shape, kind, constrain, read):
         if code != 0:
             tail = " ".join((fea.ccx_stderr or fea.ccx_stdout or "").split()[-40:])
             raise Refused("CalculiX stopped with code %s: %s" % (code, tail))
+        # FreeCAD also builds a pipeline of the results for its window, and that one cannot take two modes of one frequency (a square
+        # beam bends as much one way as the other, a free part has six modes at 0 Hz). The results are read without it.
+        from feminout import importCcxFrdResults
+
+        importCcxFrdResults.setupPipeline = lambda *_: None
         fea.load_results()
         found = [item for item in analysis.Group if item.isDerivedFrom("Fem::FemResultObject")]
         if not found:
             raise Refused("CalculiX gave no result")
-        return read(found[0], mesh, size, held)
+        return read(found, mesh, size, held)
     finally:
         FreeCAD.closeDocument(doc.Name)
         shutil.rmtree(work, ignore_errors=True)
@@ -1494,8 +1507,8 @@ def stress(request):
                 analysis.addObject(press)
         return held
 
-    def read(result, mesh, size, held):
-        reply = strained(result, mesh, size, held, shape)
+    def read(results, mesh, size, held):
+        reply = strained(results[0], mesh, size, held, shape)
         reply.update(ok=True, nodes=mesh.FemMesh.NodeCount, elements=mesh.FemMesh.VolumeCount, mesh_size=size, seconds=time.time() - started)
         return reply
 
@@ -1591,7 +1604,8 @@ def heat(request):
         analysis.addObject(still)
         return []
 
-    def read(result, mesh, size, held):
+    def read(results, mesh, size, held):
+        result = results[0]
         numbers, temperatures = list(result.NodeNumbers), list(result.Temperature)
         nodes = mesh.FemMesh.Nodes
         places = [nodes[number] for number in numbers]
@@ -1618,6 +1632,38 @@ def heat(request):
         return reply
 
     return solved(request, shape, "thermomech", constrain, read)
+
+
+def modes(request):
+    """The natural frequencies of one part from LOWEST_MODE_HZ up, lowest first, and how it moves in each: CalculiX's eigenvalue
+    step on second-order tetrahedra. Hertz and millimetres; a mode's direction is a unit vector, since a mode is a shape whose size
+    what shakes the part sets."""
+    started = time.time()
+    shape, _, _ = built(request)
+
+    def constrain(doc, analysis, part):
+        return fix_supports(doc, analysis, part, shape, request.get("supports", []))
+
+    def read(results, mesh, size, held):
+        nodes = mesh.FemMesh.Nodes
+        found = []
+        for result in results:
+            lengths = list(result.DisplacementLengths)
+            moved = max(range(len(lengths)), key=lengths.__getitem__)
+            shift = result.DisplacementVectors[moved]
+            length = shift.Length or 1
+            hertz = result.EigenmodeFrequency
+            found.append({
+                "hz": float(getattr(hertz, "Value", hertz)),
+                "moves_most_at": list(nodes[result.NodeNumbers[moved]]),
+                "direction": [shift.x / length, shift.y / length, shift.z / length],
+            })
+        return {
+            "ok": True, "modes": found[:request["count"]], "volume": shape.Volume,
+            "nodes": mesh.FemMesh.NodeCount, "elements": mesh.FemMesh.VolumeCount, "mesh_size": size, "seconds": time.time() - started,
+        }
+
+    return solved(request, shape, "frequency", constrain, read)
 
 
 def cooled(doc, analysis, part, names, given, label):
@@ -2315,7 +2361,7 @@ def flat(request):
 
 OPS = {
     "build": answer, "assemble": assemble, "inspect_step": inspect_step, "sketch": solve_sketch, "stress": stress,
-    "drawing": drawing, "flat": flat, "mesh": print_mesh, "heat": heat,
+    "drawing": drawing, "flat": flat, "mesh": print_mesh, "heat": heat, "modes": modes,
 }
 
 
