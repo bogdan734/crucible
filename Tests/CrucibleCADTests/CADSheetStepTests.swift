@@ -36,6 +36,18 @@ import simd
         #expect(words(plate).contains { $0.text == "5" && $0.at.x > front.high.x && abs($0.at.y + 3.5 / 2 - level) < 1e-9 }, "\(words(plate))")
     }
 
+    @Test func aViewWithTheStepsOfAnEarlierViewDoesNotWriteThemAgain() throws {
+        // The front and the side of a bracket with the same outline: the places are written once, over and right of the front.
+        func side(_ view: CADDrawing.View, _ side: CADDrawing.Side) -> CADDrawing.View { .init(side: side, visible: view.visible, smooth: [], hidden: []) }
+        let twin = try CADSheet(
+            CADDrawing(views: [bracket(), side(bracket(), .left)]), title: "part", date: SheetFixtures.day)
+        #expect(twin.dimensions == ["80", "50", "80", "0", "5", "0", "5"], "\(twin.dimensions)")
+        // A side with other steps writes its own.
+        let other = try CADSheet(
+            CADDrawing(views: [bracket(), side(bracket(80, 50, 8), .left)]), title: "part", date: SheetFixtures.day)
+        #expect(other.dimensions == ["80", "50", "80", "0", "5", "0", "5", "0", "8", "0", "8"], "\(other.dimensions)")
+    }
+
     @Test func theSidesOfTheViewAreNoSteps() throws {
         let plain = try sheet(.init(side: .front, visible: SheetFixtures.rectangle([0, 0], [80, 50]), smooth: [], hidden: []))
         #expect(plain.dimensions == ["80", "50"], "\(plain.dimensions)")

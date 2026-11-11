@@ -27,7 +27,8 @@ extension CADSheet {
     /// ("Ø9.5 ↧4.5"), so that holes of one size at two depths are two notes, and a countersink or a bevelled mouth the angle it
     /// includes ("Ø24 ×90°"). A round hole also gets centre lines, and holes that stand
     /// on one circle at equal angles apart, the circle with its diameter. After the diameters of a view come where its holes and its
-    /// edges parallel to its sides stand (ordinates from its corner) and the radius of its rounded corners. `placed` are the views
+    /// edges parallel to its sides stand (ordinates from its corner; the edges of a view that are at the places of an earlier view,
+    /// the side of a round part, are not written again) and the radius of its rounded corners. `placed` are the views
     /// of the grid, not the isometric one. A section comes last: it shows the half of the part that is left, which may be narrower
     /// than the whole.
     static func dimensions(of placed: [Placed]) -> (items: [Item], written: [String]) {
@@ -58,9 +59,16 @@ extension CADSheet {
         // The notes of a view (a hole's size, a radius) are written where they run into none of the lines drawn, the sizes above, the numbers
         // of the ordinates, and the notes written before them.
         var clearance = Clearance(placed.flatMap { $0.items() } + items)
+        var stepped: [(across: Set<Int>, up: Set<Int>)] = []
         for view in views {
             let circles = rounds(of: view.view)
-            let places = ordinates(of: spots(of: circles, threads: view.view.threads, bores: view.view.bores), steps: steps(of: view.view), in: view)
+            var edges = steps(of: view.view)
+            // The steps of a view that has the places of an earlier one, across and up, are not written again: the front and the side of a
+            // round part.
+            func distances(_ round: Round, _ axis: Int) -> Int { Int(((round.centre[axis] - view.bounds.low[axis]) * 1000).rounded()) }
+            let own = (across: Set(edges.across.map { distances($0, 0) }), up: Set(edges.up.map { distances($0, 1) }))
+            if stepped.contains(where: { $0 == own }) { edges = ([], []) } else { stepped.append(own) }
+            let places = ordinates(of: spots(of: circles, threads: view.view.threads, bores: view.view.bores), steps: edges, in: view)
             clearance.add(places.items)
             let holes = holeSizes(
                 circles, threads: view.view.threads, bores: view.view.bores, at: view.point, factor: view.scale.factor, among: clearance)
