@@ -67,6 +67,15 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(rows.filter { $0.id != "screw" && $0.id != "nut" }.allSatisfy { $0.thread == nil }, "a step that is no fastener has no thread")
     }
 
+    @Test func aSpringShowsItsCoilItsWireItsHeightItsTurnsAndItsPlaceAsNumbers() throws {
+        let bench = try Bench(features: Bench.block + [.spring("coil", radius: 8, wire: 2, height: 30, turns: 5, at: [20, 10, "wall"])])
+        let coil = try #require(bench.tree.rows(of: "block").first { $0.id == "coil" })
+        #expect(coil.title == "Пружина" && coil.summary == "радиус 8 · проволока 2 · высота 30 мм · 5 витков", "\(coil.summary)")
+        #expect(coil.numbers.map(\.field) == [.radius, .wire, .height, .turns, .at(0), .at(1), .at(2)], "\(coil.numbers.map(\.field))")
+        #expect(coil.numbers.map(\.label) == ["наружный радиус", "диаметр проволоки", "высота", "число витков", "положение x", "положение y", "положение z"])
+        #expect(coil.numbers.map(\.text) == ["8", "2", "30", "5", "20", "10", "wall"])
+    }
+
     @Test func aStepNamedAsTheResultIsTheResultWhereverItStands() throws {
         let bench = try Bench()
         try bench.store.apply(.set("block", "recipe", .text(try CADPart.text(of: CADPartRecipe(features: Bench.block, result: "bore")))), origin: .user)
@@ -407,6 +416,27 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(blank.contains("nothing to draw"), "\(blank)")
         #expect(await bench.tree.edit(words: "x", of: "gone", in: "block") == .rejected("Нет шага «gone»"))
         #expect(bench.store.graph == before && bench.store.journal.count == journal)
+        await bench.builder.stop()
+    }
+
+    @Test func theWireAndTheTurnsOfASpringAreChangedInTheTreeAndTheWireItIsMadeOfFollows() async throws {
+        // The wire is a tube along the helix, so its volume is its section times the length of the helix.
+        func wire(outer: Double, wire: Double, height: Double, turns: Double) -> Double {
+            let round = 2 * Double.pi * (outer - wire / 2), pitch = (height - wire) / turns
+            return Double.pi * wire * wire / 4 * turns * (round * round + pitch * pitch).squareRoot() / 1e9
+        }
+        let bench = try Bench(features: [.spring("coil", radius: 10, wire: 2, height: 40, turns: 6)])
+        let thinner = volume(await bench.tree.edit(.wire, of: "coil", to: "1.5", in: "block"))
+        #expect(abs(thinner / wire(outer: 10, wire: 1.5, height: 40, turns: 6) - 1) < 1e-4, "\(thinner)")
+        let longer = volume(await bench.tree.edit(.turns, of: "coil", to: "8", in: "block"))
+        #expect(abs(longer / wire(outer: 10, wire: 1.5, height: 40, turns: 8) - 1) < 1e-4, "\(longer)")
+        let before = bench.store.graph
+        guard case .rejected(let why) = await bench.tree.edit(.turns, of: "coil", to: "40", in: "block") else {
+            Issue.record("a coil of 40 turns was taken")
+            return
+        }
+        #expect(why.contains("at most 30"), "\(why)")
+        #expect(bench.store.graph == before)
         await bench.builder.stop()
     }
 

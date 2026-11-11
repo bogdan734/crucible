@@ -116,6 +116,20 @@ import Testing
         #expect(try problem(#"{"kind": "cylinder", "id": "c", "radius": 5, "height": 2, "module": 2}"#) == "f.module belongs to a gear, not a cylinder")
     }
 
+    @Test func aSpringTakesAnOuterRadiusAWireAHeightAndTurns() throws {
+        let spring = try read(#"{"kind": "spring", "id": "s", "radius": 10, "wire": 2, "height": 40, "turns": 6}"#)
+        #expect(spring.kind == .spring && spring.radius == 10 && spring.wire == 2 && spring.height == 40 && spring.turns == 6 && spring.at == nil)
+        let wide = try read(#"{"kind": "spring", "id": "s", "diameter": "d", "wire": "w", "height": 40, "turns": 5.5, "at": [1, 2, 3]}"#)
+        #expect(wide.radius == "(d) / 2" && wide.wire == "w" && wide.turns == 5.5 && wide.at == [1, 2, 3])
+        for missing in ["radius", "wire", "height", "turns"] {
+            let members = ["radius": "10", "wire": "2", "height": "40", "turns": "6"].filter { $0.key != missing }
+            let text = members.map { "\"\($0.key)\": \($0.value)" }.joined(separator: ", ")
+            #expect(try problem("{\"kind\": \"spring\", \"id\": \"s\", \(text)}") == "f.\(missing) is required for a spring", "\(missing)")
+        }
+        #expect(try problem(#"{"kind": "cylinder", "id": "c", "radius": 5, "height": 2, "wire": 1}"#) == "f.wire and f.turns belong to a spring, not a cylinder")
+        #expect(try problem(#"{"kind": "box", "id": "b", "size": [1, 2, 3], "turns": 4}"#) == "f.wire and f.turns belong to a spring, not a box")
+    }
+
     @Test func aTextTakesItsWordsALetterHeightAThicknessAndAPlace() throws {
         let word = try read(#"{"kind": "text", "id": "t", "text": "Hi", "capHeight": 8, "height": 1}"#)
         #expect(word.kind == .text && word.text == "Hi" && word.capHeight == 8 && word.height == 1 && word.at == nil && word.centered == nil)
@@ -343,7 +357,7 @@ import Testing
 
     @Test func mistakesAreNamedWhereTheyAre() throws {
         #expect(try problem(#"{"kind": "pad", "id": "base", "sketch": {"rect": [80, 40]}}"#) == "f.distance is required for a pad")
-        #expect(try problem(#"{"kind": "weld", "id": "x"}"#)?.hasPrefix("f.kind must be one of box, cylinder, sphere, gear, text, bolt, nut, washer, cut") == true)
+        #expect(try problem(#"{"kind": "weld", "id": "x"}"#)?.hasPrefix("f.kind must be one of box, cylinder, sphere, spring, gear, text, bolt, nut, washer, cut") == true)
         #expect(try problem(#"{"kind": "box", "id": "x", "size": [1, 2]}"#) == "f.size must be three lengths [x, y, z]")
         #expect(try problem(#"{"kind": "box", "id": "x", "size": [1, 2, 3], "width": 4}"#)?.hasPrefix("f.width is no member of a feature; the members are kind, id") == true)
         #expect(try problem(#"{"kind": "box", "size": [1, 2, 3]}"#)?.hasPrefix("f.id is required") == true)

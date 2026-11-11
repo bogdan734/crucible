@@ -231,6 +231,7 @@ extension CADFeature.Kind {
         case .box: "cube"
         case .cylinder: "cylinder"
         case .sphere: "circle.fill"
+        case .spring: "scribble.variable"
         case .gear: "gearshape"
         case .text: "textformat"
         case .bolt: "wrench.and.screwdriver"
@@ -264,6 +265,7 @@ extension FeatureTreeModel.Field {
         switch self {
         case .angle, .taper: "°"
         case .count: "шт."
+        case .turns: "вит."
         default: "мм"
         }
     }

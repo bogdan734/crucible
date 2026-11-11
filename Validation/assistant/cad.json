@@ -5383,6 +5383,57 @@
      }
     }
    ]
+  },
+  {
+   "id": "coil-spring",
+   "lang": "en",
+   "split": "hidden",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Make a compression spring as one CAD part: wire 2 mm thick, outer diameter 20 mm, free length 40 mm, 6 turns, standing on the xy plane with its axis on the z axis."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "spring",
+         "features": [
+          {
+           "kind": "spring",
+           "id": "coil",
+           "diameter": 20,
+           "wire": 2,
+           "height": 40,
+           "turns": 6
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       1.072581e-06,
+       0.01
+      ],
+      "size": [
+       0.02,
+       0.02,
+       0.04
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    }
+   ]
   }
  ]
 }

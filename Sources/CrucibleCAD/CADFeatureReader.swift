@@ -4,7 +4,7 @@ import Foundation
 /// `plane` and `offset` beside it: `{"rect": [w, h], "at": [x, y]}`, `{"circle": radius, "at": [x, y]}`,
 /// `{"diameter": d, "at": [x, y]}`, `{"slot": [length, width], "at": [x, y]}` or `{"polygon": [[x, y], …]}`, and a `rect` may have
 /// `"round": r` for rounded corners; it becomes the elements and constraints the engine
-/// solves. A cylinder, a hole, a sphere or a gear (its bore) may give `diameter` for `radius`.
+/// solves. A cylinder, a hole, a sphere, a spring or a gear (its bore) may give `diameter` for `radius`.
 public enum CADFeatureReader {
     public struct Failure: Error, Equatable, CustomStringConvertible {
         public let description: String
@@ -13,11 +13,11 @@ public enum CADFeatureReader {
     private static let members = [
         "kind", "id", "size", "radius", "diameter", "height", "at", "base", "tool", "sketch", "distance", "angle", "axis", "edges",
         "count", "step", "faces", "headRadius", "headDiameter", "sections", "ruled", "path", "within", "taper", "from", "to", "toward",
-        "module", "text", "capHeight", "centered", "thread", "length", "fit",
+        "module", "text", "capHeight", "centered", "thread", "length", "fit", "wire", "turns",
     ]
     private static let sketchShapes = ["rect", "circle", "diameter", "slot", "polygon"]
     private static let required: [CADFeature.Kind: [String]] = [
-        .box: ["size"], .cylinder: ["radius", "height"], .sphere: ["radius"], .gear: ["module", "count", "height"], .text: ["text", "capHeight", "height"],
+        .box: ["size"], .cylinder: ["radius", "height"], .sphere: ["radius"], .spring: ["radius", "wire", "height", "turns"], .gear: ["module", "count", "height"], .text: ["text", "capHeight", "height"],
         .bolt: ["thread", "length"], .nut: ["thread"], .washer: ["thread"], .cut: ["base", "tool"], .union: ["base", "tool"], .common: ["base", "tool"],
         .pad: ["sketch", "distance"], .pocket: ["sketch", "distance", "base"], .revolve: ["sketch", "angle", "axis"],
         .fillet: ["base", "radius"], .chamfer: ["base", "distance"],
@@ -43,7 +43,7 @@ public enum CADFeatureReader {
         guard let id = object["id"] as? String, !id.isEmpty else { throw Failure(description: "\(path).id is required: a short name later features can use") }
         var object = object
         let diameters: [(diameter: String, radius: String, takers: [CADFeature.Kind])] = [
-            ("diameter", "radius", [.cylinder, .sphere, .hole, .gear]), ("headDiameter", "headRadius", [.hole]),
+            ("diameter", "radius", [.cylinder, .sphere, .spring, .hole, .gear]), ("headDiameter", "headRadius", [.hole]),
         ]
         for (diameter, radius, takers) in diameters {
             guard let value = object[diameter] else { continue }
@@ -101,6 +101,9 @@ public enum CADFeatureReader {
         try box(of: object["within"], path: "\(path).within")
         if kind != .gear, object["module"] != nil {
             throw Failure(description: "\(path).module belongs to a gear, not a \(kind.rawValue)")
+        }
+        if kind != .spring, object["wire"] != nil || object["turns"] != nil {
+            throw Failure(description: "\(path).wire and \(path).turns belong to a spring, not a \(kind.rawValue)")
         }
         if kind != .text, ["text", "capHeight", "centered"].contains(where: { object[$0] != nil }) {
             throw Failure(description: "\(path).text, \(path).capHeight and \(path).centered belong to a text step, not a \(kind.rawValue)")

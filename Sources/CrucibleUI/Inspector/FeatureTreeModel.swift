@@ -39,6 +39,10 @@ public final class FeatureTreeModel {
         case capHeight
         /// How long a bolt is under its head.
         case length
+        /// The thickness of the wire of a spring.
+        case wire
+        /// How many times the wire of a spring goes round its axis.
+        case turns
         /// One coordinate (x, y or z, as 0, 1 or 2) of the start (0) or the end (1) of the line a flange bends along.
         case line(Int, Int)
     }
@@ -312,6 +316,12 @@ public final class FeatureTreeModel {
         case .length:
             guard feature.length != nil else { return nil }
             changed.length = value
+        case .wire:
+            guard feature.wire != nil else { return nil }
+            changed.wire = value
+        case .turns:
+            guard feature.turns != nil else { return nil }
+            changed.turns = value
         case .line(let end, let axis):
             guard let line = [feature.from, feature.to][safe: end], var point = line, point.indices.contains(axis) else { return nil }
             point[axis] = value
@@ -332,7 +342,7 @@ public final class FeatureTreeModel {
             filled.angle = feature.angle ?? 90
         case .gear:
             filled.angle = feature.angle ?? 20
-        case .text, .bolt, .nut, .washer:
+        case .text, .bolt, .nut, .washer, .spring:
             filled.at = feature.at ?? [0, 0, 0]
         case .mirror, .rotate:
             filled.at = feature.at ?? [0, 0, 0]
@@ -359,6 +369,12 @@ public final class FeatureTreeModel {
         case .sphere:
             add(.radius, "радиус", feature.radius)
             addPosition(of: feature, label: "центр", to: add)
+        case .spring:
+            add(.radius, "наружный радиус", feature.radius)
+            add(.wire, "диаметр проволоки", feature.wire)
+            add(.height, "высота", feature.height)
+            add(.turns, "число витков", feature.turns)
+            addPosition(of: feature, to: add)
         case .gear:
             add(.module, "модуль", feature.module)
             add(.count, "число зубьев", feature.count)
@@ -476,6 +492,7 @@ public final class FeatureTreeModel {
         case .box: "Ящик"
         case .cylinder: "Цилиндр"
         case .sphere: "Шар"
+        case .spring: "Пружина"
         case .gear: "Шестерня"
         case .text: "Текст"
         case .bolt: "Болт"
@@ -511,6 +528,8 @@ public final class FeatureTreeModel {
         case .box: return (feature.size ?? []).map(text(of:)).joined(separator: " × ") + " мм"
         case .cylinder: return "радиус \(shown(feature.radius)) · высота \(shown(feature.height)) мм"
         case .sphere: return "радиус \(shown(feature.radius)) мм"
+        case .spring:
+            return "радиус \(shown(feature.radius)) · проволока \(shown(feature.wire)) · высота \(shown(feature.height)) мм · \(shown(feature.turns)) витков"
         case .gear:
             let bore = feature.radius.map { ", отверстие радиус \(text(of: $0)) мм" } ?? ""
             return "модуль \(shown(feature.module)) · \(shown(feature.count)) зубьев · толщина \(shown(feature.height)) мм\(bore)"

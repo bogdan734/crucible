@@ -25,6 +25,11 @@ extension ToolBox {
                 degrees, sqrt, abs, min and max ('cx + r * cos(60)'). The kinds:
                 - box {size: [x, y, z], at?: [x, y, z]}: a corner at `at`. cylinder {radius or diameter, height, at?}: its \
                 axis along z from `at`. sphere {radius or diameter, at?}: a ball with its centre at `at`.
+                - spring {radius or diameter, wire, height, turns, at?}: a coil spring of round wire, right-handed about the axis \
+                along z through `at`, the middle of its lower end. radius or diameter is the outer one of the coil, wire the \
+                thickness of the wire, height the free length, turns how many times the wire goes round (up to 30, fractions \
+                allowed). The pitch (height - wire) / turns must be more than the wire, or the coils meet. The ends are cut \
+                square, not closed or ground; a longer coil is two springs joined.
                 - gear {module, count, height, angle?, radius or diameter?, at?}: a spur gear with involute teeth: count teeth \
                 (6 to 200) of the module in mm, height thick, its axis along z from `at`, the centre of its lower face, a tooth \
                 pointing along +x. angle is the pressure angle (20 unless given, 10 to 30); a radius or diameter cuts a bore \

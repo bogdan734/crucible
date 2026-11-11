@@ -7,6 +7,12 @@ public struct CADFeature: Codable, Equatable, Sendable {
         case box, cylinder
         /// A ball of `radius` whose centre is `at` (the origin when not given).
         case sphere
+        /// A coil spring of round wire, wound right-handed about the axis along z through `at`, the middle of its lower end: `radius`
+        /// is the outer radius of the coil, `wire` the thickness of the wire, `height` the free length (the lowest point of the
+        /// wire at one end to the highest at the other) and `turns` how many times the wire goes round, a fraction allowed, up
+        /// to 30. The pitch is (height - wire) / turns, and it must be more than the wire, or the coils would meet. The ends are
+        /// the wire cut off square: not closed or ground.
+        case spring
         /// A spur gear with involute teeth: `module` mm, `count` teeth (6 to 200), `height` mm thick, the usual 20 degree pressure
         /// `angle` unless one is given (10 to 30). Its axis runs along z from `at`, the centre of its lower face, and a tooth
         /// points along +x. The teeth have the proportions of ISO 53: they reach one module beyond the pitch circle, whose
@@ -126,6 +132,10 @@ public struct CADFeature: Codable, Equatable, Sendable {
     public var fit: String?
     /// How long a bolt is under its head, in mm.
     public var length: CADValue?
+    /// The thickness of the wire of a spring, in mm.
+    public var wire: CADValue?
+    /// How many times the wire of a spring goes round its axis.
+    public var turns: CADValue?
     /// The ends [x, y, z] of the line a flange bends along, in mm: along an edge of the sheet, and square to `toward`. Which way
     /// round they come does not matter, and neither does their height; the bend lands on the sheet's edge.
     public var from: [CADValue]?
@@ -141,7 +151,7 @@ public struct CADFeature: Codable, Equatable, Sendable {
         headRadius: CADValue? = nil, sections: [CADSketch]? = nil, ruled: Bool? = nil, path: [[CADValue]]? = nil,
         within: [[CADValue]]? = nil, taper: CADValue? = nil, from: [CADValue]? = nil, to: [CADValue]? = nil, toward: String? = nil,
         module: CADValue? = nil, text: String? = nil, capHeight: CADValue? = nil, centered: Bool? = nil, thread: String? = nil,
-        length: CADValue? = nil, fit: String? = nil
+        length: CADValue? = nil, fit: String? = nil, wire: CADValue? = nil, turns: CADValue? = nil
     ) {
         self.kind = kind
         self.id = id
@@ -176,6 +186,8 @@ public struct CADFeature: Codable, Equatable, Sendable {
         self.thread = thread
         self.length = length
         self.fit = fit
+        self.wire = wire
+        self.turns = turns
     }
 
     public static func box(_ id: String, size: [CADValue], at: [CADValue] = [0, 0, 0]) -> CADFeature {
@@ -189,6 +201,13 @@ public struct CADFeature: Codable, Equatable, Sendable {
     /// The ball of `radius` round the point `at`.
     public static func sphere(_ id: String, radius: CADValue, at: [CADValue] = [0, 0, 0]) -> CADFeature {
         CADFeature(kind: .sphere, id: id, radius: radius, at: at)
+    }
+
+    /// A coil spring of outer `radius`, `wire` thick, `height` long, wound `turns` times, its lower end on the plane z of `at`.
+    public static func spring(
+        _ id: String, radius: CADValue, wire: CADValue, height: CADValue, turns: CADValue, at: [CADValue] = [0, 0, 0]
+    ) -> CADFeature {
+        CADFeature(kind: .spring, id: id, radius: radius, height: height, at: at, wire: wire, turns: turns)
     }
 
     /// A spur gear of `module` mm and `teeth` teeth, `height` mm thick, with a bore of radius `radius` through it when one is given.

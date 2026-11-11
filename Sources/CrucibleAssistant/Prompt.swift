@@ -50,7 +50,7 @@ enum Prompt {
         - A hollow part (a cup, a box with its lid off, a tube) is one solid and a shell step that names the faces left \
         open: not a second, smaller solid cut out of it. A symmetric part is half of it, modelled against the plane of \
         symmetry, and a mirror step. One hole, with its counterbore or countersink if it has one, is a hole step: not a \
-        cylinder and a cut; a hole for an M-thread takes the thread, not a diameter you recall. A toothed wheel is a gear step with its module and number of teeth: not a cylinder with notches. A name, a number or a \
+        cylinder and a cut; a hole for an M-thread takes the thread, not a diameter you recall. A toothed wheel is a gear step with its module and number of teeth: not a cylinder with notches. A coil spring is a spring step with its wire, height and turns: not a circle swept along a path. A name, a number or a \
         label on a part is a text step, engraved by a cut or raised by a union: not a sketch of the letters. A bolt, a nut or a washer is a step of that name with its thread, not a cylinder and a \
         polygon. A slot, a bar with half-round ends, is a slot sketch with its length and width, not a rect and two circles; a plate or \
         a pocket with rounded corners is a rect sketch with a round radius, not a rect with circles in its corners. A body \

@@ -195,6 +195,8 @@ def tapered(face, normal, distance, angle):
 MAX_COPIES = 200
 GEAR_TEETH = (6, 200)
 GEAR_ANGLE = (10, 30)
+# FreeCAD's helix drifts off its cylinder past about 35 turns, silently (40 turns come out 14 % short in volume).
+SPRING_TURNS = 30
 
 
 def array_of(feature, source):
@@ -316,6 +318,34 @@ def hole_of(feature, base):
             raise ValueError("the %s must be shallower than the hole, which is %.4g mm deep" % (name, depth))
         tool = tool.fuse(widening)
     return base.cut(tool)
+
+
+def spring_of(feature):
+    """A coil spring: a round wire swept along a right-handed helix about the z axis. `radius` is the outer radius of the coil, so the
+    wire winds about radius - wire / 2; each of the `turns` rises (height - wire) / turns, and the wire starts at (middle, 0), its
+    lowest point a hair above the plane z of `at`. The volume of a tube along a curve is its section times the curve's length."""
+    radius, wire, height, turns = feature["radius"], feature["wire"], feature["height"], feature["turns"]
+    if not (radius > 0 and wire > 0 and height > 0):
+        raise ValueError("the radius, the wire and the height must be above 0, not %s, %s and %s" % (radius, wire, height))
+    if not 0 < turns <= SPRING_TURNS:
+        raise ValueError("turns must be above 0 and at most %d (a longer coil is wound in parts: make two springs and join them), not %s" % (SPRING_TURNS, turns))
+    if wire >= radius:
+        raise ValueError("the wire (%g mm) must be thinner than the radius of the coil (%g mm), or the coil has no hole through it" % (wire, radius))
+    if height <= wire:
+        raise ValueError("the height (%g mm) must be more than the wire (%g mm) it is wound of" % (height, wire))
+    pitch = (height - wire) / turns
+    if pitch <= wire:
+        raise ValueError(
+            "the pitch, %.3g mm a turn, is not more than the wire, %g mm, so the coils would overlap: make the height more than %.4g mm or take at most %.4g turns"
+            % (pitch, wire, wire * (turns + 1), (height - wire) / wire))
+    middle = radius - wire / 2
+    helix = Part.makeHelix(pitch, pitch * turns, middle)
+    helix.translate(FreeCAD.Vector(0, 0, wire / 2))
+    # The wire's section is a circle square to the helix at its start, where it runs along (0, 2 pi middle, pitch).
+    section = Part.Wire(Part.makeCircle(wire / 2, FreeCAD.Vector(middle, 0, wire / 2), FreeCAD.Vector(0, 2 * math.pi * middle, pitch)))
+    body = Part.Wire(helix).makePipeShell([section], True, True)
+    body.translate(vec(feature.get("at")))
+    return body
 
 
 def gear_of(feature):
@@ -671,6 +701,8 @@ def solid_of(feature, shapes, sketches, imports):
         return Part.makeCylinder(feature["radius"], feature["height"], vec(feature.get("at")))
     if kind == "sphere":
         return Part.makeSphere(feature["radius"], vec(feature.get("at")))
+    if kind == "spring":
+        return spring_of(feature)
     if kind == "gear":
         return gear_of(feature)
     if kind == "text":
