@@ -23,6 +23,13 @@ extension ToolBox {
                 degrees, sqrt, abs, min and max ('cx + r * cos(60)'). The kinds:
                 - box {size: [x, y, z], at?: [x, y, z]}: a corner at `at`. cylinder {radius or diameter, height, at?}: its \
                 axis along z from `at`. sphere {radius or diameter, at?}: a ball with its centre at `at`.
+                - gear {module, count, height, angle?, radius or diameter?, at?}: a spur gear with involute teeth: count teeth \
+                (6 to 200) of the module in mm, height thick, its axis along z from `at`, the centre of its lower face, a tooth \
+                pointing along +x. angle is the pressure angle (20 unless given, 10 to 30); a radius or diameter cuts a bore \
+                through the middle. The pitch circle has the radius module x count / 2, the tips reach one module beyond it. \
+                Two gears mesh when their module and angle are the same and their axes are module x (count1 + count2) / 2 \
+                apart; put the second on the +x side of the first and, when its count is even, turn it half a pitch (a rotate \
+                step of 180 / count degrees about its own axis), when odd leave it as it is.
                 - cut {base, tool}: base minus tool. union {base, tool}. common {base, tool}: what they share.
                 - pad {sketch, distance, base?, taper?}: pushes the sketch out along its plane's normal (xy: +z, xz: -y, yz: +x); \
                 joins base when one is named. pocket {sketch, distance, base, taper?}: cuts base with the pushed-out sketch. A \

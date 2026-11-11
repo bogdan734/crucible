@@ -7,6 +7,11 @@ public struct CADFeature: Codable, Equatable, Sendable {
         case box, cylinder
         /// A ball of `radius` whose centre is `at` (the origin when not given).
         case sphere
+        /// A spur gear with involute teeth: `module` mm, `count` teeth (6 to 200), `height` mm thick, the usual 20 degree pressure
+        /// `angle` unless one is given (10 to 30). Its axis runs along z from `at`, the centre of its lower face, and a tooth
+        /// points along +x. The teeth have the proportions of ISO 53: they reach one module beyond the pitch circle, whose
+        /// radius is module × teeth / 2, and the roots lie 1.25 modules inside it. A `radius` cuts a bore through the middle.
+        case gear
         case cut, union, common
         /// Extrudes `sketch` by `distance` along its normal; joins `base` when one is named. With a `taper` the walls lean.
         case pad
@@ -92,6 +97,8 @@ public struct CADFeature: Codable, Equatable, Sendable {
     /// Degrees the walls of a pad or a pocket lean in along the push, from the sketch to the far end: the draft of a moulded or
     /// cast part. Outward when negative; none (a straight push) when absent or zero. The sketch is one outline without holes.
     public var taper: CADValue?
+    /// The module of a gear: its pitch diameter in mm divided by its number of teeth.
+    public var module: CADValue?
     /// The ends [x, y, z] of the line a flange bends along, in mm: along an edge of the sheet, and square to `toward`. Which way
     /// round they come does not matter, and neither does their height; the bend lands on the sheet's edge.
     public var from: [CADValue]?
@@ -105,7 +112,8 @@ public struct CADFeature: Codable, Equatable, Sendable {
         distance: CADValue? = nil, angle: CADValue? = nil, axis: String? = nil, edges: String? = nil, file: String? = nil,
         count: CADValue? = nil, step: [CADValue]? = nil, faces: [String]? = nil,
         headRadius: CADValue? = nil, sections: [CADSketch]? = nil, ruled: Bool? = nil, path: [[CADValue]]? = nil,
-        within: [[CADValue]]? = nil, taper: CADValue? = nil, from: [CADValue]? = nil, to: [CADValue]? = nil, toward: String? = nil
+        within: [[CADValue]]? = nil, taper: CADValue? = nil, from: [CADValue]? = nil, to: [CADValue]? = nil, toward: String? = nil,
+        module: CADValue? = nil
     ) {
         self.kind = kind
         self.id = id
@@ -133,6 +141,7 @@ public struct CADFeature: Codable, Equatable, Sendable {
         self.from = from
         self.to = to
         self.toward = toward
+        self.module = module
     }
 
     public static func box(_ id: String, size: [CADValue], at: [CADValue] = [0, 0, 0]) -> CADFeature {
@@ -146,6 +155,14 @@ public struct CADFeature: Codable, Equatable, Sendable {
     /// The ball of `radius` round the point `at`.
     public static func sphere(_ id: String, radius: CADValue, at: [CADValue] = [0, 0, 0]) -> CADFeature {
         CADFeature(kind: .sphere, id: id, radius: radius, at: at)
+    }
+
+    /// A spur gear of `module` mm and `teeth` teeth, `height` mm thick, with a bore of radius `radius` through it when one is given.
+    public static func gear(
+        _ id: String, module: CADValue, teeth: CADValue, height: CADValue, angle: CADValue? = nil, radius: CADValue? = nil,
+        at: [CADValue] = [0, 0, 0]
+    ) -> CADFeature {
+        CADFeature(kind: .gear, id: id, radius: radius, height: height, at: at, angle: angle, count: teeth, module: module)
     }
 
     public static func cut(_ id: String, base: String, tool: String) -> CADFeature {

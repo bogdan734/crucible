@@ -188,6 +188,7 @@ extension CADFeature.Kind {
         case .box: "cube"
         case .cylinder: "cylinder"
         case .sphere: "circle.fill"
+        case .gear: "gearshape"
         case .cut: "minus.square"
         case .union: "plus.square"
         case .common: "square.on.square.intersection.dashed"

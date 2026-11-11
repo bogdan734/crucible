@@ -175,6 +175,8 @@ def tapered(face, normal, distance, angle):
 
 
 MAX_COPIES = 200
+GEAR_TEETH = (6, 200)
+GEAR_ANGLE = (10, 30)
 
 
 def array_of(feature, source):
@@ -280,6 +282,32 @@ def hole_of(feature, base):
             raise ValueError("the %s must be shallower than the hole, which is %.4g mm deep" % (name, depth))
         tool = tool.fuse(widening)
     return base.cut(tool)
+
+
+def gear_of(feature):
+    """A spur gear: the involute outline FreeCAD's PartDesign draws for `module` and the number of teeth (`count`), pushed `height`
+    along z, with a bore of `radius` cut through when there is one, then moved to `at`. A tooth points along +x."""
+    teeth, module, height = feature["count"], feature["module"], feature["height"]
+    if abs(teeth - round(teeth)) > 1e-9 or not GEAR_TEETH[0] <= round(teeth) <= GEAR_TEETH[1]:
+        raise ValueError("a gear needs a whole number of teeth from %d to %d, not %s" % (GEAR_TEETH + (teeth,)))
+    if not (module > 0 and height > 0):
+        raise ValueError("the module and the thickness must be above 0, not %s and %s" % (module, height))
+    angle = feature.get("angle", 20)
+    if not GEAR_ANGLE[0] <= angle <= GEAR_ANGLE[1]:
+        raise ValueError("the pressure angle must be %g to %g degrees (14.5, 20 and 25 are the usual ones), not %s" % (GEAR_ANGLE + (angle,)))
+    teeth = int(round(teeth))
+    bore = feature.get("radius")
+    roots = module * (teeth / 2.0 - 1.25)
+    if bore is not None and not 0 < bore < roots:
+        raise ValueError("the bore must have a radius above 0 and below the roots of the teeth, %.4g mm from the axis, not %s" % (roots, bore))
+    from fcgear import fcgear, involute
+    outline = fcgear.FCWireBuilder()
+    involute.CreateExternalGear(outline, module, teeth, angle)
+    body = Part.Face(Part.Wire([edge.toShape() for edge in outline.wire])).extrude(FreeCAD.Vector(0, 0, height))
+    if bore is not None:
+        body = body.cut(Part.makeCylinder(bore, height + 2, FreeCAD.Vector(0, 0, -1)))
+    body.translate(vec(feature.get("at")))
+    return body
 
 
 def mirror_of(feature, base):
@@ -512,6 +540,8 @@ def solid_of(feature, shapes, sketches, imports):
         return Part.makeCylinder(feature["radius"], feature["height"], vec(feature.get("at")))
     if kind == "sphere":
         return Part.makeSphere(feature["radius"], vec(feature.get("at")))
+    if kind == "gear":
+        return gear_of(feature)
     if kind in ("linear_array", "circular_array"):
         return array_of(feature, shapes[feature["base"]])
     if kind == "shell":

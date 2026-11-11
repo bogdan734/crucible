@@ -32,6 +32,8 @@ public final class FeatureTreeModel {
         case within(Int, Int)
         /// How many degrees the walls of a pad or a pocket lean.
         case taper
+        /// The module of a gear.
+        case module
         /// One coordinate (x, y or z, as 0, 1 or 2) of the start (0) or the end (1) of the line a flange bends along.
         case line(Int, Int)
     }
@@ -247,6 +249,9 @@ public final class FeatureTreeModel {
         case .taper:
             guard feature.taper != nil else { return nil }
             changed.taper = value
+        case .module:
+            guard feature.module != nil else { return nil }
+            changed.module = value
         case .line(let end, let axis):
             guard let line = [feature.from, feature.to][safe: end], var point = line, point.indices.contains(axis) else { return nil }
             point[axis] = value
@@ -265,6 +270,8 @@ public final class FeatureTreeModel {
             filled.angle = feature.angle ?? 360
         case .flange:
             filled.angle = feature.angle ?? 90
+        case .gear:
+            filled.angle = feature.angle ?? 20
         case .mirror, .rotate:
             filled.at = feature.at ?? [0, 0, 0]
         default:
@@ -290,6 +297,13 @@ public final class FeatureTreeModel {
         case .sphere:
             add(.radius, "радиус", feature.radius)
             addPosition(of: feature, label: "центр", to: add)
+        case .gear:
+            add(.module, "модуль", feature.module)
+            add(.count, "число зубьев", feature.count)
+            add(.height, "толщина", feature.height)
+            add(.angle, "угол зацепления", feature.angle)
+            add(.radius, "радиус отверстия", feature.radius)
+            addPosition(of: feature, to: add)
         case .pad:
             add(.distance, "высота", feature.distance)
             add(.taper, "уклон", feature.taper)
@@ -391,6 +405,7 @@ public final class FeatureTreeModel {
         case .box: "Ящик"
         case .cylinder: "Цилиндр"
         case .sphere: "Шар"
+        case .gear: "Шестерня"
         case .cut: "Вычитание"
         case .union: "Объединение"
         case .common: "Пересечение"
@@ -421,6 +436,9 @@ public final class FeatureTreeModel {
         case .box: return (feature.size ?? []).map(text(of:)).joined(separator: " × ") + " мм"
         case .cylinder: return "радиус \(shown(feature.radius)) · высота \(shown(feature.height)) мм"
         case .sphere: return "радиус \(shown(feature.radius)) мм"
+        case .gear:
+            let bore = feature.radius.map { ", отверстие радиус \(text(of: $0)) мм" } ?? ""
+            return "модуль \(shown(feature.module)) · \(shown(feature.count)) зубьев · толщина \(shown(feature.height)) мм\(bore)"
         case .cut: return "«\(base)» минус «\(tool)»"
         case .union: return "«\(base)» + «\(tool)»"
         case .common: return "«\(base)» ∩ «\(tool)»"
