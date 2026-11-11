@@ -229,7 +229,11 @@ public actor CADEngine {
     }
 
     private func start() async throws {
-        if process?.isRunning == true { return }
+        if let process {
+            if process.isRunning { return }
+            // Gone, though Foundation has not said so yet.
+            died(process.processIdentifier)
+        }
         let bin = app.appendingPathComponent("Contents/Resources/bin/freecadcmd")
         guard FileManager.default.isExecutableFile(atPath: bin.path) else { throw CADError.engineMissing(app.path) }
         try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
@@ -242,7 +246,7 @@ public actor CADEngine {
         let child = Process()
         child.executableURL = bin
         child.arguments = [script.path]
-        let stdin = Pipe(), stdout = Pipe()
+        let stdin = try Self.inputPipe(), stdout = Pipe()
         child.standardInput = stdin
         child.standardOutput = stdout
         child.standardError = FileHandle.nullDevice
@@ -262,7 +266,10 @@ public actor CADEngine {
         Task { [weak self] in
             for await piece in pieces { await self?.received(piece) }
         }
-        child.terminationHandler = { [weak self] _ in Task { await self?.died() } }
+        child.terminationHandler = { [weak self] child in
+            let pid = child.processIdentifier
+            Task { await self?.died(pid) }
+        }
         try child.run()
         process = child
         input = stdin.fileHandleForWriting
@@ -289,7 +296,22 @@ public actor CADEngine {
         }
     }
 
-    private func died() {
+    /// The pipe requests go to FreeCAD through. Once FreeCAD is gone a write to it fails with an error, which the caller handles;
+    /// left as it is, the system sends SIGPIPE instead, and that ends the whole process, app or tests.
+    static func inputPipe() throws -> Pipe {
+        let pipe = Pipe()
+        guard fcntl(pipe.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1) == 0 else {
+            throw CADError.failed("the pipe to FreeCAD cannot be kept from signalling (errno \(errno))")
+        }
+        return pipe
+    }
+
+    /// The FreeCAD now running, if one is.
+    var processIdentifier: Int32? { process?.processIdentifier }
+
+    /// The engine `pid` is gone: whatever waits on it hears so. A late word of an engine that was already replaced changes nothing.
+    func died(_ pid: Int32) {
+        guard process?.processIdentifier == pid else { return }
         process = nil
         input = nil
         ready?.resume(throwing: CADError.engineDied)

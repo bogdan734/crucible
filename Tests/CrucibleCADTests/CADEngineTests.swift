@@ -36,6 +36,16 @@ private let engineIsThere = CADEngine.isAvailable()
     }
 }
 
+/// The pipe the engine writes FreeCAD's requests into; no FreeCAD.
+@Suite struct CADEnginePipeTests {
+    @Test func writingWhenFreeCADIsGoneThrowsInsteadOfStoppingTheApp() throws {
+        let pipe = try CADEngine.inputPipe()
+        try pipe.fileHandleForReading.close()
+        // Without its guard the write raises SIGPIPE, which ends the whole process, tests and app alike.
+        #expect(throws: (any Error).self) { try pipe.fileHandleForWriting.write(contentsOf: Data("{}\n".utf8)) }
+    }
+}
+
 @Suite(.enabled(if: engineIsThere, "vendor/FreeCAD.app is not installed")) struct CADEngineTests {
     let plate = CADRecipe(features: [
         .box("plate", size: [40, 20, 10]),
@@ -113,6 +123,31 @@ private let engineIsThere = CADEngine.isAvailable()
         let other = CADRecipe(features: [.box("b", size: [10, 10, 10])])
         let result = try await engine.run(other)
         #expect(abs(result.volume - 1e-6) < 1e-14)
+        await engine.stop()
+    }
+
+    @Test func aCallRightAfterTheEngineStoppedIsAnswered() async throws {
+        // No pause between: the call may reach FreeCAD while it is still going, or write to a pipe nobody reads any more.
+        let engine = CADEngine()
+        for side in [10.0, 11, 12] {
+            _ = try await engine.run(CADRecipe(features: [.box("b", size: [.number(side), 10, 10])]))
+            await engine.stop()
+            let result = try await engine.run(CADRecipe(features: [.box("c", size: [.number(side), 20, 10])]))
+            #expect(abs(result.volume - side * 200e-9) < 1e-14, "\(result.volume)")
+        }
+        await engine.stop()
+    }
+
+    @Test func wordThatAnotherEngineDiedLeavesThisOneAlone() async throws {
+        // A FreeCAD found gone is replaced at once; its own word that it ended comes later and must not end the new one.
+        let engine = CADEngine()
+        _ = try await engine.run(plate)
+        let pid = try #require(await engine.processIdentifier)
+        await engine.died(pid + 100_000)
+        #expect(await engine.processIdentifier == pid)
+        let result = try await engine.run(CADRecipe(features: [.box("b", size: [10, 10, 10])]))
+        #expect(abs(result.volume - 1e-6) < 1e-14)
+        #expect(await engine.processIdentifier == pid, "the same FreeCAD answered")
         await engine.stop()
     }
 
