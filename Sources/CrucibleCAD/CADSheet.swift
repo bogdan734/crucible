@@ -65,11 +65,12 @@ public struct CADSheet: Equatable, Sendable {
     /// drawing has them. A drawing of an assembly has the list of its parts above the title block and the mass of all of them in it.
     /// The paper is `asked` or, when that is nil, A4, or the smallest larger one that holds the whole list of parts. Throws when the views
     /// do not fit at the smallest scale.
-    public init(_ drawing: CADDrawing, title: String, date: Date = .now, paper asked: Paper? = nil) throws {
+    /// `fits` says, for a diameter in mm, the fit written after it ("H7") wherever the sheet writes that diameter.
+    public init(_ drawing: CADDrawing, title: String, date: Date = .now, paper asked: Paper? = nil, fits: [Double: String] = [:]) throws {
         let paper = asked ?? Paper.holding(lines: drawing.bill.count)
         let list = Self.partsList(of: drawing.bill, on: paper)
         let layout = try Layout(drawing.views, keeping: list?.box, on: paper)
-        let sizes = Self.dimensions(of: layout.placed.filter { $0.view.side != .iso }, reserved: list.map { [$0.box] } ?? [], on: paper)
+        let sizes = Self.dimensions(of: layout.placed.filter { $0.view.side != .iso }, reserved: list.map { [$0.box] } ?? [], on: paper, fits: fits)
         self.paper = paper
         scale = layout.scale
         placements = layout.placed.map { Placement(side: $0.view.side, low: $0.low, high: $0.high) }

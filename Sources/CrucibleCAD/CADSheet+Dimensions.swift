@@ -47,7 +47,7 @@ extension CADSheet {
     /// ("2×45°", each size once on the first view that shows it). `placed` are the views
     /// of the grid, not the isometric one. A section comes last: it shows the half of the part that is left, which may be narrower
     /// than the whole.
-    static func dimensions(of placed: [Placed], reserved: [Box] = [], on paper: Paper) -> (items: [Item], written: [String]) {
+    static func dimensions(of placed: [Placed], reserved: [Box] = [], on paper: Paper, fits: [Double: String] = [:]) -> (items: [Item], written: [String]) {
         let order: [CADDrawing.Side] = [.front, .top, .left, .right, .back, .bottom]
         let ordered = order.compactMap { side in placed.first { $0.view.side == side } }
         let views = ordered.filter { $0.view.cut == nil } + ordered.filter { $0.view.cut != nil }
@@ -89,9 +89,9 @@ extension CADSheet {
             let places = ordinates(of: spots(of: circles, threads: view.view.threads, bores: view.view.bores), steps: edges, in: view)
             clearance.add(places.items)
             let holes = holeSizes(
-                circles, threads: view.view.threads, bores: view.view.bores, at: view.point, factor: view.scale.factor, among: clearance)
+                circles, threads: view.view.threads, bores: view.view.bores, at: view.point, factor: view.scale.factor, among: clearance, fits: fits)
             clearance.add(holes.items)
-            let roundings = radii(of: view.view.arcs, at: view.point, factor: view.scale.factor, among: clearance)
+            let roundings = radii(of: view.view.arcs, at: view.point, factor: view.scale.factor, among: clearance, fits: fits)
             clearance.add(roundings.items)
             let bevels = Self.bevels(of: chamfers(of: view.view), at: view.point, among: clearance, known: &chamfered)
             clearance.add(bevels.items)
@@ -107,7 +107,7 @@ extension CADSheet {
     /// its longest piece), which runs out from the middle of the arc unless something stands there (see `place`). A note that is
     /// written stands in the way of those after it.
     static func radii(
-        of arcs: [CADDrawing.Arc], at point: (SIMD2<Double>) -> SIMD2<Double>, factor: Double, among clearance: Clearance
+        of arcs: [CADDrawing.Arc], at point: (SIMD2<Double>) -> SIMD2<Double>, factor: Double, among clearance: Clearance, fits: [Double: String] = [:]
     ) -> (items: [Item], written: [String]) {
         func middle(_ arc: CADDrawing.Arc) -> SIMD2<Double> {
             arc.centre + arc.radius * SIMD2(cos(arc.middle * .pi / 180), sin(arc.middle * .pi / 180))
@@ -127,7 +127,7 @@ extension CADSheet {
         for thousandths in Set(whole.map { ($0.radius * 1000).rounded() }).sorted(by: >) {
             let same = whole.filter { ($0.radius * 1000).rounded() == thousandths }
             guard let chosen = same.max(by: { reach($0.pieces[0]) < reach($1.pieces[0]) }) else { continue }
-            let text = (same.count > 1 ? "\(same.count)× " : "") + "Ø" + written(2 * chosen.radius)
+            let text = (same.count > 1 ? "\(same.count)× " : "") + diameter(2 * chosen.radius, fits: fits)
             write(text, on: chosen.pieces.flatMap { leaders(for: $0, centre: point(chosen.centre), radius: chosen.radius * factor, text: text) })
         }
         let pieces = rings.filter { !$0.isMajor }.flatMap(\.pieces)
@@ -138,6 +138,13 @@ extension CADSheet {
             write(text, on: leaders(for: chosen, centre: point(chosen.centre), radius: chosen.radius * factor, text: text))
         }
         return (items, texts)
+    }
+
+    /// A diameter as it is written, "Ø20", with the fit that `fits` has for it after it, "Ø20 H7": a fit is for a diameter to half a hundredth
+    /// of a millimetre.
+    static func diameter(_ across: Double, fits: [Double: String]) -> String {
+        let fit = fits.first { abs($0.key - across) < 0.005 }?.value
+        return "Ø" + written(across) + (fit.map { " " + $0 } ?? "")
     }
 
     /// A round hole as a view draws it, in the view's own millimetres.
@@ -205,7 +212,7 @@ extension CADSheet {
     /// after it.
     static func holeSizes(
         _ circles: [Round], threads: [CADDrawing.Tapped], bores: [CADDrawing.Bore] = [], at point: (SIMD2<Double>) -> SIMD2<Double>, factor: Double,
-        among clearance: Clearance
+        among clearance: Clearance, fits: [Double: String] = [:]
     ) -> (items: [Item], written: [String]) {
         var items: [Item] = []
         var texts: [String] = []
@@ -217,7 +224,7 @@ extension CADSheet {
         for (size, same) in kinds(of: circles, threads: threads, bores: bores) {
             // The one farthest up and to the right: its leader runs out clear of the others.
             guard let chosen = same.max(by: { $0.centre.x + $0.centre.y < $1.centre.x + $1.centre.y }) else { continue }
-            let text = (same.count > 1 ? "\(same.count)× " : "") + (size.thread ?? "Ø" + written(2 * chosen.radius))
+            let text = (same.count > 1 ? "\(same.count)× " : "") + (size.thread ?? diameter(2 * chosen.radius, fits: fits))
                 + (size.angle.map { " ×" + written($0) + "°" } ?? size.depth.map { " ↧" + written($0) } ?? "")
             // Rings round one centre, as a counterbore round its hole, leave at different angles.
             let ring = annotated.filter { simd_distance($0, chosen.centre) < 0.5 }.count

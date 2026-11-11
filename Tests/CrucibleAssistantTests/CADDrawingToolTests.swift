@@ -210,6 +210,23 @@ private let engineIsThere = CADEngine.isAvailable()
         await builder.stop()
     }
 
+    private struct Failure: Error {}
+
+    @Test func aDiameterIsWrittenWithTheFitTheCallGivesIt() async throws {
+        await buildTheBlock()
+        let file = folder.appendingPathComponent("fit.svg")
+        let outcome = await call("cad_drawing", ["part": "block", "path": .string(file.path), "fits": ["6.4": "H7"]])
+        #expect(outcome.result["error"] == nil, "\(outcome.result)")
+        guard case .array(let written)? = outcome.result["dimensions"] else { throw Failure() }
+        #expect(written.contains("Ø6.4 H7"), "the hole of the block, 6.4 across: \(outcome.result)")
+        #expect(try text(file).contains("Ø6.4 H7"))
+        let wrong = await call("cad_drawing", ["part": "block", "path": .string(folder.appendingPathComponent("never.svg").path), "fits": ["wide": "H7"]])
+        #expect(wrong.result["error"]?.string?.contains("fits must name a diameter in mm") == true, "\(wrong.result)")
+        let notText = await call("cad_drawing", ["part": "block", "path": .string(folder.appendingPathComponent("never.svg").path), "fits": ["6.4": 7]])
+        #expect(notText.result["error"]?.string?.contains("fits.6.4 must be text") == true, "\(notText.result)")
+        await builder.stop()
+    }
+
     @Test func anExplodedViewNeedsAnAssemblyTheIsometricViewAndAnAxis() async throws {
         await assembleTheUnit()
         await buildTheBlock()

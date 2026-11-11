@@ -39,7 +39,9 @@ extension ToolBox {
                 (iso must be one of views): each part moves along the axis (x, y or z) away from the middle of the assembly, the \
                 farther the farther it already stands, and factor 1 (the default) puts each part twice as far from the middle as it \
                 was; a dash-dot trail runs from each part that moved to where it stood, and the balloons number the parts where they \
-                now are. The other views and the section show the assembly as it stands. paper: A4, A3 or A2; when not given A4, and \
+                now are. The other views and the section show the assembly as it stands. fits: {"47": "H7", "20": "k6"} writes a \
+                fit after each diameter in mm that the sheet writes ("Ø47 H7"; the key is the diameter, to 0.01 mm), for a bearing seat \
+                or a shaft. paper: A4, A3 or A2; when not given A4, and \
                 for an assembly the smallest that holds the whole list of parts (a long list is not cut short on a larger paper). title: the name in the title block, the name of the part when not given. The \
                 model is not changed. The answer says what was drawn: the file, its format, the scale, the views, the section \
                 with the place of its plane, the sizes written on the sheet (mm), for an assembly the list of parts as the sheet numbers \
@@ -67,6 +69,7 @@ extension ToolBox {
                         "required": ["axis"],
                     ],
                     "paper": ["type": "string", "description": "A4, A3 or A2; the smallest that holds the list of parts when not given"],
+                    "fits": ["type": "object", "description": "fit written after a diameter: {\"47\": \"H7\", \"20\": \"k6\"}; the key is the diameter in mm"],
                     "overwrite": ["type": "boolean", "description": "replace the file when it exists"],
                 ]))
     ) { box, arguments, _ in
@@ -85,11 +88,12 @@ extension ToolBox {
         let section = try Self.section(arguments["section"])
         let exploded = try Self.exploded(arguments["exploded"], of: target, among: sides)
         let paper = try Self.paper(arguments["paper"])
+        let fits = try Self.fits(arguments["fits"])
         let sheet: CADSheet
         let drawing: CADDrawing
         do {
             drawing = try await cad.drawing(target.id, in: store.graph, registry: store.registry, sides: sides, section: section, exploded: exploded)
-            sheet = try CADSheet(drawing, title: arguments["title"]?.string ?? target.name, paper: paper)
+            sheet = try CADSheet(drawing, title: arguments["title"]?.string ?? target.name, paper: paper, fits: fits)
         } catch let error as CADSheetError {
             throw Failure("\(error)")
         } catch let error as CADExportError {
@@ -142,6 +146,19 @@ extension ToolBox {
             throw Failure("section.at must be a number: the place of the plane in mm along the axis the view looks along")
         }
         return CADDrawing.Section(side: side, at: place)
+    }
+
+    /// The fits a call gives: a diameter in mm for each, and the fit as text.
+    private static func fits(_ value: JSONValue?) throws -> [Double: String] {
+        guard let value else { return [:] }
+        guard case .object(let members) = value else { throw Failure("fits must be an object like {\"47\": \"H7\"}") }
+        var found: [Double: String] = [:]
+        for (key, fit) in members {
+            guard let across = Double(key), across.isFinite, across > 0 else { throw Failure("fits must name a diameter in mm for each fit, like {\"47\": \"H7\"}: \(key) is not one") }
+            guard let text = fit.string?.trimmingCharacters(in: .whitespaces), !text.isEmpty else { throw Failure("fits.\(key) must be text, like \"H7\"") }
+            found[across] = text
+        }
+        return found
     }
 
     /// The paper a call asks for, if it does.
