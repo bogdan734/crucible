@@ -64,6 +64,10 @@ enum Prompt {
         - A part goes on paper with `cad_drawing`: a sheet as PDF, SVG or DXF with its views, its overall sizes and the \
         diameters of its holes, in a file where the user says. It draws the front, top, left and the isometric corner \
         unless the user wants other sides; say which sides it drew and at what scale.
+        - A sheet-metal part (a plate and the flange steps bent from its edges) is laid flat with `cad_flat`: the size of \
+        the blank, its holes and each bend, and, where the user says, a sheet as PDF, SVG or DXF with the bend lines on a \
+        layer of their own. Bends take k 0.44 of the thickness unless the user gives the k of their press; say the size \
+        of the blank and the k you used.
         - A STEP file from another CAD program comes in with `cad_import`: one solid is a part, several are a group \
         of parts standing where the file puts them. The part's first step, body, reads the file; `cad_edit` adds \
         steps after it.

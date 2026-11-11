@@ -242,6 +242,7 @@ enum AssistantEval {
         }
         if case .object(let wanted)? = expectation["stress"] { return stressProblems(wanted, conversation: conversation) }
         if case .object(let wanted)? = expectation["drawing"] { return drawingProblems(wanted, conversation: conversation) }
+        if case .object(let wanted)? = expectation["flat"] { return flatProblems(wanted, conversation: conversation) }
         if expectation["unchanged"] == true {
             return graph == start ? [] : ["the project changed"]
         }
@@ -290,6 +291,34 @@ enum AssistantEval {
             guard let want = wanted[key], answer[key] != want else { continue }
             wrong.append("\(key) is \(shown(answer[key])), wanted \(shown(want))")
         }
+        return wrong
+    }
+
+    /// The last `cad_flat` answer against what the case wants of it, and the file it names: `{"flat": {"size": [80, 86.09],
+    /// "tol": 0.01, "bends": 1, "holes": 0, "k": 0.44, "format": "dxf"}}`. The size is the blank's width and height in mm, judged
+    /// as a set since a request seldom says which way the part lies, off by at most `tol` of itself (0.01 when not given). What is
+    /// not given is not judged.
+    private static func flatProblems(_ wanted: [String: JSONValue], conversation: Conversation) -> [String] {
+        let answers = conversation.messages.filter { $0.role == .tool }
+            .compactMap { try? JSONDecoder().decode(JSONValue.self, from: Data($0.text.utf8)) }
+            .filter { $0["bends"] != nil && $0["size"] != nil }
+        guard let answer = answers.last else { return ["cad_flat gave no answer"] }
+        var wrong: [String] = []
+        if let path = answer["drawn"]?.string, !FileManager.default.fileExists(atPath: path) { wrong.append("\(path) is not there") }
+        func millimetres(_ sizes: [Double]) -> String { sizes.map { String(format: "%.2f", $0) }.joined(separator: " × ") }
+        if case .array(let asked)? = wanted["size"], case .array(let given)? = answer["size"] {
+            let want = asked.compactMap(\.number).sorted(), have = given.compactMap(\.number).sorted()
+            let tolerance = wanted["tol"]?.number ?? 0.01
+            if want.count != have.count || zip(want, have).contains(where: { abs($0 - $1) > tolerance * $0 + 1e-3 }) {
+                wrong.append("the blank is \(millimetres(have)) mm, wanted \(millimetres(want)) mm (any order)")
+            }
+        }
+        for key in ["bends", "holes"] {
+            let found = key == "bends" ? answer["bends"].flatMap { if case .array(let list) = $0 { Double(list.count) } else { nil } } : answer[key]?.number
+            if let want = wanted[key]?.number, found != want { wrong.append("\(key): \(found.map { String(Int($0)) } ?? "missing"), wanted \(Int(want))") }
+        }
+        if let want = wanted["k"]?.number, answer["k"]?.number != want { wrong.append("k is \(answer["k"]?.number.map { String($0) } ?? "missing"), wanted \(want)") }
+        if let want = wanted["format"]?.string, answer["format"]?.string != want { wrong.append("format is \(answer["format"]?.string ?? "missing"), wanted \(want)") }
         return wrong
     }
 

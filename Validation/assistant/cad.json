@@ -3719,6 +3719,239 @@
      }
     }
    ]
+  },
+  {
+   "id": "flat-bracket",
+   "lang": "en",
+   "split": "tune",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Make a sheet-metal bracket as one CAD part: a flat sheet 80 mm along x and 50 mm along y, 2 mm thick, with its corner at the origin, and bend its front long edge (the one at y = 0) up through 90 degrees, with an inside bend radius of 3 mm and a straight wall 30 mm tall after the bend. Tell me how big the flat blank is, and write the flat pattern as a DXF at /tmp/crucible-eval-bracket.dxf (replace the file if it is there)."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "bracket",
+         "features": [
+          {
+           "kind": "box",
+           "id": "plate",
+           "size": [
+            80,
+            50,
+            2
+           ]
+          },
+          {
+           "kind": "flange",
+           "id": "wall",
+           "base": "plate",
+           "from": [
+            0,
+            0,
+            0
+           ],
+           "to": [
+            80,
+            0,
+            0
+           ],
+           "toward": "top",
+           "height": 30,
+           "radius": 3
+          }
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "name": "cad_flat",
+      "arguments": {
+       "part": "bracket",
+       "path": "/tmp/crucible-eval-bracket.dxf",
+       "overwrite": true
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       1.3805309649148735e-05,
+       0.01
+      ],
+      "size": [
+       0.08,
+       0.055,
+       0.035
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    },
+    {
+     "flat": {
+      "size": [
+       80,
+       86.0947
+      ],
+      "bends": 1,
+      "holes": 0,
+      "k": 0.44,
+      "format": "dxf"
+     }
+    }
+   ]
+  },
+  {
+   "id": "flat-cover",
+   "lang": "en",
+   "split": "hidden",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Make a cover from 1.5 mm sheet as one CAD part: a plate 100 mm along x and 60 mm along y with its corner at the origin, two 5 mm holes through it, 20 mm in from the short ends along the middle of the plate (at y = 30), and a 15 mm straight wall bent up through 90 degrees from each long edge (the 100 mm ones), inside bend radius 1.5 mm. My press has k = 0.4. How big is the flat blank? Write it as a PDF at /tmp/crucible-eval-cover.pdf (replace the file if it is there)."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "cover",
+         "features": [
+          {
+           "kind": "box",
+           "id": "plate",
+           "size": [
+            100,
+            60,
+            1.5
+           ]
+          },
+          {
+           "kind": "cylinder",
+           "id": "first",
+           "radius": 2.5,
+           "height": 4,
+           "at": [
+            20,
+            30,
+            -1
+           ]
+          },
+          {
+           "kind": "cylinder",
+           "id": "second",
+           "radius": 2.5,
+           "height": 4,
+           "at": [
+            80,
+            30,
+            -1
+           ]
+          },
+          {
+           "kind": "union",
+           "id": "bores",
+           "base": "first",
+           "tool": "second"
+          },
+          {
+           "kind": "cut",
+           "id": "sheet",
+           "base": "plate",
+           "tool": "bores"
+          },
+          {
+           "kind": "flange",
+           "id": "front",
+           "base": "sheet",
+           "from": [
+            0,
+            0,
+            0
+           ],
+           "to": [
+            100,
+            0,
+            0
+           ],
+           "toward": "top",
+           "height": 15,
+           "radius": 1.5
+          },
+          {
+           "kind": "flange",
+           "id": "back",
+           "base": "front",
+           "from": [
+            0,
+            60,
+            0
+           ],
+           "to": [
+            100,
+            60,
+            0
+           ],
+           "toward": "top",
+           "height": 15,
+           "radius": 1.5
+          }
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "name": "cad_flat",
+      "arguments": {
+       "part": "cover",
+       "k": 0.4,
+       "path": "/tmp/crucible-eval-cover.pdf",
+       "overwrite": true
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       1.4501383e-05,
+       0.01
+      ],
+      "size": [
+       0.1,
+       0.066,
+       0.018
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    },
+    {
+     "flat": {
+      "size": [
+       100,
+       96.5973
+      ],
+      "bends": 2,
+      "holes": 2,
+      "k": 0.4,
+      "format": "pdf"
+     }
+    }
+   ]
   }
  ]
 }
