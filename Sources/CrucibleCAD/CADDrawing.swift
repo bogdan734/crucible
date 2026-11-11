@@ -51,6 +51,17 @@ public struct CADDrawing: Equatable, Sendable {
         public var radius: Double
         public var middle: Double
         public var span: Double
+
+        /// The points where the piece stands furthest left, right, down and up, as far as it turns that way: the stroke is a run of points
+        /// that can stop short of them.
+        fileprivate var extremes: [SIMD2<Double>] {
+            [0.0, 90, 180, -90].compactMap { direction in
+                var off = (direction - middle).truncatingRemainder(dividingBy: 360)
+                if off > 180 { off -= 360 } else if off < -180 { off += 360 }
+                guard abs(off) <= span / 2 else { return nil }
+                return centre + radius * SIMD2(cos(direction * .pi / 180), sin(direction * .pi / 180))
+            }
+        }
     }
 
     /// A section asked for: the part is cut across the line of sight of the view of `side` by a plane `at` mm along the axis it
@@ -97,9 +108,9 @@ public struct CADDrawing: Equatable, Sendable {
         /// Set when this view looks along the plane of the section: where the plane stands.
         public var cutLine: CutLine? = nil
 
-        /// The box round what is seen.
+        /// The box round what is seen: the strokes, and the arcs out to their furthest points.
         public var bounds: Bounds {
-            let corners = visible.compactMap(\.corners)
+            let corners = visible.compactMap(\.corners) + arcs.flatMap(\.extremes).map { (low: $0, high: $0) }
             guard let first = corners.first else { return Bounds(low: .zero, high: .zero) }
             return Bounds(
                 low: corners.dropFirst().reduce(first.low) { simd_min($0, $1.low) },

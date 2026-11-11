@@ -65,6 +65,18 @@ import simd
         #expect(both.dimensions == ["100", "6", "50", "Ø6", "0", "20", "0", "10", "4× R5"], "\(both.dimensions)")
     }
 
+    @Test func theOverallSizeReachesTheFarthestPointOfAnArcThatItsLineStopsShortOf() throws {
+        // A pin seen end on: two half circles of radius 10, each a run of points 25 degrees apart, so that none stands at the top or bottom.
+        func half(_ start: Double) -> CADDrawing.Stroke {
+            .line([0.0, 25, 50, 75, 100, 125, 150, 175, 180].map { SIMD2(10 * cos((start + $0) * .pi / 180), 10 * sin((start + $0) * .pi / 180)) })
+        }
+        let pin = CADDrawing.View(
+            side: .top, visible: [half(0), half(180)], smooth: [], hidden: [],
+            arcs: [.init(centre: [0, 0], radius: 10, middle: 90, span: 180), .init(centre: [0, 0], radius: 10, middle: -90, span: 180)])
+        let sheet = try CADSheet(CADDrawing(views: [pin]), title: "pin", date: SheetFixtures.day)
+        #expect(Array(sheet.dimensions.prefix(2)) == ["20", "20"], "\(sheet.dimensions)")
+    }
+
     @Test func aViewWithNoArcsHasNoRadius() throws {
         #expect(try plate(arcs: []).dimensions == ["100", "6", "50"])
     }
