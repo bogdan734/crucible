@@ -69,7 +69,7 @@ enum Prompt {
         and takes out mates (addMate, removeMate).
         - To hand a part or an assembly to other CAD programs, `cad_export` writes it as a STEP file where the user says.
         - A part goes on paper with `cad_drawing`: a sheet as PDF, SVG or DXF with its views, its overall sizes and the \
-        diameters of its holes, in a file where the user says. It draws the front, top, left and the isometric corner \
+        diameters of its holes (a tapped one as its thread, "M6"), in a file where the user says. It draws the front, top, left and the isometric corner \
         unless the user wants other sides; say which sides it drew and at what scale.
         - A sheet-metal part (a plate and the flange steps bent from its edges) is laid flat with `cad_flat`: the size of \
         the blank, its holes and each bend, and, where the user says, a sheet as PDF, SVG or DXF with the bend lines on a \

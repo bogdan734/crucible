@@ -33,6 +33,21 @@ private let engineIsThere = CADEngine.isAvailable()
 
     private func near(_ a: SIMD2<Double>, _ b: SIMD2<Double>, _ tolerance: Double = 1e-6) -> Bool { simd_distance(a, b) < tolerance }
 
+    @Test func aHoleCutForAThreadIsGivenToTheSidesThatLookIntoItAtTheirCircle() async throws {
+        let hole = { (id: String, x: Double, thread: String, fit: String?) in
+            CADFeature(kind: .hole, id: id, at: [.number(x), 15, 10], base: id == "tapped" ? "plate" : "tapped", distance: -10, axis: "z", thread: thread, fit: fit)
+        }
+        let drawing = try await drawn(
+            [.box("plate", size: [40, 30, 10]), hole("tapped", 10, "M6", nil), hole("clear", 30, "M6", "medium")], [.top, .bottom, .front])
+        // Seen from above the drill of M6 is a circle of 5 mm across at the mouth of the hole; the clearance hole is not a thread.
+        let top = try view(.top, in: drawing)
+        #expect(top.threads == [.init(centre: [10, 15], radius: 2.5, thread: "M6")], "\(top.threads)")
+        #expect(circles(top.visible).contains { near($0.centre, [10, 15]) && abs($0.radius - 2.5) < 1e-6 }, "and the circle is there to be found")
+        // From below x runs the same way and y the other: the hole is at y -15 on the sheet.
+        #expect(try view(.bottom, in: drawing).threads == [.init(centre: [10, -15], radius: 2.5, thread: "M6")])
+        #expect(try view(.front, in: drawing).threads.isEmpty, "seen from the side a hole is no circle")
+    }
+
     @Test func eachSideOfABlockIsTheBoxOfThatSideWithXRightAndYUp() async throws {
         // The block spans x 10…50, y 2…22 and z 5…15. Seen from the left the front of the part is on the right, so x is -y there.
         let drawing = try await drawn(

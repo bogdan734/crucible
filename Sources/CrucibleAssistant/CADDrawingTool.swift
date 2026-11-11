@@ -10,7 +10,8 @@ extension ToolBox {
             description: """
                 Draw a CAD part as an engineering drawing on an A4 sheet: its views in first-angle projection at one standard \
                 scale, hidden edges dashed, the overall width, height and depth, the diameter of each round hole with its \
-                centre lines, a frame and a title block with the scale and the date. part: a CAD part. path: absolute, ending \
+                centre lines (a hole made for a thread, as a hole step with thread and no fit, is written as the thread, "M6"), \
+                a frame and a title block with the scale and the date. part: a CAD part. path: absolute, ending \
                 in .pdf, .svg or .dxf (a DXF opens in any CAD or cutting program), in a folder that exists; a file that exists \
                 is kept unless overwrite is true. views: the sides to draw, from front, back, top, bottom, left, right and iso \
                 (the isometric corner); front, top, left and iso when not given. title: the name in the title block, the name \

@@ -19,7 +19,16 @@ extension CADEngine {
             guard let list = entry[name] as? [Any] else { throw CADError.failed("the engine's \(side.rawValue) view lacks \(name)") }
             return try list.map(stroke)
         }
-        return CADDrawing.View(side: side, visible: try strokes("visible"), smooth: try strokes("smooth"), hidden: try strokes("hidden"))
+        guard let threads = entry["threads"] as? [Any] else { throw CADError.failed("the engine's \(side.rawValue) view lacks threads") }
+        return CADDrawing.View(
+            side: side, visible: try strokes("visible"), smooth: try strokes("smooth"), hidden: try strokes("hidden"), threads: try threads.map(tapped))
+    }
+
+    private static func tapped(_ entry: Any) throws -> CADDrawing.Tapped {
+        guard let hole = entry as? [String: Any], let centre = hole["c"] as? [Double], centre.count == 2, let radius = hole["r"] as? Double,
+            let thread = hole["thread"] as? String
+        else { throw CADError.failed("a tapped hole of the drawing lacks its centre, its radius or its thread") }
+        return CADDrawing.Tapped(centre: SIMD2(centre[0], centre[1]), radius: radius, thread: thread)
     }
 
     static func stroke(_ entry: Any) throws -> CADDrawing.Stroke {

@@ -41,7 +41,7 @@ extension CADSheet {
             }
         }
         let width = Self.written(bounds.size.x), height = Self.written(bounds.size.y)
-        let holes = Self.holeSizes(circles, at: place, factor: scale.factor)
+        let holes = Self.holeSizes(circles, threads: [], at: place, factor: scale.factor)
         items += Self.horizontal(origin, origin + size, text: width) + Self.vertical(origin, origin + size, text: height) + holes.items
         items += Self.notes(thickness: pattern.thickness, k: pattern.k, bends: !pattern.bends.isEmpty)
 

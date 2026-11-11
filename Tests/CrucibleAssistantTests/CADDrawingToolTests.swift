@@ -66,6 +66,22 @@ private let engineIsThere = CADEngine.isAvailable()
         await builder.stop()
     }
 
+    @Test func aTappedHoleIsWrittenAsItsThreadAndNotAsTheDiameterOfItsDrill() async throws {
+        let plate: JSONValue = [
+            "id": "plate", "name": "Plate",
+            "features": [
+                ["kind": "box", "id": "body", "size": [40, 30, 10]],
+                ["kind": "hole", "id": "tapped", "base": "body", "at": [20, 15, 10], "axis": "z", "thread": "M6", "distance": -10],
+            ],
+        ]
+        #expect(await call("cad_build", ["parts": [plate]]).result["error"] == nil)
+        let file = folder.appendingPathComponent("plate.svg")
+        let outcome = await call("cad_drawing", ["part": "plate", "path": .string(file.path)])
+        #expect(outcome.result["dimensions"] == ["40", "10", "30", "M6"], "width, height, depth, the thread: \(outcome.result)")
+        let svg = try text(file)
+        #expect(svg.contains("M6") && !svg.contains("Ø5"), "the sheet says M6")
+    }
+
     @Test func theViewsAreChosenByName() async throws {
         await buildTheBlock()
         let file = folder.appendingPathComponent("block.svg")

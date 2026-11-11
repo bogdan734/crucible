@@ -1382,14 +1382,20 @@ DRAWING_DEFLECTION = 0.02  # mm: how far a curve drawn as a polyline may stray f
 SAME_LINE = 1e-4  # mm
 
 
-def seen_from(shape, side):
-    """A copy of the part turned so that the viewer on `side` looks down the z axis with x to the right and y up, the frame a
-    drawing is in; TechDraw has a frame of its own for a direction, which is not that one."""
+def view_frame(side):
+    """The frame a drawing of the part seen from `side` is in: which way is right and up on the sheet, and where the viewer is, in
+    the part's own axes."""
     toward, hint = (FreeCAD.Vector(*v) for v in SIDES[side])
     toward.normalize()
     up = hint - toward * hint.dot(toward)
     up.normalize()
-    right = up.cross(toward)
+    return up.cross(toward), up, toward
+
+
+def seen_from(shape, side):
+    """A copy of the part turned so that the viewer on `side` looks down the z axis with x to the right and y up, the frame a
+    drawing is in; TechDraw has a frame of its own for a direction, which is not that one."""
+    right, up, toward = view_frame(side)
     turned = shape.copy()
     turned.transformShape(
         FreeCAD.Matrix(right.x, right.y, right.z, 0, up.x, up.y, up.z, 0, toward.x, toward.y, toward.z, 0, 0, 0, 0, 1))
@@ -1464,13 +1470,31 @@ def lines_of(shape, side):
     return lines
 
 
+def threads_seen(features, side):
+    """The holes cut for a thread that the view of `side` looks straight into, as the sheet shows them: where the circle of the tap
+    drill is, its radius and the name of the thread, so that the drawing can write "M6" for it and not the diameter of the drill.
+    A hole that a later step moved or turned is not found where its step put it, and the drawing writes its diameter."""
+    right, up, toward = view_frame(side)
+    seen = []
+    for feature in features:
+        if feature["kind"] != "hole" or not feature.get("thread") or (feature.get("fit") or "tap") != "tap":
+            continue
+        if abs(FreeCAD.Vector(*AXES[feature["axis"]]).dot(toward)) < PARALLEL:
+            continue
+        mouth = vec(feature["at"])
+        seen.append({"c": [mm(mouth.dot(right)), mm(mouth.dot(up))], "r": mm(sized(feature["thread"]).tap / 2), "thread": feature["thread"]})
+    return seen
+
+
 def drawing(request):
-    """The lines of a part seen from each side asked for: millimetres, x to the right and y up, as on paper."""
+    """The lines of a part seen from each side asked for: millimetres, x to the right and y up, as on paper, and the holes cut for a
+    thread that each side looks into."""
     shape, _, _ = built(request)
     # Faces that lie in one plane, such as the front of a wall and the front of the base it stands on, are one face on paper:
     # without this the edge between them is drawn as a line across the part.
     shape = shape.removeSplitter()
-    return {"ok": True, "views": [lines_of(shape, side) for side in request["views"]]}
+    features = request["recipe"]["features"]
+    return {"ok": True, "views": [{**lines_of(shape, side), "threads": threads_seen(features, side)} for side in request["views"]]}
 
 
 def sheet_and_flanges(recipe):

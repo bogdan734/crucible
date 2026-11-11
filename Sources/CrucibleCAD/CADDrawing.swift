@@ -35,6 +35,14 @@ public struct CADDrawing: Equatable, Sendable {
         public var size: SIMD2<Double> { high - low }
     }
 
+    /// A hole cut for a thread, as a view that looks into it shows it: the circle of the drill the thread is cut in, and the name
+    /// of the thread, which a drawing writes in place of the diameter.
+    public struct Tapped: Equatable, Sendable {
+        public var centre: SIMD2<Double>
+        public var radius: Double
+        public var thread: String
+    }
+
     public struct View: Equatable, Sendable {
         public var side: Side
         /// Edges that can be seen, drawn solid.
@@ -43,6 +51,8 @@ public struct CADDrawing: Equatable, Sendable {
         public var smooth: [Stroke]
         /// Edges behind the part, drawn dashed; the ones that lie along an edge seen are left out.
         public var hidden: [Stroke]
+        /// The holes cut for a thread that this side looks straight into.
+        public var threads: [Tapped] = []
 
         /// The box round what is seen.
         public var bounds: Bounds {

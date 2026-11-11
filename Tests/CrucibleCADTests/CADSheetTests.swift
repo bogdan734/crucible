@@ -79,6 +79,19 @@ private final class ElementCounter: NSObject, XMLParserDelegate {
         for text in holed.dimensions { #expect(texts(holed).contains(text), "\(text) is on the sheet") }
     }
 
+    @Test func aHoleCutForAThreadIsWrittenAsTheThreadAndNotAsItsDrill() throws {
+        // Three holes of the drill of M6 (2.5 mm in radius), two of which are cut for the thread, and one of 6.6 mm across.
+        var drawing = block(60, 40, 10, holes: [(15, 20, 2.5), (45, 20, 2.5), (30, 10, 2.5), (30, 30, 3.3)])
+        let top = try #require(drawing.views.firstIndex { $0.side == .top })
+        drawing.views[top].threads = [.init(centre: [15, 20], radius: 2.5, thread: "M6"), .init(centre: [45, 20], radius: 2.5, thread: "M6")]
+        let threaded = try sheet(drawing)
+        #expect(threaded.dimensions == ["60", "10", "40", "Ø6.6", "2× M6", "Ø5"], "the thread before the plain hole of its size: \(threaded.dimensions)")
+        for text in threaded.dimensions { #expect(texts(threaded).contains(text), "\(text) is on the sheet") }
+        // A thread whose drill is not where a circle is names nothing.
+        drawing.views[top].threads = [.init(centre: [16, 20], radius: 2.5, thread: "M6"), .init(centre: [15, 20], radius: 3, thread: "M6")]
+        #expect(try sheet(drawing).dimensions == ["60", "10", "40", "Ø6.6", "3× Ø5"])
+    }
+
     @Test func aDimensionLineIsAsLongAsThePartIsOnPaper() throws {
         let sheet = try sheet(block(100, 50, 30))
         // The width: a horizontal line of the dimension style 100 mm long.
