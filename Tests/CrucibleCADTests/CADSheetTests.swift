@@ -75,7 +75,9 @@ private final class ElementCounter: NSObject, XMLParserDelegate {
         let plain = try sheet(block(100, 50, 30))
         #expect(plain.dimensions == ["100", "30", "50"], "width and height on the front, depth on the top")
         let holed = try sheet(block(100, 50, 30, holes: [(20, 25, 3.3), (40, 25, 3.3), (60, 25, 3.3), (80, 25, 3.3), (50, 10, 6)]))
-        #expect(holed.dimensions == ["100", "30", "50", "Ø12", "4× Ø6.6"], "\(holed.dimensions)")
+        // Then where they stand, from the corner of the top view: across 20 to 80 (the hole of 12 is on the middle line across), and
+        // up 10 for it alone, since the others are on the middle line up.
+        #expect(holed.dimensions == ["100", "30", "50", "Ø12", "4× Ø6.6", "0", "20", "40", "60", "80", "0", "10"], "\(holed.dimensions)")
         for text in holed.dimensions { #expect(texts(holed).contains(text), "\(text) is on the sheet") }
     }
 
@@ -85,11 +87,13 @@ private final class ElementCounter: NSObject, XMLParserDelegate {
         let top = try #require(drawing.views.firstIndex { $0.side == .top })
         drawing.views[top].threads = [.init(centre: [15, 20], radius: 2.5, thread: "M6"), .init(centre: [45, 20], radius: 2.5, thread: "M6")]
         let threaded = try sheet(drawing)
-        #expect(threaded.dimensions == ["60", "10", "40", "Ø6.6", "2× M6", "Ø5"], "the thread before the plain hole of its size: \(threaded.dimensions)")
+        #expect(
+            threaded.dimensions == ["60", "10", "40", "Ø6.6", "2× M6", "Ø5", "0", "15", "45", "0", "10", "30"],
+            "the thread before the plain hole of its size: \(threaded.dimensions)")
         for text in threaded.dimensions { #expect(texts(threaded).contains(text), "\(text) is on the sheet") }
         // A thread whose drill is not where a circle is names nothing.
         drawing.views[top].threads = [.init(centre: [16, 20], radius: 2.5, thread: "M6"), .init(centre: [15, 20], radius: 3, thread: "M6")]
-        #expect(try sheet(drawing).dimensions == ["60", "10", "40", "Ø6.6", "3× Ø5"])
+        #expect(try sheet(drawing).dimensions == ["60", "10", "40", "Ø6.6", "3× Ø5", "0", "15", "45", "0", "10", "30"])
     }
 
     @Test func aDimensionLineIsAsLongAsThePartIsOnPaper() throws {

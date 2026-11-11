@@ -106,8 +106,9 @@ extension CADSheet {
                 top[row] = y
                 y -= height(of: row) + gap
             }
-            // x and y are one gap past the last column and row.
-            guard x - gap <= area.high.x, y + gap - CADSheet.bottomRoom >= area.low.y else { return nil }
+            // x and y are one gap past the last column and row. Right of the last column stand the heights of its holes.
+            let heights = cells.contains { $0.at.column == columns.last && CADSheet.writesHeights($0.view) } ? CADSheet.ordinateRoom : 0
+            guard x - gap + heights <= area.high.x, y + gap - CADSheet.bottomRoom >= area.low.y else { return nil }
 
             let placed = cells.map { cell in
                 let column = cell.at.column, row = cell.at.row

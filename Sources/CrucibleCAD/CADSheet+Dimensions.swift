@@ -52,14 +52,51 @@ extension CADSheet {
         }
 
         for view in views {
-            let circles = view.view.visible.compactMap { stroke -> (centre: SIMD2<Double>, radius: Double)? in
-                if case .circle(let centre, let radius) = stroke { (centre, radius) } else { nil }
-            }
+            let circles = rounds(of: view.view)
             let holes = holeSizes(circles, threads: view.view.threads, at: view.point, factor: view.scale.factor)
-            items += holes.items
-            texts += holes.written
+            let places = ordinates(of: spots(of: circles, threads: view.view.threads), in: view)
+            items += holes.items + places.items
+            texts += holes.written + places.written
         }
         return (items, texts)
+    }
+
+    /// A round hole as a view draws it, in the view's own millimetres.
+    typealias Round = (centre: SIMD2<Double>, radius: Double)
+
+    /// The circles a view shows whole.
+    static func rounds(of view: CADDrawing.View) -> [Round] {
+        view.visible.compactMap { stroke -> Round? in
+            if case .circle(let centre, let radius) = stroke { (centre, radius) } else { nil }
+        }
+    }
+
+    /// What tells holes apart: the same radius to a thousandth of a millimetre and, when a tapped hole has its drill there, the
+    /// same thread.
+    struct HoleKind: Hashable {
+        let thousandths: Double
+        let thread: String?
+    }
+
+    /// The holes of a view in groups of one kind, the largest first and for one size the threads before the plain holes.
+    static func kinds(of circles: [Round], threads: [CADDrawing.Tapped]) -> [(kind: HoleKind, circles: [Round])] {
+        let tagged = circles.map { circle in
+            let tapped = threads.first { abs($0.radius - circle.radius) < 1e-3 && simd_distance($0.centre, circle.centre) < 1e-3 }
+            return (circle: circle, kind: HoleKind(thousandths: (circle.radius * 1000).rounded(), thread: tapped?.thread))
+        }
+        let order = Set(tagged.map(\.kind)).sorted {
+            $0.thousandths != $1.thousandths ? $0.thousandths > $1.thousandths : ($0.thread ?? "~") < ($1.thread ?? "~")
+        }
+        return order.map { kind in (kind, tagged.filter { $0.kind == kind }.map(\.circle)) }
+    }
+
+    /// What stands to be located on a view: each bolt circle by its centre, which its line in centre line stands for, and each
+    /// other round hole by its own. The radius is how far the centre lines of it reach.
+    static func spots(of circles: [Round], threads: [CADDrawing.Tapped]) -> [Round] {
+        kinds(of: circles, threads: threads).flatMap { group -> [Round] in
+            guard let pitch = boltCircle(through: group.circles.map(\.centre)) else { return group.circles }
+            return [(pitch.centre, pitch.radius + group.circles[0].radius)]
+        }
     }
 
     /// The round holes of one view: centre lines through each, and the size of each kind once, the largest first, with the count
@@ -67,28 +104,13 @@ extension CADSheet {
     /// or more of one kind at equal angles on one circle have that circle drawn in centre line, and its diameter written after
     /// theirs. `point` and `factor` take the view's millimetres to the paper's.
     static func holeSizes(
-        _ circles: [(centre: SIMD2<Double>, radius: Double)], threads: [CADDrawing.Tapped], at point: (SIMD2<Double>) -> SIMD2<Double>,
-        factor: Double
+        _ circles: [Round], threads: [CADDrawing.Tapped], at point: (SIMD2<Double>) -> SIMD2<Double>, factor: Double
     ) -> (items: [Item], written: [String]) {
         var items: [Item] = []
         var texts: [String] = []
         for circle in circles { items += centreLines(at: point(circle.centre), radius: circle.radius * factor) }
-        // Circles of one kind: the same radius to a thousandth of a millimetre and, when a tapped hole has its drill there, the
-        // same thread. Largest first, and for one size the threads before the plain holes.
-        struct Kind: Hashable {
-            let thousandths: Double
-            let thread: String?
-        }
-        let kinds = circles.map { circle in
-            let tapped = threads.first { abs($0.radius - circle.radius) < 1e-3 && simd_distance($0.centre, circle.centre) < 1e-3 }
-            return (circle: circle, kind: Kind(thousandths: (circle.radius * 1000).rounded(), thread: tapped?.thread))
-        }
-        let sizes = Set(kinds.map(\.kind)).sorted {
-            $0.thousandths != $1.thousandths ? $0.thousandths > $1.thousandths : ($0.thread ?? "~") < ($1.thread ?? "~")
-        }
         var annotated: [SIMD2<Double>] = []
-        for size in sizes {
-            let same = kinds.filter { $0.kind == size }.map(\.circle)
+        for (size, same) in kinds(of: circles, threads: threads) {
             // The one farthest up and to the right: its leader runs out clear of the others.
             guard let chosen = same.max(by: { $0.centre.x + $0.centre.y < $1.centre.x + $1.centre.y }) else { continue }
             let text = (same.count > 1 ? "\(same.count)× " : "") + (size.thread ?? "Ø" + written(2 * chosen.radius))

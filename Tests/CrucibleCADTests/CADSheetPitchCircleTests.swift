@@ -63,10 +63,10 @@ import simd
     @Test func theFourCornersOfAPlateAreNotABoltCircleAndNeitherAreHolesInARow() throws {
         let corners: [SIMD2<Double>] = [[10, 10], [90, 10], [90, 40], [10, 40]]
         let plate = try sheet(holes: corners, radius: 3, size: (100, 50, 6))
-        #expect(plate.dimensions == ["100", "6", "50", "4× Ø6"], "\(plate.dimensions)")
+        #expect(plate.dimensions == ["100", "6", "50", "4× Ø6", "0", "10", "90", "0", "10", "40"], "located one by one: \(plate.dimensions)")
         #expect(centreCircles(plate).isEmpty)
         let row = try sheet(holes: [[20, 25], [40, 25], [60, 25], [80, 25]], radius: 3, size: (100, 50, 6))
-        #expect(row.dimensions == ["100", "6", "50", "4× Ø6"] && centreCircles(row).isEmpty, "\(row.dimensions)")
+        #expect(row.dimensions == ["100", "6", "50", "4× Ø6", "0", "20", "40", "60", "80"] && centreCircles(row).isEmpty, "\(row.dimensions)")
     }
 
     @Test func holesOfDifferentSizesAreNotOneBoltCircleAndEachSizeGetsItsOwn() throws {
