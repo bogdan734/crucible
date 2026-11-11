@@ -15,7 +15,10 @@ extension CADEngine {
     /// steps are not here), so the sheet writes the diameter of each.
     public func drawing(placing parts: [CADAssemblyPart], sides: [CADDrawing.Side], section: CADDrawing.Section? = nil) async throws -> CADDrawing {
         let placed = parts.map { part -> [String: Any] in
-            ["name": part.name, "step": part.step.path, "position": Self.millimetres(part.pose.position), "rotation": Self.degrees(part.pose.rotation)]
+            [
+                "name": part.name, "step": part.step.path, "position": Self.millimetres(part.pose.position), "rotation": Self.degrees(part.pose.rotation),
+                "fastener": part.fastener,
+            ]
         }
         return try await drawn(["parts": placed], sides: sides, section: section)
     }
@@ -66,7 +69,10 @@ extension CADEngine {
         guard let at = entry["at"] as? Double, let loops = entry["loops"] as? [[[Double]]], loops.allSatisfy({ $0.allSatisfy { $0.count == 2 } }) else {
             throw CADError.failed("the cut face of a section lacks its place or its outlines")
         }
-        return CADDrawing.Cut(at: at, loops: loops.map { $0.map { SIMD2($0[0], $0[1]) } })
+        guard let owners = entry["owners"] as? [Int], owners.count == loops.count else {
+            throw CADError.failed("the cut face of a section does not say which part each outline is of")
+        }
+        return CADDrawing.Cut(at: at, loops: loops.map { $0.map { SIMD2($0[0], $0[1]) } }, owners: owners)
     }
 
     private static func cutLine(_ entry: [String: Any]) throws -> CADDrawing.CutLine {

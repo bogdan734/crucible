@@ -257,6 +257,19 @@ private func message(_ work: () throws -> Void) -> String? {
         await bench.builder.stop()
     }
 
+    @Test func aBoltOfTheGroupIsLeftWholeWhereASectionCutsItAlongItsAxis() async throws {
+        let bench = Bench()
+        try bench.setUp(pin: ["x": .number(0.12), "y": .number(0.01)])
+        let bolt = CADPartRecipe(features: [.bolt("bolt", thread: "M8", length: 30)])
+        let place: [ParamKey: ParamValue] = ["x": .number(0.16), "y": .number(0.01), "z": .number(0.01)]
+        try bench.store.apply(try CADPart.new("bolt", name: "Bolt", parent: "asm", parameters: [], recipe: bolt, values: place), origin: .user)
+        // Along y = 10 the plane runs through the axes of the hole, the bolt and the pin.
+        let drawing = try await bench.read().drawing(builder: bench.builder, sides: [.front], section: .init(side: .front, at: 10))
+        let cut = try #require(drawing.views.first?.cut)
+        #expect(cut.owners.sorted() == [0, 0, 2], "the block's two strips and the pin; the bolt, the part between them, has no outline: \(cut.owners)")
+        await bench.builder.stop()
+    }
+
     @Test func partsOfOneShapeInTwoMaterialsAreTwoLinesAndAPartWithNoMaterialHasNoMass() async throws {
         let bench = Bench()
         try beside(bench)

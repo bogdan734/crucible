@@ -105,6 +105,14 @@ public struct CADDrawing: Equatable, Sendable {
     public struct Cut: Equatable, Sendable {
         public var at: Double
         public var loops: [[SIMD2<Double>]]
+        /// The part of an assembly each loop is a section of, counted from 0 as the parts come: all 0 for a part.
+        public var owners: [Int]
+
+        init(at: Double, loops: [[SIMD2<Double>]], owners: [Int]? = nil) {
+            self.at = at
+            self.loops = loops
+            self.owners = owners ?? Array(repeating: 0, count: loops.count)
+        }
     }
 
     /// Where the plane of a section stands in a view that looks along it: the line across the part, from one end to the other, and

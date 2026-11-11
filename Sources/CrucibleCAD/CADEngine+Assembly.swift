@@ -21,11 +21,14 @@ public struct CADAssemblyPart: Equatable, Sendable {
     public var name: String
     public var step: URL
     public var pose: CADPose
+    /// A screw, a nut or a washer: a section that runs along its axis leaves it whole (`CADPartRecipe.isFastener`).
+    public var fastener: Bool
 
-    public init(name: String, step: URL, pose: CADPose = .identity) {
+    public init(name: String, step: URL, pose: CADPose = .identity, fastener: Bool = false) {
         self.name = name
         self.step = step
         self.pose = pose
+        self.fastener = fastener
     }
 }
 

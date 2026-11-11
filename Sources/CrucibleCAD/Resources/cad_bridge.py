@@ -1644,12 +1644,26 @@ def bores_seen(shape, side):
 
 
 CUT_MARGIN = 1.0  # mm: how far past the part the box that takes the near half away reaches
+BARE_OFF_AXIS = 0.5  # mm: how far from the axis of a screw, nut or washer a plane may run and still cut it along the axis
+AXIS_IN_PLANE = 0.01  # the cosine within which an axis lies in a plane
 
 
-def cut_across(shape, side, at):
+def cut_along_axis(part, axis, at):
+    """Whether the plane across `axis` at `at` runs along the axis of `part`, a screw, nut or washer: its axis is z of its pose and
+    passes through its centre of mass."""
+    direction = part.Placement.Rotation.multVec(FreeCAD.Vector(0, 0, 1))
+    volume = sum(solid.Volume for solid in part.Solids)
+    centre = sum((solid.CenterOfMass * solid.Volume for solid in part.Solids), FreeCAD.Vector()) * (1.0 / volume)
+    return abs((direction.x, direction.y, direction.z)[axis]) < AXIS_IN_PLANE and abs((centre.x, centre.y, centre.z)[axis] - at) <= BARE_OFF_AXIS
+
+
+def cut_across(shape, side, at, parts=(), fasteners=()):
     """The part cut across the line of sight of `side` by the plane `at` mm along that axis of the part (halfway through when `at`
     is None), the half between the plane and the viewer taken away. Returns what is left, where the plane is, the index of its axis,
-    and the face it cuts as loops in the frame of the drawing: a hole in the face is a loop inside another."""
+    the face it cuts as loops in the frame of the drawing (a hole in the face is a loop inside another), and whose each loop is:
+    the index of its part among `parts`, the parts of an assembly that `shape` is made of, each cut on its own; 0 for a part. Of
+    `parts`, the indices in `fasteners` are screws, nuts and washers: one that the plane cuts along its axis is left whole, with no
+    loop, as drawings show it (ISO 128-40)."""
     right, up, toward = view_frame(side)
     look = (toward.x, toward.y, toward.z)
     axis = max(range(3), key=lambda i: abs(look[i]))
@@ -1663,17 +1677,31 @@ def cut_across(shape, side, at):
         raise Refused(
             "the cutting plane at %s mm along %s misses the part, which spans %s to %s mm along it"
             % (mm(at), "xyz"[axis], mm(low[axis]), mm(high[axis])))
-    wires = shape.slice(FreeCAD.Vector(*[1.0 if i == axis else 0.0 for i in range(3)]), at)
-    if not wires:
+    normal = FreeCAD.Vector(*[1.0 if i == axis else 0.0 for i in range(3)])
+    pieces = [part.removeSplitter() for part in parts] or [shape]
+    loops, owners, bare, met = [], [], [], False
+    for owner, piece in enumerate(pieces):
+        wires = piece.slice(normal, at)
+        met = met or bool(wires)
+        if owner in fasteners and wires and cut_along_axis(parts[owner], axis, at):  # the pose is the placed part's: `removeSplitter` leaves none
+            bare.append(owner)
+            continue
+        for wire in wires:
+            loops.append(simplified([[mm(p.dot(right)), mm(p.dot(up))] for p in wire.discretize(Deflection=DRAWING_DEFLECTION)]))
+            owners.append(owner)
+    if not met:
         raise Refused("the cutting plane at %s mm along %s meets no material of the part" % (mm(at), "xyz"[axis]))
-    loops = [simplified([[mm(p.dot(right)), mm(p.dot(up))] for p in wire.discretize(Deflection=DRAWING_DEFLECTION)]) for wire in wires]
     near_low, near_high = [v - CUT_MARGIN for v in low], [v + CUT_MARGIN for v in high]
     if look[axis] > 0:
         near_low[axis] = at
     else:
         near_high[axis] = at
     near = Part.makeBox(*(h - l for l, h in zip(near_low, near_high)), FreeCAD.Vector(*near_low))
-    return shape.cut(near).removeSplitter(), at, axis, loops
+    if not bare:
+        return shape.cut(near).removeSplitter(), at, axis, loops, owners
+    rest = Part.makeCompound([piece for owner, piece in enumerate(pieces) if owner not in bare])
+    kept = rest.cut(near).removeSplitter().Solids if rest.Solids else []
+    return Part.makeCompound(kept + [pieces[owner] for owner in bare]), at, axis, loops, owners
 
 
 def cut_line(shape, axis, at, section_side, side):
@@ -1808,13 +1836,14 @@ def drawing(request):
     if cut and cut["side"] not in sides:
         raise Refused("the section is of the %s view, which is not among the views drawn: %s" % (cut["side"], ", ".join(sides)))
     if cut:
-        sectioned, at, axis, loops = cut_across(shape, cut["side"], cut.get("at"))
+        fasteners = [number for number, spec in enumerate(request.get("parts", [])) if spec.get("fastener")]
+        sectioned, at, axis, loops, owners = cut_across(shape, cut["side"], cut.get("at"), parts, fasteners)
     views = []
     for side in sides:
         if cut and side == cut["side"]:
             views.append(
                 {**lines_of(sectioned, side), "hidden": [], "threads": threads_seen(features, side), "bores": bores_seen(shape, side),
-                 "cut": {"at": mm(at), "loops": loops}})
+                 "cut": {"at": mm(at), "loops": loops, "owners": owners}})
             continue
         view = {**lines_of(shape, side), "threads": threads_seen(features, side), "bores": bores_seen(shape, side)}
         if side == "iso" and parts:

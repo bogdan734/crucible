@@ -130,6 +130,83 @@ private let engineIsThere = CADEngine.isAvailable()
         await engine.stop()
     }
 
+    /// A plate 60 x 40 x 10 mm with a 9 mm hole through it at (30, 20) and an M8 bolt 30 mm long hanging from its head on the plate,
+    /// in the hole: the bolt's axis is the line x = 30, y = 20; its head stands from z = 10 to 15.3.
+    private func bolted(fastener: Bool) async throws -> [CADAssemblyPart] {
+        let plate = CADRecipe(features: [
+            .box("body", size: [60, 40, 10]), .cylinder("bore", radius: 4.5, height: 10, at: [30, 20, 0]), .cut("plate", base: "body", tool: "bore"),
+        ])
+        let bolt = CADAssemblyPart(
+            name: "bolt", step: try await engine.run(CADRecipe(features: [.bolt("bolt", thread: "M8", length: 30)])).step,
+            pose: CADPose(position: [0.03, 0.02, 0.01]), fastener: fastener)
+        return [try await part("plate", plate), bolt]
+    }
+
+    /// The vertical lines of a view at x, as the stretch of y each covers.
+    private func uprights(_ view: CADDrawing.View, at x: Double) -> [ClosedRange<Double>] {
+        view.visible.compactMap { stroke in
+            guard case .line(let points) = stroke, points.count == 2, abs(points[0].x - x) < 0.01, abs(points[1].x - x) < 0.01 else { return nil }
+            return min(points[0].y, points[1].y)...max(points[0].y, points[1].y)
+        }
+    }
+
+    @Test func aFastenerThatTheSectionCutsAlongItsAxisIsLeftWholeAndIsNotAnOutlineToHatch() async throws {
+        let drawing = try await engine.drawing(placing: try await bolted(fastener: true), sides: [.front], section: .init(side: .front, at: 20))
+        let front = try #require(drawing.views.first)
+        let cut = try #require(front.cut)
+        #expect(cut.owners == [0, 0], "the plate's two strips, and nothing of the bolt: \(cut.owners)")
+        // Whole, the head shows the edges between its faces. Cut, it would show the flat cut face, with none of them: a hexagon of
+        // 13 mm across the flats has its corners 7.506 and 3.753 from the axis, as seen with a corner along x.
+        let edge = uprights(front, at: 30 - 13 / 3.0.squareRoot() / 2)
+        #expect(edge.contains { abs($0.lowerBound - 10) < 1e-3 && abs($0.upperBound - 15.3) < 1e-3 }, "an edge of the head, 10 to 15.3 up: \(edge)")
+        // The plate is cut, and its hole shows where the cut face ends: a wall at 4.5 mm either side of the bolt, as high as the plate.
+        let wall = uprights(front, at: 25.5)
+        #expect(wall.contains { abs($0.lowerBound) < 1e-3 && abs($0.upperBound - 10) < 1e-3 }, "the wall of the hole, 0 to 10 up: \(wall)")
+        await engine.stop()
+    }
+
+    @Test func aPlaneThatPassesMoreThanAHalfMillimetreFromTheAxisCutsTheFastenerAfterAll() async throws {
+        let parts = try await bolted(fastener: true)
+        let near = try await engine.drawing(placing: parts, sides: [.front], section: .init(side: .front, at: 20.3))
+        #expect(try #require(near.views.first?.cut).owners == [0, 0], "0.3 mm off the axis still runs along it")
+        let off = try await engine.drawing(placing: parts, sides: [.front], section: .init(side: .front, at: 21))
+        #expect(try #require(off.views.first?.cut).owners.sorted() == [0, 0, 1], "1 mm off the axis it cuts a strip of the shank")
+        await engine.stop()
+    }
+
+    @Test func aFastenerThatTheSectionCutsAcrossItsAxisIsCutAsAnyPartIs() async throws {
+        // From above the plane z = 1 meets the plate (its outline and the hole) and the shank of the bolt, a circle. It passes through
+        // the bolt's centre of mass, 1 mm up (head 776 mm³ at 12.65, shank 1508 mm³ at -5), but across its axis, not along it.
+        let drawing = try await engine.drawing(placing: try await bolted(fastener: true), sides: [.top], section: .init(side: .top, at: 1))
+        let cut = try #require(drawing.views.first?.cut)
+        #expect(cut.owners.sorted() == [0, 0, 1], "\(cut.owners)")
+        await engine.stop()
+    }
+
+    @Test func aFastenerThatLiesOnItsSideIsJudgedByThePoseItStandsIn() async throws {
+        // The bolt turned a quarter about x lies along y, its axis the line x = 30, z = 10, and its centre of mass 9 mm along it from
+        // the head's bearing face, at y = 29. A plane across z at 10 runs along that axis; a plane across y at 29 cuts across it.
+        func lying(fastener: Bool) async throws -> [CADAssemblyPart] {
+            let step = try await engine.run(CADRecipe(features: [.bolt("bolt", thread: "M8", length: 30)])).step
+            return [CADAssemblyPart(name: "bolt", step: step, pose: CADPose(position: [0.03, 0.02, 0.01], rotation: [.pi / 2, 0, 0]), fastener: fastener)]
+        }
+        let whole = try await engine.drawing(placing: try await lying(fastener: true), sides: [.top], section: .init(side: .top, at: 10))
+        #expect(try #require(whole.views.first?.cut).loops.isEmpty, "along its axis, so it is left whole")
+        let cut = try await engine.drawing(placing: try await lying(fastener: false), sides: [.top], section: .init(side: .top, at: 10))
+        #expect(!(try #require(cut.views.first?.cut).loops.isEmpty), "the same plane cuts a bolt that is not marked")
+        let across = try await engine.drawing(placing: try await lying(fastener: true), sides: [.front], section: .init(side: .front, at: 29))
+        #expect(!(try #require(across.views.first?.cut).loops.isEmpty), "across its axis a fastener is cut")
+        await engine.stop()
+    }
+
+    @Test func aPartThatIsNotMarkedAFastenerIsCutWhateverItIs() async throws {
+        let drawing = try await engine.drawing(placing: try await bolted(fastener: false), sides: [.front], section: .init(side: .front, at: 20))
+        let front = try #require(drawing.views.first)
+        #expect(try #require(front.cut).owners.sorted() == [0, 0, 1], "the bolt is cut, so its outline is one of the loops")
+        #expect(uprights(front, at: 30 - 13 / 3.0.squareRoot() / 2).isEmpty, "and its head is a flat face with no edges")
+        await engine.stop()
+    }
+
     @Test func aSectionCutsAllTheParts() async throws {
         let block = try await part("block", Self.block)
         let pin = try await part("pin", Self.pin, at: [0.02, 0.01, 0])
@@ -138,6 +215,10 @@ private let engineIsThere = CADEngine.isAvailable()
         let cut = try #require(front.cut)
         // Along y = 10 the plane meets the block twice (either side of the hole) and the pin once.
         #expect(cut.loops.count == 3, "\(cut.loops.count) outlines")
+        #expect(cut.owners.sorted() == [0, 0, 1], "the block's two and the pin's one: \(cut.owners)")
+        let pinLoop = cut.loops[try #require(cut.owners.firstIndex(of: 1))]
+        let xs = pinLoop.map(\.x), ys = pinLoop.map(\.y)
+        #expect(abs(xs.min()! - 17) < 1e-6 && abs(xs.max()! - 23) < 1e-6 && abs(ys.max()! - 30) < 1e-6, "the outline of the pin, 6 wide and 30 tall: \(pinLoop)")
         await engine.stop()
     }
 }

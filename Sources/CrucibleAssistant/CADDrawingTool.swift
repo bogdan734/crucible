@@ -28,7 +28,9 @@ extension ToolBox {
                 (the isometric corner); front, top, left and iso when not given. section: {view, at} draws one of the views as \
                 a section, to show what is inside (holes, walls, cavities): the part is cut across by a plane perpendicular to \
                 what that view looks along, the half between the plane and the viewer is taken away, the cut face is hatched, \
-                the view is named A-A and the other views mark where it was cut; view is front, back, top, bottom, left or \
+                the view is named A-A and the other views mark where it was cut; in an assembly the plane cuts every part, \
+                the cut faces of parts that meet are hatched the other way, and a bolt, nut or washer that the plane runs along \
+                the axis of is left whole and not hatched, as drawings show them; view is front, back, top, bottom, left or \
                 right and must be one of views, at is where the plane stands in mm along that axis of the part (halfway \
                 through the part when not given). title: the name in the title block, the name of the part when not given. The \
                 model is not changed. The answer says what was drawn: the file, its format, the scale, the views, the section \

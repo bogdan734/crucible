@@ -4,6 +4,14 @@ import simd
 extension CADSheet {
     /// How far apart the lines of a hatch are, across, on paper.
     static let hatchSpacing = 3.0
+    /// The ways the cut faces of parts are hatched, in the order they are handed out: at 45 degrees, rising or falling to the right,
+    /// then both again at half the spacing. ISO 128-50 has parts that meet hatched by direction or by spacing, so that the line
+    /// between them can be told.
+    static let hatchStyles: [(rising: Bool, spacing: Double)] = [
+        (true, hatchSpacing), (false, hatchSpacing), (true, hatchSpacing / 2), (false, hatchSpacing / 2),
+    ]
+    /// Cut faces that come closer than this on paper, in mm, are parts that meet: a bolt in its hole is a hairline from the plate.
+    static let hatchMeeting = 1.0
     /// The name of the section and the letter at each end of its cutting line: one section to a drawing.
     static let sectionLetter = "A"
     static let sectionName = "A–A"
@@ -14,13 +22,14 @@ extension CADSheet {
     fileprivate static let markStroke = 2.5
     fileprivate static let markShaft = 5.0
 
-    /// The lines that hatch the inside of `loops`, from the left end of each to the right: at 45 degrees, `spacing` apart across.
-    /// A point is inside by the even-odd rule, so a loop inside another is a hole and stays clear.
-    static func hatching(_ loops: [[SIMD2<Double>]], spacing: Double) -> [(from: SIMD2<Double>, to: SIMD2<Double>)] {
-        let offsets = loops.flatMap { $0 }.map { $0.x - $0.y }
+    /// The lines that hatch the inside of `loops`, from the left end of each to the right: at 45 degrees, rising or falling, `spacing`
+    /// apart across. A point is inside by the even-odd rule, so a loop inside another is a hole and stays clear.
+    static func hatching(_ loops: [[SIMD2<Double>]], spacing: Double, rising: Bool = true) -> [(from: SIMD2<Double>, to: SIMD2<Double>)] {
+        // On a line of the hatch x - y (x + y, falling) is one number, and from one line to the next it changes by spacing × √2.
+        func across(_ point: SIMD2<Double>) -> Double { rising ? point.x - point.y : point.x + point.y }
+        let offsets = loops.flatMap { $0 }.map(across)
         guard let low = offsets.min(), let high = offsets.max() else { return [] }
-        // On a line of the hatch x - y is one number, and from one line to the next it changes by spacing × √2. The lines stand
-        // half a step off the multiples, so that none runs along the corner of a square part.
+        // The lines stand half a step off the multiples, so that none runs along the corner of a square part.
         let step = spacing * 2.0.squareRoot()
         var lines: [(from: SIMD2<Double>, to: SIMD2<Double>)] = []
         for index in Int((low / step).rounded(.down))...Int((high / step).rounded(.up)) {
@@ -28,7 +37,7 @@ extension CADSheet {
             var crossings: [SIMD2<Double>] = []
             for loop in loops {
                 for (start, end) in zip(loop, loop.dropFirst() + loop.prefix(1)) {
-                    let before = start.x - start.y - offset, after = end.x - end.y - offset
+                    let before = across(start) - offset, after = across(end) - offset
                     // A side that has one end on each side of the line, a corner exactly on it counting as one side.
                     guard (before < 0) != (after < 0) else { continue }
                     crossings.append(start + (end - start) * (before / (before - after)))
@@ -42,14 +51,48 @@ extension CADSheet {
         }
         return lines
     }
+
+    /// How each part's cut face is hatched, as an index into `hatchStyles`: the first that no part meeting it has, the parts taken in
+    /// order. `loops` are on paper and `owners` says which part each is of.
+    static func hatchStyleNumbers(of loops: [[SIMD2<Double>]], owners: [Int]) -> [Int: Int] {
+        let parts = Set(owners).sorted()
+        let outlines = Dictionary(uniqueKeysWithValues: parts.map { part in (part, zip(loops, owners).filter { $0.1 == part }.map(\.0)) })
+        var styles: [Int: Int] = [:]
+        for part in parts {
+            let taken = Set(parts.filter { $0 < part && meet(outlines[$0]!, outlines[part]!) }.compactMap { styles[$0] })
+            styles[part] = hatchStyles.indices.first { !taken.contains($0) } ?? part % hatchStyles.count
+        }
+        return styles
+    }
+
+    /// Whether the outlines `a` and `b` come within `hatchMeeting` of each other.
+    private static func meet(_ a: [[SIMD2<Double>]], _ b: [[SIMD2<Double>]]) -> Bool {
+        func sides(_ loops: [[SIMD2<Double>]]) -> [(SIMD2<Double>, SIMD2<Double>)] {
+            loops.flatMap { loop in Array(zip(loop, loop.dropFirst() + loop.prefix(1))) }
+        }
+        let (first, second) = (sides(a), sides(b))
+        func box(_ sides: [(SIMD2<Double>, SIMD2<Double>)]) -> (low: SIMD2<Double>, high: SIMD2<Double>) {
+            let points = sides.flatMap { [$0.0, $0.1] }
+            return (points.reduce(SIMD2(.infinity, .infinity), simd_min), points.reduce(SIMD2(-.infinity, -.infinity), simd_max))
+        }
+        let (one, other) = (box(first), box(second))
+        guard all(one.low .<= other.high + hatchMeeting) && all(other.low .<= one.high + hatchMeeting) else { return false }
+        return first.contains { p in second.contains { gap(p.0, p.1, $0.0, $0.1) < hatchMeeting } }
+    }
 }
 
 extension CADSheet.Placed {
     /// What a section adds to its view: the hatch on the face it cuts, and the name of the section above the view.
     func sectionItems() -> [CADSheet.Item] {
         guard let cut = view.cut else { return [] }
-        let hatch = CADSheet.hatching(cut.loops.map { $0.map(point) }, spacing: CADSheet.hatchSpacing)
-        return hatch.map { CADSheet.Item.polyline([$0.from, $0.to], .hatch) } + [
+        let loops = cut.loops.map { $0.map(point) }
+        let styles = CADSheet.hatchStyleNumbers(of: loops, owners: cut.owners)
+        let hatch = styles.sorted { $0.key < $1.key }.flatMap { part, style -> [CADSheet.Item] in
+            let own = zip(loops, cut.owners).filter { $0.1 == part }.map(\.0)
+            let way = CADSheet.hatchStyles[style]
+            return CADSheet.hatching(own, spacing: way.spacing, rising: way.rising).map { .polyline([$0.from, $0.to], .hatch) }
+        }
+        return hatch + [
             .text(CADSheet.sectionName, at: [(low.x + high.x) / 2, high.y + 3], height: CADSheet.sectionLetterHeight, anchor: .centre)
         ]
     }

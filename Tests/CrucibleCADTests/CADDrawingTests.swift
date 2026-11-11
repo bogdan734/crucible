@@ -337,6 +337,7 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(abs(cut.at - 10) < 1e-9, "halfway through the part when no place is given: \(cut.at)")
         // The plane meets the plate in two slabs, 16 mm wide and 10 tall: the hole is no material.
         #expect(cut.loops.count == 2 && abs(cut.loops.map(area).reduce(0, +) - 320) < 1e-6, "\(cut.loops)")
+        #expect(cut.owners == [0, 0], "one part: both slabs are of it")
         #expect(front.hidden.isEmpty, "a section shows no hidden edges")
         // The two walls of the hole, cut through, stand where the cut face ends.
         let upright = lines(front.visible).filter { $0.count == 2 && abs($0[0].x - $0[1].x) < 1e-9 }.map { $0[0].x }

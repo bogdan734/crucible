@@ -5821,6 +5821,187 @@
      }
     }
    ]
+  },
+  {
+   "id": "joint-section",
+   "lang": "en",
+   "split": "tune",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Make a bolted joint as an assembly of CAD parts: a steel plate called Lower plate, 60 × 40 × 10 mm (x, y, z) with a 9 mm hole along z through its middle, its lower face on z = 0; a steel plate called Upper plate, 60 × 40 × 8 mm with the same hole, lying on it; an M8 × 30 bolt called Bolt M8x30 through both holes with its head on a steel washer called Washer M8 on the upper plate; and a steel nut called Nut M8 on the lower face of the lower plate. Draw the joint as a PDF at /tmp/crucible-eval-joint.pdf, seen from the front as a section through the axis of the bolt (replace the file if it is there)."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_assemble",
+      "arguments": {
+       "id": "joint",
+       "name": "Bolted joint",
+       "parts": [
+        {
+         "id": "lower",
+         "name": "Lower plate",
+         "material": "steel",
+         "z": "0 mm",
+         "features": [
+          {
+           "kind": "box",
+           "id": "body",
+           "size": [
+            60,
+            40,
+            10
+           ]
+          },
+          {
+           "kind": "cylinder",
+           "id": "bore",
+           "radius": 4.5,
+           "height": 10,
+           "at": [
+            30,
+            20,
+            0
+           ]
+          },
+          {
+           "kind": "cut",
+           "id": "lower",
+           "base": "body",
+           "tool": "bore"
+          }
+         ]
+        },
+        {
+         "id": "upper",
+         "name": "Upper plate",
+         "material": "steel",
+         "z": "10 mm",
+         "features": [
+          {
+           "kind": "box",
+           "id": "body",
+           "size": [
+            60,
+            40,
+            8
+           ]
+          },
+          {
+           "kind": "cylinder",
+           "id": "bore",
+           "radius": 4.5,
+           "height": 8,
+           "at": [
+            30,
+            20,
+            0
+           ]
+          },
+          {
+           "kind": "cut",
+           "id": "upper",
+           "base": "body",
+           "tool": "bore"
+          }
+         ]
+        },
+        {
+         "id": "washer",
+         "name": "Washer M8",
+         "material": "steel",
+         "x": "30 mm",
+         "y": "20 mm",
+         "z": "18 mm",
+         "features": [
+          {
+           "kind": "washer",
+           "id": "washer",
+           "thread": "M8"
+          }
+         ]
+        },
+        {
+         "id": "bolt",
+         "name": "Bolt M8x30",
+         "material": "steel",
+         "x": "30 mm",
+         "y": "20 mm",
+         "z": "19.6 mm",
+         "features": [
+          {
+           "kind": "bolt",
+           "id": "bolt",
+           "thread": "M8",
+           "length": 30
+          }
+         ]
+        },
+        {
+         "id": "nut",
+         "name": "Nut M8",
+         "material": "steel",
+         "x": "30 mm",
+         "y": "20 mm",
+         "z": "-6.8 mm",
+         "features": [
+          {
+           "kind": "nut",
+           "id": "nut",
+           "thread": "M8"
+          }
+         ]
+        }
+       ],
+       "ground": "lower",
+       "mates": []
+      }
+     },
+     {
+      "name": "cad_drawing",
+      "arguments": {
+       "part": "joint",
+       "path": "/tmp/crucible-eval-joint.pdf",
+       "overwrite": true,
+       "section": {
+        "view": "front",
+        "at": 20
+       }
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "assembly": {
+      "parts": 5,
+      "interferences": 0
+     }
+    },
+    {
+     "drawing": {
+      "format": "pdf",
+      "views": [
+       "front",
+       "top",
+       "left",
+       "iso"
+      ],
+      "section": {
+       "view": "front",
+       "at": 20
+      },
+      "parts": [
+       "1 Lower plate ×1 steel 183 g",
+       "2 Bolt M8x30 ×1 steel 17.9 g",
+       "3 Nut M8 ×1 steel 5.13 g",
+       "4 Upper plate ×1 steel 147 g",
+       "5 Washer M8 ×1 steel 1.83 g"
+      ]
+     }
+    }
+   ]
   }
  ]
 }

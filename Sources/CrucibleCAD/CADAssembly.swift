@@ -147,9 +147,16 @@ public struct CADAssembly: Sendable {
         var placed: [CADAssemblyPart] = []
         for part in parts {
             let built = try await builder.build(part.id, in: graph, registry: registry)
-            placed.append(CADAssemblyPart(name: part.id.raw, step: built.step, pose: part.pose))
+            placed.append(CADAssemblyPart(name: part.id.raw, step: built.step, pose: part.pose, fastener: try isFastener(part.id)))
         }
         return placed
+    }
+
+    /// Whether the part is a screw, a nut or a washer. Not kept in `Part`: a field after its poses made the loop over the parts of
+    /// `placed` crash in `swift_task_dealloc` (Swift 6.2, debug build of the tests), so it is read from the model where it is used.
+    private func isFastener(_ id: ComponentID) throws -> Bool {
+        guard let component = graph.components[id] else { throw CADPartError.notACADPart(id) }
+        return try CADPart.recipe(of: component).isFastener
     }
 
     /// Writes the parts, where they stand, as one STEP file; each is named by its component id.

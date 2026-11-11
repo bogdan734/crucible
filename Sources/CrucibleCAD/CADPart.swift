@@ -12,6 +12,11 @@ public struct CADPartRecipe: Codable, Equatable, Sendable {
         self.features = features
         self.result = result
     }
+
+    /// Whether the part is a screw, a nut or a washer and nothing else: a section that runs along its axis leaves it whole.
+    public var isFastener: Bool {
+        !features.isEmpty && features.allSatisfy { [.bolt, .nut, .washer].contains($0.kind) }
+    }
 }
 
 public enum CADPartError: Error, Equatable, CustomStringConvertible {

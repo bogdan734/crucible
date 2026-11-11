@@ -125,6 +125,16 @@ private enum Plate {
 }
 
 @Suite struct CADPartEditTests {
+    @Test func aPartOfNothingButScrewsNutsAndWashersIsAFastener() {
+        #expect(CADPartRecipe(features: [.bolt("b", thread: "M8", length: 30)]).isFastener)
+        #expect(CADPartRecipe(features: [.nut("n", thread: "M8")]).isFastener)
+        #expect(CADPartRecipe(features: [.washer("w", thread: "M8")]).isFastener)
+        #expect(!CADPartRecipe(features: [.box("body", size: [10, 10, 10])]).isFastener)
+        #expect(!CADPartRecipe(features: [.cylinder("pin", radius: 3, height: 30)]).isFastener, "a pin is a cylinder, which the recipe cannot tell from a shaft")
+        #expect(!CADPartRecipe(features: [.box("body", size: [10, 10, 10]), .bolt("b", thread: "M8", length: 30)]).isFastener)
+        #expect(!CADPartRecipe().isFastener, "no steps, no fastener")
+    }
+
     private func edit(_ edits: [CADPartEdit], from start: CADPartRecipe = Plate.recipe) throws -> CADPartRecipe {
         try edits.reduce(start) { try CADPart.applying($1, to: $0) }
     }
