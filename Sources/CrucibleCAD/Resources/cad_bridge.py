@@ -1551,6 +1551,39 @@ def threads_seen(features, side):
     return seen
 
 
+BORE_PROBE = 0.05  # mm: how far past the ends of a bore, and inside its wall, the part is looked at to tell a floor from a mouth
+
+
+def bores_seen(shape, side):
+    """The round holes that stop short of the other side and whose mouth the view of `side` looks straight into, as the sheet writes
+    their depth: where the circle is, its radius, and how far the wall of that circle runs, from the circle to the floor. A counterbore
+    and the hole in its floor are a bore each. Left out: a hole that goes through, one that opens the other way, a boss or a shaft
+    (there the axis stands in material), a cone, and a wall that is not a whole turn of a cylinder."""
+    right, up, toward = view_frame(side)
+    found = []
+    for face in shape.Faces:
+        surface = face.Surface
+        if not isinstance(surface, Part.Cylinder) or abs(surface.Axis.dot(toward)) < PARALLEL:
+            continue
+        u0, u1, v0, v1 = face.ParameterRange
+        if u1 - u0 < 2 * math.pi - 1e-6:
+            continue
+        # v runs along the axis from the centre of the surface: the end nearer the viewer is the mouth of the bore.
+        near_v, far_v = (max(v0, v1), min(v0, v1)) if surface.Axis.dot(toward) > 0 else (min(v0, v1), max(v0, v1))
+        inside = surface.Radius - min(BORE_PROBE, surface.Radius / 2)
+        # Looked at just inside the wall, not on the axis: below a counterbore the axis runs on into the hole in its floor.
+        aside = right * inside
+
+        def solid(v, nudge):
+            return shape.isInside(surface.Center + surface.Axis * v + aside + toward * nudge, 1e-6, False)
+
+        if solid((near_v + far_v) / 2, 0) or solid(near_v, BORE_PROBE) or not solid(far_v, -BORE_PROBE):
+            continue
+        near = surface.Center + surface.Axis * near_v
+        found.append({"c": [mm(near.dot(right)), mm(near.dot(up))], "r": mm(surface.Radius), "depth": mm(abs(v1 - v0))})
+    return found
+
+
 CUT_MARGIN = 1.0  # mm: how far past the part the box that takes the near half away reaches
 
 
@@ -1626,9 +1659,11 @@ def drawing(request):
     views = []
     for side in sides:
         if cut and side == cut["side"]:
-            views.append({**lines_of(sectioned, side), "hidden": [], "threads": threads_seen(features, side), "cut": {"at": mm(at), "loops": loops}})
+            views.append(
+                {**lines_of(sectioned, side), "hidden": [], "threads": threads_seen(features, side), "bores": bores_seen(shape, side),
+                 "cut": {"at": mm(at), "loops": loops}})
             continue
-        view = {**lines_of(shape, side), "threads": threads_seen(features, side)}
+        view = {**lines_of(shape, side), "threads": threads_seen(features, side), "bores": bores_seen(shape, side)}
         line = cut_line(shape, axis, at, cut["side"], side) if cut else None
         if line:
             view["cutLine"] = line

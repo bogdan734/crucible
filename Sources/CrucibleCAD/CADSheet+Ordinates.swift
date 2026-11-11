@@ -10,7 +10,7 @@ extension CADSheet {
     /// Whether `view` has a place whose height above the lower edge is written: a hole that is not on the middle line, or an edge
     /// parallel to the sides.
     static func writesHeights(_ view: CADDrawing.View) -> Bool {
-        writesHeights(spots(of: rounds(of: view), threads: view.threads), in: view.bounds) || !steps(of: view).up.isEmpty
+        writesHeights(spots(of: rounds(of: view), threads: view.threads, bores: view.bores), in: view.bounds) || !steps(of: view).up.isEmpty
     }
 
     static func writesHeights(_ spots: [Round], in bounds: CADDrawing.Bounds) -> Bool {

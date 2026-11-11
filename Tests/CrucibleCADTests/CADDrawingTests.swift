@@ -58,6 +58,42 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(try view(.front, in: drawing).threads.isEmpty, "seen from the side a hole is no circle")
     }
 
+    @Test func aBoreThatStopsShortIsGivenToTheSidesThatLookIntoItWithItsDepth() async throws {
+        // A plate 40 × 30 × 10 drilled from its top: a hole 6 deep, a hole right through, a counterbore 3 deep round a hole through, and a
+        // hole 7 deep with a counterbore 2 deep. The counterbore and the hole in its floor are a bore each, each as deep as its own wall.
+        let plate = [
+            CADFeature.box("plate", size: [40, 30, 10]),
+            .hole("blind", base: "plate", at: [10, 15, 10], axis: "z", radius: 2, distance: -6),
+            .hole("through", base: "blind", at: [20, 15, 10], axis: "z", radius: 2, distance: -10),
+            .hole("bored", base: "through", at: [30, 15, 10], axis: "z", radius: 2, distance: -10, headRadius: 4, height: 3),
+            .hole("both", base: "bored", at: [30, 5, 10], axis: "z", radius: 1.5, distance: -7, headRadius: 3, height: 2),
+        ]
+        let drawing = try await drawn(plate, [.top, .bottom, .front])
+        let found = try view(.top, in: drawing).bores.sorted { ($0.centre.x, $0.centre.y, $0.radius) < ($1.centre.x, $1.centre.y, $1.radius) }
+        #expect(
+            found == [
+                .init(centre: [10, 15], radius: 2, depth: 6), .init(centre: [30, 5], radius: 1.5, depth: 5), .init(centre: [30, 5], radius: 3, depth: 2),
+                .init(centre: [30, 15], radius: 4, depth: 3),
+            ], "\(found)")
+        #expect(try view(.bottom, in: drawing).bores.isEmpty, "from below the blind holes are not seen and the others go through")
+        #expect(try view(.front, in: drawing).bores.isEmpty, "seen from the side a hole is no circle")
+    }
+
+    @Test func aPocketIsABoreAndNeitherABossNorAClosedCavityIs() async throws {
+        // A block 40 × 30 × 10 with a round pocket 4 deep (a bore), a round boss on it, and a round cavity inside it that opens nowhere.
+        let drawing = try await drawn(
+            [
+                .box("block", size: [40, 30, 10]),
+                .hole("pocket", base: "block", at: [12, 15, 10], axis: "z", radius: 5, distance: -4),
+                .cylinder("boss", radius: 4, height: 5, at: [30, 15, 10]),
+                .union("both", base: "pocket", tool: "boss"),
+                .cylinder("void", radius: 2, height: 3, at: [20, 15, 3.5]),
+                .cut("cavity", base: "both", tool: "void"),
+            ], [.top])
+        let found = try view(.top, in: drawing).bores
+        #expect(found == [.init(centre: [12, 15], radius: 5, depth: 4)], "\(found)")
+    }
+
     @Test func eachSideOfABlockIsTheBoxOfThatSideWithXRightAndYUp() async throws {
         // The block spans x 10…50, y 2…22 and z 5…15. Seen from the left the front of the part is on the right, so x is -y there.
         let drawing = try await drawn(

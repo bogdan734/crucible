@@ -10,7 +10,8 @@ extension ToolBox {
             description: """
                 Draw a CAD part as an engineering drawing on an A4 sheet: its views in first-angle projection at one standard \
                 scale, hidden edges dashed, the overall width, height and depth, the diameter of each round hole with its \
-                centre lines (a hole made for a thread, as a hole step with thread and no fit, is written as the thread, "M6"), \
+                centre lines (a hole made for a thread, as a hole step with thread and no fit, is written as the thread, "M6"; a \
+                hole, counterbore or pocket that stops short has its depth after it, "Ø9.5 ↧4.5"), \
                 where the holes stand (ordinates from the corner of the view; holes at equal angles on a circle by its diameter) \
                 and where the edges inside a view stand (a step of the outline such as the thickness of a bracket, the wall of a \
                 pocket), the radius of each rounded corner or edge (a fillet step), \

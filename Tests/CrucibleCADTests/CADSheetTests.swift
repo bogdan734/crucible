@@ -96,6 +96,26 @@ private final class ElementCounter: NSObject, XMLParserDelegate {
         #expect(try sheet(drawing).dimensions == ["60", "10", "40", "Ø6.6", "3× Ø5", "0", "15", "45", "0", "10", "30"])
     }
 
+    @Test func aBlindHoleIsWrittenWithItsDepthAndHolesOfOneSizeAtDifferentDepthsAreWrittenApart() throws {
+        // Four holes of 6.6 across: two 6 deep, one 4 deep and one right through. The shallowest comes first and the one through last.
+        var drawing = block(100, 50, 30, holes: [(20, 25, 3.3), (40, 25, 3.3), (60, 25, 3.3), (80, 25, 3.3)])
+        let top = try #require(drawing.views.firstIndex { $0.side == .top })
+        drawing.views[top].bores = [
+            .init(centre: [20, 25], radius: 3.3, depth: 6), .init(centre: [40, 25], radius: 3.3, depth: 6), .init(centre: [60, 25], radius: 3.3, depth: 4),
+        ]
+        let blind = try sheet(drawing)
+        #expect(blind.dimensions.filter { $0.contains("Ø") } == ["Ø6.6 ↧4", "2× Ø6.6 ↧6", "Ø6.6"], "\(blind.dimensions)")
+        for text in blind.dimensions { #expect(texts(blind).contains(text), "\(text) is on the sheet") }
+    }
+
+    @Test func aDepthWhoseCircleIsNotThereWritesNothing() throws {
+        // One hole of 6.6 across, and depths for a circle a millimetre off and for one of another size: neither is this hole's.
+        var drawing = block(100, 50, 30, holes: [(20, 25, 3.3)])
+        let top = try #require(drawing.views.firstIndex { $0.side == .top })
+        drawing.views[top].bores = [.init(centre: [21, 25], radius: 3.3, depth: 6), .init(centre: [20, 25], radius: 3, depth: 6)]
+        #expect(try sheet(drawing).dimensions.filter { $0.contains("Ø") } == ["Ø6.6"])
+    }
+
     @Test func aDimensionLineIsAsLongAsThePartIsOnPaper() throws {
         let sheet = try sheet(block(100, 50, 30))
         // The width: a horizontal line of the dimension style 100 mm long.

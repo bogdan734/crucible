@@ -27,10 +27,12 @@ extension CADEngine {
             return try list.map(stroke)
         }
         guard let threads = entry["threads"] as? [Any] else { throw CADError.failed("the engine's \(side.rawValue) view lacks threads") }
+        guard let bores = entry["bores"] as? [Any] else { throw CADError.failed("the engine's \(side.rawValue) view lacks bores") }
         guard let arcs = entry["arcs"] as? [Any] else { throw CADError.failed("the engine's \(side.rawValue) view lacks arcs") }
         return CADDrawing.View(
             side: side, visible: try strokes("visible"), smooth: try strokes("smooth"), hidden: try strokes("hidden"), threads: try threads.map(tapped),
-            arcs: try arcs.map(arc), cut: try (entry["cut"] as? [String: Any]).map(cut), cutLine: try (entry["cutLine"] as? [String: Any]).map(cutLine))
+            bores: try bores.map(bore), arcs: try arcs.map(arc), cut: try (entry["cut"] as? [String: Any]).map(cut),
+            cutLine: try (entry["cutLine"] as? [String: Any]).map(cutLine))
     }
 
     private static func arc(_ entry: Any) throws -> CADDrawing.Arc {
@@ -52,6 +54,13 @@ extension CADEngine {
             look.count == 2
         else { throw CADError.failed("the cutting line of a section lacks its ends or the way it is looked at") }
         return CADDrawing.CutLine(from: SIMD2(from[0], from[1]), to: SIMD2(to[0], to[1]), look: SIMD2(look[0], look[1]))
+    }
+
+    private static func bore(_ entry: Any) throws -> CADDrawing.Bore {
+        guard let hole = entry as? [String: Any], let centre = hole["c"] as? [Double], centre.count == 2, let radius = hole["r"] as? Double,
+            let depth = hole["depth"] as? Double
+        else { throw CADError.failed("a bore of the drawing lacks its centre, its radius or its depth") }
+        return CADDrawing.Bore(centre: SIMD2(centre[0], centre[1]), radius: radius, depth: depth)
     }
 
     private static func tapped(_ entry: Any) throws -> CADDrawing.Tapped {

@@ -43,6 +43,14 @@ public struct CADDrawing: Equatable, Sendable {
         public var thread: String
     }
 
+    /// A round hole that stops short of the other side, as a view looking straight into it sees it: where its circle is, its radius, and how
+    /// deep it runs from that circle to its floor. A counterbore and the hole in its floor are one each.
+    public struct Bore: Equatable, Sendable {
+        public var centre: SIMD2<Double>
+        public var radius: Double
+        public var depth: Double
+    }
+
     /// A piece of a circle that a view shows, a rounded corner or an edge rounded over, whose radius a drawing writes. `middle` is
     /// the direction of the middle of the piece from the centre, in degrees from the x axis, in (-180, 180]; `span` is how far the
     /// piece turns, in degrees, so that it runs from `middle - span / 2` to `middle + span / 2`.
@@ -101,6 +109,8 @@ public struct CADDrawing: Equatable, Sendable {
         public var hidden: [Stroke]
         /// The holes cut for a thread that this side looks straight into.
         public var threads: [Tapped] = []
+        /// The round holes that stop short that this side looks straight into.
+        public var bores: [Bore] = []
         /// The seen edges that are pieces of a circle and turn a good deal: the roundings whose radius is written.
         public var arcs: [Arc] = []
         /// Set when this view is the section: the face the plane cuts. A section has no hidden edges.

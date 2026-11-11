@@ -22,7 +22,8 @@ extension CADSheet {
     /// The sizes of the part and of its round holes, as lines and texts beside the views. Each size is written once: the width,
     /// the height and the depth on the first view in the order front, top, left, right, back, bottom that shows it, then each
     /// diameter on the view where the hole is a circle, the largest first, with the count when there are several of one size; a
-    /// hole cut for a thread has the thread in place of the diameter. A round hole also gets centre lines, and holes that stand
+    /// hole cut for a thread has the thread in place of the diameter, and one that stops short has its depth to the floor after it
+    /// ("Ø9.5 ↧4.5"), so that holes of one size at two depths are two notes. A round hole also gets centre lines, and holes that stand
     /// on one circle at equal angles apart, the circle with its diameter. After the diameters of a view come where its holes and its
     /// edges parallel to its sides stand (ordinates from its corner) and the radius of its rounded corners. `placed` are the views
     /// of the grid, not the isometric one. A section comes last: it shows the half of the part that is left, which may be narrower
@@ -57,9 +58,10 @@ extension CADSheet {
         var clearance = Clearance(placed.flatMap { $0.items() } + items)
         for view in views {
             let circles = rounds(of: view.view)
-            let places = ordinates(of: spots(of: circles, threads: view.view.threads), steps: steps(of: view.view), in: view)
+            let places = ordinates(of: spots(of: circles, threads: view.view.threads, bores: view.view.bores), steps: steps(of: view.view), in: view)
             clearance.add(places.items)
-            let holes = holeSizes(circles, threads: view.view.threads, at: view.point, factor: view.scale.factor, among: clearance)
+            let holes = holeSizes(
+                circles, threads: view.view.threads, bores: view.view.bores, at: view.point, factor: view.scale.factor, among: clearance)
             clearance.add(holes.items)
             let roundings = radii(of: view.view.arcs, at: view.point, factor: view.scale.factor, among: clearance)
             clearance.add(roundings.items)
@@ -104,41 +106,56 @@ extension CADSheet {
     }
 
     /// What tells holes apart: the same radius to a thousandth of a millimetre and, when a tapped hole has its drill there, the
-    /// same thread.
+    /// same thread, and when the hole stops short, the same depth to a thousandth.
     struct HoleKind: Hashable {
         let thousandths: Double
         let thread: String?
+        let depth: Double?
     }
 
-    /// The holes of a view in groups of one kind, the largest first and for one size the threads before the plain holes.
-    static func kinds(of circles: [Round], threads: [CADDrawing.Tapped]) -> [(kind: HoleKind, circles: [Round])] {
+    /// The holes of a view in groups of one kind, the largest first and for one size the threads before the plain holes, and then the
+    /// shallowest first, a hole through last.
+    static func kinds(
+        of circles: [Round], threads: [CADDrawing.Tapped], bores: [CADDrawing.Bore] = []
+    ) -> [(kind: HoleKind, circles: [Round])] {
+        func at(_ circle: Round, _ radius: Double, _ centre: SIMD2<Double>) -> Bool {
+            abs(radius - circle.radius) < 1e-3 && simd_distance(centre, circle.centre) < 1e-3
+        }
         let tagged = circles.map { circle in
-            let tapped = threads.first { abs($0.radius - circle.radius) < 1e-3 && simd_distance($0.centre, circle.centre) < 1e-3 }
-            return (circle: circle, kind: HoleKind(thousandths: (circle.radius * 1000).rounded(), thread: tapped?.thread))
+            let tapped = threads.first { at(circle, $0.radius, $0.centre) }
+            let bored = bores.first { at(circle, $0.radius, $0.centre) }
+            return (
+                circle: circle,
+                kind: HoleKind(thousandths: (circle.radius * 1000).rounded(), thread: tapped?.thread, depth: bored.map { ($0.depth * 1000).rounded() / 1000 })
+            )
         }
         let order = Set(tagged.map(\.kind)).sorted {
-            $0.thousandths != $1.thousandths ? $0.thousandths > $1.thousandths : ($0.thread ?? "~") < ($1.thread ?? "~")
+            if $0.thousandths != $1.thousandths { return $0.thousandths > $1.thousandths }
+            if $0.thread != $1.thread { return ($0.thread ?? "~") < ($1.thread ?? "~") }
+            return ($0.depth ?? .infinity) < ($1.depth ?? .infinity)
         }
         return order.map { kind in (kind, tagged.filter { $0.kind == kind }.map(\.circle)) }
     }
 
     /// What stands to be located on a view: each bolt circle by its centre, which its line in centre line stands for, and each
     /// other round hole by its own. The radius is how far the centre lines of it reach.
-    static func spots(of circles: [Round], threads: [CADDrawing.Tapped]) -> [Round] {
-        kinds(of: circles, threads: threads).flatMap { group -> [Round] in
+    static func spots(of circles: [Round], threads: [CADDrawing.Tapped], bores: [CADDrawing.Bore] = []) -> [Round] {
+        kinds(of: circles, threads: threads, bores: bores).flatMap { group -> [Round] in
             guard let pitch = boltCircle(through: group.circles.map(\.centre)) else { return group.circles }
             return [(pitch.centre, pitch.radius + group.circles[0].radius)]
         }
     }
 
     /// The round holes of one view: centre lines through each, and the size of each kind once, the largest first, with the count
-    /// when there are several of one kind: the diameter, or for the drill of a thread the name of the thread ("M6"). Three holes
+    /// when there are several of one kind: the diameter, or for the drill of a thread the name of the thread ("M6"), and for a hole
+    /// that stops short its depth ("Ø6 ↧10", from the circle seen to the floor). Three holes
     /// or more of one kind at equal angles on one circle have that circle drawn in centre line, and its diameter written after
     /// theirs. `point` and `factor` take the view's millimetres to the paper's. A leader leaves its circle at an angle that runs into
     /// nothing in `clearance` (see `place`), the usual one when nothing stands in the way; a leader written stands in the way of those
     /// after it.
     static func holeSizes(
-        _ circles: [Round], threads: [CADDrawing.Tapped], at point: (SIMD2<Double>) -> SIMD2<Double>, factor: Double, among clearance: Clearance
+        _ circles: [Round], threads: [CADDrawing.Tapped], bores: [CADDrawing.Bore] = [], at point: (SIMD2<Double>) -> SIMD2<Double>, factor: Double,
+        among clearance: Clearance
     ) -> (items: [Item], written: [String]) {
         var items: [Item] = []
         var texts: [String] = []
@@ -146,10 +163,10 @@ extension CADSheet {
         for circle in circles { items += centreLines(at: point(circle.centre), radius: circle.radius * factor) }
         clearance.add(items)
         var annotated: [SIMD2<Double>] = []
-        for (size, same) in kinds(of: circles, threads: threads) {
+        for (size, same) in kinds(of: circles, threads: threads, bores: bores) {
             // The one farthest up and to the right: its leader runs out clear of the others.
             guard let chosen = same.max(by: { $0.centre.x + $0.centre.y < $1.centre.x + $1.centre.y }) else { continue }
-            let text = (same.count > 1 ? "\(same.count)× " : "") + (size.thread ?? "Ø" + written(2 * chosen.radius))
+            let text = (same.count > 1 ? "\(same.count)× " : "") + (size.thread ?? "Ø" + written(2 * chosen.radius)) + (size.depth.map { " ↧" + written($0) } ?? "")
             // Rings round one centre, as a counterbore round its hole, leave at different angles.
             let ring = annotated.filter { simd_distance($0, chosen.centre) < 0.5 }.count
             annotated.append(chosen.centre)
