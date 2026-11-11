@@ -58,14 +58,18 @@ public struct CADSheet: Equatable, Sendable {
     public var dimensions: [String]
 
     /// Puts `drawing` on a sheet titled `title`, dated `date`, with the material and the mass of the part in the title block when the
-    /// drawing has them. Throws when the views do not fit at the smallest scale.
+    /// drawing has them. A drawing of an assembly has the list of its parts above the title block and the mass of all of them in it.
+    /// Throws when the views do not fit at the smallest scale.
     public init(_ drawing: CADDrawing, title: String, date: Date = .now) throws {
-        let layout = try Layout(drawing.views)
-        let sizes = Self.dimensions(of: layout.placed.filter { $0.view.side != .iso })
+        let list = Self.partsList(of: drawing.bill)
+        let layout = try Layout(drawing.views, keeping: list?.box)
+        let sizes = Self.dimensions(of: layout.placed.filter { $0.view.side != .iso }, reserved: list.map { [$0.box] } ?? [])
         scale = layout.scale
         placements = layout.placed.map { Placement(side: $0.view.side, low: $0.low, high: $0.high) }
         dimensions = sizes.written
-        items = Self.frame(title: title, scale: layout.scale, date: date, made: Self.made(of: drawing)) + layout.placed.flatMap { $0.items() } + sizes.items
+        items =
+            Self.frame(title: title, scale: layout.scale, date: date, made: Self.made(of: drawing)) + (list?.items ?? [])
+            + layout.placed.flatMap { $0.items() } + sizes.items
         for placed in layout.placed where placed.view.side == .iso {
             items.append(.text("Iso \(placed.scale.label)", at: [(placed.low.x + placed.high.x) / 2, placed.low.y - 4.5], height: 3.5, anchor: .centre))
         }

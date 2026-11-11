@@ -86,8 +86,13 @@ extension CADSheet {
         private var lines: [Path] = []
         private var axes: [Path] = []
         private var texts: [Box] = []
+        /// Places a note may not stand on besides the title block: the list of parts.
+        private let reserved: [Box]
 
-        init(_ items: [Item] = []) { add(items) }
+        init(_ items: [Item] = [], reserved: [Box] = []) {
+            self.reserved = reserved
+            add(items)
+        }
 
         mutating func add(_ items: [Item]) {
             for item in items {
@@ -140,7 +145,7 @@ extension CADSheet {
                 CADSheet.lying(leader.0, leader.1, along: stroke.from, stroke.to)
             }
 
-            var cost = Self.fits(note) ? 0 : Self.outside
+            var cost = fits(note) ? 0 : Self.outside
             for path in lines where path.box.overlaps(area) {
                 if path.strokes.contains(where: { reach.crosses($0.from, $0.to) }) { cost += Self.overText }
                 for leader in leaders {
@@ -166,12 +171,12 @@ extension CADSheet {
         /// How near a line may come to a note before it counts as in the way, in mm.
         private static let margin = 0.4
 
-        /// Whether a note stands inside the frame and off the title block.
-        private static func fits(_ note: Note) -> Bool {
+        /// Whether a note stands inside the frame and off the title block and the list of parts.
+        private func fits(_ note: Note) -> Bool {
             let inner = Box(low: CADSheet.frameBox.low + 2, high: CADSheet.frameBox.high - 2)
-            let block = Box(low: CADSheet.titleBlock.low, high: CADSheet.titleBlock.high).inflated(by: 1)
+            let blocks = ([Box(low: CADSheet.titleBlock.low, high: CADSheet.titleBlock.high)] + reserved).map { $0.inflated(by: 1) }
             let inside = note.line.allSatisfy(inner.contains) && inner.contains(note.text.low) && inner.contains(note.text.high)
-            return inside && !note.text.overlaps(block) && !note.line.contains(where: block.contains)
+            return inside && !blocks.contains { block in note.text.overlaps(block) || note.line.contains(where: block.contains) }
         }
     }
 }

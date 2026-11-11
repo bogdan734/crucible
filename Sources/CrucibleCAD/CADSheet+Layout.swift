@@ -49,6 +49,10 @@ extension CADSheet {
 
         var low: SIMD2<Double> { origin }
         var high: SIMD2<Double> { origin + bounds.size * scale.factor }
+        /// What the view needs of the paper: its box, the width written under it, and right of it the heights of its holes.
+        var claim: Box {
+            Box(low: low - SIMD2(0, CADSheet.bottomRoom), high: high + SIMD2(CADSheet.writesHeights(view) ? CADSheet.ordinateRoom : 0, 0))
+        }
 
         func point(_ point: SIMD2<Double>) -> SIMD2<Double> { origin + (point - bounds.low) * scale.factor }
 
@@ -73,11 +77,11 @@ extension CADSheet {
         var placed: [Placed]
 
         /// The largest scale of the series at which the views stand in their places, with their sizes beside them, and the
-        /// isometric view, if there is one, has its corner.
-        init(_ views: [CADDrawing.View]) throws {
+        /// isometric view, if there is one, has its corner. Nothing stands in `clear`, the room of the list of parts.
+        init(_ views: [CADDrawing.View], keeping clear: Box? = nil) throws {
             let orthographic = views.filter { $0.side != .iso }
             for scale in CADSheet.scales {
-                guard let grid = Self.arrange(orthographic, at: scale, corner: views.count > orthographic.count) else { continue }
+                guard let grid = Self.arrange(orthographic, at: scale, corner: views.count > orthographic.count, keeping: clear) else { continue }
                 var placed = grid.placed
                 if let iso = views.first(where: { $0.side == .iso }), let corner = grid.corner {
                     placed.append(try Self.fit(iso, in: corner, atMost: scale))
@@ -90,7 +94,7 @@ extension CADSheet {
         }
 
         private static func arrange(
-            _ views: [CADDrawing.View], at scale: Scale, corner wanted: Bool
+            _ views: [CADDrawing.View], at scale: Scale, corner wanted: Bool, keeping clear: Box?
         ) -> (placed: [Placed], corner: (low: SIMD2<Double>, high: SIMD2<Double>)?)? {
             let area = CADSheet.area, gap = CADSheet.gap
             let cells = views.map { (view: $0, bounds: $0.bounds, at: CADSheet.cell(of: $0.side)) }
@@ -119,11 +123,12 @@ extension CADSheet {
                 let origin = SIMD2(left[column, default: 0], top[row, default: 0] - room.y) + (room - size) / 2
                 return Placed(view: cell.view, bounds: cell.bounds, scale: scale, origin: origin)
             }
+            if let clear, placed.contains(where: { $0.claim.overlaps(clear) }) { return nil }
             guard wanted else { return (placed, nil) }
             // The corner of the isometric view: right of the front's column and the top view, below the front's row.
             let beside = columns.filter { $0 <= 1 }.map { left[$0, default: 0] + width(of: $0) + gap }.max() ?? area.low.x
             let under = rows.filter { $0 <= 1 }.map { top[$0, default: 0] - height(of: $0) - gap }.min() ?? area.high.y
-            let corner = (low: SIMD2(beside, area.low.y), high: SIMD2(area.high.x, under))
+            let corner = (low: SIMD2(beside, max(area.low.y, clear?.high.y ?? area.low.y)), high: SIMD2(area.high.x, under))
             let room = corner.high - corner.low
             guard room.x >= CADSheet.isoRoom.x, room.y >= CADSheet.isoRoom.y else { return nil }
             return (placed, corner)

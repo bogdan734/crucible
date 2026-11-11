@@ -47,7 +47,7 @@ extension CADSheet {
     /// ("2×45°", each size once on the first view that shows it). `placed` are the views
     /// of the grid, not the isometric one. A section comes last: it shows the half of the part that is left, which may be narrower
     /// than the whole.
-    static func dimensions(of placed: [Placed]) -> (items: [Item], written: [String]) {
+    static func dimensions(of placed: [Placed], reserved: [Box] = []) -> (items: [Item], written: [String]) {
         let order: [CADDrawing.Side] = [.front, .top, .left, .right, .back, .bottom]
         let ordered = order.compactMap { side in placed.first { $0.view.side == side } }
         let views = ordered.filter { $0.view.cut == nil } + ordered.filter { $0.view.cut != nil }
@@ -75,7 +75,7 @@ extension CADSheet {
 
         // The notes of a view (a hole's size, a radius) are written where they run into none of the lines drawn, the sizes above, the numbers
         // of the ordinates, and the notes written before them.
-        var clearance = Clearance(placed.flatMap { $0.items() } + items)
+        var clearance = Clearance(placed.flatMap { $0.items() } + items, reserved: reserved)
         var stepped: [(across: Set<Int>, up: Set<Int>)] = []
         var chamfered: Set<Double> = []
         for view in views {
