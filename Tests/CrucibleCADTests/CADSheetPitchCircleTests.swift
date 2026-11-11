@@ -75,6 +75,16 @@ import simd
         #expect(row.dimensions == ["100", "6", "50", "4× Ø6", "0", "20", "40", "60", "80"] && centreCircles(row).isEmpty, "\(row.dimensions)")
     }
 
+    @Test func twoSizesOfHoleOnOneBoltCircleShareItsLineAndItsDiameter() throws {
+        // Six counterbores of 9.5 and the six holes of 5.5 in their floors stand on one circle of 70: it is drawn and sized once.
+        let stands = ring(6, radius: 35, centre: [50, 50])
+        let drawing = SheetFixtures.block(
+            100, 100, 10, holes: stands.map { (x: $0.x, y: $0.y, r: 4.75) } + stands.map { (x: $0.x, y: $0.y, r: 2.75) })
+        let counterbored = try CADSheet(drawing, title: "flange", date: SheetFixtures.day)
+        #expect(counterbored.dimensions == ["100", "10", "100", "6× Ø9.5", "Ø70", "6× Ø5.5"], "\(counterbored.dimensions)")
+        #expect(centreCircles(counterbored).count == 1)
+    }
+
     @Test func holesOfDifferentSizesAreNotOneBoltCircleAndEachSizeGetsItsOwn() throws {
         // Six holes of 9 mm and six of 5 mm on the same circle, at the same six angles turned apart by 30 degrees: each size is a
         // bolt circle of its own, but the twelve together are not a count of one size.

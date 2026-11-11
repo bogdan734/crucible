@@ -163,6 +163,7 @@ extension CADSheet {
         for circle in circles { items += centreLines(at: point(circle.centre), radius: circle.radius * factor) }
         clearance.add(items)
         var annotated: [SIMD2<Double>] = []
+        var pitched: [BoltCircle] = []
         for (size, same) in kinds(of: circles, threads: threads, bores: bores) {
             // The one farthest up and to the right: its leader runs out clear of the others.
             guard let chosen = same.max(by: { $0.centre.x + $0.centre.y < $1.centre.x + $1.centre.y }) else { continue }
@@ -172,7 +173,11 @@ extension CADSheet {
             annotated.append(chosen.centre)
             let angles = directions(nearest: [45.0, -45, 135, -135][ring % 4])
             // Holes at equal angles on one circle: the circle they stand on, in centre line, which the sizes keep off as they do the others.
-            let pitch = boltCircle(through: same.map(\.centre))
+            // A counterbore and the hole in its floor, or any two sizes, can stand on one circle: that is drawn and sized once.
+            let pitch = boltCircle(through: same.map(\.centre)).flatMap { found in
+                pitched.contains { simd_distance($0.centre, found.centre) < 1e-3 && abs($0.radius - found.radius) < 1e-3 } ? nil : found
+            }
+            if let pitch { pitched.append(pitch) }
             let pitchCircle = pitch.map { Item.circle(centre: point($0.centre), radius: $0.radius * factor, .centre) }
             if let pitchCircle {
                 items.append(pitchCircle)
