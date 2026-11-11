@@ -70,9 +70,10 @@ public struct CADSheet: Equatable, Sendable {
     }
 
     /// A length in millimetres as it is written on a drawing: to a hundredth, or to `decimals` places, without trailing zeros.
+    /// A number too big for an `Int` (a limit someone typed into a window) is written as Swift writes it, not trapped on.
     public static func written(_ value: Double, decimals: Int = 2) -> String {
         let unit = pow(10.0, Double(decimals))
         let rounded = (value * unit).rounded() / unit
-        return rounded == rounded.rounded() ? String(Int(rounded)) : String(rounded)
+        return rounded == rounded.rounded() && abs(rounded) < 1e15 ? String(Int(rounded)) : String(rounded)
     }
 }

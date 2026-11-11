@@ -5,10 +5,6 @@ import Foundation
 
 /// The tool that asks whether a CAD part can be 3D printed: how thin its walls are, and where it leans out over nothing.
 extension ToolBox {
-    /// A wall of three passes of a 0.4 mm nozzle, and the angle of the "45 degree rule": starting points, not the user's printer.
-    static let printMinWallMm = 1.2
-    static let printOverhangDegrees = 45.0
-
     static let cadPrintTool = Tool(
         spec: ToolSpec(
             name: "cad_print",
@@ -40,12 +36,12 @@ extension ToolBox {
 
     private func checkPrint(_ arguments: JSONValue) async throws -> JSONValue {
         guard let cad else { throw Failure("there is no FreeCAD here, so no part can be checked for printing") }
-        var minWall = Self.printMinWallMm
+        var minWall = PrintCheck.usualMinWall * 1000
         if let given = arguments["minWall"] {
             guard let number = given.number, number > 0, number.isFinite else { throw Failure("minWall must be a number of mm above 0") }
             minWall = number
         }
-        var angle = Self.printOverhangDegrees
+        var angle = PrintCheck.usualOverhang
         if let given = arguments["overhangAngle"] {
             guard let number = given.number, number > 0, number < 90 else {
                 throw Failure("overhangAngle must be a number of degrees above 0 and below 90")

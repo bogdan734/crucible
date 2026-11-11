@@ -1,4 +1,5 @@
 import CrucibleCAD
+import CrucibleGeometry
 import Foundation
 
 /// What the window tells the person when FreeCAD or the model refuses something to do with CAD parts.
@@ -35,6 +36,11 @@ enum CADMessage {
             case .blankDoesNotFit: "Развёртка детали не умещается на листе 297 × 210 мм даже в масштабе 1:1000"
             case .pdfFailed: "Система не смогла сделать PDF"
             case .imageFailed: "Система не смогла нарисовать лист"
+            }
+        case let error as PrintCheck.Failure:
+            switch error {
+            case .notClosed(let open, let shared):
+                "Тело детали не замкнуто (открытых рёбер: \(open), рёбер на трёх гранях и больше: \(shared)): где у него внутри, неясно, стенки не измерить"
             }
         default:
             "\(error)"

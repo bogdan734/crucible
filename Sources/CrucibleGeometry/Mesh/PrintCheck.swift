@@ -33,6 +33,11 @@ public struct PrintUp: Hashable, Sendable {
 /// over nothing. The wall under a face is measured as print add-ons for Blender do it: a ray from the face inward, to the first
 /// surface it meets. The limits come from the caller; they differ with nozzle, material and cooling.
 public enum PrintCheck {
+    /// Where a check starts when nobody names a printer: a wall of three passes of a 0.4 mm nozzle, in metres, and the angle of the
+    /// "45 degree rule", in degrees. Starting points, not the limits of any one printer.
+    public static let usualMinWall = 0.0012
+    public static let usualOverhang = 45.0
+
     public struct Walls: Sendable, Equatable {
         /// The thickness under which a wall counts as thin, metres.
         public var limit: Double

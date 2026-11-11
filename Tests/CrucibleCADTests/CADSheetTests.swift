@@ -158,4 +158,9 @@ private final class ElementCounter: NSObject, XMLParserDelegate {
         #expect(CADSheet.written(60) == "60" && CADSheet.written(22.5) == "22.5" && CADSheet.written(6.6000000001) == "6.6")
         #expect(CADSheet.written(0.1 + 0.2) == "0.3" && CADSheet.written(12.346) == "12.35" && CADSheet.written(-0.001) == "0")
     }
+
+    @Test func aNumberTooBigForAnIntIsWrittenNotTrappedOn() {
+        #expect(CADSheet.written(1e300) == "1e+300" && CADSheet.written(.infinity) == "inf" && CADSheet.written(.nan) == "nan")
+        #expect(CADSheet.written(123_456_789_012) == "123456789012", "a big number that fits is still written whole")
+    }
 }

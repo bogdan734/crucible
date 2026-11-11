@@ -14,6 +14,8 @@ struct InspectorView: View {
     var drawing: DrawingModel?
     /// Lays a sheet-metal CAD part flat; without it such a part has no such section.
     var flat: FlatModel?
+    /// Checks a CAD part for 3D printing; without it a CAD part has no such section.
+    var printing: PrintModel?
 
     var body: some View {
         let rows = component.map { model.rows(for: $0, level: level) } ?? []
@@ -33,6 +35,9 @@ struct InspectorView: View {
                 }
                 if steps, let component, let flat, flat.isSheetMetal(component) {
                     Section("Развёртка") { FlatView(model: flat, part: component) }
+                }
+                if steps, let component, let printing {
+                    Section("Печать") { PrintView(model: printing, part: component) }
                 }
                 ForEach(groups(of: rows, numbersFirst: steps), id: \.name) { group in
                     Section(group.name) {
