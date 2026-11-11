@@ -1,6 +1,7 @@
 import AppKit
 import CrucibleCAD
 import CrucibleCore
+import CrucibleGeometry
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -18,6 +19,7 @@ struct DrawingView: View {
         VStack(alignment: .leading, spacing: 8) {
             sides
             section
+            explosion
             HStack {
                 Button("Начертить", systemImage: "pencil.and.ruler") { Task { await model.run(part) } }
                     .disabled(!model.canRun || model.busy != nil)
@@ -63,6 +65,27 @@ struct DrawingView: View {
                             ? "Где плоскость, мм вдоль оси, на которую смотрит вид, в осях группы; пусто — посередине сборки"
                             : "Где плоскость, мм вдоль оси, на которую смотрит вид, в осях детали; пусто — посередине детали")
                 Text("мм").foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// For an assembly: the axis its parts are pulled apart along in the isometric view, and how far.
+    @ViewBuilder private var explosion: some View {
+        if model.isAssembly(part) {
+            let pulled = model.explosion(of: part)
+            HStack {
+                Text("Взрыв-схема:")
+                Picker("Взрыв-схема", selection: Binding(get: { pulled?.axis }, set: { model.setExplosion($0, of: part) })) {
+                    Text("Нет").tag(WorldAxis?.none)
+                    ForEach(WorldAxis.allCases, id: \.self) { axis in Text(axis.letter).tag(WorldAxis?.some(axis)) }
+                }
+                .labelsHidden().fixedSize()
+                .help("Изометрия сборки рисуется с деталями, разнесёнными вдоль этой оси от середины, и линиями разноса; остальные виды — как есть")
+                if let pulled {
+                    TextField("1", value: Binding(get: { pulled.factor }, set: { model.setExplosionFactor($0, of: part) }), format: .number)
+                        .frame(width: 60)
+                        .help("Во сколько раз дальше от середины сборки уходит каждая деталь: 1 — вдвое дальше, чем она стояла")
+                }
             }
         }
     }

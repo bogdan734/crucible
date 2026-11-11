@@ -29,6 +29,7 @@ public final class DrawingModel {
     private let builder: CADPartBuilder?
     private var chosen: [ComponentID: [CADDrawing.Side]] = [:]
     private var cuts: [ComponentID: CADDrawing.Section] = [:]
+    private var explosions: [ComponentID: Explosion] = [:]
     private var outcomes: [ComponentID: Outcome] = [:]
     private var drawnFrom: [ComponentID: Source] = [:]
     /// The pictures go with the outcomes; the window reads one only together with its outcome.
@@ -74,6 +75,7 @@ public final class DrawingModel {
             guard now.count > 1 else { return }
             now.remove(side)
             if cuts[part]?.side == side { cuts[part] = nil }
+            if side == .iso { explosions[part] = nil }
         } else {
             now.insert(side)
         }
@@ -106,6 +108,30 @@ public final class DrawingModel {
         forget(part)
     }
 
+    /// How the isometric view of `part`, an assembly, is pulled apart: along which axis, and how far (nil: it is not).
+    public func explosion(of part: ComponentID) -> Explosion? { explosions[part] }
+
+    /// Pulls the isometric view of the assembly `part` apart along `axis`, which is drawn if it was not; nil puts it back. How far stays
+    /// when the axis changes; it is 1 at first. A part is not pulled apart. The drawing of the old choice no longer stands.
+    public func setExplosion(_ axis: WorldAxis?, of part: ComponentID) {
+        guard isAssembly(part) else { return }
+        if let axis {
+            explosions[part] = Explosion(group: part, axis: axis, factor: explosions[part]?.factor ?? 1)
+            if !sides(of: part).contains(.iso) { chosen[part] = CADDrawing.Side.allCases.filter(Set(sides(of: part) + [.iso]).contains) }
+        } else {
+            explosions[part] = nil
+        }
+        forget(part)
+    }
+
+    /// How far the parts of `part` go: a number above 0, as many times the distance of each from the middle again. Without an
+    /// explosion, or for anything else, it does nothing.
+    public func setExplosionFactor(_ factor: Double, of part: ComponentID) {
+        guard explosions[part] != nil, factor.isFinite, factor > 0 else { return }
+        explosions[part]?.factor = factor
+        forget(part)
+    }
+
     /// The last drawing of `part`, for as long as its solid and its name are the ones it was made of.
     public func outcome(of part: ComponentID) -> Outcome? {
         guard let outcome = outcomes[part] else { return nil }
@@ -123,7 +149,7 @@ public final class DrawingModel {
     /// If the choice is changed while the engine works, its drawing is of another question and is dropped.
     public func run(_ part: ComponentID) async {
         guard let builder, busy == nil, let component = store.graph.components[part] else { return }
-        let asked = sides(of: part), cut = section(of: part)
+        let asked = sides(of: part), cut = section(of: part), pulled = explosion(of: part)
         busy = part
         forget(part)
         defer { busy = nil }
@@ -133,13 +159,14 @@ public final class DrawingModel {
         let outcome: Outcome
         do {
             from = try source(of: part, in: graph)
-            let sheet = try CADSheet(try await builder.drawing(part, in: graph, registry: store.registry, sides: asked, section: cut), title: component.name)
+            let sheet = try CADSheet(
+                try await builder.drawing(part, in: graph, registry: store.registry, sides: asked, section: cut, exploded: pulled), title: component.name)
             picture = try sheet.image(width: Self.pictureWidth)
             outcome = .drawn(sheet)
         } catch {
             outcome = .refused(CADMessage.describe(error))
         }
-        guard sides(of: part) == asked, section(of: part) == cut else { return }
+        guard sides(of: part) == asked, section(of: part) == cut, explosion(of: part) == pulled else { return }
         outcomes[part] = outcome
         drawnFrom[part] = from
         pictures[part] = picture

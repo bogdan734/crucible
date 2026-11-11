@@ -1,6 +1,7 @@
 import CoreGraphics
 import CrucibleCore
 import CrucibleFlow
+import CrucibleGeometry
 import Foundation
 import PDFKit
 import Testing
@@ -56,6 +57,33 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(model.section(of: "other") == nil)
         model.setSectionPlace(3, of: "other")
         #expect(model.section(of: "other") == nil, "a place without a section is nothing")
+    }
+
+    @Test func anAssemblyIsPulledApartAlongAnAxisInItsIsometricViewAndOnlyAnAssemblyIs() throws {
+        let store = ProjectStore(registry: FlowKinds.registry)
+        try store.apply(.add(Component(id: "tunnel", kind: "wind_tunnel", name: "Труба")), origin: .cli)
+        try store.apply(.add(Component(id: "unit", kind: "group", name: "Узел", parent: "tunnel")), origin: .cli)
+        try store.apply(try CADPart.new("plate", name: "Пластина", parent: "unit", parameters: [], recipe: CADPartRecipe(features: [.box("body", size: [10, 10, 10])])), origin: .cli)
+        let model = DrawingModel(store: store, builder: nil)
+        #expect(model.explosion(of: "unit") == nil)
+        model.toggle(.iso, of: "unit")
+        model.setExplosion(.z, of: "unit")
+        #expect(model.explosion(of: "unit") == Explosion(group: "unit", axis: .z, factor: 1), "pulled apart, a factor of 1 until it is told")
+        #expect(model.sides(of: "unit").contains(.iso), "the isometric view, which is what is pulled apart, is drawn")
+        model.setExplosionFactor(2.5, of: "unit")
+        model.setExplosion(.x, of: "unit")
+        #expect(model.explosion(of: "unit") == Explosion(group: "unit", axis: .x, factor: 2.5), "another axis keeps how far")
+        model.setExplosionFactor(0, of: "unit")
+        model.setExplosionFactor(.nan, of: "unit")
+        #expect(model.explosion(of: "unit")?.factor == 2.5, "how far is a number above 0")
+        model.toggle(.iso, of: "unit")
+        #expect(model.explosion(of: "unit") == nil, "with no isometric view there is nothing to pull apart")
+        model.setExplosion(.y, of: "unit")
+        model.setExplosion(nil, of: "unit")
+        #expect(model.explosion(of: "unit") == nil)
+        model.setExplosion(.y, of: "plate")
+        model.setExplosionFactor(3, of: "plate")
+        #expect(model.explosion(of: "plate") == nil, "a part is not pulled apart")
     }
 
     @Test func aGroupThatHoldsCADPartsIsDrawnAsAnAssemblyAndNothingElseIs() throws {
@@ -219,6 +247,16 @@ private let engineIsThere = CADEngine.isAvailable()
         await rig.builder.stop()
     }
 
+    @Test func anExplosionChosenWhileTheEngineWorksIsNotGivenTheDrawingOfTheOldChoice() async throws {
+        let rig = try AssemblyRig()
+        let drawing = Task { await rig.drawing.run("unit") }
+        while rig.drawing.busy == nil { await Task.yield() }
+        rig.drawing.setExplosion(.z, of: "unit")
+        await drawing.value
+        #expect(rig.drawing.outcome(of: "unit") == nil && rig.drawing.busy == nil, "the drawing was of the assembly as it stands")
+        await rig.builder.stop()
+    }
+
     @Test func aPartTooBigForTheSheetIsRefusedInTheWordsOfTheWindow() async throws {
         let rig = try Rig(size: [300_000, 40, 5])
         await rig.drawing.run("plate")
@@ -266,6 +304,24 @@ private let engineIsThere = CADEngine.isAvailable()
         let words = sheet.items.compactMap { item -> String? in if case .text(let text, _, _, _) = item { text } else { nil } }
         #expect(["Узел", "Qty", "Блок", "Штифт"].allSatisfy(words.contains), "the title and the list of parts: \(words)")
         #expect(rig.drawing.picture(of: "unit") != nil && rig.store.graph == before, "the picture, and the model is not changed")
+        await rig.builder.stop()
+    }
+
+    @Test func anAssemblyIsDrawnPulledApartFromTheWindowAndChoosingItForgetsTheDrawingBefore() async throws {
+        func centreLines(_ sheet: CADSheet) -> Int {
+            sheet.items.filter { if case .polyline(_, .centre) = $0 { true } else { false } }.count
+        }
+        let rig = try AssemblyRig()
+        await rig.drawing.run("unit")
+        let plain = centreLines(try #require(rig.drawnSheet()))
+        rig.drawing.setExplosion(.z, of: "unit")
+        #expect(rig.drawing.outcome(of: "unit") == nil, "the drawing of the old choice no longer stands")
+        await rig.drawing.run("unit")
+        // The pin stands at the middle of the assembly, 30 mm high; the block does not, and goes along z with a trail.
+        #expect(centreLines(try #require(rig.drawnSheet())) == plain + 1, "a trail for the block")
+        rig.drawing.setExplosion(nil, of: "unit")
+        await rig.drawing.run("unit")
+        #expect(centreLines(try #require(rig.drawnSheet())) == plain, "put back, drawn as it stands")
         await rig.builder.stop()
     }
 
