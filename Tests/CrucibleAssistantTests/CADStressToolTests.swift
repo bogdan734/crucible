@@ -99,6 +99,30 @@ private let engineIsThere = CADEngine.isAvailable()
         await builder.stop()
     }
 
+    @Test func aColumnPressedEndOnIsToldWhenItBuckles() async throws {
+        await make("column", Self.box([10, 10, 200]))
+        let pressed: JSONValue = [["region": ["face": "top"], "force": [0, 0, -1000]]]
+        let result = await call(
+            "cad_stress", ["part": "column", "material": "steel", "supports": [["face": "bottom"]], "loads": pressed, "buckling": true, "meshSize": 2.5]).result
+        #expect(result["error"] == nil, "\(result)")
+        // Euler for a column held at its foot: pi^2 E I / (4 L^2) = 10.8 kN against the 1 kN pushing it.
+        #expect(abs(number(result["buckling"]?["factor"]) - 10.8) / 10.8 < 0.03, "\(result["buckling"] ?? "none")")
+        #expect(result["buckling"]?["verdict"]?.string?.hasPrefix("buckles when the loads are 10.8 times larger") == true, "\(result["buckling"] ?? "none")")
+        #expect(result["verdict"]?.string?.hasPrefix("holds:") == true, "10 MPa is far from yielding: \(result["verdict"] ?? "none")")
+        func bowed(_ newtons: Double) async -> JSONValue? {
+            let loads: JSONValue = [["region": ["face": "top"], "force": [0, 0, .number(-newtons)]]]
+            let found = await call("cad_stress", ["part": "column", "material": "steel", "supports": [["face": "bottom"]], "loads": loads, "buckling": true, "meshSize": 2.5])
+            return found.result["buckling"]?["verdict"]
+        }
+        #expect(await bowed(20000)?.string?.hasPrefix("buckles before these loads are reached, at 0.54 of them") == true)
+        #expect(await bowed(-1000)?.string?.hasPrefix("does not buckle under these loads") == true)
+        let plain = await call("cad_stress", ["part": "column", "material": "steel", "supports": [["face": "bottom"]], "loads": pressed, "meshSize": 2.5]).result
+        #expect(plain["buckling"] == nil, "asked for only when wanted")
+        let word = await call("cad_stress", ["part": "column", "material": "steel", "supports": [["face": "bottom"]], "loads": pressed, "buckling": "yes"]).result
+        #expect(word["error"]?.string == "buckling must be true or false", "\(word)")
+        await builder.stop()
+    }
+
     @Test func aMistakeIsAnsweredWithItsPlaceAndWhatWouldWork() async throws {
         await make("rod", ["kind": "cylinder", "id": "rod", "radius": 5, "height": 50])
         let unknown = await call("cad_stress", ["part": "rod", "material": "brass", "supports": held, "loads": pushed([0, 0, -1])]).result["error"]?.string

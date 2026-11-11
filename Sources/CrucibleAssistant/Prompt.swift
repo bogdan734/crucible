@@ -102,7 +102,7 @@ enum Prompt {
         centre of mass of the whole assembly. When a weight is asked and no material named, take steel and say so.
         - Whether a part holds is asked with `cad_stress`: name the material, the faces or holes that hold it still \
         (supports) and where it is pushed (a force in N or a pressure in MPa; gravity: true adds its own weight, or is \
-        the only load); the answer says if it holds and with what \
+        the only load; buckling: true for anything slender pressed along its length); the answer says if it holds and with what \
         safety factor, the largest stress away from supports and how far the part moves. A stress right at a support \
         depends on the mesh: judge the part by the one away from supports.
         - How hot a part gets in use is asked with `cad_heat`: the faces kept at a temperature (held, in °C), the heat let \

@@ -18,7 +18,9 @@ extension ToolBox {
                 {axis}, with near? and radius?: face is how a flat face looks in the part's own drawing frame: top (+z), \
                 bottom (-z), left (-x), right (+x), front (-y), back (+y), or +x … -z; axis (x, y or z) is every face of a \
                 hole or shaft along it, a bolt hole to hold or a bore to press. gravity: true adds the part's own weight, \
-                9.81 m/s2 down the part's -z, or give [gx, gy, gz] in m/s2; with it the loads may be left out. Where a part \
+                9.81 m/s2 down the part's -z, or give [gx, gy, gz] in m/s2; with it the loads may be left out. buckling: true \
+                also finds how many times the loads would have to grow for the part to buckle, bow out of its line: ask it of \
+                anything slender that is pressed along its length, a column, a strut, a thin wall. Where a part \
                 has several, near: [x, y, z] \
                 (mm, a point of the part in its own frame) or radius (mm) picks one; the error lists the candidates. \
                 Directions and points are in the part's own frame, lengths in mm. meshSize: the element size in mm; leave \
@@ -48,6 +50,7 @@ extension ToolBox {
                         "description": "true for the part's own weight, 9.81 m/s2 down its -z, or [gx, gy, gz] in m/s2 in its own frame",
                         "anyOf": [["type": "boolean"], ["type": "array", "items": ["type": "number"]]],
                     ],
+                    "buckling": ["type": "boolean", "description": "true to find the factor of the loads at which the part buckles"],
                     "meshSize": ["type": "number", "description": "element size in mm; leave out to let the engine choose"],
                 ]))
     ) { box, arguments, _ in
@@ -60,6 +63,8 @@ extension ToolBox {
         guard target.kind == CADPart.kind else { throw Failure("\(target.id.raw) is a \(target.kind); the strength of a CAD part can be checked") }
         guard case .object(var members) = arguments else { throw Failure("the arguments must be an object like {\"part\": …, \"material\": …, \"supports\": […], \"loads\": […]}") }
         members["part"] = nil
+        let buckling = members.removeValue(forKey: "buckling")
+        guard buckling == nil || buckling == .bool(true) || buckling == .bool(false) else { throw Failure("buckling must be true or false") }
         // A call that names no material at all is about the one the part is made of.
         let ownNumbers = ["youngsGPa", "poisson", "densityKgM3", "yieldMPa"]
         if members["material"] == nil, !ownNumbers.contains(where: { members[$0] != nil }), let own = CADPart.material(of: target) {
@@ -74,12 +79,31 @@ extension ToolBox {
         }
         report("Считаю прочность «\(target.name)»: сетка и расчёт, это до минуты")
         let found: CADStress
+        var bowed: CADBuckling?
         do {
             found = try await cad.stress(target.id, in: store.graph, registry: store.registry, study: study)
+            if buckling == .bool(true) { bowed = try await cad.buckling(target.id, in: store.graph, registry: store.registry, study: study, count: 1) }
         } catch {
             throw Failure(Self.describeStudy(error, of: target.id.raw))
         }
-        return Self.stressAnswer(found, study: study)
+        var answer = Self.stressAnswer(found, study: study)
+        if let mode = bowed?.modes.first { answer["buckling"] = Self.bucklingAnswer(mode) }
+        return .object(answer)
+    }
+
+    /// When the part buckles, in words and numbers. The factor is of an ideal part: a real one, never quite straight, bows out sooner.
+    static func bucklingAnswer(_ mode: CADBuckling.Mode) -> JSONValue {
+        let factor = String(format: "%.3g", mode.factor)
+        let verdict =
+            mode.factor <= 0
+            ? "does not buckle under these loads: they would have to be reversed"
+            : mode.factor <= 1
+                ? "buckles before these loads are reached, at \(factor) of them"
+                : "buckles when the loads are \(factor) times larger, as an ideal straight part; a real one, never quite straight, bows out sooner"
+        return [
+            "verdict": .string(verdict), "factor": .number(Digits.significant(mode.factor)), "movesMostAtMm": millimetres(mode.movesMostAt),
+            "direction": .array([mode.direction.x, mode.direction.y, mode.direction.z].map { .number(Digits.significant($0)) }),
+        ]
     }
 
     /// An engine failure of a strength or heat study as the model reads it, with the place in its call that the failure names.
@@ -89,13 +113,13 @@ extension ToolBox {
     }
 
     /// What a study found, in millimetres, megapascals and kilograms, and in words: whether the part holds.
-    static func stressAnswer(_ stress: CADStress, study: CADStudy) -> JSONValue {
+    static func stressAnswer(_ stress: CADStress, study: CADStudy) -> [String: JSONValue] {
         let yieldMPa = study.material.yieldStrength / 1e6
         var answer = strength(stress, yieldMPa: yieldMPa)
         answer["material"] = ["name": .string(study.material.name), "yieldMPa": .number(Digits.significant(yieldMPa))]
         answer["massKg"] = .number(Digits.significant(stress.mass))
         answer["mesh"] = mesh(stress.meshSize, elements: stress.elements, seconds: stress.seconds)
-        return .object(answer)
+        return answer
     }
 
     /// Whether a solved part holds, the stress at its peak and away from the supports, in megapascals, and how far it moves.

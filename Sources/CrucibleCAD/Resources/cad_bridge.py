@@ -1341,6 +1341,11 @@ AWAY_ELEMENTS = 2  # element sizes from a support within which a stress is the s
 # Hz: CalculiX looks for modes from here up and drops the ones below. Below it a mode is the part moving as a whole where nothing
 # holds it; searched from 0, CalculiX found those at about 0 Hz but lost some of them.
 LOWEST_MODE_HZ = 0.1
+# CalculiX's buckling step puts first the factors whose lambda / (lambda - 1) is largest: lowest first while all are above 1, but a
+# factor well below 1 goes to the back. A column that buckles at 0.54 of its loads gave 4.78, its second mode, and one at 0.108 was
+# not found among six. Solved under a thousandth of the loads, every factor down to 0.001 is above 1, and comes in order; the factors
+# are counted back. Down to that scale they came out within 0.01 % of the same column under its own loads.
+BUCKLING_LOAD_SCALE = 1e-3
 
 
 def mesh_size_for(shape, asked):
@@ -1402,6 +1407,8 @@ def solved(request, shape, kind, constrain, read):
         solver.AnalysisType = kind
         solver.GeometricalNonlinearity = "linear"
         solver.ThermoMechSteadyState = kind == "thermomech"
+        if kind == "buckling":
+            solver.BucklingFactors = request["count"]
         if kind == "frequency":
             # The modes nearest the start of the search come first, and the ones of the part moving as a whole are among them, counted
             # and then dropped for being under the start: six more are asked for, one for each way a free part can move.
@@ -1462,6 +1469,30 @@ def solved(request, shape, kind, constrain, read):
         shutil.rmtree(work, ignore_errors=True)
 
 
+def pushed(doc, analysis, part, shape, loads):
+    """Puts each load of a strength study on its faces: a force in newtons spread over them, or a pressure in megapascals."""
+    import ObjectsFem
+
+    for number, load in enumerate(loads, 1):
+        names = faces_of(shape, load["region"], "load %d" % number)
+        if load.get("force"):
+            newtons = math.sqrt(sum(item * item for item in load["force"]))
+            push = ObjectsFem.makeConstraintForce(doc, "Load%d" % number)
+            push.References = [(part, name) for name in names]
+            push.Force = "%.12g N" % newtons
+            way = doc.addObject("Part::Feature", "Way%d" % number)
+            way.Shape = Part.makeLine(FreeCAD.Vector(0, 0, 0), vec([item / newtons for item in load["force"]]))
+            push.Direction = (way, ["Edge1"])
+            push.Reversed = False
+            analysis.addObject(push)
+        else:
+            press = ObjectsFem.makeConstraintPressure(doc, "Load%d" % number)
+            press.References = [(part, name) for name in names]
+            press.Pressure = "%.12g MPa" % load["pressure"]
+            press.Reversed = False
+            analysis.addObject(press)
+
+
 def fix_supports(doc, analysis, part, shape, supports):
     """Fixes the faces of each support; returns the faces held."""
     import ObjectsFem
@@ -1487,24 +1518,7 @@ def stress(request):
 
     def constrain(doc, analysis, part):
         held = fix_supports(doc, analysis, part, shape, request["supports"])
-        for number, load in enumerate(request["loads"], 1):
-            names = faces_of(shape, load["region"], "load %d" % number)
-            if load.get("force"):
-                newtons = math.sqrt(sum(item * item for item in load["force"]))
-                push = ObjectsFem.makeConstraintForce(doc, "Load%d" % number)
-                push.References = [(part, name) for name in names]
-                push.Force = "%.12g N" % newtons
-                way = doc.addObject("Part::Feature", "Way%d" % number)
-                way.Shape = Part.makeLine(FreeCAD.Vector(0, 0, 0), vec([item / newtons for item in load["force"]]))
-                push.Direction = (way, ["Edge1"])
-                push.Reversed = False
-                analysis.addObject(push)
-            else:
-                press = ObjectsFem.makeConstraintPressure(doc, "Load%d" % number)
-                press.References = [(part, name) for name in names]
-                press.Pressure = "%.12g MPa" % load["pressure"]
-                press.Reversed = False
-                analysis.addObject(press)
+        pushed(doc, analysis, part, shape, request["loads"])
         return held
 
     def read(results, mesh, size, held):
@@ -1648,22 +1662,61 @@ def modes(request):
         nodes = mesh.FemMesh.Nodes
         found = []
         for result in results:
-            lengths = list(result.DisplacementLengths)
-            moved = max(range(len(lengths)), key=lengths.__getitem__)
-            shift = result.DisplacementVectors[moved]
-            length = shift.Length or 1
             hertz = result.EigenmodeFrequency
-            found.append({
-                "hz": float(getattr(hertz, "Value", hertz)),
-                "moves_most_at": list(nodes[result.NodeNumbers[moved]]),
-                "direction": [shift.x / length, shift.y / length, shift.z / length],
-            })
+            found.append(dict(moved_most(result, nodes), hz=float(getattr(hertz, "Value", hertz))))
         return {
             "ok": True, "modes": found[:request["count"]], "volume": shape.Volume,
             "nodes": mesh.FemMesh.NodeCount, "elements": mesh.FemMesh.VolumeCount, "mesh_size": size, "seconds": time.time() - started,
         }
 
     return solved(request, shape, "frequency", constrain, read)
+
+
+def buckling(request):
+    """The lowest factors the loads of a strength study would have to be multiplied by for the part to buckle, and how it bows in
+    each: CalculiX's buckling step on second-order tetrahedra. The part is ideal; a real one, never quite straight, bows out sooner."""
+    started = time.time()
+    shape, _, _ = built(request)
+    scale = BUCKLING_LOAD_SCALE
+    request = dict(request, loads=[
+        dict(load, force=[item * scale for item in load["force"]]) if load.get("force") else dict(load, pressure=load["pressure"] * scale)
+        for load in request["loads"]
+    ])
+    if request.get("gravity"):
+        request["gravity"] = [item * scale for item in request["gravity"]]
+
+    def constrain(doc, analysis, part):
+        held = fix_supports(doc, analysis, part, shape, request["supports"])
+        pushed(doc, analysis, part, shape, request["loads"])
+        return held
+
+    def read(results, mesh, size, held):
+        # FreeCAD keeps a factor only in a result's name, to two decimals; CalculiX's own table gives it whole. CalculiX writes the
+        # part under the loads first and the modes after it.
+        factors = buckling_factors(results[0].Document.getObject("ccx_dat_file").Text)
+        shapes = results[len(results) - len(factors):]
+        nodes = mesh.FemMesh.Nodes
+        return {
+            "ok": True, "modes": [dict(moved_most(result, nodes), factor=factor * scale) for result, factor in zip(shapes, factors)],
+            "nodes": mesh.FemMesh.NodeCount, "elements": mesh.FemMesh.VolumeCount, "mesh_size": size, "seconds": time.time() - started,
+        }
+
+    return solved(request, shape, "buckling", constrain, read)
+
+
+def buckling_factors(dat):
+    """The factors of the buckling table CalculiX writes, in the order of its modes."""
+    table = dat.split("B U C K L I N G   F A C T O R   O U T P U T")[-1]
+    return [float(words[1]) for words in (line.split() for line in table.splitlines()) if len(words) == 2 and words[0].isdigit()]
+
+
+def moved_most(result, nodes):
+    """Where a mode shape moves most, mm, and which way, a unit vector: a shape has no size of its own."""
+    lengths = list(result.DisplacementLengths)
+    moved = max(range(len(lengths)), key=lengths.__getitem__)
+    shift = result.DisplacementVectors[moved]
+    length = shift.Length or 1
+    return {"moves_most_at": list(nodes[result.NodeNumbers[moved]]), "direction": [shift.x / length, shift.y / length, shift.z / length]}
 
 
 def cooled(doc, analysis, part, names, given, label):
@@ -2361,7 +2414,7 @@ def flat(request):
 
 OPS = {
     "build": answer, "assemble": assemble, "inspect_step": inspect_step, "sketch": solve_sketch, "stress": stress,
-    "drawing": drawing, "flat": flat, "mesh": print_mesh, "heat": heat, "modes": modes,
+    "drawing": drawing, "flat": flat, "mesh": print_mesh, "heat": heat, "modes": modes, "buckling": buckling,
 }
 
 
