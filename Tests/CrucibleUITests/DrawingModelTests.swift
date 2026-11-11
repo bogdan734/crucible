@@ -32,6 +32,32 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(model.sides(of: "plate") == [.front], "the last side cannot be taken away")
     }
 
+    @Test func aSectionStandsOnASideThatIsDrawnAndGoesWithIt() {
+        let model = model()
+        #expect(model.section(of: "plate") == nil)
+        model.setSection(.top, of: "plate")
+        model.setSectionPlace(4, of: "plate")
+        #expect(model.section(of: "plate") == .init(side: .top, at: 4) && model.sides(of: "plate") == [.front, .top, .left, .iso])
+        // Another side that is not drawn yet is drawn; the place was along another axis and goes.
+        model.setSection(.back, of: "plate")
+        #expect(model.section(of: "plate") == .init(side: .back, at: nil) && model.sides(of: "plate") == [.front, .back, .top, .left, .iso])
+        // The same side again keeps the place.
+        model.setSectionPlace(7, of: "plate")
+        model.setSection(.back, of: "plate")
+        #expect(model.section(of: "plate")?.at == 7)
+        // Taking the side away takes the section with it; the isometric view cannot be cut; each part has its own.
+        model.setSection(.iso, of: "plate")
+        #expect(model.section(of: "plate")?.side == .back, "an isometric view looks along no axis")
+        model.setSection(.left, of: "other")
+        model.toggle(.back, of: "plate")
+        #expect(model.section(of: "plate") == nil && model.section(of: "other")?.side == .left)
+        model.setSection(.front, of: "other")
+        model.setSection(nil, of: "other")
+        #expect(model.section(of: "other") == nil)
+        model.setSectionPlace(3, of: "other")
+        #expect(model.section(of: "other") == nil, "a place without a section is nothing")
+    }
+
     @Test func everySideHasItsOwnTitleInTheWindow() {
         let titles = CADDrawing.Side.allCases.map(DrawingModel.title(of:))
         #expect(Set(titles).count == CADDrawing.Side.allCases.count)
@@ -100,6 +126,27 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(rig.drawing.outcome(of: "plate") == nil && rig.drawing.picture(of: "plate") == nil)
         await rig.drawing.run("plate")
         #expect(rig.drawnSheet()?.placements.map(\.side) == [.front, .top, .left])
+        await rig.builder.stop()
+    }
+
+    @Test func aSectionIsDrawnFromTheWindowAndChoosingItForgetsTheDrawingBefore() async throws {
+        let rig = try Rig()
+        await rig.drawing.run("plate")
+        #expect(rig.drawnSheet() != nil)
+        rig.drawing.setSection(.front, of: "plate")
+        #expect(rig.drawing.outcome(of: "plate") == nil, "the drawing was of another question")
+        await rig.drawing.run("plate")
+        let sheet = try #require(rig.drawnSheet(), "\(String(describing: rig.drawing.outcome(of: "plate")))")
+        #expect(sheet.items.contains { if case .polyline(_, .hatch) = $0 { true } else { false } }, "the cut face is hatched")
+        #expect(sheet.items.contains { if case .text("A–A", _, _, _) = $0 { true } else { false } })
+        // A place the plane does not reach is refused in the words of the engine, and the window shows them.
+        rig.drawing.setSectionPlace(90, of: "plate")
+        await rig.drawing.run("plate")
+        guard case .refused(let why)? = rig.drawing.outcome(of: "plate") else {
+            Issue.record("no refusal: \(String(describing: rig.drawing.outcome(of: "plate")))")
+            return
+        }
+        #expect(why.contains("misses the part"), "\(why)")
         await rig.builder.stop()
     }
 

@@ -4,7 +4,8 @@ import CrucibleCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The drawing of a CAD part: the sides to draw, the sheet as a picture, and a menu that writes it as PDF, SVG or DXF.
+/// The drawing of a CAD part: the sides to draw, the section if one is wanted, the sheet as a picture, and a menu that writes it as
+/// PDF, SVG or DXF.
 struct DrawingView: View {
     let model: DrawingModel
     let part: ComponentID
@@ -14,6 +15,7 @@ struct DrawingView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             sides
+            section
             HStack {
                 Button("Начертить", systemImage: "pencil.and.ruler") { Task { await model.run(part) } }
                     .disabled(!model.canRun || model.busy != nil)
@@ -34,6 +36,28 @@ struct DrawingView: View {
                     isOn: Binding(get: { drawn.contains(side) }, set: { _ in model.toggle(side, of: part) })
                 )
                 .toggleStyle(.checkbox)
+            }
+        }
+    }
+
+    /// The side that is cut across and where: left empty, the plane goes halfway through the part.
+    private var section: some View {
+        let cut = model.section(of: part)
+        return HStack {
+            Text("Разрез:")
+            Picker("Разрез", selection: Binding(get: { cut?.side }, set: { model.setSection($0, of: part) })) {
+                Text("Нет").tag(CADDrawing.Side?.none)
+                ForEach(CADDrawing.Side.allCases.filter { $0 != .iso }, id: \.self) { side in
+                    Text(DrawingModel.title(of: side)).tag(CADDrawing.Side?.some(side))
+                }
+            }
+            .labelsHidden().fixedSize()
+            .help("Деталь режется плоскостью поперёк взгляда этого вида, половина перед плоскостью убирается, вид штрихуется")
+            if cut != nil {
+                TextField("посередине", value: Binding(get: { cut?.at }, set: { model.setSectionPlace($0, of: part) }), format: .number)
+                    .frame(width: 90)
+                    .help("Где плоскость, мм вдоль оси, на которую смотрит вид, в осях детали; пусто — посередине детали")
+                Text("мм").foregroundStyle(.secondary)
             }
         }
     }

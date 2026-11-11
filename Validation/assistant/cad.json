@@ -5288,6 +5288,101 @@
      }
     }
    ]
+  },
+  {
+   "id": "flange-section",
+   "lang": "ru",
+   "split": "tune",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Сделай фланец как одну CAD-деталь: диск диаметром 60 мм и толщиной 8 мм, лежит плашмя, ось вдоль z, с отверстием 20 мм посередине. Нарисуй его чертёж в SVG в файле /tmp/crucible-eval-section.svg: вид спереди и вид сверху, причём вид спереди — разрезом по оси отверстия (если файл есть, замени его)."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "flange",
+         "features": [
+          {
+           "kind": "pad",
+           "id": "disc",
+           "distance": 8,
+           "sketch": {
+            "circle": 30
+           }
+          },
+          {
+           "kind": "pocket",
+           "id": "bore",
+           "base": "disc",
+           "distance": 8,
+           "sketch": {
+            "circle": 10
+           }
+          }
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "name": "cad_drawing",
+      "arguments": {
+       "part": "flange",
+       "path": "/tmp/crucible-eval-section.svg",
+       "views": [
+        "front",
+        "top"
+       ],
+       "section": {
+        "view": "front"
+       },
+       "overwrite": true
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       2.0106192982974677e-05,
+       0.01
+      ],
+      "size": [
+       0.06,
+       0.06,
+       0.008
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    },
+    {
+     "drawing": {
+      "format": "svg",
+      "views": [
+       "front",
+       "top"
+      ],
+      "section": {
+       "view": "front",
+       "at": 0
+      },
+      "dimensions": [
+       "60",
+       "8",
+       "60",
+       "Ø60",
+       "Ø20"
+      ]
+     }
+    }
+   ]
   }
  ]
 }

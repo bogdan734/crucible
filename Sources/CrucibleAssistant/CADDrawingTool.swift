@@ -14,15 +14,28 @@ extension ToolBox {
                 a frame and a title block with the scale and the date. part: a CAD part. path: absolute, ending \
                 in .pdf, .svg or .dxf (a DXF opens in any CAD or cutting program), in a folder that exists; a file that exists \
                 is kept unless overwrite is true. views: the sides to draw, from front, back, top, bottom, left, right and iso \
-                (the isometric corner); front, top, left and iso when not given. title: the name in the title block, the name \
-                of the part when not given. The model is not changed. The answer says what was drawn: the file, its format, \
-                the scale, the views, the sizes written on the sheet (mm) and the bytes.
+                (the isometric corner); front, top, left and iso when not given. section: {view, at} draws one of the views as \
+                a section, to show what is inside (holes, walls, cavities): the part is cut across by a plane perpendicular to \
+                what that view looks along, the half between the plane and the viewer is taken away, the cut face is hatched, \
+                the view is named A-A and the other views mark where it was cut; view is front, back, top, bottom, left or \
+                right and must be one of views, at is where the plane stands in mm along that axis of the part (halfway \
+                through the part when not given). title: the name in the title block, the name of the part when not given. The \
+                model is not changed. The answer says what was drawn: the file, its format, the scale, the views, the section \
+                with the place of its plane, the sizes written on the sheet (mm) and the bytes.
                 """,
             parameters: schema(
                 ["part": "id of a CAD part", "path": "absolute path of the PDF, SVG or DXF file", "title": "name for the title block"],
                 required: ["part", "path"],
                 extra: [
                     "views": ["type": "array", "description": "sides to draw: front, back, top, bottom, left, right, iso", "items": ["type": "string"]],
+                    "section": [
+                        "type": "object", "description": "draw one view as a section: {\"view\": \"front\", \"at\": 12}",
+                        "properties": [
+                            "view": ["type": "string", "description": "the side that is cut across: front, back, top, bottom, left or right"],
+                            "at": ["type": "number", "description": "where the plane stands, mm along the axis the view looks along; halfway when not given"],
+                        ],
+                        "required": ["view"],
+                    ],
                     "overwrite": ["type": "boolean", "description": "replace the file when it exists"],
                 ]))
     ) { box, arguments, _ in
@@ -36,9 +49,12 @@ extension ToolBox {
         let file = try newFile(arguments, kinds: CADSheet.Format.allCases.map(\.rawValue), example: "block.pdf")
         guard let format = CADSheet.Format(rawValue: file.pathExtension.lowercased()) else { preconditionFailure("newFile admits only these endings") }
         let sides = try Self.sides(arguments["views"])
+        let section = try Self.section(arguments["section"])
         let sheet: CADSheet
+        var cutAt: Double?
         do {
-            let drawing = try await cad.drawing(target.id, in: store.graph, registry: store.registry, sides: sides)
+            let drawing = try await cad.drawing(target.id, in: store.graph, registry: store.registry, sides: sides, section: section)
+            cutAt = drawing.views.compactMap { $0.cut?.at }.first
             sheet = try CADSheet(drawing, title: arguments["title"]?.string ?? target.name)
         } catch let error as CADSheetError {
             throw Failure("\(error)")
@@ -54,11 +70,27 @@ extension ToolBox {
         } catch {
             throw Failure("\(file.path) could not be written: \(error.localizedDescription)")
         }
-        return [
+        var answer: [String: JSONValue] = [
             "drawn": .string(file.path), "format": .string(format.rawValue), "scale": .string(sheet.scale.label),
             "views": .array(sheet.placements.map { .string($0.side.rawValue) }), "dimensions": .array(sheet.dimensions.map { .string($0) }),
             "bytes": .number(Double(data.count)),
         ]
+        if let section, let cutAt { answer["section"] = ["view": .string(section.side.rawValue), "at": .number(cutAt)] }
+        return .object(answer)
+    }
+
+    /// The section a call asks for, if it does: a side that can be cut across, and where, in mm.
+    private static func section(_ value: JSONValue?) throws -> CADDrawing.Section? {
+        guard let value else { return nil }
+        guard case .object(let members) = value else { throw Failure("section must be an object like {\"view\": \"front\", \"at\": 12}") }
+        guard let word = members["view"]?.string, let side = CADDrawing.Side(rawValue: word), side != .iso else {
+            throw Failure("section.view must be one of front, back, top, bottom, left, right")
+        }
+        guard let given = members["at"] else { return CADDrawing.Section(side: side) }
+        guard let place = given.number, place.isFinite else {
+            throw Failure("section.at must be a number: the place of the plane in mm along the axis the view looks along")
+        }
+        return CADDrawing.Section(side: side, at: place)
     }
 
     /// The sides a call names, in its order; the usual ones when it names none.

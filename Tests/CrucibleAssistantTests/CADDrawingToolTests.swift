@@ -103,6 +103,29 @@ private let engineIsThere = CADEngine.isAvailable()
         await builder.stop()
     }
 
+    @Test func aSectionIsCutWhereTheCallAsksAndTheAnswerSaysWhere() async throws {
+        await buildTheBlock()
+        // Across y halfway through the block, which is through the axis of the hole: the plane is at y = 10.
+        let halfway = folder.appendingPathComponent("halfway.svg")
+        let outcome = await call("cad_drawing", ["part": "block", "path": .string(halfway.path), "views": ["front", "top"], "section": ["view": "front"]])
+        #expect(outcome.result["error"] == nil, "\(outcome.result)")
+        #expect(outcome.result["section"] == ["view": "front", "at": 10], "\(outcome.result)")
+        #expect(outcome.result["views"] == ["front", "top"] && outcome.result["dimensions"] == ["40", "10", "20", "Ø6.4"], "\(outcome.result)")
+        let svg = try text(halfway)
+        #expect(svg.contains(">A–A</text>") && svg.contains("stroke-width=\"0.7\""), "the section is named and its cutting line drawn")
+        // From above, across z at 4 mm.
+        let placed = folder.appendingPathComponent("placed.svg")
+        let second = await call("cad_drawing", ["part": "block", "path": .string(placed.path), "views": ["top", "front"], "section": ["view": "top", "at": 4]])
+        #expect(second.result["section"] == ["view": "top", "at": 4], "\(second.result)")
+        #expect(second.edits.isEmpty, "the model is not touched")
+        // Without a section the answer has none, and the sheet no name of one.
+        let plain = folder.appendingPathComponent("plain.svg")
+        let third = await call("cad_drawing", ["part": "block", "path": .string(plain.path)])
+        let flat = try text(plain)
+        #expect(third.result["section"] == nil && !flat.contains("A–A"), "\(third.result)")
+        await builder.stop()
+    }
+
     @Test func whatCannotBeDrawnIsNamedAndNothingIsTouched() async throws {
         await buildTheBlock()
         let before = store.graph
@@ -122,6 +145,15 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(await said(["part": "block", "path": .string(file.path), "views": ["top", "top"]]) == "views[1]: top is listed twice")
         #expect(await said(["part": "block", "path": .string(file.path), "views": []]) == "views must name at least one side: \(sides)")
         #expect(await said(["part": "block", "path": .string(file.path), "views": "front"]) == "views must be a list of sides like [\"front\", \"top\"]")
+        #expect(await said(["part": "block", "path": .string(file.path), "section": "front"]) == "section must be an object like {\"view\": \"front\", \"at\": 12}")
+        let cuttable = "section.view must be one of front, back, top, bottom, left, right"
+        #expect(await said(["part": "block", "path": .string(file.path), "section": ["view": "iso"]]) == cuttable)
+        #expect(await said(["part": "block", "path": .string(file.path), "section": ["at": 5]]) == cuttable)
+        #expect(
+            await said(["part": "block", "path": .string(file.path), "section": ["view": "front", "at": "five"]])
+                == "section.at must be a number: the place of the plane in mm along the axis the view looks along")
+        #expect(await said(["part": "block", "path": .string(file.path), "views": ["top"], "section": ["view": "front"]])?.contains("not among the views") == true)
+        #expect(await said(["part": "block", "path": .string(file.path), "section": ["view": "front", "at": 25]])?.contains("misses the part") == true)
         #expect(!FileManager.default.fileExists(atPath: file.path), "nothing was written")
 
         try Data("old".utf8).write(to: file)

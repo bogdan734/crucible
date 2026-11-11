@@ -26,6 +26,7 @@ public final class DrawingModel {
     private let store: ProjectStore
     private let builder: CADPartBuilder?
     private var chosen: [ComponentID: [CADDrawing.Side]] = [:]
+    private var cuts: [ComponentID: CADDrawing.Section] = [:]
     private var outcomes: [ComponentID: Outcome] = [:]
     private var drawnFrom: [ComponentID: Source] = [:]
     /// The pictures go with the outcomes; the window reads one only together with its outcome.
@@ -57,16 +58,43 @@ public final class DrawingModel {
     /// The sides drawn for `part`, in the order of the sheet.
     public func sides(of part: ComponentID) -> [CADDrawing.Side] { chosen[part] ?? CADDrawing.Side.usual }
 
-    /// Draws `side` for `part` or leaves it out; one side always stays. The drawing of the old choice no longer stands.
+    /// Draws `side` for `part` or leaves it out; one side always stays, and a side that is cut across takes its section with it.
+    /// The drawing of the old choice no longer stands.
     public func toggle(_ side: CADDrawing.Side, of part: ComponentID) {
         var now = Set(sides(of: part))
         if now.contains(side) {
             guard now.count > 1 else { return }
             now.remove(side)
+            if cuts[part]?.side == side { cuts[part] = nil }
         } else {
             now.insert(side)
         }
         chosen[part] = CADDrawing.Side.allCases.filter(now.contains)
+        forget(part)
+    }
+
+    /// The section asked for `part`: the side that is cut across, and where the plane stands (nil: halfway through the part).
+    public func section(of part: ComponentID) -> CADDrawing.Section? { cuts[part] }
+
+    /// Cuts `part` across the line of sight of `side`, which is drawn if it was not; nil takes the section away. The isometric view
+    /// looks along no axis and is left as it is. The place of the plane is along the axis of its side, so it stays only while the
+    /// side does. The drawing of the old choice no longer stands.
+    public func setSection(_ side: CADDrawing.Side?, of part: ComponentID) {
+        guard side != .iso else { return }
+        if let side {
+            if cuts[part]?.side != side { cuts[part] = CADDrawing.Section(side: side) }
+            if !sides(of: part).contains(side) { chosen[part] = CADDrawing.Side.allCases.filter(Set(sides(of: part) + [side]).contains) }
+        } else {
+            cuts[part] = nil
+        }
+        forget(part)
+    }
+
+    /// Puts the plane of the section of `part` `at` mm along its axis, or halfway through the part when nil. Without a section it
+    /// does nothing.
+    public func setSectionPlace(_ at: Double?, of part: ComponentID) {
+        guard cuts[part] != nil else { return }
+        cuts[part]?.at = at
         forget(part)
     }
 
@@ -84,11 +112,11 @@ public final class DrawingModel {
         return pictures[part]
     }
 
-    /// Draws `part` on its solid as the model stands now, from the sides chosen. The model is not changed. If the choice is
-    /// changed while the engine works, its drawing is of another question and is dropped.
+    /// Draws `part` on its solid as the model stands now, from the sides chosen and cut across as asked. The model is not changed.
+    /// If the choice is changed while the engine works, its drawing is of another question and is dropped.
     public func run(_ part: ComponentID) async {
         guard let builder, busy == nil, let component = store.graph.components[part] else { return }
-        let asked = sides(of: part)
+        let asked = sides(of: part), cut = section(of: part)
         busy = part
         forget(part)
         defer { busy = nil }
@@ -98,13 +126,13 @@ public final class DrawingModel {
         let outcome: Outcome
         do {
             source = Source(recipe: try CADPart.engineRecipe(of: part, in: graph, registry: store.registry), title: component.name)
-            let sheet = try CADSheet(try await builder.drawing(part, in: graph, registry: store.registry, sides: asked), title: component.name)
+            let sheet = try CADSheet(try await builder.drawing(part, in: graph, registry: store.registry, sides: asked, section: cut), title: component.name)
             picture = try sheet.image(width: Self.pictureWidth)
             outcome = .drawn(sheet)
         } catch {
             outcome = .refused(CADMessage.describe(error))
         }
-        guard sides(of: part) == asked else { return }
+        guard sides(of: part) == asked, section(of: part) == cut else { return }
         outcomes[part] = outcome
         drawnFrom[part] = source
         pictures[part] = picture
