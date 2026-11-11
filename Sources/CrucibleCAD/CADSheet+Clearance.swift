@@ -88,9 +88,12 @@ extension CADSheet {
         private var texts: [Box] = []
         /// Places a note may not stand on besides the title block: the list of parts.
         private let reserved: [Box]
+        /// The paper the notes stand on: A4 unless told.
+        private let paper: Paper
 
-        init(_ items: [Item] = [], reserved: [Box] = []) {
+        init(_ items: [Item] = [], reserved: [Box] = [], on paper: Paper = .a4) {
             self.reserved = reserved
+            self.paper = paper
             add(items)
         }
 
@@ -173,8 +176,8 @@ extension CADSheet {
 
         /// Whether a note stands inside the frame and off the title block and the list of parts.
         private func fits(_ note: Note) -> Bool {
-            let inner = Box(low: CADSheet.frameBox.low + 2, high: CADSheet.frameBox.high - 2)
-            let blocks = ([Box(low: CADSheet.titleBlock.low, high: CADSheet.titleBlock.high)] + reserved).map { $0.inflated(by: 1) }
+            let inner = Box(low: paper.frameBox.low + 2, high: paper.frameBox.high - 2)
+            let blocks = ([Box(low: paper.titleBlock.low, high: paper.titleBlock.high)] + reserved).map { $0.inflated(by: 1) }
             let inside = note.line.allSatisfy(inner.contains) && inner.contains(note.text.low) && inner.contains(note.text.high)
             return inside && !blocks.contains { block in note.text.overlaps(block) || note.line.contains(where: block.contains) }
         }

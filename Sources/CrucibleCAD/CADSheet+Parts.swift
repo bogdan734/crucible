@@ -14,17 +14,16 @@ extension CADSheet {
     }
 
     private static let rowHeight = 6.0
-    /// Rows above the heads. A longer bill is cut short, and the last row says how many lines were left out.
-    private static let mostRows = 12
     private static let nameSizes = [(height: 3.5, characters: 12), (height: 2.5, characters: 18)]
     private static let columns: [(head: String, width: Double, anchor: Anchor)] = [
         ("No.", 10, .centre), ("Name", 40, .left), ("Qty", 12, .centre), ("Material", 34, .left), ("Mass/pc", 24, .right),
     ]
 
     /// The list for `bill`; nil when there is none, since a part has no list.
-    static func partsList(of bill: [CADDrawing.BillLine]) -> PartsList? {
+    /// A bill longer than the rows of the paper above the heads is cut short, and the last row says how many lines were left out.
+    static func partsList(of bill: [CADDrawing.BillLine], on paper: Paper) -> PartsList? {
         guard !bill.isEmpty else { return nil }
-        let shown = bill.count > mostRows ? Array(bill.prefix(mostRows - 1)) : bill
+        let shown = bill.count > paper.listRows ? Array(bill.prefix(paper.listRows - 1)) : bill
         typealias Cell = (text: String, height: Double)
         func plain(_ text: String) -> Cell { (text, textHeight) }
         var rows: [[Cell]] = [columns.map { plain($0.head) }]
@@ -36,8 +35,8 @@ extension CADSheet {
         }
         if shown.count < bill.count { rows.append([plain(""), plain("… \(bill.count - shown.count) more"), plain(""), plain(""), plain("")]) }
 
-        let low = SIMD2(titleBlock.low.x, titleBlock.high.y)
-        let high = SIMD2(titleBlock.high.x, low.y + rowHeight * Double(rows.count))
+        let low = SIMD2(paper.titleBlock.low.x, paper.titleBlock.high.y)
+        let high = SIMD2(paper.titleBlock.high.x, low.y + rowHeight * Double(rows.count))
         func rectangle(_ a: SIMD2<Double>, _ b: SIMD2<Double>) -> [SIMD2<Double>] { [a, [b.x, a.y], b, [a.x, b.y], a] }
         var items: [Item] = [.polyline(rectangle(low, high), .title)]
         for row in 1..<rows.count {

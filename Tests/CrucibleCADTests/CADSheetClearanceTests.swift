@@ -55,9 +55,9 @@ import simd
 
     @Test func aLeaderStaysInsideTheFrame() {
         let note = place(among: [], at: [280, 100])
-        #expect(note.line.map(\.x).max()! <= CADSheet.frameBox.high.x - 2, "an arc at the edge of the sheet: \(note.line)")
+        #expect(note.line.map(\.x).max()! <= CADSheet.Paper.a4.frameBox.high.x - 2, "an arc at the edge of the sheet: \(note.line)")
         let low = place(among: [], at: [100, 11])
-        #expect(low.line.map(\.y).min()! >= CADSheet.frameBox.low.y + 2, "\(low.line)")
+        #expect(low.line.map(\.y).min()! >= CADSheet.Paper.a4.frameBox.low.y + 2, "\(low.line)")
     }
 
     @Test func theLineThatThePointOfTheArrowStandsOnIsNotInTheWay() {

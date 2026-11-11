@@ -91,7 +91,7 @@ import simd
             smooth: [], hidden: [])
         let crowded = try CADSheet(CADDrawing(views: [view]), title: "bar", date: SheetFixtures.day)
         let tops = words(crowded).filter { $0.at.x < 100 }.map { $0.at.y + 3.5 }
-        #expect(tops.allSatisfy { $0 <= CADSheet.frameBox.high.y - 2 + 1e-9 }, "\(tops)")
+        #expect(tops.allSatisfy { $0 <= CADSheet.Paper.a4.frameBox.high.y - 2 + 1e-9 }, "\(tops)")
     }
 
     /// 250 mm across takes 272 of the 277 mm at 1:1 with no room for the numbers of a hole's height, which stand right of the view.

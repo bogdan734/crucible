@@ -6,7 +6,8 @@ extension CADSheet {
     /// below it, and a margin at the right.
     private static let blankMargin = 8.0
     private static let blankRoom = (
-        low: SIMD2<Double>(area.low.x + 30, area.low.y + bottomRoom), high: SIMD2<Double>(area.high.x - blankMargin, area.high.y)
+        low: SIMD2<Double>(Paper.a4.area.low.x + 30, Paper.a4.area.low.y + bottomRoom),
+        high: SIMD2<Double>(Paper.a4.area.high.x - blankMargin, Paper.a4.area.high.y)
     )
     private static let bendLabelHeight = 2.5
 
@@ -31,7 +32,7 @@ extension CADSheet {
         func place(_ point: SIMD2<Double>) -> SIMD2<Double> { origin + (point - bounds.low) * scale.factor }
 
         let blank = Placed(view: .init(side: .top, visible: [], smooth: [], hidden: []), bounds: bounds, scale: scale, origin: origin)
-        var items = Self.frame(title: title, scale: scale, date: date)
+        var items = Self.frame(title: title, scale: scale, date: date, on: .a4)
         for bend in pattern.bends {
             let line = [place(bend.from), place(bend.to)]
             let angle = Self.written(bend.angle, decimals: 1), radius = Self.written(bend.radius)
@@ -53,6 +54,7 @@ extension CADSheet {
         items += Self.notes(thickness: pattern.thickness, k: pattern.k, bends: !pattern.bends.isEmpty)
 
         self.items = items
+        paper = .a4
         self.scale = scale
         placements = []
         dimensions = [width, height] + holes.written + places.written
@@ -69,7 +71,7 @@ extension CADSheet {
 
     /// What the paper says besides the picture, in the corner left of the title block.
     private static func notes(thickness: Double, k: Double, bends: Bool) -> [Item] {
-        let left = frameBox.low.x + 3, bottom = frameBox.low.y
+        let left = Paper.a4.frameBox.low.x + 3, bottom = Paper.a4.frameBox.low.y
         var notes: [Item] = [
             .text("Sheet \(written(thickness)) mm thick, bend allowance k = \(written(k))", at: [left, bottom + 15], height: textHeight, anchor: .left)
         ]

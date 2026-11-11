@@ -182,7 +182,7 @@ private final class ElementCounter: NSObject, XMLParserDelegate {
                     if case .text(text, let at, _, .right) = item { at } else { nil }
                 }.first, "no \(text)")
             let left = number.x - Double(text.count) * 0.8 * CADSheet.textHeight
-            #expect(left >= CADSheet.frameBox.low.x + 2 - 1e-9, "\(text) starts at \(left) on a frame at \(CADSheet.frameBox.low.x)")
+            #expect(left >= CADSheet.Paper.a4.frameBox.low.x + 2 - 1e-9, "\(text) starts at \(left) on a frame at \(CADSheet.Paper.a4.frameBox.low.x)")
         }
     }
 
@@ -211,7 +211,7 @@ private final class ElementCounter: NSObject, XMLParserDelegate {
         let written = texts(sheet)
         #expect(written.contains("bracket") && written.contains("1:1") && written.contains("2023-11-14"), "\(written)")
         #expect(sheet.items.contains { if case .polyline(_, .frame) = $0 { true } else { false } })
-        #expect(CADSheet.size == SIMD2(297, 210))
+        #expect(CADSheet.Paper.a4.size == SIMD2(297, 210))
     }
 
     @Test func aLongTitleGetsSmallerLettersAndThenIsCutShort() throws {

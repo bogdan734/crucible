@@ -58,7 +58,7 @@ import simd
     @Test func aPartWithoutAMaterialKeepsTheTitleBlockAsItWas() throws {
         let plain = try sheet(volume: 8000, material: nil)
         #expect(!texts(plain).contains("Material") && !texts(plain).contains("Mass"), "a volume alone weighs nothing: \(texts(plain))")
-        let places = try ["Scale", "Units", "Date"].map { try written(plain, $0).at.x - CADSheet.titleBlock.low.x }
+        let places = try ["Scale", "Units", "Date"].map { try written(plain, $0).at.x - CADSheet.Paper.a4.titleBlock.low.x }
         #expect(places == [2, 42, 82], "three cells of 40 mm: \(places)")
     }
 
@@ -73,7 +73,7 @@ import simd
         // The longest name and a mass of four figures: 157 litres of stainless steel.
         let heavy = try sheet(volume: 1.57e8, material: try material("stainless steel"))
         #expect(texts(heavy).contains("1256 kg"), "\(texts(heavy))")
-        let low = CADSheet.titleBlock.low, high = CADSheet.titleBlock.high
+        let low = CADSheet.Paper.a4.titleBlock.low, high = CADSheet.Paper.a4.titleBlock.high
         let dividers = heavy.items.compactMap { item -> Double? in
             if case .polyline(let points, .title) = item, points.count == 2, points[0].x == points[1].x, points[0].y == low.y { points[0].x } else { nil }
         }

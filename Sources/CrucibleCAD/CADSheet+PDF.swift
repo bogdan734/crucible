@@ -4,11 +4,11 @@ import Foundation
 import simd
 
 extension CADSheet {
-    /// The sheet as a one-page PDF of the size of the paper, 297 × 210 mm, drawn as vectors: lines, circles and text in Helvetica
+    /// The sheet as a one-page PDF of the size of its paper, drawn as vectors: lines, circles and text in Helvetica
     /// (letters it lacks come from a font the system picks).
     public func pdf() throws -> Data {
         let points = 72 / 25.4
-        var page = CGRect(x: 0, y: 0, width: Self.size.x * points, height: Self.size.y * points)
+        var page = CGRect(x: 0, y: 0, width: paper.size.x * points, height: paper.size.y * points)
         let data = NSMutableData()
         guard let consumer = CGDataConsumer(data: data as CFMutableData), let context = CGContext(consumer: consumer, mediaBox: &page, nil) else {
             throw CADSheetError.pdfFailed

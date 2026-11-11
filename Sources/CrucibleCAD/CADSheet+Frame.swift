@@ -53,8 +53,8 @@ extension CADSheet {
 
     /// The frame and the title block: the name of the part across the top of it, and below, the scale, the unit and the day, each
     /// under its caption; with `made`, the material and the mass between the unit and the day.
-    static func frame(title: String, scale: Scale, date: Date, made: Made? = nil) -> [Item] {
-        let low = titleBlock.low, high = titleBlock.high
+    static func frame(title: String, scale: Scale, date: Date, made: Made? = nil, on paper: Paper) -> [Item] {
+        let low = paper.titleBlock.low, high = paper.titleBlock.high
         let rowTop = low.y + 8
         let name = fitted(title, sizes: titleSizes)
         let stamp = DateFormatter()
@@ -87,7 +87,7 @@ extension CADSheet {
             left += cell.width
         }
         return [
-            .polyline(rectangle(frameBox.low, frameBox.high), .frame),
+            .polyline(rectangle(paper.frameBox.low, paper.frameBox.high), .frame),
             .polyline(rectangle(low, high), .title),
             .polyline([[low.x, rowTop], [high.x, rowTop]], .title),
         ] + lines + [.text(name.text, at: [low.x + 3, rowTop + 5], height: name.height, anchor: .left)] + words

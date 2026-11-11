@@ -33,18 +33,18 @@ extension CADSheet.Anchor {
 }
 
 extension CADSheet {
-    /// The sheet as an SVG file, 297 × 210 mm.
+    /// The sheet as an SVG file the size of its paper.
     public func svg() -> String {
         func number(_ value: Double) -> String { Self.written(value, decimals: 3) }
-        func point(_ point: SIMD2<Double>) -> String { "\(number(point.x)),\(number(Self.size.y - point.y))" }
+        func point(_ point: SIMD2<Double>) -> String { "\(number(point.x)),\(number(paper.size.y - point.y))" }
         func stroke(_ style: Style) -> String {
             let dashes = style.dashes.isEmpty ? "" : " stroke-dasharray=\"\(style.dashes.map(number).joined(separator: " "))\""
             return "stroke-width=\"\(number(style.weight))\"\(dashes)"
         }
         var lines = [
-            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"\(number(Self.size.x))mm\" height=\"\(number(Self.size.y))mm\" "
-                + "viewBox=\"0 0 \(number(Self.size.x)) \(number(Self.size.y))\">",
-            "<rect width=\"\(number(Self.size.x))\" height=\"\(number(Self.size.y))\" fill=\"#fff\"/>",
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"\(number(paper.size.x))mm\" height=\"\(number(paper.size.y))mm\" "
+                + "viewBox=\"0 0 \(number(paper.size.x)) \(number(paper.size.y))\">",
+            "<rect width=\"\(number(paper.size.x))\" height=\"\(number(paper.size.y))\" fill=\"#fff\"/>",
             "<g fill=\"none\" stroke=\"#000\" stroke-linecap=\"round\" stroke-linejoin=\"round\">",
         ]
         for item in items {
@@ -52,7 +52,7 @@ extension CADSheet {
             case .polyline(let points, let style):
                 lines.append("<polyline points=\"\(points.map(point).joined(separator: " "))\" \(stroke(style))/>")
             case .circle(let centre, let radius, let style):
-                let at = SIMD2(centre.x, Self.size.y - centre.y)
+                let at = SIMD2(centre.x, paper.size.y - centre.y)
                 lines.append("<circle cx=\"\(number(at.x))\" cy=\"\(number(at.y))\" r=\"\(number(radius))\" \(stroke(style))/>")
             case .text: continue
             }
@@ -62,7 +62,7 @@ extension CADSheet {
         for case .text(let text, let at, let height, let anchor) in items {
             // The font size is the height of a capital over 0.72, which is the capital height of Helvetica.
             lines.append(
-                "<text x=\"\(number(at.x))\" y=\"\(number(Self.size.y - at.y))\" font-size=\"\(number(height / 0.72))\" text-anchor=\"\(anchor.svg)\">"
+                "<text x=\"\(number(at.x))\" y=\"\(number(paper.size.y - at.y))\" font-size=\"\(number(height / 0.72))\" text-anchor=\"\(anchor.svg)\">"
                     + "\(Self.escaped(text))</text>")
         }
         lines.append("</g>")

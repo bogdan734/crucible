@@ -39,7 +39,8 @@ extension ToolBox {
                 (iso must be one of views): each part moves along the axis (x, y or z) away from the middle of the assembly, the \
                 farther the farther it already stands, and factor 1 (the default) puts each part twice as far from the middle as it \
                 was; a dash-dot trail runs from each part that moved to where it stood, and the balloons number the parts where they \
-                now are. The other views and the section show the assembly as it stands. title: the name in the title block, the name of the part when not given. The \
+                now are. The other views and the section show the assembly as it stands. paper: A4, A3 or A2; when not given A4, and \
+                for an assembly the smallest that holds the whole list of parts (a long list is not cut short on a larger paper). title: the name in the title block, the name of the part when not given. The \
                 model is not changed. The answer says what was drawn: the file, its format, the scale, the views, the section \
                 with the place of its plane, the sizes written on the sheet (mm), for an assembly the list of parts as the sheet numbers \
                 them ("1 Block ×1 steel 60.3 g", the mass of one) and the bytes.
@@ -65,6 +66,7 @@ extension ToolBox {
                         ],
                         "required": ["axis"],
                     ],
+                    "paper": ["type": "string", "description": "A4, A3 or A2; the smallest that holds the list of parts when not given"],
                     "overwrite": ["type": "boolean", "description": "replace the file when it exists"],
                 ]))
     ) { box, arguments, _ in
@@ -82,11 +84,12 @@ extension ToolBox {
         let sides = try Self.sides(arguments["views"])
         let section = try Self.section(arguments["section"])
         let exploded = try Self.exploded(arguments["exploded"], of: target, among: sides)
+        let paper = try Self.paper(arguments["paper"])
         let sheet: CADSheet
         let drawing: CADDrawing
         do {
             drawing = try await cad.drawing(target.id, in: store.graph, registry: store.registry, sides: sides, section: section, exploded: exploded)
-            sheet = try CADSheet(drawing, title: arguments["title"]?.string ?? target.name)
+            sheet = try CADSheet(drawing, title: arguments["title"]?.string ?? target.name, paper: paper)
         } catch let error as CADSheetError {
             throw Failure("\(error)")
         } catch let error as CADExportError {
@@ -104,7 +107,7 @@ extension ToolBox {
             throw Failure("\(file.path) could not be written: \(error.localizedDescription)")
         }
         var answer: [String: JSONValue] = [
-            "drawn": .string(file.path), "format": .string(format.rawValue), "scale": .string(sheet.scale.label),
+            "drawn": .string(file.path), "format": .string(format.rawValue), "paper": .string(sheet.paper.name), "scale": .string(sheet.scale.label),
             "views": .array(sheet.placements.map { .string($0.side.rawValue) }), "dimensions": .array(sheet.dimensions.map { .string($0) }),
             "bytes": .number(Double(data.count)),
         ]
@@ -139,6 +142,15 @@ extension ToolBox {
             throw Failure("section.at must be a number: the place of the plane in mm along the axis the view looks along")
         }
         return CADDrawing.Section(side: side, at: place)
+    }
+
+    /// The paper a call asks for, if it does.
+    private static func paper(_ value: JSONValue?) throws -> CADSheet.Paper? {
+        guard let value else { return nil }
+        guard let name = value.string, let paper = CADSheet.Paper.named(name) else {
+            throw Failure("paper must be one of \(CADSheet.Paper.all.map(\.name).joined(separator: ", "))")
+        }
+        return paper
     }
 
     /// How an assembly is pulled apart, if the call asks for it: the axis and how far, for an assembly drawn with its isometric view.

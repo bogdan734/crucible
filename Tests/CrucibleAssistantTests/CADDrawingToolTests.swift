@@ -197,6 +197,19 @@ private let engineIsThere = CADEngine.isAvailable()
         await builder.stop()
     }
 
+    @Test func aSheetIsDrawnOnTheLargerPaperAskedForAndTheAnswerNamesThePaper() async throws {
+        await assembleTheUnit()
+        let small = folder.appendingPathComponent("small.svg"), large = folder.appendingPathComponent("large.svg")
+        let first = await call("cad_drawing", ["part": "unit", "path": .string(small.path)])
+        #expect(first.result["paper"] == "A4", "A4 when nothing asks for more: \(first.result)")
+        let second = await call("cad_drawing", ["part": "unit", "path": .string(large.path), "paper": "a3"])
+        #expect(second.result["error"] == nil && second.result["paper"] == "A3", "\(second.result)")
+        #expect(try text(small).contains("width=\"297mm\" height=\"210mm\"") && text(large).contains("width=\"420mm\" height=\"297mm\""))
+        let wrong = await call("cad_drawing", ["part": "unit", "path": .string(folder.appendingPathComponent("never.svg").path), "paper": "A5"])
+        #expect(wrong.result["error"]?.string?.contains("paper must be one of A4, A3, A2") == true, "\(wrong.result)")
+        await builder.stop()
+    }
+
     @Test func anExplodedViewNeedsAnAssemblyTheIsometricViewAndAnAxis() async throws {
         await assembleTheUnit()
         await buildTheBlock()

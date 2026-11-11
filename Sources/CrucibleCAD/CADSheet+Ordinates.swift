@@ -87,8 +87,8 @@ extension CADSheet {
 
     /// How many distances from the view the numbers of an axis may stand at: a second one only where it stays in the room there is, inside
     /// the frame above the view, and in the room kept right of it.
-    private static func levels(axis: Int, view: Placed, step: Double, widest: Int) -> Int {
-        if axis == 0 { return view.high.y + ordinateRun + 1.2 + textHeight + step <= frameBox.high.y - 2 ? 2 : 1 }
+    static func levels(axis: Int, view: Placed, step: Double, widest: Int) -> Int {
+        if axis == 0 { return view.high.y + ordinateRun + 1.2 + textHeight + step <= view.paper.frameBox.high.y - 2 ? 2 : 1 }
         return ordinateRun + step + 1.5 + Double(widest) * 0.8 * textHeight <= ordinateRoom ? 2 : 1
     }
 }

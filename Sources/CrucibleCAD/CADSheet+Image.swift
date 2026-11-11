@@ -8,7 +8,7 @@ extension CADSheet {
     /// The sheet as a picture `width` pixels across, black on white paper, drawn the way the PDF is: what a person looks at
     /// before writing the file.
     public func image(width: Int) throws -> CGImage {
-        let height = Int((Double(width) * Self.size.y / Self.size.x).rounded())
+        let height = Int((Double(width) * paper.size.y / paper.size.x).rounded())
         guard (1...Self.maxImageWidth).contains(width),
             let context = CGContext(
                 data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
@@ -16,7 +16,7 @@ extension CADSheet {
         else { throw CADSheetError.imageFailed }
         context.setFillColor(CGColor(gray: 1, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
-        context.scaleBy(x: Double(width) / Self.size.x, y: Double(height) / Self.size.y)
+        context.scaleBy(x: Double(width) / paper.size.x, y: Double(height) / paper.size.y)
         draw(in: context)
         guard let image = context.makeImage() else { throw CADSheetError.imageFailed }
         return image

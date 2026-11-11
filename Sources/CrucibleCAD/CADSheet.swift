@@ -2,14 +2,15 @@ import Foundation
 import simd
 
 public enum CADSheetError: Error, Equatable, CustomStringConvertible {
-    case doesNotFit
+    case doesNotFit(CADSheet.Paper)
     case blankDoesNotFit
     case pdfFailed
     case imageFailed
 
     public var description: String {
         switch self {
-        case .doesNotFit: "the views of this part do not fit a sheet of 297 × 210 mm, even at 1:1000"
+        case .doesNotFit(let paper):
+            "the views of this part do not fit a sheet of \(CADSheet.written(paper.size.x)) × \(CADSheet.written(paper.size.y)) mm, even at 1:1000"
         case .blankDoesNotFit: "the flat pattern of this part does not fit a sheet of 297 × 210 mm, even at 1:1000"
         case .pdfFailed: "the system could not make a PDF"
         case .imageFailed: "the system could not draw the sheet as a picture"
@@ -17,12 +18,10 @@ public enum CADSheetError: Error, Equatable, CustomStringConvertible {
     }
 }
 
-/// A drawing put on paper: an A4 sheet across, with a frame and a title block, the views in first-angle projection at one scale
+/// A drawing put on paper: a sheet across (A4, or a larger one for a long list of parts), with a frame and a title block, the views in first-angle projection at one scale
 /// and the sizes of the part written beside them. The sheet is a list of lines, circles and texts in millimetres on the paper,
 /// x to the right and y up from its lower left corner; the writers turn the list into SVG, DXF or PDF.
 public struct CADSheet: Equatable, Sendable {
-    public static let size = SIMD2<Double>(297, 210)
-
     /// How a line is drawn: its weight and dashes are the writers' business. `bend` is the line a flat pattern is folded along,
     /// `hatch` the lines that fill the face a section cuts, and `cutting` the marks that show where the section was cut.
     public enum Style: Equatable, Sendable { case frame, title, visible, smooth, hidden, centre, dimension, bend, hatch, cutting }
@@ -51,6 +50,8 @@ public struct CADSheet: Equatable, Sendable {
     }
 
     public var items: [Item]
+    /// The paper the sheet is drawn on.
+    public let paper: Paper
     /// The scale of the views; the isometric view has the largest scale that fits its corner, at most this one.
     public var scale: Scale
     public var placements: [Placement]
@@ -62,16 +63,19 @@ public struct CADSheet: Equatable, Sendable {
 
     /// Puts `drawing` on a sheet titled `title`, dated `date`, with the material and the mass of the part in the title block when the
     /// drawing has them. A drawing of an assembly has the list of its parts above the title block and the mass of all of them in it.
-    /// Throws when the views do not fit at the smallest scale.
-    public init(_ drawing: CADDrawing, title: String, date: Date = .now) throws {
-        let list = Self.partsList(of: drawing.bill)
-        let layout = try Layout(drawing.views, keeping: list?.box)
-        let sizes = Self.dimensions(of: layout.placed.filter { $0.view.side != .iso }, reserved: list.map { [$0.box] } ?? [])
+    /// The paper is `asked` or, when that is nil, A4, or the smallest larger one that holds the whole list of parts. Throws when the views
+    /// do not fit at the smallest scale.
+    public init(_ drawing: CADDrawing, title: String, date: Date = .now, paper asked: Paper? = nil) throws {
+        let paper = asked ?? Paper.holding(lines: drawing.bill.count)
+        let list = Self.partsList(of: drawing.bill, on: paper)
+        let layout = try Layout(drawing.views, keeping: list?.box, on: paper)
+        let sizes = Self.dimensions(of: layout.placed.filter { $0.view.side != .iso }, reserved: list.map { [$0.box] } ?? [], on: paper)
+        self.paper = paper
         scale = layout.scale
         placements = layout.placed.map { Placement(side: $0.view.side, low: $0.low, high: $0.high) }
         dimensions = sizes.written
         items =
-            Self.frame(title: title, scale: layout.scale, date: date, made: Self.made(of: drawing)) + (list?.items ?? [])
+            Self.frame(title: title, scale: layout.scale, date: date, made: Self.made(of: drawing), on: paper) + (list?.items ?? [])
             + layout.placed.flatMap { $0.items() } + sizes.items
         for placed in layout.placed where placed.view.side == .iso {
             items.append(.text("Iso \(placed.scale.label)", at: [(placed.low.x + placed.high.x) / 2, placed.low.y - 4.5], height: 3.5, anchor: .centre))
@@ -79,7 +83,7 @@ public struct CADSheet: Equatable, Sendable {
         if let list {
             var pointed: Set<Int> = []
             for placed in layout.placed where !placed.view.anchors.isEmpty {
-                let found = Self.balloons(of: placed, upTo: list.shown, among: Clearance(items, reserved: [list.box]))
+                let found = Self.balloons(of: placed, upTo: list.shown, among: Clearance(items, reserved: [list.box], on: paper))
                 items += found.items
                 pointed.formUnion(found.numbers)
             }

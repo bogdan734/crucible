@@ -24,7 +24,8 @@ enum SheetFixtures {
         ])
     }
 
+    /// On A4, which the tests of the sheet were written for: a long list of parts would otherwise be given a larger paper.
     static func sheet(_ drawing: CADDrawing, title: String = "bracket") throws -> CADSheet {
-        try CADSheet(drawing, title: title, date: day)
+        try CADSheet(drawing, title: title, date: day, paper: .a4)
     }
 }
