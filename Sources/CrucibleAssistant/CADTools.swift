@@ -44,8 +44,7 @@ extension ToolBox {
                 hexagon nut (ISO 4032), a plain washer (ISO 7089). The bolt hangs from its head: the bearing face of the head on the \
                 plane z of `at`, the head above it, the shank below; the nut and the washer stand on that plane. The thread is not \
                 drawn: the shank is as thick as the thread and the nut's bore as wide. Make each as a part of its own and put them \
-                together with cad_assemble. The hole a bolt goes through, medium fit (ISO 273), is 3.4, 4.5, 5.5, 6.6, 9, 11, 13.5, \
-                17.5 or 22 mm for the sizes in that order.
+                together with cad_assemble. The hole a bolt goes through is a hole step with the thread and the fit "medium".
                 - cut {base, tool}: base minus tool. union {base, tool}. common {base, tool}: what they share.
                 - pad {sketch, distance, base?, taper?}: pushes the sketch out along its plane's normal (xy: +z, xz: -y, yz: +x); \
                 joins base when one is named. pocket {sketch, distance, base, taper?}: cuts base with the pushed-out sketch. A \
@@ -72,11 +71,14 @@ extension ToolBox {
                 - mirror {base, axis: 'x', 'y' or 'z', at?: [x, y, z]}: base joined to its mirror image in the plane through \
                 at (the origin when not given) that stands square to axis. Model half of a symmetric part against the plane \
                 and mirror it; a half that does not touch the plane leaves two solids.
-                - hole {base, at: [x, y, z], axis: 'x', 'y' or 'z', radius or diameter, distance, headRadius or headDiameter?, \
-                height?, angle?}: drills base from the point at, the centre of the hole's mouth on a face, along axis for \
-                distance; a negative distance goes the other way, and one longer than the part goes through. headRadius with \
-                a height is a counterbore (a wider hole that deep), with an angle a countersink (a cone of that included \
-                angle, 90 for a metric screw, narrowing from that radius to the hole).
+                - hole {base, at: [x, y, z], axis: 'x', 'y' or 'z', radius or diameter or thread, fit?, distance, headRadius or \
+                headDiameter?, height?, angle?}: drills base from the point at, the centre of the hole's mouth on a face, along \
+                axis for distance; a negative distance goes the other way, and one longer than the part goes through. headRadius \
+                with a height is a counterbore (a wider hole that deep), with an angle a countersink (a cone of that included \
+                angle, 90 for a metric screw, narrowing from that radius to the hole). In place of the size a thread ("M3" to \
+                "M20", as for a bolt) gives it: a tapped hole, of the tap drill the thread is cut in (M8: 6.8 mm; the thread is \
+                not drawn), or with a fit "fine", "medium" or "coarse" the clearance hole of that series of ISO 273 that a bolt of \
+                the size goes through (M8: 8.4, 9 or 10 mm). Say "M6 hole" as thread, not as a number you recall.
                 - loft {sections: [outline, outline, …], ruled?}: one solid through two or more closed outlines in order, each \
                 written like a sketch with its own plane and offset: {circle: 20} then {rect: [40, 40], at: [-20, -20], offset: \
                 50}. Stack the outlines on one plane at growing offsets and the body grows along that plane's normal from one \

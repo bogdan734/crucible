@@ -5003,6 +5003,153 @@
      }
     }
    ]
+  },
+  {
+   "id": "m6-holes",
+   "lang": "en",
+   "split": "tune",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Make a plate 60 x 30 x 8 mm (x, y, z) and drill two holes through it from the top, along z: an M6 tapped hole at x 15, y 15, and a clearance hole for an M6 bolt, medium fit, at x 45, y 15."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "plate",
+         "features": [
+          {
+           "kind": "box",
+           "id": "body",
+           "size": [
+            60,
+            30,
+            8
+           ]
+          },
+          {
+           "kind": "hole",
+           "id": "tapped",
+           "base": "body",
+           "at": [
+            15,
+            15,
+            8
+           ],
+           "axis": "z",
+           "thread": "M6",
+           "distance": -10
+          },
+          {
+           "kind": "hole",
+           "id": "clear",
+           "base": "tapped",
+           "at": [
+            45,
+            15,
+            8
+           ],
+           "axis": "z",
+           "thread": "M6",
+           "fit": "medium",
+           "distance": -10
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       1.396922e-05,
+       0.002
+      ],
+      "size": [
+       0.06,
+       0.03,
+       0.008
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "cap-screw-seat",
+   "lang": "uk",
+   "split": "hidden",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Зроби пластину 40 × 40 × 10 мм (x, y, z) із наскрізним отвором під болт M5 (середня посадка) по центру вздовж z і циліндричною цековкою діаметром 9,5 мм та глибиною 5,4 мм зверху під голівку гвинта."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "plate",
+         "features": [
+          {
+           "kind": "box",
+           "id": "body",
+           "size": [
+            40,
+            40,
+            10
+           ]
+          },
+          {
+           "kind": "hole",
+           "id": "seat",
+           "base": "body",
+           "at": [
+            20,
+            20,
+            10
+           ],
+           "axis": "z",
+           "thread": "M5",
+           "fit": "medium",
+           "distance": -12,
+           "headDiameter": 9.5,
+           "height": 5.4
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       1.550795e-05,
+       0.002
+      ],
+      "size": [
+       0.04,
+       0.04,
+       0.01
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    }
+   ]
   }
  ]
 }

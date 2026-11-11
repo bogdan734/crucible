@@ -67,7 +67,8 @@ public final class FeatureTreeModel {
         public let hasSketch: Bool
         /// The words of a text step, which are changed as typed and are no number; nil for any other step.
         public let words: String?
-        /// The size of the thread of a bolt, a nut or a washer, typed as it is named ("M8"); nil for any other step.
+        /// The size of the thread of a bolt, a nut or a washer, or of a hole that has one, typed as it is named ("M8"); nil for any
+        /// other step.
         public let thread: String?
     }
 
@@ -100,7 +101,7 @@ public final class FeatureTreeModel {
                 uses: [feature.base, feature.tool].compactMap { $0 }, isResult: feature.id == result,
                 canRemove: recipe.result != feature.id && !recipe.features.contains { $0.base == feature.id || $0.tool == feature.id },
                 numbers: Self.numbers(of: feature), hasSketch: feature.sketch != nil, words: feature.kind == .text ? feature.text ?? "" : nil,
-                thread: Self.fasteners.contains(feature.kind) ? feature.thread ?? "" : nil)
+                thread: feature.kind == .hole ? feature.thread : Self.fasteners.contains(feature.kind) ? feature.thread ?? "" : nil)
         }
     }
 
@@ -127,12 +128,18 @@ public final class FeatureTreeModel {
         await retype(feature, of: [.text], called: "текст", in: part) { $0.text = words }
     }
 
-    /// Puts another size in a bolt, a nut or a washer: built with it first, so a size that is not made is refused with the ones that are.
+    /// Puts another size in a bolt, a nut, a washer or a hole with a thread: built with it first, so a size that is not made is
+    /// refused with the ones that are.
     public func edit(thread: String, of feature: String, in part: ComponentID) async -> Outcome {
-        await retype(feature, of: Self.fasteners, called: "болт, гайка или шайба", in: part) { $0.thread = thread }
+        await retype(feature, of: Self.fasteners + [.hole], called: "болт, гайка, шайба или отверстие", in: part) { $0.thread = thread }
     }
 
     private static let fasteners: [CADFeature.Kind] = [.bolt, .nut, .washer]
+
+    /// What a hole with a thread is, in words: the tap drill, or a clearance hole of the series.
+    private static func drilled(by fit: String?) -> String {
+        fit == nil || fit == "tap" ? "под резьбу" : "под болт, зазор \(fit ?? "")"
+    }
 
     /// A step of one of `kinds` with something typed in it changed, built before it is kept.
     private func retype(
@@ -541,7 +548,8 @@ public final class FeatureTreeModel {
                     head = ", зенковка радиус \(text(of: radius)), угол \(text(of: angle))°"
                 }
             }
-            return "«\(base)», радиус \(shown(feature.radius)), на \(shown(feature.distance)) мм вдоль \(feature.axis ?? "z")\(head)"
+            let size = feature.thread.map { "\($0) \(Self.drilled(by: feature.fit))" } ?? "радиус \(shown(feature.radius))"
+            return "«\(base)», \(size), на \(shown(feature.distance)) мм вдоль \(feature.axis ?? "z")\(head)"
         case .loft:
             return "сечений: \(feature.sections?.count ?? 0), " + (feature.ruled == true ? "прямыми линиями" : "плавно")
         case .sweep:

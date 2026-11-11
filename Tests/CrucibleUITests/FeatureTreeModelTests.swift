@@ -283,6 +283,19 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(sunk.numbers.map(\.field).suffix(2) == [.headRadius, .angle] && sunk.numbers.map(\.label).last == "угол зенковки")
     }
 
+    @Test func aHoleWithAThreadShowsItInPlaceOfItsRadius() throws {
+        let tapped = CADFeature(kind: .hole, id: "tapped", at: [5, 5, 10], base: "block", distance: -4, axis: "z", thread: "M6")
+        let clear = CADFeature(kind: .hole, id: "clear", at: [30, 10, 10], base: "tapped", distance: -4, axis: "z", thread: "M8", fit: "medium")
+        let bench = try Bench(features: Bench.block + [tapped, clear, .hole("plain", base: "clear", at: [35, 5, 10], axis: "z", radius: 1, distance: -4)])
+        let rows = bench.tree.rows(of: "block")
+        let first = try #require(rows.first { $0.id == "tapped" }), second = try #require(rows.first { $0.id == "clear" })
+        let plain = try #require(rows.first { $0.id == "plain" })
+        #expect(first.summary == "«block», M6 под резьбу, на -4 мм вдоль z" && first.thread == "M6")
+        #expect(second.summary == "«tapped», M8 под болт, зазор medium, на -4 мм вдоль z" && second.thread == "M8")
+        #expect(first.numbers.map(\.field) == [.distance, .at(0), .at(1), .at(2)], "the thread gives the size: there is no radius to type")
+        #expect(plain.thread == nil && plain.numbers.first?.field == .radius, "a hole sized by its radius has no thread to type")
+    }
+
     @Test func aPartThatIsNotOneHasNoRows() throws {
         #expect(try Bench().tree.rows(of: "tunnel").isEmpty && Bench().tree.rows(of: "nowhere").isEmpty)
     }
@@ -416,7 +429,30 @@ private let engineIsThere = CADEngine.isAvailable()
 
     @Test func aThreadBelongsToAFastenerOnly() async throws {
         let bench = try Bench()
-        #expect(await bench.tree.edit(thread: "M8", of: "body", in: "block") == .rejected("Шаг «body» — не болт, гайка или шайба"))
+        #expect(await bench.tree.edit(thread: "M8", of: "body", in: "block") == .rejected("Шаг «body» — не болт, гайка, шайба или отверстие"))
+        await bench.builder.stop()
+    }
+
+    @Test func aHolesThreadIsRetypedAndItsFitStays() async throws {
+        let drill = CADFeature(kind: .hole, id: "drill", at: [8, 10, 10], base: "block", distance: -20, axis: "z", thread: "M6", fit: "medium")
+        let bench = try Bench(features: Bench.block + [drill])
+        let bigger = volume(await bench.tree.edit(thread: "M8", of: "drill", in: "block"))
+        let step = try bench.step("drill")
+        #expect(step.thread == "M8" && step.fit == "medium" && step.radius == nil)
+        // A 9 mm hole through the 10 mm block, where the bore of the block already is.
+        #expect(abs(bigger - (Bench.blockVolume * 1e9 - Double.pi * 4.5 * 4.5 * 10) / 1e9) < 1e-12, "\(bigger)")
+        await bench.builder.stop()
+    }
+
+    @Test func aHoleSizedByItsRadiusTakesNoThreadBesideIt() async throws {
+        let bench = try Bench(features: Bench.block + [.hole("plain", base: "block", at: [8, 10, 10], axis: "z", radius: 1, distance: -4)])
+        let before = bench.store.graph
+        guard case .rejected(let why) = await bench.tree.edit(thread: "M6", of: "plain", in: "block") else {
+            Issue.record("a thread was put beside a radius")
+            return
+        }
+        #expect(why.contains("a radius or a thread, not both"), "\(why)")
+        #expect(bench.store.graph == before)
         await bench.builder.stop()
     }
 

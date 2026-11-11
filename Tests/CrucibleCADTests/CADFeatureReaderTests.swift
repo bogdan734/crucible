@@ -105,9 +105,25 @@ import Testing
         #expect(try problem(#"{"kind": "bolt", "id": "b", "length": 30}"#) == "f.thread is required for a bolt")
         #expect(try problem(#"{"kind": "bolt", "id": "b", "thread": "M8"}"#) == "f.length is required for a bolt")
         #expect(try problem(#"{"kind": "nut", "id": "n", "thread": "M8", "length": 6}"#) == "f.length belongs to a bolt, not a nut")
-        #expect(try problem(#"{"kind": "box", "id": "b", "size": [1, 2, 3], "thread": "M8"}"#) == "f.thread belongs to a bolt, a nut or a washer, not a box")
+        #expect(try problem(#"{"kind": "box", "id": "b", "size": [1, 2, 3], "thread": "M8"}"#) == "f.thread belongs to a bolt, a nut, a washer or a hole, not a box")
         #expect(try problem(#"{"kind": "nut", "id": "n", "thread": ""}"#) == "f.thread must be the size of the thread, like \"M8\"")
         #expect(try problem(#"{"kind": "nut", "id": "n", "thread": 8}"#) == "f.thread must be the size of the thread, like \"M8\"")
+    }
+
+    @Test func aHoleTakesAThreadInPlaceOfARadiusAndAFitGoesWithTheThread() throws {
+        let tapped = try read(#"{"kind": "hole", "id": "h", "base": "p", "at": [0, 0, 0], "axis": "z", "thread": "M6", "distance": -5}"#)
+        #expect(tapped == CADFeature(kind: .hole, id: "h", at: [0, 0, 0], base: "p", distance: -5, axis: "z", thread: "M6"))
+        let clear = try read(#"{"kind": "hole", "id": "h", "base": "p", "at": [0, 0, 0], "axis": "z", "thread": "M6", "fit": "medium", "distance": -5}"#)
+        #expect(clear.thread == "M6" && clear.fit == "medium" && clear.radius == nil)
+        let wide = #"{"kind": "hole", "id": "h", "base": "p", "at": [0, 0, 0], "axis": "z", "distance": -5, "#
+        #expect(try problem(wide + #""thread": "M6", "radius": 3}"#) == "f.thread gives the size of a hole: leave out radius and diameter, or leave out the thread")
+        #expect(try problem(wide + #""thread": "M6", "diameter": 6}"#) == "f.thread gives the size of a hole: leave out radius and diameter, or leave out the thread")
+        #expect(try problem(wide + #""thread": ""}"#) == "f.thread must be the size of the thread, like \"M8\"")
+        #expect(try problem(wide + #""fit": "medium", "radius": 3}"#) == "f.fit belongs to a hole that has a thread")
+        #expect(try problem(wide + #""thread": "M6", "fit": 9}"#) == "f.fit must be text: tap, fine, medium or coarse")
+        #expect(try problem(#"{"kind": "box", "id": "b", "size": [1, 2, 3], "fit": "medium"}"#) == "f.fit belongs to a hole that has a thread")
+        // Without a thread the radius is still needed.
+        #expect(try problem(#"{"kind": "hole", "id": "h", "base": "p", "at": [0, 0, 0], "axis": "z", "distance": -5}"#) == "f.radius is required for a hole")
     }
 
     @Test func aSketchWrittenOutMayLeaveOutItsDefaults() throws {

@@ -255,6 +255,22 @@ def shell_of(feature, base):
     return shell
 
 
+def hole_radius(feature):
+    """The radius of a hole: the one given, or the one of its thread: the tap drill, and with a `fit` the clearance hole of that
+    series for a bolt of the size."""
+    thread, fit = feature.get("thread"), feature.get("fit")
+    if thread is None:
+        if fit is not None:
+            raise ValueError("a fit goes with a thread")
+        return feature["radius"]
+    if feature.get("radius") is not None:
+        raise ValueError("give a radius or a thread, not both")
+    fit = fit or "tap"
+    if fit not in HOLE_FITS:
+        raise ValueError("no fit %s: the fits are %s" % (fit, ", ".join(HOLE_FITS)))
+    return getattr(sized(thread), fit) / 2
+
+
 def hole_of(feature, base):
     """`base` with a hole drilled from `at` along `axis`, and at its mouth a counterbore (a wider hole to `height`) or a
     countersink (a cone of the included `angle`, narrowing to the hole)."""
@@ -263,7 +279,7 @@ def hole_of(feature, base):
     if feature["distance"] == 0:
         raise ValueError("distance must not be 0")
     direction = FreeCAD.Vector(*AXES[feature["axis"]]) * (1 if feature["distance"] > 0 else -1)
-    depth, radius, mouth = abs(feature["distance"]), feature["radius"], vec(feature.get("at"))
+    depth, radius, mouth = abs(feature["distance"]), hole_radius(feature), vec(feature.get("at"))
     tool = Part.makeCylinder(radius, depth, mouth, direction)
     head = feature.get("headRadius")
     if head is not None:
@@ -352,22 +368,32 @@ def text_of(feature):
     return shape
 
 
-# The metric fasteners of the coarse thread, in mm: the thread's diameter; the width across flats of the hexagon head screw
-# (ISO 4017) and of the hexagon nut (ISO 4032), and the screw's head height and the nut's thickness; the hole, the outside
-# diameter and the thickness of the plain washer (ISO 7089). They come from tables of suppliers (Boellhoff, boltsparts,
-# McMaster-Carr), not from the standards; the head height of M20 is not checked.
-Fastener = collections.namedtuple("Fastener", "diameter flats head nut hole outside washer")
+# The metric sizes of the coarse thread, in mm: the thread's diameter; the width across flats of the hexagon head screw (ISO 4017)
+# and of the hexagon nut (ISO 4032), and the screw's head height and the nut's thickness; the clearance holes of the three series
+# of ISO 273 (the fine one is also the hole of the plain washer, ISO 7089); the tap drill, which the thread is cut in; and the
+# outside diameter and the thickness of the washer. They come from tables of suppliers (Boellhoff, boltsparts, McMaster-Carr),
+# not from the standards; the head height of M20 is not checked.
+Fastener = collections.namedtuple("Fastener", "diameter flats head nut fine medium coarse tap outside washer")
 FASTENERS = {
-    "M3": Fastener(3, 5.5, 2.0, 2.4, 3.2, 7, 0.5),
-    "M4": Fastener(4, 7, 2.8, 3.2, 4.3, 9, 0.8),
-    "M5": Fastener(5, 8, 3.5, 4.7, 5.3, 10, 1.0),
-    "M6": Fastener(6, 10, 4.0, 5.2, 6.4, 12, 1.6),
-    "M8": Fastener(8, 13, 5.3, 6.8, 8.4, 16, 1.6),
-    "M10": Fastener(10, 16, 6.4, 8.4, 10.5, 20, 2.0),
-    "M12": Fastener(12, 18, 7.5, 10.8, 13, 24, 2.5),
-    "M16": Fastener(16, 24, 10.0, 14.8, 17, 30, 3.0),
-    "M20": Fastener(20, 30, 12.5, 18.0, 21, 37, 3.0),
+    "M3": Fastener(3, 5.5, 2.0, 2.4, 3.2, 3.4, 3.6, 2.5, 7, 0.5),
+    "M4": Fastener(4, 7, 2.8, 3.2, 4.3, 4.5, 4.8, 3.3, 9, 0.8),
+    "M5": Fastener(5, 8, 3.5, 4.7, 5.3, 5.5, 5.8, 4.2, 10, 1.0),
+    "M6": Fastener(6, 10, 4.0, 5.2, 6.4, 6.6, 7, 5.0, 12, 1.6),
+    "M8": Fastener(8, 13, 5.3, 6.8, 8.4, 9, 10, 6.8, 16, 1.6),
+    "M10": Fastener(10, 16, 6.4, 8.4, 10.5, 11, 12, 8.5, 20, 2.0),
+    "M12": Fastener(12, 18, 7.5, 10.8, 13, 13.5, 14.5, 10.2, 24, 2.5),
+    "M16": Fastener(16, 24, 10.0, 14.8, 17, 17.5, 18.5, 14, 30, 3.0),
+    "M20": Fastener(20, 30, 12.5, 18.0, 21, 22, 24, 17.5, 37, 3.0),
 }
+HOLE_FITS = ("tap", "fine", "medium", "coarse")
+
+
+def sized(thread):
+    """The sizes of the thread `thread` ("M8"), or a refusal that lists the threads there are."""
+    size = FASTENERS.get(thread)
+    if size is None:
+        raise ValueError("no thread %s: the sizes are %s" % (thread, ", ".join(FASTENERS)))
+    return size
 
 
 def hexagon(flats, height):
@@ -381,9 +407,7 @@ def fastener_of(feature):
     """A bolt, a nut or a washer of a metric thread, drawn without the thread and without the chamfers. The bolt hangs from its
     head: the bearing face of the head on the plane z of `at`, the head above it and the shank, as thick as the thread, below.
     The nut and the washer stand on that plane."""
-    size = FASTENERS.get(feature["thread"])
-    if size is None:
-        raise ValueError("no thread %s: the sizes are %s" % (feature["thread"], ", ".join(FASTENERS)))
+    size = sized(feature["thread"])
     if feature["kind"] == "bolt":
         length = feature["length"]
         if not length > 0:
@@ -394,7 +418,8 @@ def fastener_of(feature):
         # The bore is longer than the nut, so that its ends do not lie on the nut's faces.
         shape = hexagon(size.flats, size.nut).cut(Part.makeCylinder(size.diameter / 2, size.nut + 2, FreeCAD.Vector(0, 0, -1)))
     else:
-        shape = Part.makeCylinder(size.outside / 2, size.washer).cut(Part.makeCylinder(size.hole / 2, size.washer + 2, FreeCAD.Vector(0, 0, -1)))
+        bore = Part.makeCylinder(size.fine / 2, size.washer + 2, FreeCAD.Vector(0, 0, -1))
+        shape = Part.makeCylinder(size.outside / 2, size.washer).cut(bore)
     shape.translate(vec(feature.get("at")))
     return shape
 

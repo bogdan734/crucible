@@ -54,7 +54,8 @@ public struct CADFeature: Codable, Equatable, Sendable {
         /// Drills `base` from the point `at`, the centre of the hole's mouth on a face, along `axis` (x, y or z) for `distance` mm: a
         /// cylinder of `radius`, going the other way when the distance is negative and through when it is more than the thickness.
         /// With `headRadius` the mouth is widened: to a counterbore of `height` mm, or to a countersink, a cone of the included
-        /// `angle` degrees that narrows to the hole.
+        /// `angle` degrees that narrows to the hole. In place of `radius` a `thread` ("M8") gives the size: the tap drill the thread
+        /// is cut in (the thread is not drawn), or with a `fit` the clearance hole of that series for a bolt of the size.
         case hole
         /// The solid that runs through the outlines of `sections`, two or more, in the order given: each a closed outline on its own
         /// plane, so that stacking them along a plane's normal grows a body from its cross-sections. The surface between them is
@@ -118,8 +119,11 @@ public struct CADFeature: Codable, Equatable, Sendable {
     public var capHeight: CADValue?
     /// A text step stands with the middle of its box at `at`, not its lower left corner.
     public var centered: Bool?
-    /// The size of a bolt, a nut or a washer, as the thread is named: "M8".
+    /// The size of a bolt, a nut or a washer, or the thread a hole is for, as the thread is named: "M8".
     public var thread: String?
+    /// What a hole with a `thread` is: "tap" (the default) for the tap drill, or "fine", "medium" or "coarse" for the clearance hole
+    /// of that series of ISO 273, which a bolt of the thread goes through.
+    public var fit: String?
     /// How long a bolt is under its head, in mm.
     public var length: CADValue?
     /// The ends [x, y, z] of the line a flange bends along, in mm: along an edge of the sheet, and square to `toward`. Which way
@@ -137,7 +141,7 @@ public struct CADFeature: Codable, Equatable, Sendable {
         headRadius: CADValue? = nil, sections: [CADSketch]? = nil, ruled: Bool? = nil, path: [[CADValue]]? = nil,
         within: [[CADValue]]? = nil, taper: CADValue? = nil, from: [CADValue]? = nil, to: [CADValue]? = nil, toward: String? = nil,
         module: CADValue? = nil, text: String? = nil, capHeight: CADValue? = nil, centered: Bool? = nil, thread: String? = nil,
-        length: CADValue? = nil
+        length: CADValue? = nil, fit: String? = nil
     ) {
         self.kind = kind
         self.id = id
@@ -171,6 +175,7 @@ public struct CADFeature: Codable, Equatable, Sendable {
         self.centered = centered
         self.thread = thread
         self.length = length
+        self.fit = fit
     }
 
     public static func box(_ id: String, size: [CADValue], at: [CADValue] = [0, 0, 0]) -> CADFeature {

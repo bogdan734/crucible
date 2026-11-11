@@ -12,7 +12,7 @@ public enum CADFeatureReader {
     private static let members = [
         "kind", "id", "size", "radius", "diameter", "height", "at", "base", "tool", "sketch", "distance", "angle", "axis", "edges",
         "count", "step", "faces", "headRadius", "headDiameter", "sections", "ruled", "path", "within", "taper", "from", "to", "toward",
-        "module", "text", "capHeight", "centered", "thread", "length",
+        "module", "text", "capHeight", "centered", "thread", "length", "fit",
     ]
     private static let sketchShapes = ["rect", "circle", "diameter", "polygon"]
     private static let required: [CADFeature.Kind: [String]] = [
@@ -56,7 +56,9 @@ public enum CADFeatureReader {
             }
             object[diameter] = nil
         }
-        for member in required[kind] ?? [] where object[member] == nil {
+        // A hole's size is its radius or its thread's.
+        let sized = kind == .hole && object["thread"] != nil
+        for member in required[kind] ?? [] where object[member] == nil && !(sized && member == "radius") {
             throw Failure(description: "\(path).\(member) is required for a \(kind.rawValue)")
         }
         if kind == .box, (object["size"] as? [Any])?.count != 3 { throw Failure(description: "\(path).size must be three lengths [x, y, z]") }
@@ -109,13 +111,20 @@ public enum CADFeatureReader {
             if words.contains(where: \.isNewline) { throw Failure(description: "\(path).text is one line: make a text step for each line") }
             if let centered = object["centered"], centered as? Bool == nil { throw Failure(description: "\(path).centered must be true or false") }
         }
-        let fasteners: [CADFeature.Kind] = [.bolt, .nut, .washer]
-        if !fasteners.contains(kind), object["thread"] != nil {
-            throw Failure(description: "\(path).thread belongs to a bolt, a nut or a washer, not a \(kind.rawValue)")
+        let threaded: [CADFeature.Kind] = [.bolt, .nut, .washer, .hole]
+        if !threaded.contains(kind), object["thread"] != nil {
+            throw Failure(description: "\(path).thread belongs to a bolt, a nut, a washer or a hole, not a \(kind.rawValue)")
         }
         if kind != .bolt, object["length"] != nil { throw Failure(description: "\(path).length belongs to a bolt, not a \(kind.rawValue)") }
-        if fasteners.contains(kind), (object["thread"] as? String)?.isEmpty != false {
+        if threaded.contains(kind), kind != .hole || object["thread"] != nil, (object["thread"] as? String)?.isEmpty != false {
             throw Failure(description: "\(path).thread must be the size of the thread, like \"M8\"")
+        }
+        if sized, object["radius"] != nil {
+            throw Failure(description: "\(path).thread gives the size of a hole: leave out radius and diameter, or leave out the thread")
+        }
+        if object["fit"] != nil {
+            guard sized else { throw Failure(description: "\(path).fit belongs to a hole that has a thread") }
+            guard object["fit"] is String else { throw Failure(description: "\(path).fit must be text: tap, fine, medium or coarse") }
         }
         if kind != .pad, kind != .pocket, object["taper"] != nil {
             throw Failure(description: "\(path).taper belongs to a pad or a pocket, not a \(kind.rawValue)")
