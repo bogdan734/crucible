@@ -68,6 +68,10 @@ enum Prompt {
         the blank, its holes and each bend, and, where the user says, a sheet as PDF, SVG or DXF with the bend lines on a \
         layer of their own. Bends take k 0.44 of the thickness unless the user gives the k of their press; say the size \
         of the blank and the k you used.
+        - Whether a part can be 3D printed (FDM) is asked with `cad_print`: the thinnest wall and how much surface \
+        stands on walls under the limit, and the area that leans out over nothing for each way up, with the best way \
+        up. It takes a wall of 1.2 mm and 45 degrees from the vertical unless the user names a printer or a limit; say \
+        which you used. Thin walls are fixed by making them thicker, overhangs by turning the part or leaning faces less.
         - A STEP file from another CAD program comes in with `cad_import`: one solid is a part, several are a group \
         of parts standing where the file puts them. The part's first step, body, reads the file; `cad_edit` adds \
         steps after it.

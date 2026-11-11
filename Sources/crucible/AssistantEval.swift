@@ -243,6 +243,7 @@ enum AssistantEval {
         if case .object(let wanted)? = expectation["stress"] { return stressProblems(wanted, conversation: conversation) }
         if case .object(let wanted)? = expectation["drawing"] { return drawingProblems(wanted, conversation: conversation) }
         if case .object(let wanted)? = expectation["flat"] { return flatProblems(wanted, conversation: conversation) }
+        if case .object(let wanted)? = expectation["print"] { return printProblems(wanted, conversation: conversation) }
         if expectation["unchanged"] == true {
             return graph == start ? [] : ["the project changed"]
         }
@@ -319,6 +320,33 @@ enum AssistantEval {
         }
         if let want = wanted["k"]?.number, answer["k"]?.number != want { wrong.append("k is \(answer["k"]?.number.map { String($0) } ?? "missing"), wanted \(want)") }
         if let want = wanted["format"]?.string, answer["format"]?.string != want { wrong.append("format is \(answer["format"]?.string ?? "missing"), wanted \(want)") }
+        return wrong
+    }
+
+    /// The last `cad_print` answer against what the case wants of it: `{"print": {"thinnestMm": [0.75, 0.85], "thin": true,
+    /// "overhang": false, "bestUp": "+z"}}`. `thin` is whether any face stands on a wall under the limit, `overhang` whether
+    /// anything leans out over nothing in the way up the check was asked for, `bestUp` the way up the answer names best. What
+    /// is not given is not judged.
+    private static func printProblems(_ wanted: [String: JSONValue], conversation: Conversation) -> [String] {
+        let answers = conversation.messages.filter { $0.role == .tool }
+            .compactMap { try? JSONDecoder().decode(JSONValue.self, from: Data($0.text.utf8)) }
+            .filter { $0["thinnestWall"] != nil && $0["ways"] != nil }
+        guard let answer = answers.last else { return ["cad_print gave no answer"] }
+        var wrong: [String] = []
+        if case .array(let range)? = wanted["thinnestMm"], range.count == 2, let low = range[0].number, let high = range[1].number {
+            let found = answer["thinnestWall"]?["mm"]?.number
+            if !(found.map { (low...high).contains($0) } ?? false) {
+                wrong.append("the thinnest wall is \(found.map { String(format: "%.3g", $0) } ?? "missing") mm, wanted \(low) to \(high) mm")
+            }
+        }
+        for (key, member) in [("thin", "thinWalls"), ("overhang", "overhang")] {
+            guard case .bool(let want)? = wanted[key] else { continue }
+            let found = (answer[member]?["areaMm2"]?.number ?? 0) > 0
+            if found != want { wrong.append("\(key) is \(found), wanted \(want)") }
+        }
+        if let want = wanted["bestUp"]?.string, answer["bestUp"]?.string != want {
+            wrong.append("the best way up is \(answer["bestUp"]?.string ?? "missing"), wanted \(want)")
+        }
         return wrong
     }
 

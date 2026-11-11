@@ -37,7 +37,7 @@ import Testing
         let system = Prompt.system(for: store, cad: true)
         let real = Set(ToolBox(store: store, presets: [], library: nil, runner: nil, cad: CADPartBuilder()).specs.map(\.name))
         let named = Set(system.split(separator: "`").enumerated().filter { $0.offset % 2 == 1 }.map { String($0.element) })
-        #expect(named.isSuperset(of: ["cad_build", "cad_edit", "cad_assemble", "cad_export", "cad_import", "cad_drawing", "cad_flat"]))
+        #expect(named.isSuperset(of: ["cad_build", "cad_edit", "cad_assemble", "cad_export", "cad_import", "cad_drawing", "cad_flat", "cad_print"]))
         #expect(named.filter { $0.allSatisfy { $0.isLowercase || $0 == "_" } }.subtracting(["place"]).isSubset(of: real))
     }
 }

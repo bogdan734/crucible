@@ -3952,6 +3952,167 @@
      }
     }
    ]
+  },
+  {
+   "id": "print-tray",
+   "lang": "en",
+   "split": "tune",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Make an open tray as one CAD part: a block 60 mm along x, 40 mm along y and 25 mm along z with its corner at the origin, hollowed out with walls 0.8 mm thick and its top face open. Can it be 3D printed on a 0.4 mm nozzle printer, which needs walls of at least 1.2 mm? Tell me how thin the thinnest wall is and which way up to print it."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "tray",
+         "features": [
+          {
+           "kind": "box",
+           "id": "block",
+           "size": [
+            60,
+            40,
+            25
+           ]
+          },
+          {
+           "kind": "shell",
+           "id": "cup",
+           "base": "block",
+           "distance": 0.8,
+           "faces": [
+            "top"
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "name": "cad_print",
+      "arguments": {
+       "part": "tray"
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       5.730048e-06,
+       0.01
+      ],
+      "size": [
+       0.06,
+       0.04,
+       0.025
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    },
+    {
+     "print": {
+      "thinnestMm": [
+       0.75,
+       0.85
+      ],
+      "thin": true,
+      "overhang": false,
+      "bestUp": "+z"
+     }
+    }
+   ]
+  },
+  {
+   "id": "print-mushroom",
+   "lang": "en",
+   "split": "hidden",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Make a mushroom as one CAD part: a post 10 mm across and 20 mm tall standing on the origin, and a disc 30 mm across and 3 mm thick on top of it, both centred on the z axis. I would print it the way it stands, post at the bottom. Does it need supports, and which way up avoids them?"
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "mushroom",
+         "features": [
+          {
+           "kind": "cylinder",
+           "id": "post",
+           "radius": 5,
+           "height": 20
+          },
+          {
+           "kind": "cylinder",
+           "id": "cap",
+           "radius": 15,
+           "height": 3,
+           "at": [
+            0,
+            0,
+            20
+           ]
+          },
+          {
+           "kind": "union",
+           "id": "head",
+           "base": "post",
+           "tool": "cap"
+          }
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "name": "cad_print",
+      "arguments": {
+       "part": "mushroom"
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "cad": {
+      "volume": [
+       3.691371e-06,
+       0.01
+      ],
+      "size": [
+       0.03,
+       0.03,
+       0.023
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    },
+    {
+     "print": {
+      "thinnestMm": [
+       2.9,
+       3.1
+      ],
+      "thin": false,
+      "overhang": true,
+      "bestUp": "-z"
+     }
+    }
+   ]
   }
  ]
 }
