@@ -11,14 +11,13 @@ extension CADSheet {
         var count: Int
         var turn: Double
 
-        /// The angle in degrees of the gap between two holes that lies nearest to `direction` (degrees): a leader that leaves the
-        /// circle there runs out between two holes and not across one.
-        func gap(nearest direction: Double) -> Double {
-            let width = 2 * Double.pi / Double(count)
-            let want = direction * .pi / 180
-            let first = turn + width / 2
-            let steps = ((want - first) / width).rounded()
-            return (first + steps * width) * 180 / .pi
+        /// The angles in degrees of the gaps between holes, the one nearest to `direction` (degrees) first: a leader that leaves the
+        /// circle at one runs out between two holes and not across one.
+        func gaps(nearest direction: Double) -> [Double] {
+            let width = 360 / Double(count)
+            let first = turn * 180 / .pi + width / 2
+            func apart(_ angle: Double) -> Double { abs((angle - direction + 540).truncatingRemainder(dividingBy: 360) - 180) }
+            return (0..<count).map { first + Double($0) * width }.sorted { apart($0) < apart($1) }
         }
     }
 

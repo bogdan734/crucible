@@ -52,13 +52,15 @@ extension CADSheet {
             }
         }
 
-        // A radius is written where it runs into none of the lines drawn, the sizes above, and the notes of the views before it.
+        // The notes of a view (a hole's size, a radius) are written where they run into none of the lines drawn, the sizes above, the numbers
+        // of the ordinates, and the notes written before them.
         var clearance = Clearance(placed.flatMap { $0.items() } + items)
         for view in views {
             let circles = rounds(of: view.view)
-            let holes = holeSizes(circles, threads: view.view.threads, at: view.point, factor: view.scale.factor)
             let places = ordinates(of: spots(of: circles, threads: view.view.threads), steps: steps(of: view.view), in: view)
-            clearance.add(holes.items + places.items)
+            clearance.add(places.items)
+            let holes = holeSizes(circles, threads: view.view.threads, at: view.point, factor: view.scale.factor, among: clearance)
+            clearance.add(holes.items)
             let roundings = radii(of: view.view.arcs, at: view.point, factor: view.scale.factor, among: clearance)
             clearance.add(roundings.items)
             items += holes.items + places.items + roundings.items
@@ -132,12 +134,15 @@ extension CADSheet {
     /// The round holes of one view: centre lines through each, and the size of each kind once, the largest first, with the count
     /// when there are several of one kind: the diameter, or for the drill of a thread the name of the thread ("M6"). Three holes
     /// or more of one kind at equal angles on one circle have that circle drawn in centre line, and its diameter written after
-    /// theirs. `point` and `factor` take the view's millimetres to the paper's.
+    /// theirs. `point` and `factor` take the view's millimetres to the paper's. A leader leaves its circle at an angle that runs into
+    /// nothing in `clearance` (see `place`), the usual one when nothing stands in the way; a leader written stands in the way of those
+    /// after it.
     static func holeSizes(
-        _ circles: [Round], threads: [CADDrawing.Tapped], at point: (SIMD2<Double>) -> SIMD2<Double>, factor: Double
+        _ circles: [Round], threads: [CADDrawing.Tapped], at point: (SIMD2<Double>) -> SIMD2<Double>, factor: Double, among clearance: Clearance
     ) -> (items: [Item], written: [String]) {
         var items: [Item] = []
         var texts: [String] = []
+        var clearance = clearance
         for circle in circles { items += centreLines(at: point(circle.centre), radius: circle.radius * factor) }
         var annotated: [SIMD2<Double>] = []
         for (size, same) in kinds(of: circles, threads: threads) {
@@ -147,14 +152,19 @@ extension CADSheet {
             // Rings round one centre, as a counterbore round its hole, leave at different angles.
             let ring = annotated.filter { simd_distance($0, chosen.centre) < 0.5 }.count
             annotated.append(chosen.centre)
-            items += leader(from: point(chosen.centre), radius: chosen.radius * factor, angle: [45.0, -45, 135, -135][ring % 4], text: text)
+            let angles = directions(nearest: [45.0, -45, 135, -135][ring % 4])
+            let note = place(leaders(from: point(chosen.centre), radius: chosen.radius * factor, angles: angles, text: text), among: clearance)
+            clearance.add(note.items)
+            items += note.items
             texts.append(text)
             // Holes at equal angles on one circle: the circle they stand on, in centre line, and its diameter after theirs.
             if let pitch = boltCircle(through: same.map(\.centre)) {
                 let centre = point(pitch.centre), radius = pitch.radius * factor
                 let across = "Ø" + written(2 * pitch.radius)
                 items.append(.circle(centre: centre, radius: radius, .centre))
-                items += leader(from: centre, radius: radius, angle: pitch.gap(nearest: -45), text: across)
+                let note = place(leaders(from: centre, radius: radius, angles: pitch.gaps(nearest: -45), text: across), among: clearance)
+                clearance.add(note.items)
+                items += note.items
                 texts.append(across)
             }
         }

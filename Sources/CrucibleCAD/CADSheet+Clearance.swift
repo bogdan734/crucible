@@ -80,7 +80,10 @@ extension CADSheet {
                 case .polyline(let points, let style) where Self.blocks(style):
                     for (from, to) in zip(points, points.dropFirst()) { segments.append((from, to)) }
                 case .circle(let centre, let radius, let style) where Self.blocks(style):
-                    let ring = (0...16).map { centre + radius * SIMD2(cos(Double($0) * .pi / 8), sin(Double($0) * .pi / 8)) }
+                    let ring = (0...Self.corners).map { index -> SIMD2<Double> in
+                        let angle = Double(index) * 2 * .pi / Double(Self.corners)
+                        return centre + radius * SIMD2(cos(angle), sin(angle))
+                    }
                     for (from, to) in zip(ring, ring.dropFirst()) { segments.append((from, to)) }
                 case .text(let text, let at, let height, let anchor):
                     texts.append(Box(of: text, at: at, height: height, anchor: anchor))
@@ -110,6 +113,8 @@ extension CADSheet {
             return count
         }
 
+        /// A circle is taken as a polygon of this many sides, which lie 0.04 mm within a circle 30 mm in radius: well inside `margin`.
+        private static let corners = 64
         /// How far from its tip the line of a note is looked at, in mm.
         private static let tip = 0.8
         /// How near a line may come to a note before it counts as in the way, in mm.

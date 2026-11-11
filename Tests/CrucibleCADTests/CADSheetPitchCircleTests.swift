@@ -23,6 +23,12 @@ import simd
         }
     }
 
+    @Test func theGapsBetweenHolesComeNearestToTheDirectionFirst() {
+        // Six holes at 0, 60, 120 degrees and so on: the gaps are at 30, 90, 150, 210, 270 and 330.
+        let gaps = CADSheet.BoltCircle(centre: .zero, radius: 10, count: 6, turn: 0).gaps(nearest: -45)
+        #expect(gaps.count == 6 && zip(gaps, [330, 270, 30, 210, 90, 150]).allSatisfy { abs($0 - $1) < 1e-9 }, "\(gaps)")
+    }
+
     @Test func holesAtEqualAnglesOnOneCircleAreABoltCircleHoweverItIsTurned() throws {
         let found = try #require(CADSheet.boltCircle(through: ring(6, radius: 35, centre: [50, 40])))
         #expect(found.count == 6 && abs(found.radius - 35) < 1e-9 && simd_distance(found.centre, [50, 40]) < 1e-9, "\(found)")
