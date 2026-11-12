@@ -23,6 +23,9 @@ extension CADEngine {
         if let power = study.power { body["power"] = power }
         if let size = study.meshSize { body["mesh_size"] = size }
         if let gravity = study.gravity { body["gravity"] = [gravity.x, gravity.y, gravity.z] }
+        if let hot = study.material.hot, !study.supports.isEmpty {
+            body["hot"] = ["rows": hot.rows.map { [$0.celsius + CADHeatStudy.zeroCelsius, $0.share] }, "yield": study.material.yieldStrength / 1e6]
+        }
         let reply = try await request(body)
 
         func number(_ name: String, in entry: [String: Any] = reply) throws -> Double {
@@ -38,12 +41,19 @@ extension CADEngine {
         }
         // The stress is read as a strength study's is; the mesh it was solved on is the reply's.
         let stress = try (reply["stress"] as? [String: Any]).map { try CADStress(engineReply: $0.merging(reply) { own, _ in own }, material: study.material) }
+        var hotSafety: CADHeat.HotSafety?
+        let hot = reply["hot"] as? [String: Any]
+        if let least = hot?["least"] as? [String: Any] {
+            hotSafety = CADHeat.HotSafety(
+                factor: try number("safety", in: least), at: try point("at", in: least), kelvin: try number("kelvin", in: least),
+                share: try number("share", in: least), vonMises: try number("von_mises", in: least) * 1e6)
+        }
         return CADHeat(
             hottest: try number("hottest"), hottestAt: try point("hottest_at"), coldest: try number("coldest"), coldestAt: try point("coldest_at"),
             probes: try probes.map {
                 CADHeat.Probe(at: try point("at", in: $0), kelvin: try number("kelvin", in: $0), vonMises: ($0["von_mises"] as? Double).map { $0 * 1e6 })
             },
-            stress: stress, nodes: reply["nodes"] as? Int ?? 0, elements: reply["elements"] as? Int ?? 0, meshSize: try number("mesh_size"),
+            stress: stress, hotSafety: hotSafety, beyondHotTable: hot?["beyond"] as? Bool ?? false, nodes: reply["nodes"] as? Int ?? 0, elements: reply["elements"] as? Int ?? 0, meshSize: try number("mesh_size"),
             seconds: try number("seconds"))
     }
 }

@@ -130,10 +130,25 @@ public struct CADHeat: Equatable, Sendable {
     public var hottestAt: SIMD3<Double>
     public var coldest: Double
     public var coldestAt: SIMD3<Double>
+    /// The least margin of a held part judged at each point by the yield its material keeps at that point's temperature, among the
+    /// points two element sizes from every support: the margin, where (metres), the temperature there (kelvin), the share of the
+    /// yield kept there and the von Mises stress there (Pa).
+    public struct HotSafety: Equatable, Sendable {
+        public var factor: Double
+        public var at: SIMD3<Double>
+        public var kelvin: Double
+        public var share: Double
+        public var vonMises: Double
+    }
+
     public var probes: [Probe]
     /// The stress of a held part that its growth makes and how far it moves, as a strength study tells them; the safety factors are
     /// of the yield strength at room temperature. Nil when nothing holds the part.
     public var stress: CADStress?
+    /// Nil when nothing holds the part, when its material has no table of hot strength, or when every stressed point is past it.
+    public var hotSafety: HotSafety? = nil
+    /// Some stressed point is hotter than the material's table reaches: no margin can be given there.
+    public var beyondHotTable = false
     public var nodes: Int
     public var elements: Int
     public var meshSize: Double

@@ -1596,6 +1596,40 @@ def joint_check(face, between, fem, row_of, nodes, stress):
     }
 
 
+def share_at(rows, kelvin):
+    """The share of the yield kept at `kelvin`, from rows of (kelvin, share) in rising order: the first row's below them, a straight
+    line between them, None above the last."""
+    if kelvin <= rows[0][0]:
+        return rows[0][1]
+    for (low, kept), (high, then) in zip(rows, rows[1:]):
+        if kelvin <= high + 1e-9:
+            return kept + (then - kept) * (min(kelvin, high) - low) / (high - low)
+    return None
+
+
+def hot_safety(result, mesh, size, held, hot):
+    """The least margin of a held part judged at each node by the yield kept at its own temperature, among the nodes two element sizes
+    from every support, and whether some stressed node there is hotter than the table reaches."""
+    nodes = mesh.FemMesh.Nodes
+    kept = set()
+    for face in held:
+        kept.update(mesh.FemMesh.getNodesByFace(face))
+    far = far_from([nodes[number] for number in kept], AWAY_ELEMENTS * size)
+    numbers, temperatures, mises = list(result.NodeNumbers), list(result.Temperature), list(result.vonMises)
+    least, beyond = None, False
+    for row, number in enumerate(numbers):
+        if mises[row] <= 0 or not far(nodes[number]):
+            continue
+        share = share_at(hot["rows"], temperatures[row])
+        if share is None:
+            beyond = True
+            continue
+        safety = share * hot["yield"] / mises[row]
+        if least is None or safety < least["safety"]:
+            least = {"safety": safety, "at": list(nodes[number]), "kelvin": temperatures[row], "share": share, "von_mises": mises[row]}
+    return {"least": least, "beyond": beyond}
+
+
 def inner_point(face):
     """A point inside `face`, the middle of the first triangle FreeCAD cuts it into; its centre of mass may lie in a hole."""
     points, triangles = face.tessellate(0.1)
@@ -1817,6 +1851,8 @@ def heat(request):
         }
         if supports:
             reply["stress"] = strained(result, mesh, size, held, shape)
+        if supports and request.get("hot"):
+            reply["hot"] = hot_safety(result, mesh, size, held, request["hot"])
         return reply
 
     return solved(request, shape, "thermomech", constrain, read)

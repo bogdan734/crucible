@@ -72,9 +72,26 @@ private let engineIsThere = CADEngine.isAvailable()
         // A face held so that it cannot move does not let the bar widen there either: the stress near it is more than in the middle.
         let away = number(result["stressAwayFromSupports"]?["MPa"])
         #expect(away >= middle && number(result["peakStress"]?["MPa"]) >= away, "\(result)")
-        #expect(abs(number(result["safetyFactorAwayFromSupports"]) - 235 / away) < 0.01, "\(result)")
-        #expect(result["verdict"]?.string != nil && result["note"]?.string?.contains("room temperature") == true, "\(result)")
+        // At 70 C steel keeps all its yield, so the least margin is the yield over the stress away from the ends.
+        #expect(abs(number(result["hotStrength"]?["safetyFactor"]) - 235 / away) < 0.01 && number(result["hotStrength"]?["yieldPercent"]) == 100, "\(result)")
+        #expect(result["verdict"]?.string?.hasPrefix("holds at its own temperature") == true, "\(result["verdict"] ?? "none")")
+        #expect(result["note"]?.string?.contains("EN 1993-1-2") == true && result["safetyFactorAwayFromSupports"] == nil, "\(result)")
         #expect(number(result["material"]?["expansionUmMK"]) == 12 && number(result["movement"]?["largestMm"]) < 0.01, "\(result)")
+        await builder.stop()
+    }
+
+    @Test func aPartPastItsTableIsGivenNoVerdictAndOneWithoutATableKeepsTheRoomYield() async throws {
+        await make("bar", Self.bar)
+        func warmed(_ celsius: Double, _ material: String) async -> JSONValue {
+            let held = ["left", "right", "front", "back", "top", "bottom"].map { self.held($0, celsius) }
+            return await call(["part": "bar", "material": .string(material), "held": .array(held), "supports": [["face": "left"]]]).result
+        }
+        // 6061-T6 at 600 C: its table ends at 550 C.
+        let melted = await warmed(600, "aluminium")
+        #expect(melted["verdict"]?.string?.hasPrefix("no verdict: it reaches 600 °C, past the 550 °C") == true, "\(melted["verdict"] ?? "none")")
+        // Titanium has no table: the room-temperature yield and the note that it is an upper bound.
+        let titanium = await warmed(70, "titanium")
+        #expect(titanium["hotStrength"] == nil && titanium["note"]?.string?.contains("room temperature") == true, "\(titanium)")
         await builder.stop()
     }
 

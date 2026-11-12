@@ -93,6 +93,33 @@ extension ToolBox {
         return Self.heatAnswer(found, study: study)
     }
 
+    /// The verdict of a held part judged at each point by the yield its material keeps at that point's temperature, in place of the
+    /// margins against the room-temperature yield.
+    static func judgeHot(_ heat: CADHeat, by hot: CADHotStrength, into answer: inout [String: JSONValue]) {
+        func number(_ value: Double) -> String { String(format: "%.3g", value) }
+        answer["safetyFactor"] = nil
+        answer["safetyFactorAwayFromSupports"] = nil
+        answer["note"] = .string(
+            "the yield at each point is the one its material keeps at that point's temperature (\(hot.source)); these are short-time values: "
+                + "a part that stays hot also creeps, which they do not count")
+        if heat.beyondHotTable, let last = hot.rows.last {
+            answer["verdict"] = .string(
+                "no verdict: it reaches \(number(heat.hottest - CADHeatStudy.zeroCelsius)) °C, past the \(number(last.celsius)) °C its strength table reaches")
+            return
+        }
+        guard let least = heat.hotSafety else { return }
+        let celsius = least.kelvin - CADHeatStudy.zeroCelsius
+        answer["hotStrength"] = [
+            "safetyFactor": .number(Digits.significant(least.factor)), "atMm": millimetres(least.at), "celsius": .number(Digits.significant(celsius)),
+            "yieldPercent": .number(Digits.significant(least.share * 100)), "MPa": .number(Digits.significant(least.vonMises / 1e6)),
+        ]
+        let there = "at \(place(least.at)), at \(number(celsius)) °C, where the material keeps \(number(least.share * 100)) % of its yield"
+        answer["verdict"] = .string(
+            least.factor >= 1
+                ? "holds at its own temperature: the least margin, \(number(least.factor)), is \(there)"
+                : "yields where it is hot: \(number(least.vonMises / 1e6)) MPa \(there); margin \(number(least.factor))")
+    }
+
     /// What a heat study found, in °C and millimetres; with supports, whether the part holds as a strength study says.
     static func heatAnswer(_ heat: CADHeat, study: CADHeatStudy) -> JSONValue {
         func celsius(_ kelvin: Double) -> Double { Digits.significant(kelvin - CADHeatStudy.zeroCelsius) }
@@ -116,9 +143,13 @@ extension ToolBox {
             let yieldMPa = study.material.yieldStrength / 1e6
             answer.merge(strength(stress, yieldMPa: yieldMPa)) { own, _ in own }
             material["yieldMPa"] = .number(Digits.significant(yieldMPa))
-            answer["note"] = .string(
-                "the yield strength is the one at room temperature; up to \(String(format: "%.3g", celsius(heat.hottest))) °C the material is weaker, "
-                    + "so the safety factors are upper bounds: check its strength at that temperature")
+            if let hot = study.material.hot {
+                Self.judgeHot(heat, by: hot, into: &answer)
+            } else {
+                answer["note"] = .string(
+                    "the yield strength is the one at room temperature; up to \(String(format: "%.3g", celsius(heat.hottest))) °C the material is weaker, "
+                        + "so the safety factors are upper bounds: check its strength at that temperature")
+            }
         } else {
             answer["stress"] = "none: nothing holds the part, so it grows freely; supports, the faces that hold it, give the stress of the growth they stop"
         }

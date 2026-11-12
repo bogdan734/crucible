@@ -101,6 +101,32 @@ private let engineIsThere = CADEngine.isAvailable()
         await engine.stop()
     }
 
+    @Test func aClampedBarIsJudgedByItsYieldAtItsOwnTemperature() async throws {
+        // Held at both ends and warmed to 120 C: E alpha dT = 252 MPa, and at 120 C steel keeps 0.978 of its yield (EN 1993-1-2):
+        // a margin of 0.978 x 235 / 252 = 0.912 in the middle, and less where the clamps keep it from widening.
+        let material = try steel()
+        let study = CADHeatStudy(
+            material: material, held: everywhere(room + 100), supports: [CADRegion(face: "left"), CADRegion(face: "right")], probes: [[0.05, 0.005, 0.005]])
+        let heat = try await engine.heat(bar, study: study)
+        let share = try #require(material.hot?.share(atKelvin: room + 100))
+        let middle = try #require(heat.probes[0].vonMises)
+        #expect(abs(share * material.yieldStrength / middle - 0.912) / 0.912 < 0.05, "\(share * material.yieldStrength / middle) in the middle")
+        let least = try #require(heat.hotSafety)
+        #expect(abs(least.share - share) < 1e-9 && abs(least.kelvin - (room + 100)) < 1e-6, "the whole bar is at 120 C: \(least)")
+        #expect(abs(least.factor - least.share * material.yieldStrength / least.vonMises) < 1e-9 * least.factor, "\(least)")
+        #expect(least.factor <= share * material.yieldStrength / middle && !heat.beyondHotTable, "the least margin: \(least)")
+        await engine.stop()
+    }
+
+    @Test func aPartHotterThanItsTableReachesIsGivenNoMargin() async throws {
+        // 6061-T6 at 600 C: its table ends at 550 C.
+        let aluminium = try #require(CADMaterials.named("aluminium"))
+        let study = CADHeatStudy(material: aluminium, held: everywhere(873.15), supports: [CADRegion(face: "left")])
+        let heat = try await engine.heat(bar, study: study)
+        #expect(heat.beyondHotTable && heat.hotSafety == nil, "\(String(describing: heat.hotSafety))")
+        await engine.stop()
+    }
+
     @Test func aBarHeldAtOneEndAndWarmedGrowsByAlphaLDeltaT() async throws {
         let material = try steel()
         let growth = try #require(material.expansion) * 0.1 * 100
