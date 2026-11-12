@@ -76,6 +76,8 @@ import Testing
             let still = try #require(try EngineBench.sweep(plain, fuel: petrol, speeds: [rpm]).first)
             #expect(abs(waves.volumetricEfficiency / still.volumetricEfficiency - 1) < 0.015 && abs(waves.torque / still.torque - 1) < 0.015, "\(delivery) \(rpm): \(waves.volumetricEfficiency) / \(still.volumetricEfficiency), \(waves.torque) / \(still.torque)")
             #expect(abs(waves.residual - still.residual) < 0.003 && abs(waves.pumping - still.pumping) < 0.01e5 && abs(waves.sparkRetard - still.sparkRetard) < degrees(0.5), "\(delivery) \(rpm)")
+            // The heat the walls take is counted alike, with the valves shut and open.
+            #expect(abs(waves.heatToWalls / still.heatToWalls - 1) < 0.015, "\(delivery) \(rpm): \(waves.heatToWalls) / \(still.heatToWalls)")
             // What knock costs is worked out alike, from the cycles the pipes settled on.
             #expect(abs(waves.knockCost - still.knockCost) < 0.5 * Double(cylinders) && (waves.knockCost > 0) == waves.knockLimited, "\(delivery) \(rpm): \(waves.knockCost) / \(still.knockCost)")
         }

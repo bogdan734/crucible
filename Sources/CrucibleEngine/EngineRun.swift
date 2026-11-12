@@ -199,7 +199,7 @@ struct EngineRun {
             volumetricEfficiency: air / (airDensity * swept), residual: sum.residual, gasFilm: sum.filmIntegral / (4 * .pi),
             gasTemperature: sum.filmTemperatureIntegral / sum.filmIntegral, burnDuration: duration, ignitionDelay: delay, pressureRise: sum.pressureRise,
             sparkRetard: knock.retard, knockLimited: knock.limited, knockCost: knock.cost, intakeShift: spec.valves.intakeShift, exhaustShift: spec.valves.exhaustShift,
-            exhaustTemperature: sum.exhaustTemperature, boostPressure: spec.intakePressure, backPressure: spec.exhaustPressure, wastegate: 0,
+            exhaustTemperature: sum.exhaustTemperature, heatToWalls: sum.heatLoss * Double(spec.cylinders) * rpm / 120, boostPressure: spec.intakePressure, backPressure: spec.exhaustPressure, wastegate: 0,
             chargerPower: 0, warnings: warnings)
     }
 }
@@ -219,23 +219,26 @@ struct EngineCycleSum {
     var residual: Double
     /// K: the gas that left through the exhaust, weighed by its mass.
     var exhaustTemperature: Double
+    /// J the gas lost to the walls over the whole cycle.
+    var heatLoss: Double
 
     init(
         work: Double, pumping: Double, peakPressure: Double, peakAngle: Double, filmIntegral: Double, filmTemperatureIntegral: Double,
-        pressureRise: Double, trapped: Double, residual: Double, exhaustTemperature: Double
+        pressureRise: Double, trapped: Double, residual: Double, exhaustTemperature: Double, heatLoss: Double
     ) {
         (self.work, self.pumping, self.peakPressure, self.peakAngle) = (work, pumping, peakPressure, peakAngle)
         (self.filmIntegral, self.filmTemperatureIntegral, self.pressureRise, self.trapped, self.residual) = (
             filmIntegral, filmTemperatureIntegral, pressureRise, trapped, residual
         )
-        self.exhaustTemperature = exhaustTemperature
+        (self.exhaustTemperature, self.heatLoss) = (exhaustTemperature, heatLoss)
     }
 
     init(closed: EngineCycleResult, open: EngineExchange.End, trapped: Double, residual: Double) {
         self.init(
             work: closed.work + open.work, pumping: open.pumping, peakPressure: closed.peakPressure, peakAngle: closed.peakAngle,
             filmIntegral: closed.filmIntegral + open.filmIntegral, filmTemperatureIntegral: closed.filmTemperatureIntegral + open.filmTemperatureIntegral,
-            pressureRise: EngineCycleSum.steepest(closed), trapped: trapped, residual: residual, exhaustTemperature: open.exhaustTemperature)
+            pressureRise: EngineCycleSum.steepest(closed), trapped: trapped, residual: residual, exhaustTemperature: open.exhaustTemperature,
+            heatLoss: closed.heatLoss + open.heatLoss)
     }
 
     /// Pa per rad: the steepest rise of pressure along `closed`.

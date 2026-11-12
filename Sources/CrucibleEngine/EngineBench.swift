@@ -126,6 +126,8 @@ public struct EnginePoint: Equatable, Sendable {
     public var exhaustShift: Double
     /// K: the gas leaving through the exhaust valves, weighed by its mass.
     public var exhaustTemperature: Double
+    /// W the gas loses to the cylinders' walls (head, liner and crown) over the whole cycle: what the coolant and the oil take away.
+    public var heatToWalls: Double
     /// Pa in the intake manifold and before the turbine (or in the exhaust); the share of the exhaust the wastegate passes round the
     /// turbine; W a supercharger takes from the crank, already out of the torque.
     public var boostPressure: Double

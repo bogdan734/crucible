@@ -35,8 +35,10 @@ struct EngineWaveRun {
         var closed: EngineCycleResult?
         var burntAtOpening = 0.0
         var burn = Burn()
-        /// What the open part under way has gathered: work, J, over all of it and over the exhaust and intake strokes, and ∫h dθ, ∫h T dθ.
+        /// What the open part under way has gathered: work, J, over all of it and over the exhaust and intake strokes, ∫h dθ, ∫h T dθ, and
+        /// the heat lost to the walls, J.
         var work = 0.0
+        var heat = 0.0
         var pumping = 0.0
         var film = 0.0
         var filmTemperature = 0.0
@@ -138,11 +140,13 @@ struct EngineWaveRun {
                     work: ended.work + cylinder.work, pumping: cylinder.pumping, peakPressure: ended.peakPressure, peakAngle: ended.peakAngle,
                     filmIntegral: ended.filmIntegral + cylinder.film, filmTemperatureIntegral: ended.filmTemperatureIntegral + cylinder.filmTemperature,
                     pressureRise: EngineCycleSum.steepest(ended), trapped: trapped.mass * (1 - trapped.residual), residual: trapped.residual,
-                    exhaustTemperature: cylinder.outflow > 0 ? cylinder.outflowHeat / cylinder.outflow : ended.temperatures[ended.temperatures.count - 1]),
+                    exhaustTemperature: cylinder.outflow > 0 ? cylinder.outflowHeat / cylinder.outflow : ended.temperatures[ended.temperatures.count - 1],
+                    heatLoss: ended.heatLoss + cylinder.heat),
                 cylinder.burn, trapped, ended
             )
         }
         (cylinder.work, cylinder.pumping, cylinder.film, cylinder.filmTemperature, cylinder.outflow, cylinder.outflowHeat) = (0, 0, 0, 0, 0, 0)
+        cylinder.heat = 0
         (cylinder.charge, cylinder.closed, cylinder.burn, cylinder.open) = (charge, closed, burn, false)
         cylinder.burntAtOpening = combustion == nil ? charge.residual : spec.combustionEfficiency + (1 - spec.combustionEfficiency) * charge.residual
         cylinders[index] = cylinder
@@ -217,6 +221,7 @@ struct EngineWaveRun {
         let loss = film * geometry.wallArea(at: at) * (temperature - spec.wallTemperature)
         let work = pressure * geometry.volumeRate(at: at) * turn
         cylinder.energy += dt * (gain - loss) - work
+        cylinder.heat += dt * loss
         cylinder.mass += dt * added
         cylinder.burntMass += dt * addedBurnt
         cylinder.work += work
@@ -244,7 +249,7 @@ struct EngineWaveRun {
                         if spec.delivery == .direct {
                             let shut = EngineExchange.End(
                                 mass: charge.mass, temperature: charge.temperature, pressure: cylinder.pressure, burnt: charge.residual, work: 0, pumping: 0,
-                                filmIntegral: 0, filmTemperatureIntegral: 0, exhaustTemperature: charge.temperature)
+                                filmIntegral: 0, filmTemperatureIntegral: 0, exhaustTemperature: charge.temperature, heatLoss: 0)
                             charge = try EngineBench.injected(shut, spec: spec, fresh: run.fresh, closing: run.closing, evaporation: run.evaporation)
                         }
                         try close(index, charge: charge, rpm: rpm)
@@ -281,7 +286,7 @@ struct EngineWaveRun {
             work: mean(\.work), pumping: mean(\.pumping), peakPressure: peak?.peakPressure ?? 0, peakAngle: peak?.peakAngle ?? 0,
             filmIntegral: mean(\.filmIntegral), filmTemperatureIntegral: mean(\.filmTemperatureIntegral),
             pressureRise: finished.map(\.sum.pressureRise).max() ?? 0, trapped: mean(\.trapped), residual: mean(\.residual),
-            exhaustTemperature: mean(\.exhaustTemperature))
+            exhaustTemperature: mean(\.exhaustTemperature), heatLoss: mean(\.heatLoss))
         var warnings: [String] = []
         if case let .spark(_, octane, slow) = mode {
             warnings += slow
