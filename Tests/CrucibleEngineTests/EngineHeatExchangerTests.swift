@@ -80,3 +80,37 @@ import CrucibleChem
         #expect(hot.heatToWalls < point.heatToWalls, "\(hot.heatToWalls) against \(point.heatToWalls)")
     }
 }
+
+/// Cooling by air over fins, and by radiation where there is no air.
+@Suite struct EngineAirAndSpaceCoolingTests {
+    @Test func airFlowsOverAPlateAsPohlhausenHasIt() {
+        // 10 m/s over 50 mm of plate at 300 K, air at 300 K and 1 atm: Re ≈ 31 900, Pr ≈ 0.71, h = 0.664 Re^½ Pr^⅓ k/L ≈ 55 W/(m² K).
+        let film = EngineAirFilm.coefficient(speed: 10, length: 0.05, surface: 300, air: (300, 101_325))
+        let viscosity = 1.458e-6 * pow(300.0, 1.5) / 410.4, conductivity = 2.64638e-3 * pow(300.0, 1.5) / (300 + 245.4 * pow(10, -12.0 / 300))
+        let reynolds = 101_325 / (287.05 * 300) * 10 * 0.05 / viscosity, prandtl = viscosity * 1006 / conductivity
+        #expect(abs(film - 0.664 * reynolds.squareRoot() * pow(prandtl, 1.0 / 3) * conductivity / 0.05) < 1e-9 && (50...60).contains(film), "\(film)")
+        // Its conductivity at 300 K is the standard's 0.02624 W/(m K).
+        #expect(abs(conductivity - 0.02624) < 1e-4, "\(conductivity)")
+        // A plate at 400 K in that air is worked at the film between them, 350 K.
+        let hot = EngineAirFilm.coefficient(speed: 10, length: 0.05, surface: 400, air: (300, 101_325))
+        let between = (viscosity: 1.458e-6 * pow(350.0, 1.5) / 460.4, conductivity: 2.64638e-3 * pow(350.0, 1.5) / (350 + 245.4 * pow(10, -12.0 / 350)))
+        let run = 101_325 / (287.05 * 350) * 10 * 0.05 / between.viscosity, ratio = between.viscosity * 1006 / between.conductivity
+        #expect(abs(hot - 0.664 * run.squareRoot() * pow(ratio, 1.0 / 3) * between.conductivity / 0.05) < 1e-9, "\(hot)")
+    }
+
+    @Test func aFinnedCylinderRunsHotterInSlowerAir() {
+        // 3 kW off 0.02 m² of bare wall and 0.4 m² of aluminium fins 30 mm high and 2 mm thick, 60 mm along the air: the wall's
+        // temperature sheds it exactly, and slower air leaves it hotter.
+        let wall = EngineFinnedWall(bareArea: 0.02, finArea: 0.4, finHeight: 0.03, finThickness: 0.002, conductivity: 180, finChord: 0.06)
+        let fast = wall.temperature(heat: 3000, speed: 30, air: (293.15, 101_325)), slow = wall.temperature(heat: 3000, speed: 10, air: (293.15, 101_325))
+        let film = EngineAirFilm.coefficient(speed: 30, length: 0.06, surface: fast, air: (293.15, 101_325))
+        let shed = film * (0.02 + EngineFin.efficiency(length: 0.03, thickness: 0.002, conductivity: 180, film: film) * 0.4) * (fast - 293.15)
+        #expect(abs(shed - 3000) < 1e-6 && slow > fast + 20, "\(fast), \(slow)")
+    }
+
+    @Test func inSpaceOnlyRadiationLeaves() {
+        // 5 kW off 7 m² at an emissivity of 0.85 to a 3 K sky: (Q/(εσA) + 3⁴)^¼ = 348.9 K; and an engine that breathes air will not run.
+        let temperature = EngineRadiation.temperature(heat: 5000, area: 7, emissivity: 0.85, sink: 3)
+        #expect(abs(EngineRadiation.emitted(area: 7, emissivity: 0.85, temperature: temperature, sink: 3) - 5000) < 1e-9 && abs(temperature - 348.91) < 0.01, "\(temperature)")
+    }
+}

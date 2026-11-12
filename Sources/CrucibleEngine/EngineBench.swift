@@ -153,6 +153,8 @@ public enum EngineBench {
     /// the cycle is run until the charge it traps settles. A liquid fuel takes the heat it evaporates with from the charge:
     /// `portCooling` of it in the port while the air comes in, all of it in the cylinder once the intake has shut.
     public static func sweep(_ spec: EngineSpec, fuel: ChemFuel, speeds: [Double]) throws -> [EnginePoint] {
+        // Below 1 kPa there is too little air to fill a cylinder: the stratosphere's top, or space.
+        guard spec.intakePressure >= 1e3 else { throw EngineError.noAir }
         let run = try EngineRun(spec, fuel: fuel)
         let mode = try EngineBurnMode(spec, fuel: fuel)
         var stand: EngineStand

@@ -164,3 +164,19 @@ import Testing
         #expect(point.warnings.contains { $0.hasPrefix("peak pressure") }, "\(point.warnings)")
     }
 }
+
+/// Where there is no air the bench has nothing to burn.
+@Suite struct EngineNoAirTests {
+    @Test func anAirBreatherWillNotRunInSpace() {
+        let degrees = { (value: Double) in value * .pi / 180 }
+        let spec = EngineSpec(
+            geometry: EngineGeometry(bore: 0.086, stroke: 0.086, rod: 0.143, compressionRatio: 10), cylinders: 4,
+            valves: EngineValves(
+                intakeOpensBeforeTop: degrees(10), intakeClosesAfterBottom: degrees(50), exhaustOpensBeforeBottom: degrees(50),
+                exhaustClosesAfterTop: degrees(10), intakeDiameter: 0.032, exhaustDiameter: 0.028, intakeLift: 0.0095, exhaustLift: 0.0085,
+                perCylinder: 2, discharge: 0.6),
+            intakePressure: 100, intakeTemperature: 250, exhaustPressure: 100, lambda: 1, burnDuration: degrees(50), combustionEfficiency: 0.98,
+            wallTemperature: 450, frictionScale: 1, pressureLimit: 140e5)
+        #expect(throws: EngineError.noAir) { try EngineBench.sweep(spec, fuel: ChemFuels.named("95")!, speeds: [3000]) }
+    }
+}
