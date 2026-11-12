@@ -119,7 +119,9 @@ enum Prompt {
         engine on 92" or "switch it to methane in the port" is set_parameter fuel (and delivery), then engine_bench again; \
         "put a turbo on it" is set_parameter charger turbo and boostPressure; say what changed and along which path, in \
         percent where the user asks how much. A fuel of one's own is a component of kind fuel under the engine (part1…part4 from the table, \
-        share1…share4, basis, state, typed ratings); `fuel_properties` says what a fuel or a blend is.
+        share1…share4, basis, state, typed ratings); `fuel_properties` says what a fuel or a blend is. Whether it overheats, \
+        how hot its coolant, oil and walls run at a car's speed in the heat or up a mountain, is `engine_cooling` \
+        (vehicleSpeedKmh, ambientC, altitudeM); its radiator, pump, thermostat and fan are the engine's parameters.
         - A rocket is asked about without changing the project: `rocket_engine` for a liquid engine from its propellants \
         (oxidizer, fuel, mixtureRatio, chamberPressureBar, areaRatio: the chamber's temperature and the specific impulse, \
         shifting and frozen, and what a built one delivers), `rocket_motor` for a solid motor from its grains and propellant \

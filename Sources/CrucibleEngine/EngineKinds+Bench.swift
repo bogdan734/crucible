@@ -19,6 +19,9 @@ extension EngineKinds {
         public var coolant: ChemCoolant
         /// K.
         public var coolantTemperature: Double
+        /// The cooling circuit and the oil's cooling, for settling the engine's temperatures.
+        public var cooling: EngineCoolingCircuit
+        public var oilCooling: EngineOilCooling
     }
 
     /// The bench of the engine `id`: its own values, formulas worked out, and the fuel of one's own under it if there is one, else the
@@ -91,9 +94,18 @@ extension EngineKinds {
         guard redline > idle else { throw Problem("the redline must be above the lowest bench speed") }
         let speeds = (0..<25).map { idle + (redline - idle) * Double($0) / 24 }
         let coolant = ChemCoolant(glycol: read.choice("coolant") == "propylene" ? .propylene : .ethylene, share: read.choice("coolant") == "water" ? 0 : read.number("glycolShare"))
+        let reference = read.number("pumpReference") * 30 / .pi
+        let cooling = EngineCoolingCircuit(
+            coolant: coolant, pumpFlow: read.number("pumpFlow"), pumpReference: reference, thermostatOpens: read.number("thermostatOpens"),
+            thermostatFull: read.number("thermostatFull"), radiatorArea: read.number("radiatorArea"), radiatorConductance: read.number("radiatorConductance"),
+            ratedAirSpeed: read.number("ratedAirSpeed"), ramShare: read.number("ramShare"), fanSpeed: read.number("fanSpeed"), fanOn: read.number("fanOn"))
+        guard cooling.thermostatFull > cooling.thermostatOpens else { throw Problem("the thermostat must be fully open above where it starts to open") }
+        let oilCooling = EngineOilCooling(
+            share: read.number("oilShare"), coolerConductance: read.number("oilCoolerConductance"), sumpConductance: read.number("sumpConductance"),
+            flow: read.number("oilFlow"), pumpReference: reference)
         return Bench(
             spec: spec, fuel: fuel, layout: layout, speeds: speeds, reciprocatingMass: read.number("reciprocatingMass"), coolant: coolant,
-            coolantTemperature: read.number("coolantTemperature"))
+            coolantTemperature: read.number("coolantTemperature"), cooling: cooling, oilCooling: oilCooling)
     }
 
     /// The fuel a `fuel` component makes: up to four substances with their shares, as a liquid or a gas, with what is typed of its ratings.

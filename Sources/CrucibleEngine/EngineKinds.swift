@@ -79,6 +79,23 @@ public enum EngineKinds {
             number("coolantTemperature", .temperature, "degC", hard: 273.15...420, typical: 343...383, 363.15, ru: ["температура охлаждающей жидкости"], en: ["coolant temperature"], doc: "Температура жидкости в рубашке.", group: "Охлаждение", level: .engineer),
     ]
 
+    private static let circuit: [ParameterSpec] = [
+            number("pumpFlow", .volumeFlow, "L/s", hard: 0.01e-3...20e-3, typical: 0.5e-3...3e-3, 1.5e-3, ru: ["расход насоса", "производительность насоса"], en: ["coolant pump flow"], doc: "Сколько жидкости гонит насос на оборотах `pumpReference`; расход растёт с оборотами двигателя.", group: "Контур охлаждения", level: .engineer),
+            number("pumpReference", .angularVelocity, "rpm", hard: 500 * .pi / 30...10000 * .pi / 30, typical: 2000 * .pi / 30...4000 * .pi / 30, 3000 * .pi / 30, ru: ["обороты для расхода насосов"], en: ["pump reference speed"], doc: "На каких оборотах двигателя заданы расходы насосов жидкости и масла.", group: "Контур охлаждения", level: .expert),
+            number("thermostatOpens", .temperature, "degC", hard: 300...400, typical: 350...368, 361.15, ru: ["термостат открывается"], en: ["thermostat opens"], doc: "Ниже этой температуры вся жидкость идёт мимо радиатора.", group: "Контур охлаждения"),
+            number("thermostatFull", .temperature, "degC", hard: 305...410, typical: 360...378, 373.15, ru: ["термостат открыт полностью"], en: ["thermostat fully open"], doc: "Выше этой температуры вся жидкость идёт через радиатор.", group: "Контур охлаждения"),
+            number("radiatorArea", .area, "m2", hard: 0.01...5, typical: 0.1...0.8, 0.3, ru: ["площадь радиатора"], en: ["radiator face area"], doc: "Площадь лица радиатора, через которое идёт воздух.", group: "Контур охлаждения"),
+            number("radiatorConductance", .thermalConductance, "W/K", hard: 10...20000, typical: 300...3000, 1000, ru: ["проводимость радиатора", "теплоотдача радиатора"], en: ["radiator conductance", "radiator UA"], doc: "UA радиатора при `ratedAirSpeed` через лицо; растёт как расход воздуха в степени 0,6.", group: "Контур охлаждения", level: .engineer),
+            number("ratedAirSpeed", .velocity, "m/s", hard: 0.5...40, typical: 3...10, 5, ru: ["скорость воздуха для проводимости радиатора"], en: ["radiator rated air speed"], doc: "При какой скорости воздуха через лицо радиатора задана его проводимость.", group: "Контур охлаждения", level: .expert),
+            number("ramShare", .dimensionless, "%", hard: 0...1, typical: 0.2...0.6, 0.4, ru: ["доля скорости через решётку"], en: ["grille ram share"], doc: "Какая доля скорости машины доходит до лица радиатора через решётку.", group: "Контур охлаждения", level: .engineer),
+            number("fanSpeed", .velocity, "m/s", hard: 0...20, typical: 2...6, 4, ru: ["скорость воздуха от вентилятора"], en: ["fan air speed"], doc: "Какую скорость воздуха через радиатор даёт вентилятор; 0 — вентилятора нет.", group: "Контур охлаждения", level: .engineer),
+            number("fanOn", .temperature, "degC", hard: 300...410, typical: 365...380, 373.15, ru: ["вентилятор включается"], en: ["fan switches on"], doc: "Выше этой температуры жидкости вентилятор работает.", group: "Контур охлаждения"),
+            number("oilShare", .dimensionless, "%", hard: 0...1, typical: 0.4...0.8, 0.6, ru: ["доля трения в масло"], en: ["friction share into the oil"], doc: "Какая доля тепла трения уходит в масло (подшипники, распредвал); остальное — через гильзу в жидкость. 0,6 — оценка, не проверено.", group: "Контур охлаждения", level: .expert),
+            number("oilCoolerConductance", .thermalConductance, "W/K", hard: 0...5000, typical: 50...400, 150, ru: ["проводимость маслоохладителя"], en: ["oil cooler conductance"], doc: "UA маслоохладителя «масло — жидкость»; 0 — его нет.", group: "Контур охлаждения", level: .engineer),
+            number("sumpConductance", .thermalConductance, "W/K", hard: 0...500, typical: 5...40, 15, ru: ["теплоотдача картера"], en: ["sump conductance"], doc: "Сколько ватт на кельвин картер отдаёт воздуху вокруг.", group: "Контур охлаждения", level: .expert),
+            number("oilFlow", .volumeFlow, "L/s", hard: 0.01e-3...5e-3, typical: 0.1e-3...1e-3, 0.4e-3, ru: ["расход масляного насоса"], en: ["oil pump flow"], doc: "Сколько масла гонит насос на оборотах `pumpReference`.", group: "Контур охлаждения", level: .engineer),
+    ]
+
     private static let burning: [ParameterSpec] = [
             degrees("burnDuration", 40, hard: 5...150, typical: 30...70, ru: ["длительность горения"], en: ["burn duration"], doc: "Углы коленвала от искры до конца горения по Вибе; искра ставится так, чтобы половина сгорела на 8° после ВМТ. 40° подобрано по паспортам трёх моторов.", group: "Горение"),
             number("combustionEfficiency", .dimensionless, "%", hard: 0.5...1, typical: 0.9...0.99, 0.98, ru: ["полнота сгорания"], en: ["combustion efficiency"], doc: "Доля заряда, которая сгорает.", group: "Горение", level: .engineer),
@@ -144,7 +161,7 @@ public enum EngineKinds {
 
     public static let engine = ComponentSpec(
         kind: "engine", names: [.ru: "Двигатель", .uk: "Двигун", .en: "Engine"],
-        parameters: geometry + arrangement + valves + timing + phasing + breathing + ducting + charging + fueling + lighting + burning + lubrication + cooling + limits)
+        parameters: geometry + arrangement + valves + timing + phasing + breathing + ducting + charging + fueling + lighting + burning + lubrication + cooling + circuit + limits)
 
     /// The fuel presets, each by its name and the first of its names in Cyrillic.
     private static let fuelOptions: [(String, [String], [String])] = ChemFuels.all.map { fuel in

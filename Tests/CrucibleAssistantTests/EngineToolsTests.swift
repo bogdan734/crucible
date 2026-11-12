@@ -123,3 +123,52 @@ import Testing
         #expect(seven == "an inline engine has 1 to 6 or 8 cylinders", "\(seven ?? "none")")
     }
 }
+
+/// `engine_cooling`: the coolant, oil and walls of an engine of the project at a car's speed in the air of a place.
+@MainActor @Suite struct EngineCoolingToolTests {
+    private let store = ProjectStore(registry: FlowKinds.registry)
+    private let tools: ToolBox
+
+    init() throws {
+        tools = ToolBox(store: store, presets: ShapePresets.all, library: nil, runner: nil)
+    }
+
+    private func call(_ name: String, _ arguments: JSONValue) async -> JSONValue {
+        await tools.call(ToolCall(id: "call", name: name, arguments: arguments), turn: UUID()).result
+    }
+
+    private func number(_ value: JSONValue?) -> Double { value?.number ?? .nan }
+
+    @Test func onTheMotorwayTheThermostatHolds() async throws {
+        // The 1.8 l four at 3000 rpm and 90 km/h on a mild day: its coolant inside the thermostat's band, its oil above it, no warning.
+        _ = await call("load_preset", ["preset": "i4-1.8"])
+        let result = await call("engine_cooling", ["vehicleSpeedKmh": 90, "speeds": [3000]])
+        guard case .array(let points)? = result["points"], let point = points.first else {
+            Issue.record("no points: \(result)")
+            return
+        }
+        #expect((88...100).contains(number(point["coolantC"])) && number(point["oilC"]) > number(point["coolantC"]) && point["warnings"] == [], "\(point)")
+        #expect(number(point["wallC"]) > number(point["coolantC"]) && number(result["air"]?["pressureKPa"]) == 101.3, "\(result)")
+        // Four tenths of 25 m/s reach the radiator's face, the fan off.
+        #expect(number(point["radiatorAirMs"]) == 10 && point["fanRunning"] == false, "\(point)")
+    }
+
+    @Test func aSmallRadiatorBoilsInAHotJam() async throws {
+        // A tenth of the radiator, standing in 40 °C air at full throttle: the fan runs, the thermostat is wide open, the coolant boils.
+        _ = await call("load_preset", ["preset": "i4-1.8"])
+        _ = await call("set_parameter", ["component": "engine1", "key": "radiatorConductance", "value": "100 W/K"])
+        let result = await call("engine_cooling", ["vehicleSpeedKmh": 0, "ambientC": 40, "speeds": [3000]])
+        guard case .array(let points)? = result["points"], let point = points.first, case .array(let warnings)? = point["warnings"] else {
+            Issue.record("no points: \(result)")
+            return
+        }
+        #expect(point["fanRunning"] == true && warnings.count == 2 && number(point["coolantC"]) > number(point["boilsC"]), "\(point)")
+        // Up 2500 m the engine breathes thinner air and makes less.
+        let high = await call("engine_cooling", ["vehicleSpeedKmh": 0, "ambientC": 40, "altitudeM": 2500, "speeds": [3000]])
+        guard case .array(let upper)? = high["points"], let up = upper.first else {
+            Issue.record("no points: \(high)")
+            return
+        }
+        #expect(number(up["torqueNm"]) < 0.8 * number(point["torqueNm"]) && number(high["air"]?["pressureKPa"]) < 75, "\(up)")
+    }
+}

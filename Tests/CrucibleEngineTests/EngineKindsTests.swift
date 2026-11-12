@@ -80,6 +80,21 @@ import Testing
         #expect(abs(spec.valves.intakeShift - 5 * .pi / 180) < 1e-12 && spec.intakeDucts == nil && spec.exhaustDucts == nil, "no pipes unless asked")
     }
 
+    @Test func theCoolingCircuitIsRead() throws {
+        // A default engine has the car's circuit of the circuit tests; a thermostat set backwards is refused.
+        let setup = try EngineKinds.bench(of: "engine", in: try graph([Component(id: "engine", kind: "engine", name: "Мотор")]), registry: registry)
+        let wanted = EngineCoolingCircuit(
+            coolant: ChemCoolant(glycol: .ethylene, share: 0.5), pumpFlow: 1.5e-3, pumpReference: 3000, thermostatOpens: 361.15, thermostatFull: 373.15,
+            radiatorArea: 0.3, radiatorConductance: 1000, ratedAirSpeed: 5, ramShare: 0.4, fanSpeed: 4, fanOn: 373.15)
+        #expect(setup.cooling.pumpFlow == wanted.pumpFlow && abs(setup.cooling.pumpReference - 3000) < 1e-9 && setup.cooling.radiatorConductance == 1000)
+        #expect(setup.cooling.thermostatOpens == 361.15 && setup.cooling.fanSpeed == 4 && setup.cooling.coolant == wanted.coolant, "\(setup.cooling)")
+        #expect(setup.oilCooling == EngineOilCooling(share: 0.6, coolerConductance: 150, sumpConductance: 15, flow: 0.4e-3, pumpReference: setup.cooling.pumpReference))
+        let backwards = Component(id: "engine", kind: "engine", name: "Мотор", values: ["thermostatOpens": .number(375), "thermostatFull": .number(365)])
+        #expect(throws: EngineKinds.Problem("the thermostat must be fully open above where it starts to open")) {
+            try EngineKinds.bench(of: "engine", in: try graph([backwards]), registry: registry)
+        }
+    }
+
     @Test func pipesAndASuperchargerAreRead() throws {
         let piped = Component(id: "engine", kind: "engine", name: "Мотор", values: ["ducts": .choice("tuned"), "intakeRunnerLength": .number(0.3)])
         let spec = try EngineKinds.bench(of: "engine", in: try graph([piped]), registry: registry).spec

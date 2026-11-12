@@ -28,6 +28,11 @@ import Testing
         #expect(abs(perSecond - 0.2) < 1e-12 && abs(perHour - 0.2) < 1e-12 && abs(grams - 0.15) < 1e-12)
     }
 
+    @Test func flowsAndConductances() throws {
+        let (pump, litres, radiator) = (try si("1,5 л/с", .volumeFlow), try si("90 л/мин", .volumeFlow), try si("1,2 кВт/К", .thermalConductance))
+        #expect(abs(pump - 1.5e-3) < 1e-15 && abs(litres - 1.5e-3) < 1e-15 && abs(radiator - 1200) < 1e-9)
+    }
+
     @Test func celsius() throws {
         #expect(abs(try si("95 °C", .temperature) - 368.15) < 1e-9)
     }
