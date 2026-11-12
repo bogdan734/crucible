@@ -556,6 +556,54 @@ Fine и reference для Ахмеда не гонялись: часы счёта
 - Ворота: Циолковский ±0,5 %; суммарный импульс моторов ThrustCurve ±3 %; записанные полёты по апогею и скорости ±10 %; центр давления против OpenRocket.
 - Дополнение владельца 12.11 (топливо, записка `docs/research/2026-11-12-fuels-note.md` §3): компоненты ракетного топлива — те же компоненты «топливо» парой (окислитель и горючее, энтальпия при температуре хранения, данные `thermo.inp` NASA): кислород–керосин, кислород–водород, кислород–метан, N₂O₄–MMH, перекись заданной крепости, смесевое твёрдое. Камера — равновесие при постоянных энтальпии и давлении (минимум энергии Гиббса, метод CEA), сопло — с замороженным и с равновесным составом, ответ полосой между ними плюс названные потери. Ворота: идеальные формулы c*, C_F, Isp на заданных T, M, γ ±0,1 % (2264 м/с, 1,929, 445 с); водород–кислород против NASA CEA ±1 % по T камеры и c* (случай CEA прогнать один раз и хранить рядом с тестом).
 
+**Цель.** Ракета от топлива до орбиты: жидкий двигатель и твёрдый мотор, планер, полёт с переменной массой, навигация, орбита — с воротами
+по каждому. **Архитектура.** Новый модуль `CrucibleRocket` (зависит от `CrucibleCore`, `CrucibleChem`); камера — решатель Гиббса S4 при
+постоянных H и p с приписанными энтальпиями компонентов; сопло — изэнтропа (T по энтропии на каждом давлении), замороженная и
+равновесная, горло — где поток массы наибольший; заряд — точное 2D-расстояние от канала (аналитическая SDF) на сетке, периметр и площадь
+канала marching squares на каждом своде; полёт — 6 степеней свободы, RK4 с событиями; аэродинамика — Барроумен. **Ограничения.** Всё
+своё, внешние программы только линейкой (`docs/research/2026-11-12-s14-rockets-prior-art.md`); скачивания (кривые ThrustCurve) —
+после «да» владельца, ворота на них ждут; CEA скачивать не нужно: NASA публикует вывод CEA 3.3.4 для примера 8 из RP-1311 (H₂/O₂, O/F
+5,55157, 53,3172 бар: T_c 3383,845 K, c* 2332,34 м/с, Isp в вакууме 4348,51 м/с при ε 25; nasa.github.io/cea, прочитано 12.11); без боевой части, зон поражения и наведения на цель; атмосфера и тяжесть написаны так, чтобы S17
+забрал их без правок; алюминий в твёрдом — после конденсированных продуктов, первый заряд без него и так и говорит. **Отвергнуто.** Метод
+быстрого марша для заряда — у аналитической SDF расстояние уже точное; γ-формулы вместо изэнтропы — теряют сдвиг состава в сопле; 3-DOF —
+нет устойчивости и флюгерного разворота на ветру.
+
+- T14.1 Атмосфера, тяжесть, ветер — **готово 12.11** (1618 → 1623 теста, мутанты 9/10, M9 эквивалентен). `RocketAtmosphere.standard.at(_ altitude:) -> RocketAir {pressure, temperature, density, speedOfSound,
+  viscosity}` (US Standard 1976 по геопотенциальным слоям до 86 км, выше — изотерма 186,87 K с её шкалой высот; вязкость по Сазерленду);
+  `RocketGravity.at(altitude:)` (μ/(R+h)²); `RocketWind {speed10, from, exponent}.velocity(at:)`. Тесты: `theStandardAtmosphereMatchesItsTable`
+  (11–86 км: p, T, ρ ±0,1 %), `aboveEightySixKilometresTheDensityFallsByItsScaleHeight`, `gravityFallsAsTheSquareOfTheDistance`, `windGrowsAsAPower`.
+- T14.2 Идеальная ракета. `RocketIdeal.characteristicVelocity(temperature:molarMass:gamma:)`, `areaRatio(gamma:pressureRatio:)`,
+  `thrustCoefficient(gamma:pressureRatio:areaRatio:ambientRatio:)`, `specificImpulse`, `deltaV(exhaustVelocity:initialMass:finalMass:)`. Тест
+  `theNoteNumbersHold`: 3500 K, 13,5, 1,20, 1000 → c* 2264 м/с, ε 71,6, C_F 1,929, 445 с ±0,1 %.
+- T14.3 Компоненты топлива. `RocketPropellant {substance, enthalpy (Дж/моль при температуре хранения), temperature, density, source}`,
+  `RocketPropellants.all`: кислород 90 K, водород 20 K, RP-1, метан, N₂O₄, MMH, перекись заданной крепости, этанол, вода, перхлорат аммония с
+  HTPB; недостающие вещества и продукты (HCl, Cl, Cl₂) — в `ChemSubstances` с источником. Тесты: `everyPropellantNamesItsSource`,
+  `theAssignedEnthalpiesAreNASAs`.
+- T14.4 Камера. `RocketChamber.burn(oxidizer:fuel:mixtureRatio:pressure:) -> RocketChamber.State {temperature, moles, molarMass, gamma,
+  enthalpy, entropy}`; `ChemEquilibrium.adiabatic` берёт приписанную энтальпию реагента. Тесты: `theChamberKeepsTheReactantsEnthalpy`,
+  `aRicherMixtureIsColderAndLighter`, `hydrogenAndOxygenBurnAsCEASays` (±1 % по T_c — ждёт прогона CEA).
+- T14.5 Сопло. `RocketNozzle.expand(_:areaRatio:ambient:shifting:) -> Performance {throat, exit, c*, C_F, Isp вакуум и снаружи}`,
+  `RocketNozzle.band` (замороженное…равновесное, потери c* 1–6 %, C_F 1–8 % по Саттону). Тесты: `aFrozenExpansionNearsTheIdealFormulas`,
+  `shiftingGivesMoreThanFrozen`, `hydrogenAndOxygenCharacteristicVelocityAsCEASays` (±1 %, ждёт CEA).
+- T14.6 Твёрдый заряд. `RocketGrain` (канал: круг BATES, звезда, конус ломтями; торцы бронированы или горят) `.burnBack(web:) -> (perimeter,
+  portArea)`; `RocketSolidMotor.fire(ambient:) -> [время, давление, тяга, расход]`, полный импульс, класс. Тесты: `aBatesSegmentBurnsAsItsFormula`
+  (±0,5 %), `thePressureBalancesTheGasMadeAndLet`, `aStarIsProgressiveThenRegressive`, `theMotorsKeepThrustCurvesImpulse` (±3 %, ждёт кривых).
+- T14.7 Планер. `RocketAero`: Барроумен — обтекатель (конус, оживало, парабола), переходы, оперение с интерференцией; `centreOfPressure`,
+  `normalForceSlope`, `stabilityMargin(cg:)`, `drag(mach:reynolds:)` (трение, донное, оперение; выше M 0,8 грубо до S15). Тесты:
+  `aConeHasItsCentreTwoThirdsBack`, `finsMoveTheCentreBack`, `theBarrowmanExampleHoldsItsNumbers`, `dragRisesTowardSound`.
+- T14.8 Полёт. `RocketFlight`: 6 степеней свободы, переменные масса и инерция, тяга, аэродинамика с демпфированием, тяжесть и ветер,
+  направляющая, ступени, парашют, земля; RK4 с событиями. Тесты: `aBurnInVacuumGivesTsiolkovsky` (±0,5 %), `aStableRocketTurnsIntoTheWind`,
+  `aCoastConservesEnergy`, `recordedFlightsReachTheirApogee` (±10 %, полёты из таблиц RocketPy).
+- T14.9 Навигация. `RocketIMU`, `RocketGNSS` (шумы, смещения, seed), `RocketNavigator` (фильтр Калмана по ошибке: положение, скорость,
+  ориентация, смещения); `RocketPitchProgram` (вертикальный подъём, отклонение, гравитационный разворот). Тесты:
+  `theFilterKeepsItsErrorWithinThreeSigma`, `aGravityTurnFollowsTheVelocity`.
+- T14.10 Орбита. `RocketOrbit.elements(position:velocity:)`, `state(_:)`, Δv-бюджет (гравитационные, аэродинамические потери, на
+  управление), выход на низкую орбиту; `RocketEntry.suttonGraves(density:noseRadius:speed:)`. Тесты: `stateAndElementsRoundTrip`,
+  `aCircularOrbitHasItsSpeed`, `heatingGrowsAsTheCubeOfSpeed`.
+- T14.11 Пресеты: хобби-ракета, зондирующая, малый носитель (класс Electron), классы «Фалкон 9» и «Сатурн V» по публичным данным с
+  источниками. Ворота: носители выводят свою паспортную нагрузку на низкую орбиту ±15 %.
+- T14.12 Чат: виды компонентов ракеты, инструменты `rocket_engine`, `rocket_motor`, `rocket_flight`, промпт, случаи проверки.
+
 ## S15. Сжимаемый поток и сверхзвук (≈9)
 
 - Уравнения Эйлера и Навье–Стокса на декартовой сетке: конечные объёмы, HLLC, MUSCL, RK3, погружённая граница на SDF, FP32 на Metal.
