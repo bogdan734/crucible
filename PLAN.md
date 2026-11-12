@@ -628,7 +628,11 @@ Fine и reference для Ахмеда не гонялись: часы счёта
   Было: `RocketIMU`, `RocketGNSS` (шумы, смещения, seed), `RocketNavigator` (фильтр Калмана по ошибке: положение, скорость,
   ориентация, смещения); `RocketPitchProgram` (вертикальный подъём, отклонение, гравитационный разворот). Тесты:
   `theFilterKeepsItsErrorWithinThreeSigma`, `aGravityTurnFollowsTheVelocity`.
-- T14.10 Орбита. `RocketOrbit.elements(position:velocity:)`, `state(_:)`, Δv-бюджет (гравитационные, аэродинамические потери, на
+- T14.10 Орбита — **готово 12.11** (1669 тестов, мутанты 12/13). `RocketOrbit(position:velocity:)` (элементы Кеплера по Валладо, у
+  круговой периапсис в узле, у экваториальной узел на x), `state()`, период, высоты перигея и апогея; `RocketEntry.suttonGraves`
+  (k = 1,7415e-4, по памяти — не проверено); `RocketFlight.Result.budget` (идеальная Δv, гравитационные, аэродинамические потери и на
+  управление; остаток — набранная скорость, до 0,1 %). Носитель 20 т, 260 кН, 300 с, разворот 3°: 6774 м/с идеальной (= Циолковский),
+  тяготение 1340, воздух 53, управление 0,01; выгорание на 118 км при 5382 м/с. Было: `RocketOrbit.elements(position:velocity:)`, `state(_:)`, Δv-бюджет (гравитационные, аэродинамические потери, на
   управление), выход на низкую орбиту; `RocketEntry.suttonGraves(density:noseRadius:speed:)`. Тесты: `stateAndElementsRoundTrip`,
   `aCircularOrbitHasItsSpeed`, `heatingGrowsAsTheCubeOfSpeed`.
 - T14.11 Пресеты: хобби-ракета, зондирующая, малый носитель (класс Electron), классы «Фалкон 9» и «Сатурн V» по публичным данным с

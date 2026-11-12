@@ -42,6 +42,16 @@ public enum RocketFlight {
         public var maxMach: Double
         public var maxDynamicPressure: Double
         public var landing: Double
+        public var budget: Budget
+    }
+
+    /// m/s of the powered flight: the thrust's ideal Δv, ∫T/m dt, and what gravity, the air and steering (thrust off the velocity) took
+    /// of it; what is left is the speed gained.
+    public struct Budget: Equatable, Sendable {
+        public var ideal: Double
+        public var gravity: Double
+        public var aerodynamic: Double
+        public var steering: Double
     }
 
     /// The moving state: position and velocity round the Earth's centre, m and m/s; attitude, the quaternion from the body (x along
@@ -110,6 +120,7 @@ public enum RocketFlight {
         var events: [Event] = [], samples: [Sample] = []
         var (apogee, apogeeTime, apogeePosition, railExit) = (0.0, 0.0, SIMD3<Double>.zero, 0.0)
         var (fastest, fastestMach, hardest, landing) = (0.0, 0.0, 0.0, duration)
+        var budget = SIMD4<Double>.zero, budgetRates = SIMD4<Double>.zero, wasFiring = false
         var lastBurnout = Event(name: "burnout", time: 0, altitude: launch.altitude, speed: 0)
         var (previousRadial, sinceSample) = (0.0, 0.0)
 
@@ -265,6 +276,18 @@ public enum RocketFlight {
             }
             let reading = slope(state, time)
             (fastest, fastestMach, hardest) = (max(fastest, speed), max(fastestMach, reading.mach), max(hardest, reading.dynamic))
+            // The speed's rate of change split: thrust over mass, less its share off the velocity, less gravity's pull back along it;
+            // the air's is what remains of the whole.
+            var rates = SIMD4<Double>.zero
+            if speed > 0 {
+                let along = state.velocity / speed, axis = simd_quatd(vector: state.attitude).act(SIMD3(1, 0, 0))
+                let push = reading.thrust / mass(time).mass, pull = -simd_dot(RocketNavigator.gravity(state.position), along)
+                let alongAxis = simd_dot(axis, along)
+                rates = SIMD4(push, pull, push * alongAxis - pull - simd_dot(reading.0.velocity, along), push * (1 - alongAxis))
+            }
+            let firing = reading.thrust > 0
+            if wasFiring, firing { budget += (budgetRates + rates) * (dt / 2) }
+            (budgetRates, wasFiring) = (rates, firing)
             if liftedOff, altitude <= launch.altitude {
                 // Back on the ground: the last step cut where it crossed the pad's height.
                 let above = simd_length(before.position) - radius - launch.altitude, share = above / (above - (altitude - launch.altitude))
@@ -283,6 +306,7 @@ public enum RocketFlight {
         }
         return Result(
             samples: samples, events: events, apogee: apogee, apogeeTime: apogeeTime, apogeePosition: apogeePosition, burnout: lastBurnout,
-            railExitSpeed: railExit, maxSpeed: fastest, maxMach: fastestMach, maxDynamicPressure: hardest, landing: landing)
+            railExitSpeed: railExit, maxSpeed: fastest, maxMach: fastestMach, maxDynamicPressure: hardest, landing: landing,
+            budget: Budget(ideal: budget[0], gravity: budget[1], aerodynamic: budget[2], steering: budget[3]))
     }
 }
