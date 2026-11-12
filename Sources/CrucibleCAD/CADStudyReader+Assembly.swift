@@ -43,6 +43,7 @@ extension CADStudyReader {
             given["region"] = rest
             loads.append(CADPartLoad(part: part, load: try load(given, path: path)))
         }
+        try steadyNeedsCycle(loads.map(\.load))
         var size: Double?
         if let value = object["meshSize"] {
             guard let number = value as? Double else { throw Failure(description: "meshSize must be a number, the element size in mm") }

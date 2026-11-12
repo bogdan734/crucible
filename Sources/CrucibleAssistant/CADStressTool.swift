@@ -24,7 +24,16 @@ extension ToolBox {
                 anything slender that is pressed along its length, a column, a strut, a thin wall. plastic: true lets the \
                 material flow past its yield strength instead of staying elastic (without hardening, or rising by hardeningMPa \
                 per unit of plastic strain): the answer then says how far it flows and where, or that it gives way, collapses, \
-                at some share of the loads. Where a part \
+                at some share of the loads. cycle asks whether the part lasts loads that come and go (fatigue): {ratio, \
+                cycles?, finish?, roughnessRz?, reliability?, loading?, residualMPa?}; the loads not marked steady: true rise \
+                and fall together between ratio times themselves and themselves (-1 back and forth, 0 from nothing to full), \
+                the steady ones and gravity stay. cycles: how many it must last (left out: for ever, or for aluminium, which \
+                has no endurance limit, the count of its data); finish ground, machined (the default), hot-rolled or \
+                as-forged, or roughnessRz in µm; reliability 50, 90 (the default), 95, 99 or 99.9 percent of parts; loading \
+                axial or bending (left out: whichever counts worse); residualMPa: a stress left at the surface, below 0 when \
+                peened or rolled, above 0 by a weld. Steel, stainless steel, aluminium and titanium have fatigue data, ABS \
+                and a material of one's own none. The answer then has fatigue: verdict, safetyFactor (Goodman's margin at \
+                the worst point away from supports), lifeCycles, and what it assumes. Where a part \
                 has several, near: [x, y, z] \
                 (mm, a point of the part in its own frame) or radius (mm) picks one; the error lists the candidates. \
                 Directions and points are in the part's own frame, lengths in mm. part may be an assembly too, a group of CAD \
@@ -47,7 +56,8 @@ extension ToolBox {
                 extra: [
                     "supports": ["type": "array", "description": "regions that hold the part still, like [{\"face\": \"left\"}]", "items": ["type": "object"]],
                     "loads": [
-                        "type": "array", "description": "what pushes: [{region: {face or axis}, force: [fx, fy, fz]} or {region, pressure}]",
+                        "type": "array",
+                        "description": "what pushes: [{region: {face or axis}, force: [fx, fy, fz]} or {region, pressure}], steady: true on one that stays while the others cycle",
                         "items": ["type": "object"],
                     ],
                     "youngsGPa": ["type": "number", "description": "Young's modulus in GPa, for a material of your own"],
@@ -61,6 +71,10 @@ extension ToolBox {
                     "buckling": ["type": "boolean", "description": "true to find the factor of the loads at which the part buckles"],
                     "plastic": ["type": "boolean", "description": "true to let the material flow past its yield strength"],
                     "hardeningMPa": ["type": "number", "description": "with plastic: how much the stress rises per unit of plastic strain, MPa; 0 if left out"],
+                    "cycle": [
+                        "type": "object",
+                        "description": "loads that come and go: {ratio: -1, cycles?: 1e6, finish?: machined, roughnessRz?, reliability?: 90, loading?: axial or bending, residualMPa?}",
+                    ],
                     "meshSize": ["type": "number", "description": "element size in mm; leave out to let the engine choose"],
                 ]))
     ) { box, arguments, _ in
@@ -83,17 +97,23 @@ extension ToolBox {
         if members["material"] == nil, !ownNumbers.contains(where: { members[$0] != nil }), let own = CADPart.material(of: target) {
             members["material"] = .string(own.name)
         }
-        let object = try Self.foundation(.object(members)) as? [String: Any] ?? [:]
+        var object = try Self.foundation(.object(members)) as? [String: Any] ?? [:]
+        let cycled = object.removeValue(forKey: "cycle")
         let study: CADStudy
+        var cycle: CADCycle?
         do {
             study = try CADStudyReader.study(from: object)
+            if let cycled { cycle = try CADStudyReader.cycle(from: cycled) } else { try CADStudyReader.steadyNeedsCycle(study.loads) }
         } catch {
             throw Failure(error.description)
         }
         report("Считаю прочность «\(target.name)»: сетка и расчёт, это до минуты")
         let found: CADStress
         var bowed: CADBuckling?
+        var lasting: CADFatigue?
         do {
+            // The cycle first: what it cannot count is refused before any solve.
+            if let cycle { lasting = try await cad.fatigue(target.id, in: store.graph, registry: store.registry, study: study, cycle: cycle) }
             found = try await cad.stress(target.id, in: store.graph, registry: store.registry, study: study)
             if buckling == .bool(true) { bowed = try await cad.buckling(target.id, in: store.graph, registry: store.registry, study: study, count: 1) }
         } catch CADError.collapsed(let carried) {
@@ -118,6 +138,7 @@ extension ToolBox {
             answer["plasticStrain"] = ["largestPercent": .number(Digits.significant(found.maxPlasticStrain * 100)), "atMm": Self.millimetres(found.plasticStrainAt)]
         }
         if let mode = bowed?.modes.first { answer["buckling"] = Self.bucklingAnswer(mode) }
+        if let lasting, let cycle, let data = study.material.fatigue { answer["fatigue"] = Self.fatigueAnswer(lasting, cycle: cycle, data: data) }
         return .object(answer)
     }
 

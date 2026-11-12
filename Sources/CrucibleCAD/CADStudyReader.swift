@@ -10,7 +10,7 @@ public enum CADStudyReader {
     static let numbers = ["youngsGPa", "poisson", "densityKgM3", "yieldMPa"]
     private static let members = ["material", "supports", "loads", "gravity", "plastic", "hardeningMPa", "meshSize"] + numbers
     private static let regionMembers = ["face", "axis", "near", "radius"]
-    private static let loadMembers = ["region", "force", "pressure"]
+    private static let loadMembers = ["region", "force", "pressure", "steady"]
 
     /// The study `object` says; the part it is about is the caller's.
     public static func study(from object: [String: Any]) throws(Failure) -> CADStudy {
@@ -151,6 +151,10 @@ public enum CADStudyReader {
         if let pressure = given["pressure"] {
             guard let number = pressure as? Double else { throw Failure(description: "\(path).pressure must be a number in MPa") }
             load.pressure = number
+        }
+        if let steady = given["steady"] {
+            guard let flag = steady as? Bool else { throw Failure(description: "\(path).steady must be true or false") }
+            load.steady = flag
         }
         if let problem = load.problem() { throw Failure(description: "\(path): \(problem)") }
         return load

@@ -38,11 +38,15 @@ public struct CADLoad: Codable, Equatable, Sendable {
     public var force: [Double]?
     /// Megapascals, positive pressing into the face.
     public var pressure: Double?
+    /// A load that stays while the others cycle: a weight, a preload, a pressure that does not change. A fatigue study puts it in the
+    /// mean; any other study takes it like the rest.
+    public var steady: Bool
 
-    public init(region: CADRegion, force: [Double]? = nil, pressure: Double? = nil) {
+    public init(region: CADRegion, force: [Double]? = nil, pressure: Double? = nil, steady: Bool = false) {
         self.region = region
         self.force = force
         self.pressure = pressure
+        self.steady = steady
     }
 
     public func problem() -> String? {

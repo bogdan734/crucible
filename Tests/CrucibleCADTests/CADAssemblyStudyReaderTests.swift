@@ -45,5 +45,7 @@ import Testing
         #expect(try complaint(#"{\#(held), "loads": [{"region": {"part": "upper", "face": "up"}, "force": [0, 0, -1]}]}"#)?.hasPrefix("loads[0].region") == true)
         #expect(try complaint(#"{\#(held), \#(pressed), "plastic": true}"#)?.hasPrefix("plastic is no member of a study of an assembly") == true)
         #expect(try complaint(#"{\#(held)}"#)?.contains("loads is required") == true)
+        let steady = #""loads": [{"region": {"part": "upper", "face": "top"}, "force": [0, 0, -500], "steady": true}]"#
+        #expect(try complaint(#"{\#(held), \#(steady)}"#)?.hasPrefix("loads[0].steady goes with cycle") == true, "an assembly takes no cycle")
     }
 }

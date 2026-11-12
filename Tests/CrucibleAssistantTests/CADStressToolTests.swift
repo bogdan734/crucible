@@ -141,6 +141,38 @@ private let engineIsThere = CADEngine.isAvailable()
         await builder.stop()
     }
 
+    @Test func aCycledBarIsToldWhetherItLastsAndHowLong() async throws {
+        await make("bar", Self.box([100, 10, 10]))
+        func cycled(_ newtons: Double, _ cycle: JSONValue, material: String = "steel") async -> JSONValue {
+            await call("cad_stress", ["part": "bar", "material": .string(material), "supports": held, "loads": pushed([.number(newtons), 0, 0]), "cycle": cycle]).result
+        }
+        // +-10 kN on 100 mm2: 100 MPa back and forth against S235's 130 after Marin's factors: under its endurance limit.
+        let lasting = await cycled(10_000, ["ratio": -1])
+        let fatigue = lasting["fatigue"]
+        #expect(lasting["error"] == nil && lasting["verdict"]?.string?.hasPrefix("holds:") == true, "\(lasting)")
+        #expect(fatigue?["verdict"]?.string?.hasPrefix("lasts for ever: the cycle stays under the endurance limit") == true, "\(fatigue ?? "none")")
+        #expect(abs(number(fatigue?["safetyFactor"]) - 1.301) < 0.07 && fatigue?["lifeCycles"] == nil, "\(fatigue ?? "none")")
+        #expect(abs(number(fatigue?["strengthMPa"]) - 130.1) < 0.1 && number(fatigue?["factors"]?["reliability"]) == 0.897, "\(fatigue ?? "none")")
+        #expect(number(fatigue?["meanMPa"]) == 0 && abs(number(fatigue?["amplitudeMPa"]) - 100) < 5, "\(fatigue ?? "none")")
+        #expect(fatigue?["assumptions"]?.string?.contains("notch") == true && fatigue?["source"]?.string?.contains("Shigley") == true, "\(fatigue ?? "none")")
+        // +-20 kN for 1e5 cycles: 200 MPa, which Basquin's line gives about 4e4 cycles.
+        let short = await cycled(20_000, ["ratio": -1, "cycles": 1e5])["fatigue"]
+        #expect(short?["verdict"]?.string?.hasPrefix("fails after about ") == true && short?["verdict"]?.string?.contains("before the 1e+05 asked") == true, "\(short ?? "none")")
+        #expect((2.5e4...4.5e4).contains(number(short?["lifeCycles"])) && number(short?["safetyFactor"]) < 1, "\(short ?? "none")")
+        // Aluminium has no endurance limit: it holds at 5e8 cycles and still has a life.
+        let aluminium = await cycled(5000, ["ratio": -1], material: "aluminium")["fatigue"]
+        #expect(aluminium?["verdict"]?.string?.contains("no endurance limit") == true && number(aluminium?["lifeCycles"]) > 5e8, "\(aluminium ?? "none")")
+        // A steady load is one that stays while the others come and go; without a cycle it is a mistake.
+        let steady: JSONValue = [["region": ["face": "right"], "force": [100, 0, 0], "steady": true]]
+        let alone = await call("cad_stress", ["part": "bar", "material": "steel", "supports": held, "loads": steady]).result["error"]?.string
+        #expect(alone?.hasPrefix("loads[0].steady goes with cycle") == true, "\(alone ?? "none")")
+        let noData = await cycled(100, ["ratio": -1], material: "ABS")["error"]?.string
+        #expect(noData == "material ABS has no fatigue data: its endurance is not known here", "\(noData ?? "none")")
+        let wrong = await cycled(100, ["ratio": 2])["error"]?.string
+        #expect(wrong?.hasPrefix("cycle: ratio must be below 1") == true, "\(wrong ?? "none")")
+        await builder.stop()
+    }
+
     @Test func aMistakeIsAnsweredWithItsPlaceAndWhatWouldWork() async throws {
         await make("rod", ["kind": "cylinder", "id": "rod", "radius": 5, "height": 50])
         let unknown = await call("cad_stress", ["part": "rod", "material": "brass", "supports": held, "loads": pushed([0, 0, -1])]).result["error"]?.string

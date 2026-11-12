@@ -103,7 +103,8 @@ enum Prompt {
         - Whether a part holds is asked with `cad_stress`: name the material, the faces or holes that hold it still \
         (supports) and where it is pushed (a force in N or a pressure in MPa; gravity: true adds its own weight, or is \
         the only load; buckling: true for anything slender pressed along its length; plastic: true to see it flow past its \
-        yield and whether it gives way); the answer says if it holds and with what \
+        yield and whether it gives way; cycle: {"ratio": -1} for loads that come and go, with steady: true on a load that \
+        stays, to know whether it lasts and how many cycles); the answer says if it holds and with what \
         safety factor, the largest stress away from supports and how far the part moves. A stress right at a support \
         depends on the mesh: judge the part by the one away from supports. `cad_stress` takes an assembly too: its parts are \
         solved as one, bonded where they touch, each support and load naming its part ({"part": "base", "face": "bottom"}).

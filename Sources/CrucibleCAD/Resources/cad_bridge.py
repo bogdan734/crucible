@@ -1362,9 +1362,10 @@ def mesh_size_for(shape, asked):
     return max(min(thin / 4, long / 20), (shape.Volume / (TETRAHEDRON * DEFAULT_ELEMENTS)) ** (1 / 3))
 
 
-def solved(request, shape, kind, constrain, read):
-    """Solves `shape` with CalculiX in FreeCAD's FEM module, on a mesh of second-order tetrahedra that gmsh makes, and hands the
-    result to `read(result, mesh, size, held)` before the document it lives in closes. `kind` is "static", or "thermomech" for a
+def solved(request, shape, kind, constrain, read, meshed=None):
+    """Solves `shape` with CalculiX in FreeCAD's FEM module, on a mesh of second-order tetrahedra that gmsh makes, or on `meshed`, a
+    FemMesh of the same shape made before, and hands the result to `read(result, mesh, size, held)` before the document it lives in
+    closes. `kind` is "static", or "thermomech" for a
     temperature that has settled with the displacement it makes. `constrain(doc, analysis, part)` adds the constraints and returns
     the faces that hold the part. The material is `request["material"]`: MPa and kg/m^3, and for heat W/(m K), 1/K and J/(kg K),
     the expansion counted from `request["reference"]` kelvin. Millimetres, newtons, megapascals and kelvin throughout."""
@@ -1450,7 +1451,9 @@ def solved(request, shape, kind, constrain, read):
         mesh.MeshSizeFromCurvature = 24
         mesh.CharacteristicLengthMax = "%.12g mm" % size
         mesh.CharacteristicLengthMin = "%.12g mm" % (size / 4)
-        if not GmshTools(mesh).run(blocking=True):
+        if meshed is not None:
+            mesh.FemMesh = meshed
+        elif not GmshTools(mesh).run(blocking=True):
             raise Refused("the mesher could not mesh this part with elements of %.4g mm; try a larger or a smaller mesh size" % size)
         doc.recompute()
 
@@ -1594,6 +1597,74 @@ def joint_check(face, between, fem, row_of, nodes, stress):
         "area": face.Area, "opening_share": len(pulling) / len(pulls) if pulls else 0.0, "max_tension": worst[0], "tension_at": list(worst[1]),
         "friction_needed": sheared / pressed if pressed > 0 else None,
     }
+
+
+def fatigue(request):
+    """How a part stands up to loads that come and go: the steady loads (with gravity) and the cycling ones are solved apart on the
+    same mesh, and at each node two element sizes from the supports the amplitude is the von Mises stress of the cycling state times
+    (1 - R)/2, the mean the first invariant of the steady state plus (1 + R)/2 of the cycling one, with the residual stress, never below
+    0. Goodman's margin against `strength` (MPa, the fatigue strength after Marin's factors) and `ultimate`; the worst node and how far
+    the largest stress of a cycle is from the yield there."""
+    started = time.time()
+    shape, _, _ = built(request)
+
+    def solve(loads, gravity, meshed):
+        def constrain(doc, analysis, part):
+            held = fix_supports(doc, analysis, part, shape, request["supports"])
+            pushed(doc, analysis, part, shape, loads)
+            return held
+
+        def read(results, mesh, size, held):
+            result = results[0]
+            nodes = mesh.FemMesh.Nodes
+            numbers = list(result.NodeNumbers)
+            kept = set()
+            for face in held:
+                kept.update(mesh.FemMesh.getNodesByFace(face))
+            far = far_from([nodes[number] for number in kept], AWAY_ELEMENTS * size)
+            columns = [list(getattr(result, "NodeStress" + name)) for name in ("XX", "YY", "ZZ", "XY", "XZ", "YZ")]
+            return {
+                "at": [FreeCAD.Vector(nodes[number]) for number in numbers], "far": [far(nodes[number]) for number in numbers],
+                "stress": list(zip(*columns)), "size": size, "nodes": mesh.FemMesh.NodeCount, "elements": mesh.FemMesh.VolumeCount,
+                "mesh": mesh.FemMesh.copy(),
+            }
+
+        alone = dict(request, loads=loads)
+        alone.pop("gravity", None)
+        if gravity:
+            alone["gravity"] = gravity
+        return solved(alone, shape, "static", constrain, read, meshed)
+
+    # gmsh does not mesh a shape the same way twice: the steady loads are solved on the mesh of the cycling ones, node for node.
+    cycling = solve(request["cyclic"], None, None)
+    steady = solve(request["steady"], request.get("gravity"), cycling["mesh"]) if request["steady"] or request.get("gravity") else None
+    ratio, strength, ultimate, residual = request["ratio"], request["strength"], request["ultimate"], request["residual"]
+    worst, largest = None, 0.0
+    for row, far in enumerate(cycling["far"]):
+        if not far:
+            continue
+        cyclic = cycling["stress"][row]
+        still = steady["stress"][row] if steady else (0.0,) * 6
+        largest = max(largest, von_mises([a + b for a, b in zip(still, cyclic)]), von_mises([a + ratio * b for a, b in zip(still, cyclic)]))
+        amplitude = (1 - ratio) / 2 * von_mises(cyclic)
+        mean = max(sum(still[k] + (1 + ratio) / 2 * cyclic[k] for k in range(3)) + residual, 0.0)
+        harm = amplitude / strength + mean / ultimate
+        if worst is None or harm > worst[0]:
+            worst = (harm, row, amplitude, mean)
+    if worst is None:
+        raise Refused("no point of the part is two element sizes from its supports; use a smaller mesh size")
+    harm, row, amplitude, mean = worst
+    return {
+        "ok": True, "safety": 1 / harm if harm > 0 else None, "at": list(cycling["at"][row]), "amplitude": amplitude, "mean": mean,
+        "yield_safety": request["yield"] / largest if largest > 0 else None, "nodes": cycling["nodes"], "elements": cycling["elements"],
+        "mesh_size": cycling["size"], "seconds": time.time() - started,
+    }
+
+
+def von_mises(stress):
+    """The von Mises stress of (xx, yy, zz, xy, xz, yz)."""
+    xx, yy, zz, xy, xz, yz = stress
+    return math.sqrt(0.5 * ((xx - yy) ** 2 + (yy - zz) ** 2 + (zz - xx) ** 2) + 3 * (xy * xy + xz * xz + yz * yz))
 
 
 def share_at(rows, kelvin):
@@ -2624,7 +2695,7 @@ def flat(request):
 
 OPS = {
     "build": answer, "assemble": assemble, "inspect_step": inspect_step, "sketch": solve_sketch, "stress": stress,
-    "drawing": drawing, "flat": flat, "mesh": print_mesh, "heat": heat, "modes": modes, "buckling": buckling, "assembly_stress": assembly_stress,
+    "drawing": drawing, "flat": flat, "mesh": print_mesh, "heat": heat, "modes": modes, "buckling": buckling, "assembly_stress": assembly_stress, "fatigue": fatigue,
 }
 
 

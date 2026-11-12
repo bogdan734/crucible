@@ -18,10 +18,12 @@ public struct CADMaterial: Equatable, Sendable {
     public var specificHeat: Double?
     /// How much of its yield it keeps when hot; nil for a material with no table, whose room-temperature yield is then an upper bound.
     public var hot: CADHotStrength?
+    /// What a fatigue study needs of it; nil for a material whose endurance is not known here.
+    public var fatigue: CADFatigueData?
 
     public init(
         name: String, youngs: Double, poisson: Double, density: Double, yieldStrength: Double, conductivity: Double? = nil, expansion: Double? = nil,
-        specificHeat: Double? = nil, hot: CADHotStrength? = nil
+        specificHeat: Double? = nil, hot: CADHotStrength? = nil, fatigue: CADFatigueData? = nil
     ) {
         self.name = name
         self.youngs = youngs
@@ -32,6 +34,7 @@ public struct CADMaterial: Equatable, Sendable {
         self.expansion = expansion
         self.specificHeat = specificHeat
         self.hot = hot
+        self.fatigue = fatigue
     }
 
     /// What is wrong with the numbers before a solver sees them; nil when they can be used.
@@ -56,19 +59,31 @@ public enum CADMaterials {
             name: "steel", youngs: 210e9, poisson: 0.30, density: 7850, yieldStrength: 235e6, conductivity: 53.3, expansion: 12e-6, specificHeat: 440,
             hot: CADHotStrength(
                 [(20, 1), (100, 1), (200, 0.89), (300, 0.78), (400, 0.65), (500, 0.53), (600, 0.30), (700, 0.13), (800, 0.07), (900, 0.05)],
-                source: "EN 1993-1-2, Annex E, 0.2 % proof strength of carbon steel; from memory of the code, not checked against its text")),
+                source: "EN 1993-1-2, Annex E, 0.2 % proof strength of carbon steel; from memory of the code, not checked against its text"),
+            fatigue: CADFatigueData(
+                ultimate: 360e6, endurance: 180e6, enduranceCycles: 1e6, limit: true, aluminium: false,
+                source: "R_m 360 MPa, the least EN 10025-2 asks of S235; endurance 0.5 R_m (Shigley); not checked")),
         CADMaterial(  // 304, annealed
             name: "stainless steel", youngs: 193e9, poisson: 0.29, density: 8000, yieldStrength: 215e6, conductivity: 16.2, expansion: 17.3e-6, specificHeat: 500,
             hot: CADHotStrength(
                 [(20, 1), (100, 0.82), (200, 0.68), (300, 0.64), (400, 0.60), (500, 0.54), (600, 0.49), (700, 0.40), (800, 0.27), (900, 0.14)],
-                source: "EN 1993-1-2, Annex C, 0.2 % proof strength of 1.4301; from memory of the code, not checked against its text")),
+                source: "EN 1993-1-2, Annex C, 0.2 % proof strength of 1.4301; from memory of the code, not checked against its text"),
+            fatigue: CADFatigueData(
+                ultimate: 505e6, endurance: 252.5e6, enduranceCycles: 1e6, limit: true, aluminium: false,
+                source: "R_m 505 MPa (MatWeb, 304 annealed); endurance 0.5 R_m (Shigley); not checked")),
         CADMaterial(  // 6061-T6
             name: "aluminium", youngs: 68.9e9, poisson: 0.33, density: 2700, yieldStrength: 276e6, conductivity: 167, expansion: 23.6e-6, specificHeat: 896,
             hot: CADHotStrength(
                 [(20, 1), (100, 0.95), (150, 0.91), (200, 0.79), (250, 0.55), (300, 0.31), (350, 0.10), (550, 0)],
-                source: "EN 1999-1-2, Table 1a, 6061-T6 for up to 2 hours; from memory of the code, not checked against its text")),
+                source: "EN 1999-1-2, Table 1a, 6061-T6 for up to 2 hours; from memory of the code, not checked against its text"),
+            fatigue: CADFatigueData(
+                ultimate: 310e6, endurance: 96.5e6, enduranceCycles: 5e8, limit: false, aluminium: true,
+                source: "ASM data sheet of 6061-T6: 96.5 MPa for 5e8 reversed cycles, R_m 310 MPa")),
         CADMaterial(  // Ti-6Al-4V, annealed
-            name: "titanium", youngs: 113.8e9, poisson: 0.342, density: 4430, yieldStrength: 880e6, conductivity: 6.7, expansion: 8.6e-6, specificHeat: 526),
+            name: "titanium", youngs: 113.8e9, poisson: 0.342, density: 4430, yieldStrength: 880e6, conductivity: 6.7, expansion: 8.6e-6, specificHeat: 526,
+            fatigue: CADFatigueData(
+                ultimate: 950e6, endurance: 510e6, enduranceCycles: 1e7, limit: true, aluminium: false,
+                source: "ASM data sheet of Ti-6Al-4V annealed: 510 MPa for 1e7 cycles unnotched, R_m 950 MPa")),
         CADMaterial(  // general purpose; grades vary
             name: "ABS", youngs: 2.3e9, poisson: 0.35, density: 1050, yieldStrength: 40e6, conductivity: 0.17, expansion: 90e-6, specificHeat: 1400,
             hot: CADHotStrength(
