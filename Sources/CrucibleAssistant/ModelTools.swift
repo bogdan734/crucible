@@ -1,4 +1,5 @@
 import CrucibleCore
+import CrucibleEngine
 import CrucibleGeometry
 import Foundation
 
@@ -149,12 +150,19 @@ extension ToolBox {
         spec: ToolSpec(
             name: "load_preset",
             description: "Add a ready-made model by preset id, optionally under a parent. Presets: "
-                + ShapePresets.all.map { "\($0.id) (\($0.title))" }.joined(separator: ", ") + ".",
+                + ShapePresets.all.map { "\($0.id) (\($0.title))" }.joined(separator: ", ") + ". Engines, added at the top of the project: "
+                + EnginePresets.all.map { "\($0.id) (\($0.title))" }.joined(separator: ", ") + ".",
             parameters: schema(["preset": "preset id", "parent": "parent component id"], required: ["preset"]))
     ) { box, arguments, turn in
         let id = try box.string(arguments, "preset")
+        if let engine = EnginePresets.all.first(where: { $0.id == id }) {
+            let parent = try arguments["parent"]?.string.map { _ in try box.component(arguments, "parent").id }
+            let root = box.store.graph.freshIDs(prefixes: ["engine"])[0]
+            try box.apply(.add(engine.component(id: root, parent: parent)), turn: turn, component: root)
+            return ["root": .string(root.raw), "source": .string(engine.source)]
+        }
         guard let preset = box.presets.first(where: { $0.id == id }) else {
-            throw Failure("no preset \(id); presets: \(box.presets.map(\.id).joined(separator: ", "))")
+            throw Failure("no preset \(id); presets: \((box.presets.map(\.id) + EnginePresets.all.map(\.id)).joined(separator: ", "))")
         }
         // Without a parent a preset goes where the window's menu puts it, into the tunnel; at the top of the project
         // nothing would blow over it, and the models that left the parent out said it was in the tunnel.

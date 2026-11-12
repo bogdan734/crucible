@@ -16,10 +16,10 @@ let package = Package(
         .target(name: "CrucibleChem", swiftSettings: optimised),
         .target(name: "CrucibleEngine", dependencies: ["CrucibleCore", "CrucibleChem"], swiftSettings: optimised),
         .target(name: "CrucibleCAD", dependencies: ["CrucibleCore", "CrucibleGeometry"], resources: [.copy("Resources/cad_bridge.py")]),
-        .target(name: "CrucibleAssistant", dependencies: ["CrucibleCore", "CrucibleGeometry", "CrucibleCAD"]),
+        .target(name: "CrucibleAssistant", dependencies: ["CrucibleCore", "CrucibleGeometry", "CrucibleCAD", "CrucibleChem", "CrucibleEngine"]),
         .target(name: "CrucibleUI", dependencies: ["CrucibleCore", "CrucibleGPU", "CrucibleGeometry", "CrucibleFlow", "CrucibleAssistant", "CrucibleCAD"]),
         .executableTarget(name: "CrucibleApp", dependencies: ["CrucibleUI", "CrucibleFlow", "CrucibleCore"]),
-        .executableTarget(name: "crucible", dependencies: ["CrucibleCore", "CrucibleFlow", "CrucibleGeometry", "CrucibleAssistant", "CrucibleCAD"]),
+        .executableTarget(name: "crucible", dependencies: ["CrucibleCore", "CrucibleFlow", "CrucibleGeometry", "CrucibleAssistant", "CrucibleCAD", "CrucibleEngine"]),
         .testTarget(name: "CrucibleCoreTests", dependencies: ["CrucibleCore"]),
         .testTarget(name: "CrucibleGPUTests", dependencies: ["CrucibleGPU"]),
         .testTarget(name: "CrucibleGeometryTests", dependencies: ["CrucibleGeometry", "CrucibleCore", "CrucibleGPU"]),
@@ -28,6 +28,6 @@ let package = Package(
         .testTarget(name: "CrucibleEngineTests", dependencies: ["CrucibleEngine", "CrucibleChem", "CrucibleCore"]),
         .testTarget(name: "CrucibleCADTests", dependencies: ["CrucibleCAD", "CrucibleCore", "CrucibleGPU", "CrucibleGeometry", "CrucibleFlow"]),
         .testTarget(name: "CrucibleUITests", dependencies: ["CrucibleUI", "CrucibleFlow", "CrucibleCore", "CrucibleGeometry", "CrucibleAssistant", "CrucibleCAD"]),
-        .testTarget(name: "CrucibleAssistantTests", dependencies: ["CrucibleAssistant", "CrucibleCore", "CrucibleGeometry", "CrucibleFlow", "CrucibleCAD"]),
+        .testTarget(name: "CrucibleAssistantTests", dependencies: ["CrucibleAssistant", "CrucibleCore", "CrucibleGeometry", "CrucibleFlow", "CrucibleCAD", "CrucibleChem", "CrucibleEngine"]),
     ]
 )

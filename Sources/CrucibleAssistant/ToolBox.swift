@@ -1,5 +1,6 @@
 import CrucibleCAD
 import CrucibleCore
+import CrucibleEngine
 import CrucibleGeometry
 import Foundation
 
@@ -69,7 +70,7 @@ public final class ToolBox {
         self.cell = cell
         self.cad = cad
         self.lang = lang
-        tools = Self.modelTools + Self.buildTools + Self.editTools + Self.shapeTools + Self.sceneTools + Self.runTools
+        tools = Self.modelTools + Self.buildTools + Self.editTools + Self.shapeTools + Self.sceneTools + Self.runTools + Self.engineTools
             + (cad == nil ? [] : Self.cadTools)
     }
 
@@ -99,7 +100,7 @@ public final class ToolBox {
     private func names(for argument: String) -> [String]? {
         let names: [String]
         switch argument {
-        case "component", "parent", "target":
+        case "component", "parent", "target", "engine":
             names = store.graph.components.keys.map(\.raw).sorted()
         case "key":
             let specs = store.graph.components.values.flatMap { component in
@@ -109,7 +110,7 @@ public final class ToolBox {
         case "kind":
             names = store.registry.all.map(\.kind)
         case "preset":
-            names = presets.map(\.id)
+            names = presets.map(\.id) + EnginePresets.all.map(\.id)
         case "fidelity":
             names = ["look", "work", "fine", "reference"]
         default:

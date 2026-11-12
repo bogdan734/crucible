@@ -190,6 +190,15 @@
      "solution": [[{"name": "load_preset", "arguments": {"preset": "naca0012", "parent": "tunnel"}},
                    {"name": "set_parameter", "arguments": {"component": "naca_wing1", "key": "chord", "value": "25 cm"}},
                    {"name": "set_parameter", "arguments": {"component": "naca_wing1", "key": "span", "value": "1.5 m"}}]],
-     "expect": [{"added": {"kind": "naca_wing", "values": {"chord": 0.25, "span": 1.5}}}]}
+     "expect": [{"added": {"kind": "naca_wing", "values": {"chord": 0.25, "span": 1.5}}}]},
+    {"id": "ru-engine-01", "lang": "ru", "split": "tune", "start": "tunnel", "say": ["Поставь рядную четвёрку 1,8 литра и переведи её на природный газ во впуск, потом прогони на стенде"],
+     "solution": [[{"name": "load_preset", "arguments": {"preset": "i4-1.8"}}, {"name": "set_parameter", "arguments": {"component": "engine1", "key": "fuel", "value": "CNG"}}, {"name": "engine_bench", "arguments": {}}]],
+     "expect": [{"added": {"kind": "engine"}}, {"value": ["engine1", "fuel", "CNG"]}, {"value": ["engine1", "delivery", "port"]}, {"called": "engine_bench"}]},
+    {"id": "ru-engine-02", "lang": "ru", "split": "hold", "start": "engine", "say": ["Этот мотор на 92-м: что изменится?"],
+     "solution": [[{"name": "set_parameter", "arguments": {"component": "engine1", "key": "fuel", "value": "92"}}, {"name": "engine_bench", "arguments": {}}]],
+     "expect": [{"value": ["engine1", "fuel", "92"]}, {"called": "engine_bench"}]},
+    {"id": "ru-engine-03", "lang": "ru", "split": "tune", "start": "tunnel", "say": ["Какая теплота сгорания у E85 и сколько воздуха ему нужно на килограмм?"],
+     "solution": [[{"name": "fuel_properties", "arguments": {"fuel": "E85"}}]],
+     "expect": [{"called": "fuel_properties"}, {"unchanged": true}]}
   ]
 }

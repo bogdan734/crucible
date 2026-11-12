@@ -6,6 +6,16 @@ public enum EngineError: Error, Equatable, Sendable {
     case noTemperature
 }
 
+extension EngineError: CustomStringConvertible {
+    public var description: String {
+        switch self {
+        case let .outOfTable(temperature, pressure):
+            String(format: "the burnt gas reaches %.0f K at %.1f bar, beyond its table (250–3500 K, 0.2–400 bar)", temperature, pressure / 1e5)
+        case .noTemperature: "no temperature holds the cylinder's energy: the cycle did not settle"
+        }
+    }
+}
+
 /// The gas per kilogram at one temperature: internal energy with the heats of formation, J/kg, its rise per kelvin at constant
 /// volume, J/(kg·K), and its gas constant, J/(kg·K).
 public struct EngineFluidState: Equatable, Sendable {

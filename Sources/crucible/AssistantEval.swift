@@ -1,6 +1,7 @@
 import CrucibleAssistant
 import CrucibleCAD
 import CrucibleCore
+import CrucibleEngine
 import CrucibleFlow
 import CrucibleGeometry
 import Foundation
@@ -369,6 +370,10 @@ enum AssistantEval {
         case "car":
             guard let sedan = ShapePresets.all.first(where: { $0.id == "sedan" }) else { throw EvalError.unknownStart(name) }
             graph = try graph.applying(sedan.make("tunnel", graph).command, registry: registry).graph
+            return (graph, [])
+        case "engine":
+            guard let engine = EnginePresets.all.first(where: { $0.id == "i4-1.8" }) else { throw EvalError.unknownStart(name) }
+            try add(engine.component(id: "engine1", parent: nil))
             return (graph, [])
         case "sketch":
             try add(Component(id: "plate", kind: "extrude", name: "Пластина", parent: "tunnel", values: ["z": .number(0.75)]))

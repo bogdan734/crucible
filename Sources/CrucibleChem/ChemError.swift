@@ -17,3 +17,19 @@ public enum ChemError: Error, Equatable, Sendable {
     /// A liquid reactant away from 298.15 K: the table knows a liquid's heat only there.
     case warmLiquid(String)
 }
+
+extension ChemError: CustomStringConvertible {
+    public var description: String {
+        switch self {
+        case let .outOfRange(temperature, lowest, highest):
+            String(format: "%.0f K is outside the %.0f–%.0f K the fit was made for", temperature, lowest, highest)
+        case .noLiquid(let name): "\(name) is known here only as a gas: give its state as gas"
+        case .noGas(let name): "\(name) has no gas data in the table"
+        case .mixedStates: "liquids and gases cannot be shared out by volume in one mixture: give the shares by mass or by mole"
+        case .badShares: "the shares must be numbers of 0 or more, not all 0"
+        case .noCarrier(let element): "no species offered can hold the \(element.rawValue)"
+        case .noEquilibrium: "the search for chemical equilibrium did not settle"
+        case .warmLiquid(let name): "\(name) as a liquid is known only at 25 °C"
+        }
+    }
+}
