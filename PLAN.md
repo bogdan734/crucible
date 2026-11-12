@@ -572,7 +572,7 @@ Fine и reference для Ахмеда не гонялись: часы счёта
   viscosity}` (US Standard 1976 по геопотенциальным слоям до 86 км, выше — изотерма 186,87 K с её шкалой высот; вязкость по Сазерленду);
   `RocketGravity.at(altitude:)` (μ/(R+h)²); `RocketWind {speed10, from, exponent}.velocity(at:)`. Тесты: `theStandardAtmosphereMatchesItsTable`
   (11–86 км: p, T, ρ ±0,1 %), `aboveEightySixKilometresTheDensityFallsByItsScaleHeight`, `gravityFallsAsTheSquareOfTheDistance`, `windGrowsAsAPower`.
-- T14.2 Идеальная ракета. `RocketIdeal.characteristicVelocity(temperature:molarMass:gamma:)`, `areaRatio(gamma:pressureRatio:)`,
+- T14.2 Идеальная ракета — **готово 12.11** (1626 тестов, мутанты 7/7; c* 2263,9 м/с, ε 71,60, C_F 1,9293, 445,4 с). `RocketIdeal.characteristicVelocity(temperature:molarMass:gamma:)`, `areaRatio(gamma:pressureRatio:)`,
   `thrustCoefficient(gamma:pressureRatio:areaRatio:ambientRatio:)`, `specificImpulse`, `deltaV(exhaustVelocity:initialMass:finalMass:)`. Тест
   `theNoteNumbersHold`: 3500 K, 13,5, 1,20, 1000 → c* 2264 м/с, ε 71,6, C_F 1,929, 445 с ±0,1 %.
 - T14.3 Компоненты топлива. `RocketPropellant {substance, enthalpy (Дж/моль при температуре хранения), temperature, density, source}`,
