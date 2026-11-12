@@ -1,7 +1,7 @@
 import Foundation
 
 extension CADStudyReader {
-    private static let assemblyMembers = ["material", "supports", "loads", "gravity", "meshSize"] + numbers
+    private static let assemblyMembers = ["material", "supports", "loads", "gravity", "meshSize", "screws"] + numbers
 
     /// Reads a strength study of an assembly the way a model writes it: each support and the region of each load names its part,
     /// `{"supports": [{"part": "base", "face": "bottom"}], "loads": [{"region": {"part": "lid", "face": "top"}, "force": [0, 0, -500]}]}`,
@@ -34,7 +34,9 @@ extension CADStudyReader {
         }
         let weight = try gravity(object["gravity"])
         var loads: [CADPartLoad] = []
-        let unloaded = weight != nil && (object["loads"] == nil || (object["loads"] as? [Any])?.isEmpty == true)
+        let tightened = try screws(object["screws"], parts: parts)
+        // The weight, or the screws' preload, may be all that loads it.
+        let unloaded = (weight != nil || !tightened.isEmpty) && (object["loads"] == nil || (object["loads"] as? [Any])?.isEmpty == true)
         let hint = "loads like [{\"region\": {\"part\": \"lid\", \"face\": \"top\"}, \"force\": [0, 0, -500]}], or gravity: true for the weight alone"
         for (index, item) in try (unloaded ? [] : list(object["loads"], name: "loads", hint: hint)).enumerated() {
             let path = "loads[\(index)]"
@@ -49,7 +51,7 @@ extension CADStudyReader {
             guard let number = value as? Double else { throw Failure(description: "meshSize must be a number, the element size in mm") }
             size = number
         }
-        let study = CADAssemblyStudy(materials: materials, supports: supports, loads: loads, gravity: weight, meshSize: size)
+        let study = CADAssemblyStudy(materials: materials, supports: supports, loads: loads, gravity: weight, meshSize: size, screws: tightened)
         if let problem = study.problem(parts: parts) { throw Failure(description: placed(problem)) }
         return study
     }

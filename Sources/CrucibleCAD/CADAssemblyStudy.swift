@@ -33,15 +33,19 @@ public struct CADAssemblyStudy: Equatable, Sendable {
     public var gravity: SIMD3<Double>?
     /// The longest edge of a mesh element, millimetres; nil lets the engine choose.
     public var meshSize: Double?
+    /// The screws tightened before the loads come: each a part of the assembly.
+    public var screws: [CADScrew]
 
     public init(
-        materials: [String: CADMaterial], supports: [CADPartRegion], loads: [CADPartLoad], gravity: SIMD3<Double>? = nil, meshSize: Double? = nil
+        materials: [String: CADMaterial], supports: [CADPartRegion], loads: [CADPartLoad], gravity: SIMD3<Double>? = nil, meshSize: Double? = nil,
+        screws: [CADScrew] = []
     ) {
         self.materials = materials
         self.supports = supports
         self.loads = loads
         self.gravity = gravity
         self.meshSize = meshSize
+        self.screws = screws
     }
 
     /// What is wrong with the study of the parts named `parts` before a solver sees it; nil when it can be tried.
@@ -52,7 +56,13 @@ public struct CADAssemblyStudy: Equatable, Sendable {
             if let problem = materials[part]?.problem() { return "\(part): \(problem)" }
         }
         if supports.isEmpty { return "a study needs at least one support: a face of a part that holds it still" }
-        if loads.isEmpty && gravity == nil { return "a study needs at least one load: a force or a pressure on a face of a part, or gravity" }
+        if loads.isEmpty && gravity == nil && screws.isEmpty {
+            return "a study needs at least one load: a force or a pressure on a face of a part, gravity, or a screw tightened"
+        }
+        for (index, screw) in screws.enumerated() {
+            if !parts.contains(screw.part) { return "screw \(index + 1): \(screw.part) is no part of the assembly; the parts are \(named)" }
+            if let problem = screw.problem() { return "screw \(index + 1): \(problem)" }
+        }
         for (index, support) in supports.enumerated() {
             if !parts.contains(support.part) { return "support \(index + 1): \(support.part) is no part of the assembly; the parts are \(named)" }
             if let problem = support.region.problem() { return "support \(index + 1): \(problem)" }
@@ -99,6 +109,31 @@ public struct CADAssemblyStress: Equatable, Sendable {
         /// The friction the joint needs not to slide as a whole: the shear on the face over the pressure on it. Nil when nothing
         /// presses it.
         public var frictionNeeded: Double?
+        /// With screws, the above is at their largest preload; these at their least, less settling, and the force pressing the face
+        /// shut at both, N.
+        public var openingShareLow: Double?
+        public var frictionNeededLow: Double?
+        public var clampLow: Double?
+        public var clampHigh: Double?
+    }
+
+    /// A screw tightened: the joint's resilience it measured, what settling took, its preload and the force in it with the loads on.
+    public struct Screw: Equatable, Sendable {
+        public var name: String
+        /// m/N: how far the screw and what it clamps give for each newton between them.
+        public var resilience: Double
+        /// N.
+        public var settlingLoss: Double
+        public var preloadLow: Double
+        public var preloadHigh: Double
+        /// N the loads add to the screw, measured across its shank.
+        public var loadForce: Double
+        public var forceLow: Double
+        public var forceHigh: Double
+        /// N the screw may be tightened to, its thread twisting it (VDI 2230), and its largest preload over that.
+        public var assemblyLimit: Double
+        /// R_p0.2 A_s over the largest force in it with the loads on.
+        public var serviceSafety: Double
     }
 
     public var parts: [Part]
@@ -108,6 +143,7 @@ public struct CADAssemblyStress: Equatable, Sendable {
     public var displacement: SIMD3<Double>
     /// The faces where two parts touch and were bonded.
     public var joints: [Joint]
+    public var screws: [Screw]
     public var nodes: Int
     public var elements: Int
     /// The element size the mesh was made with, millimetres.

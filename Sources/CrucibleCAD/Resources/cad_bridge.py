@@ -1362,10 +1362,10 @@ def mesh_size_for(shape, asked):
     return max(min(thin / 4, long / 20), (shape.Volume / (TETRAHEDRON * DEFAULT_ELEMENTS)) ** (1 / 3))
 
 
-def solved(request, shape, kind, constrain, read, meshed=None):
+def solved(request, shape, kind, constrain, read, meshed=None, deck=None):
     """Solves `shape` with CalculiX in FreeCAD's FEM module, on a mesh of second-order tetrahedra that gmsh makes, or on `meshed`, a
     FemMesh of the same shape made before, and hands the result to `read(result, mesh, size, held)` before the document it lives in
-    closes. `kind` is "static", or "thermomech" for a
+    closes. `deck(path)`, when given, may edit the CalculiX deck FreeCAD wrote before the solver reads it. `kind` is "static", or "thermomech" for a
     temperature that has settled with the displacement it makes. `constrain(doc, analysis, part)` adds the constraints and returns
     the faces that hold the part. The material is `request["material"]`: MPa and kg/m^3, and for heat W/(m K), 1/K and J/(kg K),
     the expansion counted from `request["reference"]` kelvin. Millimetres, newtons, megapascals and kelvin throughout."""
@@ -1451,6 +1451,9 @@ def solved(request, shape, kind, constrain, read, meshed=None):
         mesh.MeshSizeFromCurvature = 24
         mesh.CharacteristicLengthMax = "%.12g mm" % size
         mesh.CharacteristicLengthMin = "%.12g mm" % (size / 4)
+        if request.get("optimize_mesh"):
+            # Thin slices of a curved part can turn a curved second-order element inside out; gmsh straightens such ones.
+            mesh.HighOrderOptimize = "Optimization"
         if meshed is not None:
             mesh.FemMesh = meshed
         elif not GmshTools(mesh).run(blocking=True):
@@ -1466,6 +1469,8 @@ def solved(request, shape, kind, constrain, read, meshed=None):
             raise Refused("the solver cannot start: %s" % problem.strip())
         fea.purge_results()
         fea.write_inp_file()
+        if deck is not None:
+            deck(fea.inp_file_name)
         code = fea.ccx_run()
         if code != 0 and plastic:
             # A material that flows without end finds no balance past some share of the loads: the part gives way there.
@@ -1494,21 +1499,159 @@ def solved(request, shape, kind, constrain, read, meshed=None):
 ON_FACE = 1e-4  # mm: a piece of a face of the joined parts this close to a face of a part is a piece of that face
 
 
+SLICE_EXPANSION = 1e-5  # 1/K: what a screw's slice is given, then cooled by 1 K, to draw the screw tight
+
+
+def shank_of(solid, label):
+    """A screw's shank: the largest cylindrical face of its solid, as its axis, the point of the axis at the middle of the face, its
+    radius and its length, millimetres."""
+    faces = [face for face in solid.Faces if face.Surface.TypeId == "Part::GeomCylinder"]
+    if not faces:
+        raise Refused("%s has no round shank to tighten" % label)
+    face = max(faces, key=lambda item: item.Area)
+    axis, centre = FreeCAD.Vector(face.Surface.Axis).normalize(), FreeCAD.Vector(face.Surface.Center)
+    along = [(FreeCAD.Vector(vertex.Point) - centre).dot(axis) for vertex in face.Vertexes]
+    if len(along) < 2 or max(along) - min(along) <= 0:
+        raise Refused("%s: the length of its shank cannot be read" % label)
+    return axis, centre + axis * ((min(along) + max(along)) / 2), face.Surface.Radius, max(along) - min(along)
+
+
+def disc(point, normal, radius):
+    return Part.Face(Part.Wire(Part.makeCircle(radius, point, normal)))
+
+
+def deck_nodes(text):
+    """The node numbers of a CalculiX deck, the nodes of output requests left out."""
+    numbers, block = [], False
+    for line in text:
+        upper = line.strip().upper()
+        if upper.startswith("*"):
+            block = upper.startswith("*NODE") and "FILE" not in upper and "PRINT" not in upper and "OUTPUT" not in upper
+        elif block and line.strip():
+            numbers.append(int(line.split(",")[0]))
+    return numbers
+
+
+def deck_tetrahedra(path):
+    """The second-order tetrahedra of a CalculiX deck, by number, their ten nodes in CalculiX's order."""
+    elements, block, pending = {}, False, []
+    for line in open(path).read().split("\n"):
+        upper = line.strip().upper()
+        if upper.startswith("*"):
+            block = upper.startswith("*ELEMENT") and "C3D10" in upper
+            continue
+        if not block or not line.strip():
+            continue
+        pending += [int(item) for item in line.split(",") if item.strip()]
+        if len(pending) >= 11:
+            elements[pending[0]] = pending[1:11]
+            pending = []
+    return elements
+
+
+# CalculiX's faces of a second-order tetrahedron: corners 1-2-3, 1-4-2, 2-4-3, 3-4-1, then the middle nodes of their edges.
+CCX_FACES = {1: (0, 1, 2, 4, 5, 6), 2: (0, 3, 1, 7, 8, 4), 3: (1, 3, 2, 8, 9, 5), 4: (2, 3, 0, 9, 7, 6)}
+
+
+def face_triangles(pairs, elements):
+    """The quadratic triangles of the element faces `pairs`, (element, CalculiX face number), each once."""
+    seen, triangles = set(), []
+    for element, number in pairs:
+        triangle = [elements[element][index] for index in CCX_FACES[number]]
+        if frozenset(triangle[:3]) not in seen:
+            seen.add(frozenset(triangle[:3]))
+            triangles.append(triangle)
+    return triangles
+
+
+def traction(stress, row, normal):
+    xx, yy, zz, xy, xz, yz = (column[row] for column in stress)
+    return FreeCAD.Vector(xx * normal.x + xy * normal.y + xz * normal.z, xy * normal.x + yy * normal.y + yz * normal.z, xz * normal.x + yz * normal.y + zz * normal.z)
+
+
+def force_across(triangles, nodes, row_of, stress, normal):
+    """N across a face along `normal`: the normal stress on its quadratic triangles, integrated exactly for a quadratic field, where
+    the corner nodes weigh nothing and the middle ones a third each."""
+    total = 0.0
+    for triangle in triangles:
+        a, b, c = (nodes[number] for number in triangle[:3])
+        area = (b - a).cross(c - a).Length / 2
+        total += area / 3 * sum(traction(stress, row_of[number], normal).dot(normal) for number in triangle[3:])
+    return total
+
+
+def tightening(material):
+    """A deck editor that gives Material<material> SLICE_EXPANSION and cools every node by 1 K in the step: the slice that material
+    fills shrinks, and the screw it is cut from is drawn tight."""
+    def edit(path):
+        text = open(path).read().split("\n")
+        name = "*MATERIAL,NAME=MATERIAL%d" % material
+        start = next((index for index, line in enumerate(text) if line.strip().upper().replace(" ", "") == name), None)
+        card = next((index for index in range(start + 1, len(text)) if text[index].strip().upper().startswith("*EXPANSION")), None) if start is not None else None
+        if card is None or text[card + 1].strip().startswith("*"):
+            raise Refused("the CalculiX deck has no expansion for Material%d to tighten a screw with" % material)
+        text[card + 1] = "%.9g" % SLICE_EXPANSION
+        numbers = deck_nodes(text)
+        nodes = ["*NSET, NSET=CRUCIBLEALL"] + [", ".join(str(number) for number in numbers[k:k + 16]) for k in range(0, len(numbers), 16)]
+        step = next(index for index, line in enumerate(text) if line.strip().upper().startswith("*STEP"))
+        text = text[:step] + nodes + ["*INITIAL CONDITIONS, TYPE=TEMPERATURE", "CRUCIBLEALL, 0.0"] + text[step:]
+        end = max(index for index, line in enumerate(text) if line.strip().upper().startswith("*END STEP"))
+        text = text[:end] + ["*TEMPERATURE", "CRUCIBLEALL, -1.0"] + text[end:]
+        with open(path, "w") as file:
+            file.write("\n".join(text))
+    return edit
+
+
+def von_mises_of(stress, row):
+    return von_mises([column[row] for column in stress])
+
+
 def assembly_stress(request):
     """The parts of an assembly, each where it stands and of its own material, held and pushed as one. They are cut into pieces
     where they meet (FreeCAD's general fuse): two parts that touch share the face between them, so the mesh is one there and they
     are bonded, as if glued or welded. A support or a load names its part; its region and direction are read in the assembly's
-    frame."""
+    frame.
+
+    A screw (`screws`: its part, its least and largest preload, N, and the settling of its joint, mm) is tightened by superposition
+    (the life note, §3.2): a slice of its shank, two radii thick at the middle, is cooled by 1 K on the same mesh with the loads off;
+    the force that gives across the slice's face is the screw's unit state, and its free shrink over that force the joint's
+    resilience. The joint under load is the loaded state plus each screw's unit state times its preload, the least less what
+    settling takes; the parts and the joints are judged at the largest, the joints at the least too."""
     started = time.time()
     specs = request["parts"]
     names = [spec["name"] for spec in specs]
     shapes = placed_parts(specs)
+    slices = []
+    for screw in request.get("screws") or []:
+        if screw["part"] not in names:
+            raise Refused("screws: %s is no part of the assembly; the parts are %s" % (screw["part"], ", ".join(names)))
+        k = names.index(screw["part"])
+        axis, middle, radius, length = shank_of(shapes[k], screw["part"])
+        thick = min(2 * radius, length / 3)
+        cuts = [disc(middle + axis * (side * thick / 2), axis, 10 * radius) for side in (-1, 1)]
+        from BOPTools import SplitAPI
+
+        shapes[k] = SplitAPI.slice(shapes[k], cuts, "Split")
+        slices.append({"part": k, "axis": axis, "middle": middle, "radius": radius, "thick": thick, "screw": screw})
     shape = shapes[0].generalFuse(shapes[1:])[0] if len(shapes) > 1 else Part.makeCompound(shapes)
     # The fuse does not keep the order of the parts: a piece is the part's it shares the most volume with.
     owner = [max(range(len(shapes)), key=lambda k: piece.common(shapes[k]).Volume) for piece in shape.Solids]
+    for cut in slices:
+        cut["solid"] = next(
+            (n for n, piece in enumerate(shape.Solids) if owner[n] == cut["part"] and abs((piece.CenterOfMass - cut["middle"]).dot(cut["axis"])) < cut["thick"] / 4
+             and abs(piece.Volume - math.pi * cut["radius"] ** 2 * cut["thick"]) < 0.02 * piece.Volume), None)
+        if cut["solid"] is None:
+            raise Refused("%s: the slice of its shank was not found after the parts were joined" % names[cut["part"]])
+        bottom = cut["middle"] - cut["axis"] * (cut["thick"] / 2)
+        cut["face"] = next(
+            (face for face in shape.Faces if face.Surface.TypeId == "Part::GeomPlane" and (face.CenterOfMass - bottom).Length < 1e-6 * (1 + cut["radius"])
+             and abs(face.Area - math.pi * cut["radius"] ** 2) < 0.02 * face.Area), None)
+        if cut["face"] is None:
+            raise Refused("%s: the face where its slice begins was not found" % names[cut["part"]])
+    sliced = {cut["solid"] for cut in slices}
     request = dict(request, materials=[
-        dict(spec["material"], solids=["Solid%d" % (n + 1) for n, k in enumerate(owner) if k == index]) for index, spec in enumerate(specs)
-    ])
+        dict(spec["material"], solids=["Solid%d" % (n + 1) for n, k in enumerate(owner) if k == index and n not in sliced]) for index, spec in enumerate(specs)
+    ] + [dict(specs[cut["part"]]["material"], solids=["Solid%d" % (cut["solid"] + 1)]) for cut in slices], optimize_mesh=bool(slices))
     solids_of = [[n for n, piece in enumerate(shape.Solids) if any(face.isSame(other) for other in piece.Faces)] for face in shape.Faces]
     joints = [(face, sorted({owner[n] for n in solids})) for face, solids in zip(shape.Faces, solids_of) if len({owner[n] for n in solids}) > 1]
 
@@ -1528,37 +1671,38 @@ def assembly_stress(request):
         pushed(doc, analysis, part, shape, request["loads"], where)
         return held
 
+    decks = []
+
+    def recorded(path):
+        decks.append(path)
+
     def read(results, mesh, size, held):
         result = results[0]
-        overall = strained(result, mesh, size, held, shape)
-        numbers, mises, nodes = list(result.NodeNumbers), list(result.vonMises), mesh.FemMesh.Nodes
-        row_of = {number: row for row, number in enumerate(numbers)}
-        # Gmsh grouped the nodes of each part's material and of each support, so they are read, not looked for.
         fem = mesh.FemMesh
+        numbers = list(result.NodeNumbers)
         grouped = {fem.getGroupName(group): fem.getGroupElements(group) for group in fem.Groups}
         # Where parts are bonded the stress depends on the bond as it does at a support: both are kept clear of.
         kept = set()
         for number in range(1, len(request["supports"]) + 1):
             kept.update(grouped["Support%d_Nodes" % number])
-        for face, _ in joints:
-            kept.update(fem.getNodesByFace(face))
-        far = far_from([nodes[number] for number in kept], AWAY_ELEMENTS * size)
-        parts = []
-        for k, placed in enumerate(shapes):
-            rows = [row_of[number] for number in grouped["Material%d_Nodes" % (k + 1)] if number in row_of]
-            worst = max(rows, key=mises.__getitem__)
-            away = next((row for row in sorted(rows, key=mises.__getitem__, reverse=True) if far(nodes[numbers[row]])), worst)
-            parts.append({
-                "name": names[k], "max_von_mises": mises[worst], "von_mises_at": list(nodes[numbers[worst]]),
-                "max_von_mises_away": mises[away], "von_mises_away_at": list(nodes[numbers[away]]), "volume": placed.Volume,
-            })
-        stress = [list(getattr(result, "NodeStress" + name)) for name in ("XX", "YY", "ZZ", "XY", "XZ", "YZ")]
-        checks = [joint_check(face, between, fem, row_of, nodes, stress) for face, between in joints]
+        joint_nodes = [fem.getNodesByFace(face) for face, _ in joints]
+        for found in joint_nodes:
+            kept.update(found)
+        elements = deck_tetrahedra(decks[-1]) if slices else {}
         return {
-            "ok": True, "parts": parts, "joints": [dict(check, between=[names[k] for k in pair]) for check, (_, pair) in zip(checks, joints)],
-            "max_displacement": overall["max_displacement"],
-            "displacement_at": overall["displacement_at"], "displacement": overall["displacement"],
-            "nodes": mesh.FemMesh.NodeCount, "elements": mesh.FemMesh.VolumeCount, "mesh_size": size, "seconds": time.time() - started,
+            "numbers": numbers, "row_of": {number: row for row, number in enumerate(numbers)},
+            "nodes": {number: FreeCAD.Vector(point) for number, point in fem.Nodes.items()},
+            # A screw's slice is a material of its own, but its nodes are the screw's.
+            "part_nodes": [
+                list(grouped["Material%d_Nodes" % (k + 1)]) + [number for m, cut in enumerate(slices) if cut["part"] == k for number in grouped["Material%d_Nodes" % (len(specs) + m + 1)]]
+                for k in range(len(shapes))
+            ],
+            "kept": kept, "joint_nodes": joint_nodes,
+            "joint_triangles": [face_triangles(fem.getccxVolumesByFace(face), elements) for face, _ in joints] if slices else [],
+            "slice_triangles": [face_triangles(fem.getccxVolumesByFace(cut["face"]), elements) for cut in slices],
+            "stress": [list(getattr(result, "NodeStress" + name)) for name in ("XX", "YY", "ZZ", "XY", "XZ", "YZ")],
+            "moved": [FreeCAD.Vector(vector) for vector in result.DisplacementVectors], "size": size, "mesh": fem.copy(),
+            "node_count": fem.NodeCount, "element_count": fem.VolumeCount,
         }
 
     # Gmsh groups the elements of what the analysis names, so FreeCAD writes the material of each part without looking for its elements
@@ -1567,24 +1711,93 @@ def assembly_stress(request):
     grouping = settings.GetBool("AnalysisGroupMeshing", False)
     settings.SetBool("AnalysisGroupMeshing", True)
     try:
-        return solved(request, shape, "static", constrain, read)
+        loaded = solved(request, shape, "static", constrain, read, deck=recorded)
+        units = []
+        for m, cut in enumerate(slices):
+            def supported(doc, analysis, part):
+                return fix_supports(doc, analysis, part, shape, request["supports"], where)
+
+            def stresses(results, mesh, size, held):
+                result = results[0]
+                return {"stress": [list(getattr(result, "NodeStress" + name)) for name in ("XX", "YY", "ZZ", "XY", "XZ", "YZ")],
+                        "moved": [FreeCAD.Vector(vector) for vector in result.DisplacementVectors], "numbers": list(result.NodeNumbers)}
+
+            unloaded = dict(request, loads=[])
+            unloaded.pop("gravity", None)
+            unit = solved(unloaded, shape, "static", supported, stresses, meshed=loaded["mesh"], deck=tightening(len(specs) + m + 1))
+            if unit["numbers"] != loaded["numbers"]:
+                raise Refused("the screw's unit state was solved on another mesh; send the call again")
+            units.append(unit)
     finally:
         settings.SetBool("AnalysisGroupMeshing", grouping)
 
+    nodes, row_of, numbers = loaded["nodes"], loaded["row_of"], loaded["numbers"]
+    screws, low, high = [], [], []
+    for cut, unit, triangles in zip(slices, units, loaded["slice_triangles"]):
+        force = force_across(triangles, nodes, row_of, unit["stress"], cut["axis"])
+        if force <= 0:
+            raise Refused("%s: cooling its slice drew no tension across it" % names[cut["part"]])
+        resilience = SLICE_EXPANSION * cut["thick"] / force
+        given = cut["screw"]
+        settled = given.get("settling", 0.0) / resilience
+        least, most = given["preload_min"] - settled, given["preload_max"]
+        loading = force_across(triangles, nodes, row_of, loaded["stress"], cut["axis"])
+        low.append(max(least, 0.0) / force)
+        high.append(most / force)
+        screws.append({
+            "name": names[cut["part"]], "resilience": resilience, "settling_loss": settled, "preload_low": least, "preload_high": most,
+            "load_force": loading, "force_low": max(least, 0.0) + loading, "force_high": most + loading,
+        })
 
-def joint_check(face, between, fem, row_of, nodes, stress):
+    def combined(scales, key):
+        if key == "stress":
+            return [[base + sum(scale * unit["stress"][c][row] for scale, unit in zip(scales, units)) for row, base in enumerate(column)]
+                    for c, column in enumerate(loaded["stress"])]
+        return [base + sum((unit["moved"][row] * scale for scale, unit in zip(scales, units)), FreeCAD.Vector()) for row, base in enumerate(loaded["moved"])]
+
+    stress_high = combined(high, "stress") if slices else loaded["stress"]
+    moved = combined(high, "moved") if slices else loaded["moved"]
+    far = far_from([nodes[number] for number in loaded["kept"]], AWAY_ELEMENTS * loaded["size"])
+    parts = []
+    for k, placed in enumerate(shapes):
+        rows = [row_of[number] for number in loaded["part_nodes"][k] if number in row_of]
+        mises = {row: von_mises_of(stress_high, row) for row in rows}
+        worst = max(rows, key=mises.__getitem__)
+        away = next((row for row in sorted(rows, key=mises.__getitem__, reverse=True) if far(nodes[numbers[row]])), worst)
+        parts.append({
+            "name": names[k], "max_von_mises": mises[worst], "von_mises_at": list(nodes[numbers[worst]]),
+            "max_von_mises_away": mises[away], "von_mises_away_at": list(nodes[numbers[away]]), "volume": placed.Volume,
+        })
+    checks = []
+    stress_low = combined(low, "stress") if slices else None
+    for index, (face, pair) in enumerate(joints):
+        check = dict(joint_check(face, loaded["joint_nodes"][index], row_of, nodes, stress_high), between=[names[k] for k in pair])
+        if slices:
+            check["at_low"] = joint_check(face, loaded["joint_nodes"][index], row_of, nodes, stress_low)
+            u, v = face.Surface.parameter(face.CenterOfMass)
+            normal = face.normalAt(u, v)
+            check["clamp_high"] = -force_across(loaded["joint_triangles"][index], nodes, row_of, stress_high, normal)
+            check["clamp_low"] = -force_across(loaded["joint_triangles"][index], nodes, row_of, stress_low, normal)
+        checks.append(check)
+    moved_most = max(range(len(moved)), key=lambda row: moved[row].Length)
+    return {
+        "ok": True, "parts": parts, "joints": checks, "screws": screws, "max_displacement": moved[moved_most].Length,
+        "displacement_at": list(nodes[numbers[moved_most]]), "displacement": list(moved[moved_most]),
+        "nodes": loaded["node_count"], "elements": loaded["element_count"], "mesh_size": loaded["size"], "seconds": time.time() - started,
+    }
+
+
+def joint_check(face, numbers, row_of, nodes, stress):
     """How a face where two parts are bonded is loaded: the share of its nodes that pull it apart and the largest pull, MPa, and the
     friction it would need not to slide as a whole, the shear on it over the pressure. A pull counts once it passes 1 % of the largest
     stress across the face: at its edges a bond pulls a little whatever the load."""
-    pulls, rows = [], [row_of[number] for number in fem.getNodesByFace(face) if number in row_of]
+    pulls = []
     sheared = pressed = 0.0
-    numbers = [number for number in fem.getNodesByFace(face) if number in row_of]
-    for number, row in zip(numbers, rows):
+    for number in (number for number in numbers if number in row_of):
         point = nodes[number]
         u, v = face.Surface.parameter(point)
         n = face.normalAt(u, v)
-        xx, yy, zz, xy, xz, yz = (column[row] for column in stress)
-        t = FreeCAD.Vector(xx * n.x + xy * n.y + xz * n.z, xy * n.x + yy * n.y + yz * n.z, xz * n.x + yz * n.y + zz * n.z)
+        t = traction(stress, row_of[number], n)
         normal = t.dot(n)
         shear = (t - n * normal).Length
         pulls.append((normal, point))

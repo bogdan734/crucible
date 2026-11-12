@@ -37,6 +37,16 @@ import Testing
         #expect(try read(#"{\#(held), "gravity": true}"#).loads.isEmpty, "the weight may be the only load")
     }
 
+    @Test func screwsAreReadAndMayBeAllThatLoadsTheAssembly() throws {
+        let study = try read(#"{\#(held), "screws": [{"part": "upper", "size": "M8", "torqueNm": 25, "grade": "10.9", "method": "angle", "settlingUm": 5}]}"#)
+        #expect(study.loads.isEmpty && study.screws == [CADScrew(part: "upper", diameter: 0.008, grade: "10.9", torque: 25, method: .angle, settling: 5e-6)], "\(study.screws)")
+        #expect(try complaint(#"{\#(held), "screws": [{"part": "upper", "size": "M8", "torque": 25}]}"#)?.hasPrefix("screws[0].torque is no member of a screw") == true)
+        #expect(try complaint(#"{\#(held), "screws": [{"part": "upper", "size": "8 mm", "torqueNm": 25}]}"#) == #"screws[0].size must be a metric size like "M8""#)
+        #expect(try complaint(#"{\#(held), "screws": [{"part": "upper", "size": "M8", "torqueNm": 25, "method": "hammer"}]}"#)?.hasPrefix("screws[0].method must be one of torque") == true)
+        #expect(try complaint(#"{\#(held), "screws": [{"part": "upper", "size": "M7", "torqueNm": 25}]}"#) == "screws[0]: M7 has no coarse pitch here: give its pitch")
+        #expect(try complaint(#"{\#(held), "screws": [{"part": "middle", "size": "M8", "torqueNm": 25}]}"#)?.hasPrefix("screws[0].part must name the part that is the screw") == true)
+    }
+
     @Test func aMistakeIsToldWhereItIs() throws {
         #expect(try complaint(#"{\#(held), \#(pressed)}"#, own: ["lower": try #require(steel)]) == "part upper has no material: give it one, or name a material here for the parts that have none")
         #expect(try complaint(#"{"supports": [{"part": "middle", "face": "bottom"}], \#(pressed)}"#) == "supports[0].part must name a part of the assembly: one of lower, upper")

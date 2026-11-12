@@ -28,6 +28,9 @@ extension CADEngine {
         ]
         if let size = study.meshSize { body["mesh_size"] = size }
         if let gravity = study.gravity { body["gravity"] = [gravity.x, gravity.y, gravity.z] }
+        body["screws"] = study.screws.map { screw -> [String: Any] in
+            ["part": screw.part, "preload_min": screw.leastPreload ?? 0, "preload_max": screw.largestPreload ?? 0, "settling": screw.settling * 1000]
+        }
         let reply = try await request(body)
 
         func number(_ name: String, in entry: [String: Any] = reply) throws -> Double {
@@ -52,14 +55,28 @@ extension CADEngine {
         guard let checks = reply["joints"] as? [[String: Any]] else { throw CADError.failed("the engine's assembly stress reply lacks joints") }
         let joints = try checks.map { entry -> CADAssemblyStress.Joint in
             guard let between = entry["between"] as? [String] else { throw CADError.failed("the engine's assembly stress reply lacks between") }
+            let low = entry["at_low"] as? [String: Any]
             return CADAssemblyStress.Joint(
                 between: between, area: try number("area", in: entry) / 1e6, openingShare: try number("opening_share", in: entry),
                 maxTension: try number("max_tension", in: entry) * 1e6, tensionAt: try point("tension_at", in: entry),
-                frictionNeeded: entry["friction_needed"] as? Double)
+                frictionNeeded: entry["friction_needed"] as? Double, openingShareLow: low?["opening_share"] as? Double,
+                frictionNeededLow: low?["friction_needed"] as? Double, clampLow: entry["clamp_low"] as? Double, clampHigh: entry["clamp_high"] as? Double)
+        }
+        let tightened = try (reply["screws"] as? [[String: Any]] ?? []).map { entry -> CADAssemblyStress.Screw in
+            guard let name = entry["name"] as? String, let screw = study.screws.first(where: { $0.part == name }), let grade = CADBoltRules.grade(screw.grade),
+                let pitch = screw.threadPitch
+            else { throw CADError.failed("the engine named a screw it was not given") }
+            let forceHigh = try number("force_high", in: entry)
+            let limit = CADBoltRules.assemblyLimit(diameter: screw.diameter, pitch: pitch, yield: grade.yield, threadFriction: screw.threadFriction)
+            return CADAssemblyStress.Screw(
+                name: name, resilience: try number("resilience", in: entry) / 1000, settlingLoss: try number("settling_loss", in: entry),
+                preloadLow: try number("preload_low", in: entry), preloadHigh: try number("preload_high", in: entry), loadForce: try number("load_force", in: entry),
+                forceLow: try number("force_low", in: entry), forceHigh: forceHigh, assemblyLimit: limit,
+                serviceSafety: grade.yield * CADBoltRules.stressArea(diameter: screw.diameter, pitch: pitch) / forceHigh)
         }
         return CADAssemblyStress(
             parts: stressed, maxDisplacement: try number("max_displacement") / 1000, displacementAt: try point("displacement_at"),
-            displacement: try point("displacement"), joints: joints, nodes: reply["nodes"] as? Int ?? 0,
+            displacement: try point("displacement"), joints: joints, screws: tightened, nodes: reply["nodes"] as? Int ?? 0,
             elements: reply["elements"] as? Int ?? 0, meshSize: try number("mesh_size"), seconds: try number("seconds"))
     }
 }

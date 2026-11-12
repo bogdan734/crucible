@@ -39,7 +39,11 @@ extension ToolBox {
                 Directions and points are in the part's own frame, lengths in mm. part may be an assembly too, a group of CAD \
                 parts: its parts are solved as one, bonded where they touch, each of its own material (material is then for the \
                 parts that have none); each support names its part, {"part": "base", "face": "bottom"}, and so does the region \
-                of each load, both in the assembly's frame; the answer gives each part's stress, the most loaded first. \
+                of each load, both in the assembly's frame; the answer gives each part's stress, the most loaded first. screws \
+                (assembly only): [{part, size: "M8", torqueNm or preloadKN, grade 8.8, 10.9 or 12.9, method torque, angle or \
+                impact, threadFriction, headFriction, settlingUm}], each a part of the assembly with a round shank, tightened \
+                before the loads come (the loads may then be left out); the answer gives each screw's preload range, what the \
+                loads add to it and its margins, and judges each joint at the least preload. \
                 meshSize: the element size in mm; leave \
                 it out and the engine chooses one (about 40 000 elements).
                 Example, a bracket bolted down through its hole and loaded at its far end: {"part": "bracket", "material": \
@@ -76,6 +80,10 @@ extension ToolBox {
                         "description": "loads that come and go: {ratio: -1, cycles?: 1e6, finish?: machined, roughnessRz?, reliability?: 90, loading?: axial or bending, residualMPa?}",
                     ],
                     "meshSize": ["type": "number", "description": "element size in mm; leave out to let the engine choose"],
+                    "screws": [
+                        "type": "array", "description": "for an assembly: screws tightened before the loads, [{part, size, torqueNm or preloadKN, grade, method}]",
+                        "items": ["type": "object"],
+                    ],
                 ]))
     ) { box, arguments, _ in
         try await box.stress(arguments)

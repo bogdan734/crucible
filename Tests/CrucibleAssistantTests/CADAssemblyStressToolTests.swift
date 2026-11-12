@@ -39,6 +39,38 @@ private let engineIsThere = CADEngine.isAvailable()
     private let held: JSONValue = [["part": "lower", "face": "bottom"]]
     private let pressed: JSONValue = [["region": ["part": "upper", "face": "top"], "force": [0, 0, -10000]]]
 
+    @Test func aScrewThroughTwoPlatesIsTightenedAndItsJointJudgedAtItsLeastPreload() async throws {
+        let plate: JSONValue = [
+            ["kind": "box", "id": "block", "size": [40, 40, 10], "at": [-20, -20, 0]], ["kind": "cylinder", "id": "hole", "radius": 4.5, "height": 10],
+            ["kind": "cut", "id": "plate", "base": "block", "tool": "hole"],
+        ]
+        let screw: JSONValue = [
+            ["kind": "cylinder", "id": "head", "radius": 7, "height": 5, "at": [0, 0, -5]], ["kind": "cylinder", "id": "shank", "radius": 4, "height": 20],
+            ["kind": "union", "id": "headed", "base": "head", "tool": "shank"], ["kind": "cylinder", "id": "nut", "radius": 7, "height": 5, "at": [0, 0, 20]],
+            ["kind": "union", "id": "screw", "base": "headed", "tool": "nut"],
+        ]
+        let parts: JSONValue = [
+            ["id": "lower", "name": "Lower", "material": "aluminium", "features": plate], ["id": "upper", "name": "Upper", "material": "aluminium", "z": "10 mm", "features": plate],
+            ["id": "bolt", "name": "Bolt", "material": "steel", "features": screw],
+        ]
+        let built = await tools.call(ToolCall(id: "assemble", name: "cad_assemble", arguments: ["id": "joint", "name": "Joint", "parts": parts, "ground": "lower", "mates": []]), turn: UUID())
+        #expect(built.result["error"] == nil, "\(built.result)")
+        let result = await call(["part": "joint", "supports": held, "screws": [["part": "bolt", "size": "M8", "torqueNm": 25]], "meshSize": 2]).result
+        #expect(result["error"] == nil, "\(result)")
+        guard case .array(let screws)? = result["screws"], screws.count == 1, case .array(let joints)? = result["joints"] else {
+            Issue.record("no screws or joints: \(result)")
+            return
+        }
+        // 25 N·m on an M8 at a friction of 0.12: 18.4 kN at most, 18.4 / 1.6 less settling at least, within the 18.6 kN of class 8.8.
+        #expect(abs(number(screws[0]["preloadKN"]?["most"]) - 18.4) < 0.05 && screws[0]["verdict"]?.string?.hasPrefix("tightened within its limit") == true, "\(screws[0])")
+        let plates = try #require(joints.first { $0["between"] == ["lower", "upper"] })
+        #expect(plates["verdict"]?.string?.hasPrefix("stays shut at the screws' least preload") == true && number(plates["clampAtMostPreloadKN"]) > 18, "\(plates)")
+        #expect(result["note"]?.string?.contains("tightened by superposition") == true, "\(result["note"] ?? "none")")
+        let doubled = await call(["part": "joint", "supports": held, "screws": [["part": "bolt", "size": "M8", "torqueNm": 25, "preloadKN": 10]]]).result["error"]?.string
+        #expect(doubled == "screws[0]: give either a torque or a preload", "\(doubled ?? "none")")
+        await builder.stop()
+    }
+
     @Test func aStackIsAnsweredPartByPartWithItsJointBonded() async throws {
         await stack()
         let outcome = await call(["part": "stack", "supports": held, "loads": pressed, "meshSize": 2.5])

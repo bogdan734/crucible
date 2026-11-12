@@ -38,11 +38,44 @@ extension ToolBox {
     /// Whether a bonded joint would hold as a joint that is only pressed together: it opens where the parts pull apart, and slides as a
     /// whole unless its friction reaches what it needs. Pulls on under 1 % of it are the edges of a bond and do not count.
     static func jointVerdict(_ joint: CADAssemblyStress.Joint) -> String {
+        // With screws the joint is judged at their least preload, less settling: it opens once the force pressing it shut is gone.
+        if let clamp = joint.clampLow {
+            if clamp <= 0 {
+                return "opens at the screws' least preload: the loads take away the force that pressed it shut; past that a bonded model says too little, prying needs real contact"
+            }
+            let friction = joint.frictionNeededLow.map { String(format: "; not to slide it needs a friction coefficient of %.2g or more", $0) } ?? ""
+            return String(format: "stays shut at the screws' least preload, pressed by %.3g kN", clamp / 1000) + friction
+        }
         if joint.openingShare > 0.01 {
             return String(format: "opens over %.0f %% of it, pulled apart by up to %.3g MPa: a joint only pressed together separates there", joint.openingShare * 100, joint.maxTension / 1e6)
         }
         guard let friction = joint.frictionNeeded else { return "carries nothing" }
         return String(format: "stays shut; not to slide it needs a friction coefficient of %.2g or more", friction)
+    }
+
+    /// A screw tightened, in kilonewtons: the preload it may have, what settling took, what the loads add, the force in it, and how far
+    /// it is from the limits of its class.
+    static func screwAnswer(_ screw: CADAssemblyStress.Screw, given: CADScrew?) -> JSONValue {
+        func kilonewtons(_ newtons: Double) -> JSONValue { .number(Digits.significant(newtons / 1000)) }
+        let tightened = screw.preloadHigh <= screw.assemblyLimit
+            ? String(format: "tightened within its limit: %.3g kN at most against the %.3g kN its class bears while the thread twists it", screw.preloadHigh / 1000, screw.assemblyLimit / 1000)
+            : String(format: "overtightened: %.3g kN at most against the %.3g kN its class bears while the thread twists it", screw.preloadHigh / 1000, screw.assemblyLimit / 1000)
+        let service = screw.serviceSafety >= 1
+            ? String(format: "with the loads on it carries up to %.3g kN, safety %.3g against its proof strength", screw.forceHigh / 1000, screw.serviceSafety)
+            : String(format: "with the loads on it carries %.3g kN, past its proof strength (safety %.3g)", screw.forceHigh / 1000, screw.serviceSafety)
+        var entry: [String: JSONValue] = [
+            "part": .string(screw.name), "verdict": .string(tightened + "; " + service),
+            "preloadKN": ["least": kilonewtons(screw.preloadLow), "most": kilonewtons(screw.preloadHigh)], "settlingLossKN": kilonewtons(screw.settlingLoss),
+            "loadAddsKN": kilonewtons(screw.loadForce), "forceKN": ["least": kilonewtons(screw.forceLow), "most": kilonewtons(screw.forceHigh)],
+            "assemblyLimitKN": kilonewtons(screw.assemblyLimit), "serviceSafety": .number(Digits.significant(screw.serviceSafety)),
+            "resilienceUmPerKN": .number(Digits.significant(screw.resilience * 1e9)),
+        ]
+        if let given {
+            entry["tightening"] = .string(
+                String(format: "%@ (preload scattered by %.2g), thread friction %.2g, head friction %.2g, settling %.3g µm", given.method.rawValue, given.method.scatter,
+                    given.threadFriction, given.headFriction, given.settling * 1e6))
+        }
+        return .object(entry)
     }
 
     /// What a study of an assembly found, part by part with the most loaded first, in megapascals, millimetres and kilograms.
@@ -71,12 +104,22 @@ extension ToolBox {
                         "maxTensionMPa": .number(Digits.significant(joint.maxTension / 1e6)), "tensionAtMm": millimetres(joint.tensionAt),
                     ]
                     entry["frictionNeeded"] = joint.frictionNeeded.map { .number(Digits.significant($0)) }
+                    entry["clampAtLeastPreloadKN"] = joint.clampLow.map { .number(Digits.significant($0 / 1000)) }
+                    entry["clampAtMostPreloadKN"] = joint.clampHigh.map { .number(Digits.significant($0 / 1000)) }
+                    entry["frictionNeededAtLeastPreload"] = joint.frictionNeededLow.map { .number(Digits.significant($0)) }
                     return .object(entry)
                 }),
-            "note": "parts that touch are bonded in the model, as if glued or welded; each joint says whether a real one, only pressed together, would open or slide. The preload of screws is not counted yet",
+            "note": .string(
+                "parts that touch are bonded in the model, as if glued or welded; each joint says whether a real one, only pressed together, would open or slide. "
+                    + (study.screws.isEmpty
+                        ? "No screw is tightened: give screws to count their preload"
+                        : "Screws are tightened by superposition, a slice of each shank cooled on the same mesh; the joints are judged at the least preload, less settling, the parts at the largest")),
             "massKg": .number(Digits.significant(found.parts.map(\.mass).reduce(0, +))),
             "mesh": mesh(found.meshSize, elements: found.elements, seconds: found.seconds),
         ]
+        if !found.screws.isEmpty {
+            answer["screws"] = .array(found.screws.map { screw in screwAnswer(screw, given: study.screws.first { $0.part == screw.name }) })
+        }
         if let worst = ordered.first {
             let away = "\(number(worst.maxVonMisesAway / 1e6)) MPa away from supports and joints, safety factor \(number(worst.safetyFactorAway))"
             let limit = number((study.materials[worst.name]?.yieldStrength ?? 0) / 1e6)
