@@ -7,7 +7,7 @@ import Foundation
 /// and it waits for its exhaust to open. The cylinders fire evenly through 720°. Each speed runs whole cycles until the charges trapped
 /// are within 0.3 % of where they are heading, and starts from where the last one settled.
 struct EngineWaveRun {
-    private let run: EngineRun
+    private var run: EngineRun
     private let mode: EngineBurnMode
     private let gas: EngineGas
     private var network: EngineNetwork
@@ -85,6 +85,9 @@ struct EngineWaveRun {
         cylinders = (0..<count).map { Cylinder(offset: 4 * .pi * Double($0) / Double(count), open: false) }
         for index in cylinders.indices { try start(index) }
     }
+
+    /// Turns the cams to `intake` and `exhaust` rad later than their timing.
+    mutating func retime(intake: Double, exhaust: Double) { (run.spec.valves.intakeShift, run.spec.valves.exhaustShift) = (intake, exhaust) }
 
     /// The crank angle of a cylinder at the global `angle`, within its cycle from the intake's closing.
     private func local(_ index: Int, at angle: Double) -> Double {

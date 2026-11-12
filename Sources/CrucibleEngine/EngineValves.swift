@@ -16,6 +16,12 @@ public struct EngineValves: Equatable, Sendable {
     public var perCylinder: Int
     /// The share of the curtain area, π D L, that the gas flows through as if through a clean hole.
     public var discharge: Double
+    /// rad each cam is turned later than its timing says (below 0, earlier), and the range a phaser may turn it through; with a range
+    /// the bench sets the turn of the best torque at each speed.
+    public var intakeShift = 0.0
+    public var exhaustShift = 0.0
+    public var intakeRange: ClosedRange<Double>?
+    public var exhaustRange: ClosedRange<Double>?
 
     public init(
         intakeOpensBeforeTop: Double, intakeClosesAfterBottom: Double, exhaustOpensBeforeBottom: Double, exhaustClosesAfterTop: Double,
@@ -34,10 +40,10 @@ public struct EngineValves: Equatable, Sendable {
     }
 
     /// Crank angles from the firing top dead centre, over the exhaust and intake strokes that follow it.
-    var exhaustOpening: Double { .pi - exhaustOpensBeforeBottom }
-    var exhaustClosing: Double { 2 * .pi + exhaustClosesAfterTop }
-    var intakeOpening: Double { 2 * .pi - intakeOpensBeforeTop }
-    var intakeClosing: Double { 3 * .pi + intakeClosesAfterBottom }
+    var exhaustOpening: Double { .pi - exhaustOpensBeforeBottom + exhaustShift }
+    var exhaustClosing: Double { 2 * .pi + exhaustClosesAfterTop + exhaustShift }
+    var intakeOpening: Double { 2 * .pi - intakeOpensBeforeTop + intakeShift }
+    var intakeClosing: Double { 3 * .pi + intakeClosesAfterBottom + intakeShift }
 
     /// m² the gas flows through at `angle`: the curtain π D L while the lift is low, the valve's own disc π D²/4 once the curtain is
     /// larger than the port behind it; the lift rises and falls as half a sine between opening and shutting.

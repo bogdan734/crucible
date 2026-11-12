@@ -4,7 +4,7 @@ import Foundation
 /// One engine on the bench, speed after speed: at each speed the cycle is run until the charge it traps settles, and that charge is
 /// where the next speed starts.
 struct EngineRun {
-    let spec: EngineSpec
+    var spec: EngineSpec
     let fresh: EngineMixture
     /// What comes in through the intake: the fresh mixture, or air alone when the fuel is injected into the cylinder.
     let breathing: EngineMixture
@@ -12,7 +12,7 @@ struct EngineRun {
     let evaporation: Double
     let heating: Double
     /// rad: where the intake shuts, before the firing top.
-    let closing: Double
+    var closing: Double { spec.valves.intakeClosing - 4 * .pi }
     var state: (mass: Double, temperature: Double, residual: Double)
 
     init(_ spec: EngineSpec, fuel: ChemFuel) throws {
@@ -23,8 +23,7 @@ struct EngineRun {
         // 1 % of its heat, is left out.
         evaporation = fuel.state == .liquid && spec.ignition == .spark ? try fuel.evaporationHeat() : 0
         heating = try fuel.lowerHeatingValue()
-        closing = spec.valves.intakeClosing - 4 * .pi
-        let inlet = try fresh.unburnt(spec.intakeTemperature)
+        let inlet = try fresh.unburnt(spec.intakeTemperature), closing = spec.valves.intakeClosing - 4 * .pi
         state = (
             0.9 * spec.intakePressure * spec.geometry.volume(at: closing) / (inlet.gasConstant * spec.intakeTemperature), spec.intakeTemperature + 20,
             0.05)
@@ -182,7 +181,8 @@ struct EngineRun {
             bmep: bmep, efficiency: power / (fuelFlow * heating), peakPressure: sum.peakPressure, peakAngle: sum.peakAngle,
             volumetricEfficiency: air / (airDensity * swept), residual: sum.residual, gasFilm: sum.filmIntegral / (4 * .pi),
             gasTemperature: sum.filmTemperatureIntegral / sum.filmIntegral, burnDuration: duration, ignitionDelay: delay, pressureRise: sum.pressureRise,
-            sparkRetard: knock.retard, knockLimited: knock.limited, warnings: warnings)
+            sparkRetard: knock.retard, knockLimited: knock.limited, intakeShift: spec.valves.intakeShift, exhaustShift: spec.valves.exhaustShift,
+            warnings: warnings)
     }
 }
 
@@ -249,6 +249,41 @@ enum EngineBurnMode {
             guard spec.delivery == .direct else { throw EngineError.portedCompression }
             guard let cetane = fuel.ratings.cetane else { throw EngineError.noCetane(fuel.name) }
             self = .compression(cetane: cetane)
+        }
+    }
+}
+
+/// The bench as it goes from speed to speed: the plain one, breathing from and into constant pressures, or the one with pipes.
+enum EngineStand {
+    case plain(EngineRun, EngineBurnMode)
+    case waves(EngineWaveRun)
+
+    mutating func point(_ rpm: Double) throws -> EnginePoint {
+        switch self {
+        case .plain(var run, let mode):
+            let point: EnginePoint
+            switch mode {
+            case let .spark(best, octane, warnings): point = try run.spark(rpm, best: best, octane: octane, warnings: warnings)
+            case let .compression(cetane): point = try run.compression(rpm, cetane: cetane)
+            }
+            self = .plain(run, mode)
+            return point
+        case .waves(var waves):
+            let point = try waves.point(rpm)
+            self = .waves(waves)
+            return point
+        }
+    }
+
+    /// Turns the cams to `intake` and `exhaust` rad later than their timing.
+    mutating func retime(intake: Double, exhaust: Double) {
+        switch self {
+        case .plain(var run, let mode):
+            (run.spec.valves.intakeShift, run.spec.valves.exhaustShift) = (intake, exhaust)
+            self = .plain(run, mode)
+        case .waves(var waves):
+            waves.retime(intake: intake, exhaust: exhaust)
+            self = .waves(waves)
         }
     }
 }

@@ -114,6 +114,9 @@ public struct EnginePoint: Equatable, Sendable {
     /// rad the spark was put back from its best-torque angle to keep clear of knock, and whether knock set it.
     public var sparkRetard: Double
     public var knockLimited: Bool
+    /// rad the cams were turned later at this speed.
+    public var intakeShift: Double
+    public var exhaustShift: Double
     public var warnings: [String]
 }
 
@@ -133,17 +136,61 @@ public enum EngineBench {
     /// the cycle is run until the charge it traps settles. A liquid fuel takes the heat it evaporates with from the charge:
     /// `portCooling` of it in the port while the air comes in, all of it in the cylinder once the intake has shut.
     public static func sweep(_ spec: EngineSpec, fuel: ChemFuel, speeds: [Double]) throws -> [EnginePoint] {
-        var run = try EngineRun(spec, fuel: fuel)
+        let run = try EngineRun(spec, fuel: fuel)
         let mode = try EngineBurnMode(spec, fuel: fuel)
+        var stand: EngineStand
         if let intake = spec.intakeDucts, let exhaust = spec.exhaustDucts {
-            var waves = try EngineWaveRun(run, intake: intake, exhaust: exhaust, mode: mode)
-            return try speeds.map { try waves.point($0) }
+            stand = .waves(try EngineWaveRun(run, intake: intake, exhaust: exhaust, mode: mode))
+        } else {
+            guard spec.intakeDucts == nil, spec.exhaustDucts == nil else { throw EngineError.oneSidedDucts }
+            stand = .plain(run, mode)
         }
-        guard spec.intakeDucts == nil, spec.exhaustDucts == nil else { throw EngineError.oneSidedDucts }
-        switch mode {
-        case let .spark(best, octane, warnings): return try speeds.map { try run.spark($0, best: best, octane: octane, warnings: warnings) }
-        case let .compression(cetane): return try speeds.map { try run.compression($0, cetane: cetane) }
+        let valves = spec.valves
+        return try speeds.map { rpm in
+            guard valves.intakeRange != nil || valves.exhaustRange != nil else { return try stand.point(rpm) }
+            /// The bench at `rpm` with the cams turned `intake` and `exhaust` later, on a copy of `start`: the stand as it came to this
+            /// speed for the cams as they are, then as it settled there, so that each turn tried starts from a cycle near its own.
+            var start = stand
+            func trial(_ intake: Double, _ exhaust: Double) throws -> (point: EnginePoint, stand: EngineStand) {
+                var copy = start
+                copy.retime(intake: intake, exhaust: exhaust)
+                return (try copy.point(rpm), copy)
+            }
+            var best = try trial(valves.intakeShift, valves.exhaustShift)
+            start = best.stand
+            if let range = valves.intakeRange {
+                let found = try bestTurn(in: range) { try trial($0, best.point.exhaustShift) }
+                if found.point.torque > best.point.torque { best = found }
+            }
+            if let range = valves.exhaustRange {
+                let found = try bestTurn(in: range) { try trial(best.point.intakeShift, $0) }
+                if found.point.torque > best.point.torque { best = found }
+            }
+            stand = best.stand
+            return best.point
         }
+    }
+
+    /// The turn of a cam within `range` that gives the most torque, by golden section to a degree: the better of the last two tried.
+    static func bestTurn(
+        in range: ClosedRange<Double>, _ trial: (Double) throws -> (point: EnginePoint, stand: EngineStand)
+    ) rethrows -> (point: EnginePoint, stand: EngineStand) {
+        let ratio = (5.0.squareRoot() - 1) / 2
+        var (low, high) = (range.lowerBound, range.upperBound)
+        var (left, right) = (high - ratio * (high - low), low + ratio * (high - low))
+        var (atLeft, atRight) = (try trial(left), try trial(right))
+        while high - low > Double.pi / 180 {
+            if atLeft.point.torque < atRight.point.torque {
+                (low, left, atLeft) = (left, right, atRight)
+                right = low + ratio * (high - low)
+                atRight = try trial(right)
+            } else {
+                (high, right, atRight) = (right, left, atLeft)
+                left = high - ratio * (high - low)
+                atLeft = try trial(left)
+            }
+        }
+        return atLeft.point.torque >= atRight.point.torque ? atLeft : atRight
     }
 
     /// The octane number the engine sees of `fuel`; nil for hydrogen, which no octane number stops.
