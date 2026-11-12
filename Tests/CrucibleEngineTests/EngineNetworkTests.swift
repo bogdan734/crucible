@@ -88,7 +88,7 @@ import Testing
 
     @Test func gasFlowingOutLeavesAtTheOutsidesPressure() {
         // 1.2 bar at rest against the room at the pipe's end: a rarefaction takes the face to 1 bar and 44.63 m/s out, 1.2235 kg/m³.
-        let face = EngineBoundary.face(of: pipe(pressure: 1.2e5), at: .end, against: room, through: .open, step: 1e-5)
+        let face = EngineBoundary.face(of: pipe(pressure: 1.2e5), at: .end, against: room.outside, through: .open, step: 1e-5)
         #expect(abs(face.mass / area - 1.223545 * 44.6305) < 1e-3, "\(face.mass / area)")
         #expect(abs(face.momentum / area - (1.223545 * 44.6305 * 44.6305 + 1e5)) < 1, "\(face.momentum / area)")
     }
@@ -96,20 +96,20 @@ import Testing
     @Test func gasFlowingInComesAlongTheOutsidesIsentrope() {
         // The room into 0.8 bar at the pipe's start: a shock runs into the pipe, and the face settles at 0.98427 bar, 52.20 m/s in,
         // 298.64 K, 1.14836 kg/m³; the energy it carries is the room's whole enthalpy, c_p 300 K a kilogram.
-        let face = EngineBoundary.face(of: pipe(pressure: 0.8e5), at: .start, against: room, through: .open, step: 1e-5)
+        let face = EngineBoundary.face(of: pipe(pressure: 0.8e5), at: .start, against: room.outside, through: .open, step: 1e-5)
         #expect(abs(face.mass / area - 1.148358 * 52.1996) < 1e-3, "\(face.mass / area)")
         #expect(abs(face.energy / face.mass - 1004.5 * 300) < 1, "\(face.energy / face.mass)")
         // Gas at 0.2 bar already rushing in at 200 m/s draws the room's gas in at sound: 0.52828 bar and 316.94 m/s at the face.
-        let choked = EngineBoundary.face(of: pipe(pressure: 0.2e5, velocity: 200), at: .start, against: room, through: .open, step: 1e-5)
+        let choked = EngineBoundary.face(of: pipe(pressure: 0.2e5, velocity: 200), at: .start, against: room.outside, through: .open, step: 1e-5)
         let sonic = 52_828.18 / (287 * 300 * pow(52_828.18 / 1e5, 0.4 / 1.4))
         #expect(abs(choked.mass / area - sonic * 316.938) < 0.05, "\(choked.mass / area) against \(sonic * 316.938)")
     }
 
     @Test func gasThroughAnOpeningCarriesTheWholeEnthalpyOfItsSide() {
         // In from the room through a square centimetre: c_p T₀ = 1004.5 · 300 J for each kilogram; out of the pipe the same at its own.
-        let inward = EngineBoundary.face(of: pipe(pressure: 0.9e5), at: .start, against: room, through: .orifice(area: 1e-4), step: 1e-5)
+        let inward = EngineBoundary.face(of: pipe(pressure: 0.9e5), at: .start, against: room.outside, through: .orifice(area: 1e-4), step: 1e-5)
         #expect(inward.mass > 0 && abs(inward.energy / inward.mass - 301_350) < 1, "\(inward.energy / inward.mass)")
-        let outward = EngineBoundary.face(of: pipe(pressure: 1.1e5), at: .end, against: room, through: .orifice(area: 1e-4), step: 1e-5)
+        let outward = EngineBoundary.face(of: pipe(pressure: 1.1e5), at: .end, against: room.outside, through: .orifice(area: 1e-4), step: 1e-5)
         #expect(outward.mass > 0 && abs(outward.energy / outward.mass - 301_350) < 1, "\(outward.energy / outward.mass)")
     }
 }

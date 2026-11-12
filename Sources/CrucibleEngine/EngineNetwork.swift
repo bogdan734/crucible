@@ -38,11 +38,12 @@ public struct EngineNetwork: Sendable {
     /// kg in the pipes and in every volume but the room.
     public var mass: Double { pipes.map(\.totalMass).reduce(0, +) + volumes.filter { !$0.fixed }.map(\.mass).reduce(0, +) }
 
-    /// Advances everything by `dt` s.
-    public mutating func advance(_ dt: Double) {
+    /// Advances everything by `dt` s, the faces in `given` set from outside (a cylinder's valves) at the ends they name.
+    public mutating func advance(_ dt: Double, given: [(pipe: Int, end: End, face: EnginePipeFlow.Face)] = []) {
         var faces = pipes.map { _ in [EnginePipeFlow.Face?](repeating: nil, count: 2) }
+        for (pipe, end, face) in given { faces[pipe][end == .start ? 0 : 1] = face }
         for link in links {
-            let face = EngineBoundary.face(of: pipes[link.pipe], at: link.end, against: volumes[link.volume], through: link.opening, step: dt)
+            let face = EngineBoundary.face(of: pipes[link.pipe], at: link.end, against: volumes[link.volume].outside, through: link.opening, step: dt)
             faces[link.pipe][link.end == .start ? 0 : 1] = face
             // A face's flows run along the pipe: into it at its start, out of it at its end.
             let gain = link.end == .start ? -dt : dt
@@ -52,10 +53,26 @@ public struct EngineNetwork: Sendable {
     }
 }
 
-/// What crosses the face where a pipe ends against a volume, each second, along the pipe.
+/// The gas on the far side of a pipe's end: a volume, the room, or a cylinder; Pa, K, burnt share, and its γ and R, J/(kg·K).
+struct EngineOutside {
+    var pressure: Double
+    var temperature: Double
+    var burnt: Double
+    var gamma: Double
+    var constant: Double
+}
+
+extension EngineVolume {
+    var outside: EngineOutside {
+        let (gamma, constant) = mixture
+        return EngineOutside(pressure: pressure, temperature: temperature, burnt: burnt, gamma: gamma, constant: constant)
+    }
+}
+
+/// What crosses the face where a pipe ends against the gas outside it, each second, along the pipe.
 enum EngineBoundary {
     static func face(
-        of flow: EnginePipeFlow, at end: EngineNetwork.End, against outside: EngineVolume, through opening: EngineNetwork.Opening, step: Double
+        of flow: EnginePipeFlow, at end: EngineNetwork.End, against outside: EngineOutside, through opening: EngineNetwork.Opening, step: Double
     ) -> EnginePipeFlow.Face {
         let cell = end == .start ? 0 : flow.pipe.cells - 1
         let area = flow.pipe.area(at: end == .start ? 0 : flow.pipe.length)
@@ -76,7 +93,7 @@ enum EngineBoundary {
     /// pipe is the end cell's plus what a shock or a rarefaction running into the pipe adds, v* = v + f(p*), with the cell's own entropy;
     /// on the outside, gas flowing out leaves at the outside's pressure, and gas flowing in comes from the outside at rest along its
     /// isentrope, no faster than sound.
-    private static func open(_ gas: EnginePipeFlow.State, inward: Double, outside: EngineVolume) -> EnginePipeFlow.State {
+    private static func open(_ gas: EnginePipeFlow.State, inward: Double, outside: EngineOutside) -> EnginePipeFlow.State {
         let speed = inward * gas.velocity, gamma = gas.gamma
         /// Toro's f_K: the speed a wave from the face to pressure `p` adds on the pipe's side.
         func added(_ p: Double) -> Double {
@@ -99,7 +116,7 @@ enum EngineBoundary {
             return EnginePipeFlow.State(
                 density: faceDensity, velocity: inward * leaving, pressure: outside.pressure, burnt: gas.burnt, gamma: gamma, constant: gas.constant)
         }
-        let (outerGamma, constant) = outside.mixture
+        let (outerGamma, constant) = (outside.gamma, outside.constant)
         let rest = (outerGamma * constant * outside.temperature).squareRoot(), exponent = (outerGamma - 1) / outerGamma
         /// The speed into the pipe of gas from the outside at rest expanded to `p`.
         func drawn(_ p: Double) -> Double { rest * max(0, 2 / (outerGamma - 1) * (1 - pow(p / outside.pressure, exponent))).squareRoot() }
@@ -122,14 +139,14 @@ enum EngineBoundary {
     /// The flow through an opening smaller than the pipe, by the equation of a nozzle from the side of higher pressure, the pipe's at its
     /// stagnation; no more in one step than would bring the end cell to the outside's pressure, so that it settles instead of chattering.
     private static func orifice(
-        _ gas: EnginePipeFlow.State, inward: Double, area: Double, opening: Double, outside: EngineVolume, cellVolume: Double, step: Double
+        _ gas: EnginePipeFlow.State, inward: Double, area: Double, opening: Double, outside: EngineOutside, cellVolume: Double, step: Double
     ) -> EnginePipeFlow.Face {
         let heat = gas.gamma * gas.constant / (gas.gamma - 1)
         let stagnation = gas.temperature + gas.velocity * gas.velocity / (2 * heat)
         let held = abs(outside.pressure - gas.pressure) * cellVolume / (gas.gamma * gas.constant * gas.temperature) / step
         let along: Double, energy: Double, burnt: Double
         if outside.pressure > gas.pressure {
-            let (gamma, constant) = outside.mixture
+            let (gamma, constant) = (outside.gamma, outside.constant)
             let flow = min(
                 held,
                 EngineValves.massFlow(

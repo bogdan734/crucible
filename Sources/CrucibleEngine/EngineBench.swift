@@ -31,6 +31,9 @@ public struct EngineSpec: Equatable, Sendable {
     /// The oil, and its temperature in the sump, K.
     public var oil: EngineOil
     public var oilTemperature: Double
+    /// The pipes it breathes through, intake and exhaust together; without them it breathes from and into constant pressures.
+    public var intakeDucts: EngineDucts?
+    public var exhaustDucts: EngineDucts?
     /// Pa the cylinder is built for.
     public var pressureLimit: Double
     /// Kalghatgi's K of the engine: how much of the fuel's gap between RON and MON it sees (0 for a modern engine, 0.5 the pump average).
@@ -44,7 +47,8 @@ public struct EngineSpec: Equatable, Sendable {
         geometry: EngineGeometry, cylinders: Int, valves: EngineValves, intakePressure: Double, intakeTemperature: Double, exhaustPressure: Double,
         lambda: Double, delivery: EngineDelivery = .port, portCooling: Double = 0.3, burnDuration: Double, combustionEfficiency: Double,
         wallTemperature: Double, frictionScale: Double, pressureLimit: Double, knockK: Double = 0, ignition: EngineIgnition = .spark,
-        injectionTiming: Double = 0, oil: EngineOil = EngineOil.reference.oil, oilTemperature: Double = EngineOil.reference.temperature
+        injectionTiming: Double = 0, oil: EngineOil = EngineOil.reference.oil, oilTemperature: Double = EngineOil.reference.temperature,
+        intakeDucts: EngineDucts? = nil, exhaustDucts: EngineDucts? = nil
     ) {
         self.geometry = geometry
         self.cylinders = cylinders
@@ -65,6 +69,8 @@ public struct EngineSpec: Equatable, Sendable {
         self.injectionTiming = injectionTiming
         self.oil = oil
         self.oilTemperature = oilTemperature
+        self.intakeDucts = intakeDucts
+        self.exhaustDucts = exhaustDucts
     }
 }
 
@@ -128,21 +134,15 @@ public enum EngineBench {
     /// `portCooling` of it in the port while the air comes in, all of it in the cylinder once the intake has shut.
     public static func sweep(_ spec: EngineSpec, fuel: ChemFuel, speeds: [Double]) throws -> [EnginePoint] {
         var run = try EngineRun(spec, fuel: fuel)
-        switch spec.ignition {
-        case .spark:
-            // The burn fitted on petrol at λ 1, stretched or shortened by the fuel's flame speed at this mixture; Wiebe's half-burnt
-            // point, as a share of it, 8° after the top.
-            let flame = try EngineFlame.duration(spec.burnDuration, fuel: fuel, phi: 1 / spec.lambda)
-            let duration = flame ?? spec.burnDuration
-            let half = pow(-log(1 - 0.5 * (1 - exp(-5))) / 5, 1.0 / 3)
-            let best = EngineCombustion(start: 8 * .pi / 180 - half * duration, duration: duration, efficiency: spec.combustionEfficiency)
-            let slow = flame == nil ? ["no flame speed is known here for \(fuel.name): it burns over the duration fitted on petrol"] : []
-            let octane = try knockOctane(of: fuel, k: spec.knockK)
-            return try speeds.map { try run.spark($0, best: best, octane: octane, warnings: slow) }
-        case .compression:
-            guard spec.delivery == .direct else { throw EngineError.portedCompression }
-            guard let cetane = fuel.ratings.cetane else { throw EngineError.noCetane(fuel.name) }
-            return try speeds.map { try run.compression($0, cetane: cetane) }
+        let mode = try EngineBurnMode(spec, fuel: fuel)
+        if let intake = spec.intakeDucts, let exhaust = spec.exhaustDucts {
+            var waves = try EngineWaveRun(run, intake: intake, exhaust: exhaust, mode: mode)
+            return try speeds.map { try waves.point($0) }
+        }
+        guard spec.intakeDucts == nil, spec.exhaustDucts == nil else { throw EngineError.oneSidedDucts }
+        switch mode {
+        case let .spark(best, octane, warnings): return try speeds.map { try run.spark($0, best: best, octane: octane, warnings: warnings) }
+        case let .compression(cetane): return try speeds.map { try run.compression($0, cetane: cetane) }
         }
     }
 
