@@ -575,7 +575,8 @@ Fine и reference для Ахмеда не гонялись: часы счёта
 - T14.2 Идеальная ракета — **готово 12.11** (1626 тестов, мутанты 7/7; c* 2263,9 м/с, ε 71,60, C_F 1,9293, 445,4 с). `RocketIdeal.characteristicVelocity(temperature:molarMass:gamma:)`, `areaRatio(gamma:pressureRatio:)`,
   `thrustCoefficient(gamma:pressureRatio:areaRatio:ambientRatio:)`, `specificImpulse`, `deltaV(exhaustVelocity:initialMass:finalMass:)`. Тест
   `theNoteNumbersHold`: 3500 K, 13,5, 1,20, 1000 → c* 2264 м/с, ε 71,6, C_F 1,929, 445 с ±0,1 %.
-- T14.3 Компоненты топлива. `RocketPropellant {substance, enthalpy (Дж/моль при температуре хранения), temperature, density, source}`,
+- T14.3 Компоненты топлива — **готово 12.11** (1629 тестов, мутанты 11/11; энтальпии `thermo.inp` NASA дают −1026,05 и +199,89 кДж/кг
+  смесей примеров 8 и 12 CEA до 0,01; плотности «не проверено»; HTPB в `thermo.inp` нет — свой компонент). `RocketPropellant {substance, enthalpy (Дж/моль при температуре хранения), temperature, density, source}`,
   `RocketPropellants.all`: кислород 90 K, водород 20 K, RP-1, метан, N₂O₄, MMH, перекись заданной крепости, этанол, вода, перхлорат аммония с
   HTPB; недостающие вещества и продукты (HCl, Cl, Cl₂) — в `ChemSubstances` с источником. Тесты: `everyPropellantNamesItsSource`,
   `theAssignedEnthalpiesAreNASAs`.
