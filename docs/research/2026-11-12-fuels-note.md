@@ -123,6 +123,37 @@ instability in a rocket chamber; a specific impulse without the two bands and th
 - Chat: "this engine runs on 92", "switch it to methane, fed into the port", "diesel of cetane 45", "oxygen and methane at O/F 3.4": each is an
   edit of the engine's or the rocket's fuel, and the bench answers with what changed and along which path.
 
+## 7. A table of substances, fuels of one's own, coolants, and the way to wear (owner, 12.11, second wish)
+
+**Table of substances.** One library that fuels, propellants, coolants and exhaust all draw from: per substance its formula, molar mass, gas
+thermodynamics (NASA polynomials), and as a liquid its density, heat capacity, heat of evaporation, viscosity, conductivity, boiling and
+freezing points, each row with its source. To start with: isooctane, n-heptane, toluene, n-dodecane, methane, ethane, propane, butane,
+methanol, ethanol, hydrogen, ammonia, nitromethane, water, ethylene and propylene glycol, oxygen, nitrous oxide, N₂O₄, hydrogen peroxide,
+hydrazine, MMH, UDMH, RP-1, aluminium, ammonium perchlorate, HTPB. It is S9's "properties of substances", used without the sidecar.
+
+**A fuel of one's own** is a list of substances with their shares by mass or by volume. Everything of §1 follows from it by the same
+formulas. Its ratings do not: octane and cetane numbers are measured. For a blend they are estimated from the parts' blending numbers by
+mole share and marked as an estimate (alcohols blend far from linearly); a typed rating overrides the estimate.
+
+**A coolant of one's own** is the same kind of mixture (water and glycol in a given share). It reaches the engine through the wall: its
+density, heat capacity, viscosity and conductivity set the film coefficient on the coolant side (Dittus–Boelter, `Nu = 0.023 Re^0.8 Pr^0.4`
+[M]), that sets the wall and piston temperatures, and those feed back into knock (a hotter end gas ignites sooner) and into the strength of
+the hot parts. Boiling at the system's pressure and freezing are limits to flag. In a rocket the coolant is the fuel itself in the wall's
+channels: the same formula, and a flag where kerosene would coke.
+
+**From fuel to wear** there are two kinds of link, and they must not be mixed.
+
+- Computed, through tools that exist or are planned: the cycle gives the cylinder pressure over the crank angle and the heat flow to the
+  walls. The peak pressure is a cyclic load (from near zero to the peak, every cycle) on the piston, the pin, the rod and the bearings:
+  `cad_stress` with `cycle`, then fatigue (T19.18). The gas temperature and Woschni's film coefficient are the `air` of `cad_heat`: hot
+  strength (T19.17) and the creep flag. A fuel that knocks later lets the engine run more advance and more pressure; a fuel that burns hotter
+  loads the piston crown more. This is the honest answer to "how does the fuel wear the engine": through loads and temperatures, part by part.
+- Flagged, not computed: sulphur in the fuel (acid in the oil; EN 590 allows 10 mg/kg [M]); diesel lubricity (EN 590: a wear scar of at most
+  460 µm in the HFRR test [M]; alcohols and gases lubricate nothing, so the pump and injectors need their own); alcohols against aluminium,
+  zinc and some rubbers, and thinning the oil; dry gas fuels and valve-seat recession; hydrogen and high-strength steel; knock itself, which
+  breaks ring lands and erodes pistons but whose damage has no formula worth printing. Ring and liner wear by Archard's law (T19.22) is an
+  order of magnitude at best and is offered as that.
+
 ## Sources
 
 Checked [V]: stoichiometric ratios and heating values (U.S. DOE alternative-fuels property table, eere.energy.gov/afdc/pdfs/fueltable.pdf;
