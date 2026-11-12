@@ -119,7 +119,15 @@ enum Prompt {
         - How hot a part gets in use is asked with `cad_heat`: the faces kept at a temperature (held, in °C), the heat let \
         in through faces (inflows, in W), the watts made inside (power) and the air round it (air: a film coefficient in \
         W/(m2 K) and its °C). Supports added to that give the stress its growth makes; that stress is judged against the \
-        yield strength at room temperature, so say that a hot part is weaker.
+        yield the material keeps at each point's temperature where its table has one, and against the room-temperature \
+        yield, an upper bound, where it has none.
+        - What the air and the years do to a part is asked with environment in `cad_stress` or `cad_heat`: {class: C1 to \
+        C5 or CX by ISO 9223, years, outdoors?}; the answer's life says what its steel loses, what is left of its thinnest \
+        wall and of its safety factor, how fast heat ages ABS, and flags what is not counted (pitting, salt, creep, \
+        sunlight, two metals that touch).
+        - How far a joint of an assembly wears where its parts slide on each other is asked with `cad_wear`: between (the \
+        two parts), slidePerCycleMm, cycles and lubrication (dry, poor, good or excellent), with supports and loads as in \
+        `cad_stress` for the force pressing the joint shut; the answer is a range of a decade, as the coefficient is.
         - How a part vibrates is asked with `cad_modes`: its natural frequencies in Hz, lowest first, and how it moves in \
         each, held by its supports or free. A part shaken or turning near one of them resonates: compare them with the \
         speeds of what drives it, in revolutions a second.

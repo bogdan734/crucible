@@ -38,6 +38,8 @@ public struct CADAssemblyStudy: Equatable, Sendable {
     /// The joints welded, judged against how the loads that are not steady come and go.
     public var welds: [CADWeld]
     public var cycle: CADCycle?
+    /// Whether the force across each joint is measured: welds need it, and so does wear.
+    public var jointForces = false
 
     public init(
         materials: [String: CADMaterial], supports: [CADPartRegion], loads: [CADPartLoad], gravity: SIMD3<Double>? = nil, meshSize: Double? = nil,
@@ -134,7 +136,8 @@ public struct CADAssemblyStress: Equatable, Sendable {
         public var frictionNeededLow: Double?
         public var clampLow: Double?
         public var clampHigh: Double?
-        /// N across the face under the loads that come and go: along its normal (a pull above 0) and in it; measured for welds.
+        /// N across the face along its normal (a pull above 0) and in it, under the loads without the screws' preload, or only under
+        /// those that come and go when a weld is judged and some stay; measured when the study asks for joint forces.
         public var normalForce: Double?
         public var shearForce: Double?
     }

@@ -28,14 +28,12 @@ extension CADEngine {
         ]
         if let size = study.meshSize { body["mesh_size"] = size }
         if let gravity = study.gravity { body["gravity"] = [gravity.x, gravity.y, gravity.z] }
-        if !study.welds.isEmpty {
-            body["joint_forces"] = true
-            if study.loads.contains(where: \.load.steady) {
-                body["cyclic_loads"] = try study.loads.filter { !$0.load.steady }.map { given -> [String: Any] in
-                    var load = try object(given.load) as? [String: Any] ?? [:]
-                    load["part"] = given.part
-                    return load
-                }
+        if study.jointForces || !study.welds.isEmpty { body["joint_forces"] = true }
+        if !study.welds.isEmpty, study.loads.contains(where: \.load.steady) {
+            body["cyclic_loads"] = try study.loads.filter { !$0.load.steady }.map { given -> [String: Any] in
+                var load = try object(given.load) as? [String: Any] ?? [:]
+                load["part"] = given.part
+                return load
             }
         }
         body["screws"] = study.screws.map { screw -> [String: Any] in
