@@ -112,6 +112,12 @@ public struct EnginePipeFlow: Sendable {
     /// The gas in cell `cell`.
     public func state(_ cell: Int) -> State { state(of: [mass[cell], momentum[cell], energy[cell], burnt[cell]], area: area(cell)) }
 
+    /// kg of gas in the whole pipe.
+    public var totalMass: Double { mass.reduce(0, +) * width }
+
+    /// m³ of cell `cell`.
+    func volume(_ cell: Int) -> Double { area(cell) * width }
+
     private func area(_ cell: Int) -> Double { pipe.area(at: (Double(cell) + 0.5) * width) }
 
     private func state(of perMetre: [Double], area: Double) -> State {
