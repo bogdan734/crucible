@@ -1,0 +1,101 @@
+import CrucibleChem
+import CrucibleCore
+import Foundation
+
+extension EngineKinds {
+    public struct Problem: Error, Equatable, CustomStringConvertible {
+        public let description: String
+        public init(_ description: String) { self.description = description }
+    }
+
+    /// What the bench needs of an engine component: the spec, the fuel, the layout of its cylinders, the speeds to run (25 from its
+    /// lowest bench speed to its redline, rpm), and the mass each piston throws up and down, kg.
+    public struct Bench: Sendable {
+        public var spec: EngineSpec
+        public var fuel: ChemFuel
+        public var layout: EngineLayout
+        public var speeds: [Double]
+        public var reciprocatingMass: Double
+    }
+
+    /// The bench of the engine `id`: its own values, formulas worked out, and the fuel of one's own under it if there is one, else the
+    /// preset its `fuel` names.
+    public static func bench(of id: ComponentID, in graph: ModelGraph, registry: ComponentRegistry) throws -> Bench {
+        guard let component = graph.components[id] else { throw Problem("there is no component \(id.raw)") }
+        guard component.kind == engine.kind else { throw Problem("\(id.raw) is a \(component.kind); the bench runs an engine") }
+        let read = Values(graph: graph, registry: registry, id: id)
+        let geometry = EngineGeometry(bore: read.number("bore"), stroke: read.number("stroke"), rod: read.number("rod"), compressionRatio: read.number("compressionRatio"))
+        if let problem = geometry.problem() { throw Problem(problem) }
+        guard let kind = EngineLayout.Kind(rawValue: read.choice("layout")) else { throw Problem("layout is inline, vee or boxer") }
+        let layout: EngineLayout
+        do {
+            layout = try EngineLayout.standard(kind, cylinders: read.integer("cylinders"), bankAngle: read.number("bankAngle"), spacing: read.number("cylinderSpacing"))
+        } catch {
+            throw Problem(error.description)
+        }
+        let valves = EngineValves(
+            intakeOpensBeforeTop: read.number("intakeOpens"), intakeClosesAfterBottom: read.number("intakeCloses"),
+            exhaustOpensBeforeBottom: read.number("exhaustOpens"), exhaustClosesAfterTop: read.number("exhaustCloses"),
+            intakeDiameter: read.number("intakeValve"), exhaustDiameter: read.number("exhaustValve"), intakeLift: read.number("intakeLift"),
+            exhaustLift: read.number("exhaustLift"), perCylinder: read.integer("valvesPerCylinder"), discharge: read.number("valveDischarge"))
+        let spec = EngineSpec(
+            geometry: geometry, cylinders: layout.cylinders.count, valves: valves, intakePressure: read.number("intakePressure"),
+            intakeTemperature: read.number("intakeTemperature"), exhaustPressure: read.number("exhaustPressure"), lambda: read.number("lambda"),
+            delivery: EngineDelivery(rawValue: read.choice("delivery")) ?? .port, portCooling: read.number("portCooling"),
+            burnDuration: read.number("burnDuration"), combustionEfficiency: read.number("combustionEfficiency"),
+            wallTemperature: read.number("wallTemperature"), frictionScale: read.number("frictionScale"), pressureLimit: read.number("pressureLimit"))
+        let fuel: ChemFuel
+        if let own = graph.components.values.filter({ $0.parent == id && $0.kind == Self.fuel.kind }).min(by: { $0.id.raw < $1.id.raw }) {
+            fuel = try Self.ownFuel(own, graph: graph, registry: registry)
+        } else {
+            guard let preset = ChemFuels.named(read.choice("fuel")) else { throw Problem("no fuel \(read.choice("fuel")) among the presets") }
+            fuel = preset
+        }
+        let (idle, redline) = (read.number("idle") * 30 / .pi, read.number("redline") * 30 / .pi)
+        guard redline > idle else { throw Problem("the redline must be above the lowest bench speed") }
+        let speeds = (0..<25).map { idle + (redline - idle) * Double($0) / 24 }
+        return Bench(spec: spec, fuel: fuel, layout: layout, speeds: speeds, reciprocatingMass: read.number("reciprocatingMass"))
+    }
+
+    /// The fuel a `fuel` component makes: up to four substances with their shares, as a liquid or a gas, with what is typed of its ratings.
+    static func ownFuel(_ component: Component, graph: ModelGraph, registry: ComponentRegistry) throws -> ChemFuel {
+        let read = Values(graph: graph, registry: registry, id: component.id)
+        var parts: [(ChemSubstance, Double)] = []
+        for index in 1...4 where read.choice("part\(index)") != "none" && read.number("share\(index)") > 0 {
+            guard let substance = ChemSubstances.named(read.choice("part\(index)")) else { throw Problem("no substance \(read.choice("part\(index)")) in the table") }
+            parts.append((substance, read.number("share\(index)")))
+        }
+        guard !parts.isEmpty else { throw Problem("fuel \(component.id.raw) has no substance with a share above 0") }
+        func rating(_ key: String) -> Double? { read.number(key) > 0 ? read.number(key) : nil }
+        return ChemFuel(
+            name: component.name, mixture: ChemMixture(parts, basis: ChemMixture.Basis(rawValue: read.choice("basis")) ?? .mass),
+            state: ChemFuel.State(rawValue: read.choice("state")) ?? .liquid,
+            ratings: .init(ron: rating("ron"), mon: rating("mon"), cetane: rating("cetane"), methane: rating("methaneNumber")),
+            source: "the fuel of one's own \(component.id.raw): its ratings as typed, not estimated")
+    }
+
+    /// A component's values as the bench reads them: the formula's result, else the stored value, else the kind's default.
+    private struct Values {
+        let graph: ModelGraph
+        let registry: ComponentRegistry
+        let id: ComponentID
+
+        func number(_ key: String) -> Double {
+            switch graph.value(of: id, key: ParamKey(key), registry: registry) {
+            case .number(let value): value
+            case .integer(let value): Double(value)
+            default: .nan
+            }
+        }
+
+        func integer(_ key: String) -> Int {
+            if case .integer(let value) = graph.value(of: id, key: ParamKey(key), registry: registry) { return value }
+            return 0
+        }
+
+        func choice(_ key: String) -> String {
+            if case .choice(let value) = graph.value(of: id, key: ParamKey(key), registry: registry) { return value }
+            return ""
+        }
+    }
+}

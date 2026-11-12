@@ -1,0 +1,20 @@
+{
+  "name": "Passport peaks of six naturally aspirated spark-ignition engines, for calibrating and checking the bench",
+  "source": "makers' figures as quoted by secondary sources; each preset in Sources/CrucibleEngine/EnginePresets.swift names its own",
+  "urls": [
+    "https://en.wikipedia.org/wiki/Toyota_ZR_engine", "https://www.bimmerarchive.org/m-code/n52b30o0.html", "https://en.wikipedia.org/wiki/BMW_N52",
+    "https://australiancar.reviews/?p=52379", "https://en.wikipedia.org/wiki/Honda_K_engine", "https://gmauthority.com/blog/gm/gm-engines/ls3/",
+    "https://owners-manual.mazda.com/gen/en/cx-30/cx-30_8hp8eo19k/contents/10020101.html"
+  ],
+  "kind": "secondary quotes; figures marked in the presets as remembered are не проверено",
+  "accessed": "2026-11-12",
+  "engines": [
+    { "preset": "i4-1.8", "class": "Toyota 2ZR-FE", "torqueNm": 174, "atRpm": 4400, "powerKw": 98, "powerAtRpm": 6000, "set": "calibration" },
+    { "preset": "i6-3.0", "class": "BMW N52B30", "torqueNm": 300, "atRpm": 3250, "powerKw": 190, "powerAtRpm": 6600, "set": "calibration" },
+    { "preset": "v6-3.5", "class": "Toyota 2GR-FE", "torqueNm": 337, "atRpm": 4700, "powerKw": 201, "powerAtRpm": 6200, "set": "calibration" },
+    { "preset": "i4-2.0-rev", "class": "Honda K20A2", "torqueNm": 193, "atRpm": 5900, "powerKw": 149, "powerAtRpm": 7400, "set": "held out" },
+    { "preset": "v8-6.2", "class": "GM LS3", "torqueNm": 575, "atRpm": 4600, "powerKw": 321, "powerAtRpm": 5900, "set": "held out" },
+    { "preset": "i4-2.0-di", "class": "Mazda Skyactiv-G 2.0", "torqueNm": 203, "atRpm": 4000, "powerKw": 116, "powerAtRpm": 6000, "set": "held out" }
+  ],
+  "used": "EnginePresetTests: valve discharge 0.45, burn duration 40° and friction scale 0.5 fitted on the calibration set; peaks within 10 % there and 15 % on the held-out set"
+}

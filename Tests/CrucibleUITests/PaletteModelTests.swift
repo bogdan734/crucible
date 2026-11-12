@@ -34,6 +34,6 @@ import Testing
 
     @Test func everyKindIsRegistered() {
         let kinds = FlowKinds.registry.all.map(\.kind)
-        #expect(kinds == (["wind_tunnel"] + ShapeKinds.all.map(\.kind)).sorted())
+        #expect(kinds == (["wind_tunnel", "engine", "fuel"] + ShapeKinds.all.map(\.kind)).sorted())
     }
 }

@@ -1,4 +1,5 @@
 import CrucibleCore
+import CrucibleEngine
 import CrucibleGeometry
 
 /// Component kinds of the wind tunnel; the bodies in it are shape nodes (`ShapeKinds`).
@@ -58,6 +59,7 @@ public enum FlowKinds {
     public static func register(in registry: inout ComponentRegistry) throws(SchemaError) {
         try registry.register(windTunnel)
         try ShapeKinds.register(in: &registry)
+        try EngineKinds.register(in: &registry)
     }
 
     /// Every kind the app knows, for the app and for tests.
