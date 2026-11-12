@@ -71,7 +71,7 @@ public final class ToolBox {
         self.cad = cad
         self.lang = lang
         tools = Self.modelTools + Self.buildTools + Self.editTools + Self.shapeTools + Self.sceneTools + Self.runTools + Self.engineTools
-            + (cad == nil ? [] : Self.cadTools)
+            + Self.rocketTools + (cad == nil ? [] : Self.cadTools)
     }
 
     public var specs: [ToolSpec] {

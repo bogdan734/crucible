@@ -1,0 +1,81 @@
+import CrucibleCore
+import CrucibleFlow
+import CrucibleGeometry
+import CrucibleRocket
+import Foundation
+import Testing
+
+@testable import CrucibleAssistant
+
+/// `rocket_engine`, `rocket_motor` and `rocket_flight`: the rocket asked about in the chat, nothing in the project changed.
+@MainActor @Suite struct RocketToolsTests {
+    private let store = ProjectStore(registry: FlowKinds.registry)
+    private let tools: ToolBox
+
+    init() throws {
+        tools = ToolBox(store: store, presets: ShapePresets.all, library: nil, runner: nil)
+    }
+
+    private func call(_ name: String, _ arguments: JSONValue) async -> JSONValue {
+        await tools.call(ToolCall(id: "call", name: name, arguments: arguments), turn: UUID()).result
+    }
+
+    private func number(_ value: JSONValue?) -> Double { value?.number ?? .nan }
+
+    @Test func aLiquidEngineIsAnsweredFromItsPropellants() async throws {
+        // RP-1311's example 8: hydrogen and oxygen at 5.55157 and 53.3172 bar through an area ratio of 25, shifting: 4348.5 m/s in
+        // vacuum, 443.4 s; frozen gives less; the built engine's band lies below both.
+        let result = await call("rocket_engine", ["oxidizer": "LOX", "fuel": "LH2", "mixtureRatio": 5.55157, "chamberPressureBar": 53.3172, "areaRatio": 25])
+        #expect(result["error"] == nil, "\(result)")
+        let shifting = result["shifting"], frozen = result["frozen"]
+        #expect(abs(number(shifting?["ispVacuumS"]) / (4348.51 / 9.80665) - 1) < 1e-3 && number(frozen?["ispVacuumS"]) < number(shifting?["ispVacuumS"]), "\(result)")
+        #expect(abs(number(result["chamber"]?["temperatureK"]) - 3384) < 1 && number(shifting?["cStarMs"]) > 2330, "\(result["chamber"] ?? "none")")
+        let delivered = result["deliveredIspVacuumS"]
+        #expect(number(delivered?["low"]) < number(frozen?["ispVacuumS"]) && number(delivered?["high"]) < number(shifting?["ispVacuumS"]), "\(delivered ?? "none")")
+        // The band's ends are frozen less the most of Sutton's losses and shifting less the least; at sea level the air presses on the
+        // exit's 25 throats of area: p_a ε c* / (p_c g₀) less.
+        #expect(abs(number(delivered?["low"]) / (number(frozen?["ispVacuumS"]) * 0.94 * 0.92) - 1) < 1e-3 && abs(number(delivered?["high"]) / (number(shifting?["ispVacuumS"]) * 0.99 * 0.99) - 1) < 1e-3)
+        let pressing = 101_325 * 25 * number(shifting?["cStarMs"]) / (53.3172e5 * 9.80665)
+        #expect(abs(number(shifting?["ispSeaLevelS"]) - (number(shifting?["ispVacuumS"]) - pressing)) < 0.1, "\(shifting ?? "none")")
+        let wrong = await call("rocket_engine", ["oxidizer": "unobtainium", "fuel": "LH2", "mixtureRatio": 5, "chamberPressureBar": 50, "areaRatio": 25])
+        #expect(wrong["error"]?.string?.contains("O2(L)") == true, "\(wrong)")
+    }
+
+    @Test func aSolidMotorIsFiredFromItsGrains() async throws {
+        // Three BATES grains of a 54 mm motor on the tests' propellant, into the air at sea level: a K motor of about 1.8 kN·s.
+        let result = await call("rocket_motor", [
+            "grains": ["count": 3, "outerDiameterMm": 54, "lengthMm": 90, "port": ["shape": "circle", "diameterMm": 20], "burningEnds": 2],
+            "propellant": ["densityKgM3": 1800, "burnRateMmS": 5, "exponent": 0.3, "temperatureK": 2000, "molarMassG": 25, "gamma": 1.2],
+            "throatMm": 11.6, "areaRatio": 6, "efficiency": 0.9,
+        ])
+        #expect(result["error"] == nil, "\(result)")
+        #expect(result["class"]?.string == "K" && (1500...1900).contains(number(result["totalImpulseNs"])) && (1.9...2.2).contains(number(result["burnTimeS"])), "\(result)")
+        guard case .array(let curve)? = result["curve"] else {
+            Issue.record("no curve: \(result)")
+            return
+        }
+        #expect(curve.count >= 10 && number(result["peakPressureBar"]) > 30, "\(curve.count)")
+    }
+
+    @Test func aModelRocketIsFlown() async throws {
+        // The model of the flight tests: 25 mm, 60 g dry, 15 N for 1.2 s on 12 g, a metre of rail, straight up, still air: 587 m.
+        let result = await call("rocket_flight", [
+            "airframe": [
+                "noseShape": "ogive", "noseLengthMm": 70, "diameterMm": 25, "bodyLengthMm": 300,
+                "fins": ["count": 3, "rootMm": 50, "tipMm": 25, "spanMm": 40, "sweepMm": 25, "thicknessMm": 2],
+            ],
+            "dryMassG": 60, "centreOfMassMm": 200, "motor": ["thrustN": 15, "burnTimeS": 1.2, "propellantG": 12, "positionMm": 330],
+            "launch": ["railM": 1, "angleDeg": 90],
+        ])
+        #expect(result["error"] == nil, "\(result)")
+        #expect(abs(number(result["apogeeM"]) / 587.08 - 1) < 0.01 && number(result["railExitSpeedMs"]) > 15, "\(result)")
+        // The fins' root ends at the tube's end: the centre of pressure of the airframe tests, 305.0 mm; the margin is taken with the
+        // propellant aboard, its centre (60·200 + 12·330)/72 = 221.7 mm.
+        #expect(abs(number(result["centreOfPressureMm"]) - 305.03) < 0.05 && abs(number(result["stabilityMarginCal"]) - (305.03 - 221.67) / 25) < 0.01, "\(result)")
+        guard case .array(let events)? = result["events"] else {
+            Issue.record("no events: \(result)")
+            return
+        }
+        #expect(events.compactMap { $0["name"]?.string } == ["liftoff", "burnout", "apogee", "landing"], "\(events)")
+    }
+}

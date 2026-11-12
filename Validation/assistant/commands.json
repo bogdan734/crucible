@@ -211,6 +211,15 @@
      "expect": [{"value": ["engine1", "oilGrade", "0W-20"]}, {"called": "engine_bench"}]},
     {"id": "ru-engine-07", "lang": "ru", "split": "tune", "start": "tunnel", "say": ["Добавь турбодизель два литра и прогони его на 2000 оборотах"],
      "solution": [[{"name": "load_preset", "arguments": {"preset": "i4-2.0-tdi"}}, {"name": "engine_bench", "arguments": {"speeds": [2000]}}]],
-     "expect": [{"added": {"kind": "engine", "values": {"ignition": "compression", "fuel": "diesel"}}}, {"called": "engine_bench"}]}
+     "expect": [{"added": {"kind": "engine", "values": {"ignition": "compression", "fuel": "diesel"}}}, {"called": "engine_bench"}]},
+    {"id": "ru-rocket-01", "lang": "ru", "split": "tune", "start": "tunnel", "say": ["Какой удельный импульс у кислорода с метаном при 100 барах, O/F 3,4 и сопле 40?"],
+     "solution": [[{"name": "rocket_engine", "arguments": {"oxidizer": "LOX", "fuel": "LCH4", "mixtureRatio": 3.4, "chamberPressureBar": 100, "areaRatio": 40}}]],
+     "expect": [{"called": "rocket_engine"}, {"unchanged": true}]},
+    {"id": "ru-rocket-02", "lang": "ru", "split": "hidden", "start": "tunnel", "say": ["Посчитай мотор: две шашки BATES диаметром 38 мм и длиной 70 мм с каналом 12 мм, топливо 1700 кг/м³, 4 мм/с при 1 МПа, n 0,35, 1700 K, 40 г/моль, γ 1,13; горло 8 мм, сопло 5, КПД 0,9"],
+     "solution": [[{"name": "rocket_motor", "arguments": {"grains": {"count": 2, "outerDiameterMm": 38, "lengthMm": 70, "port": {"shape": "circle", "diameterMm": 12}, "burningEnds": 2}, "propellant": {"densityKgM3": 1700, "burnRateMmS": 4, "exponent": 0.35, "temperatureK": 1700, "molarMassG": 40, "gamma": 1.13}, "throatMm": 8, "areaRatio": 5, "efficiency": 0.9}}]],
+     "expect": [{"called": "rocket_motor"}, {"unchanged": true}]},
+    {"id": "ru-rocket-03", "lang": "ru", "split": "tune", "start": "tunnel", "say": ["Запусти модель ракеты: диаметр 25 мм, оживальный обтекатель 70 мм, корпус 300 мм, три стабилизатора 50 на 25 мм с размахом 40 мм, сухая масса 60 г с центром масс в 200 мм от носа, двигатель 15 Н на 1,2 с с 12 г топлива; направляющая 1 м, вертикально. Какой будет апогей?"],
+     "solution": [[{"name": "rocket_flight", "arguments": {"airframe": {"noseShape": "ogive", "noseLengthMm": 70, "diameterMm": 25, "bodyLengthMm": 300, "fins": {"count": 3, "rootMm": 50, "tipMm": 25, "spanMm": 40, "sweepMm": 25, "thicknessMm": 2}}, "dryMassG": 60, "centreOfMassMm": 200, "motor": {"thrustN": 15, "burnTimeS": 1.2, "propellantG": 12, "positionMm": 330}, "launch": {"railM": 1, "angleDeg": 90}}}]],
+     "expect": [{"called": "rocket_flight"}, {"unchanged": true}]}
   ]
 }

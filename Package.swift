@@ -17,7 +17,7 @@ let package = Package(
         .target(name: "CrucibleEngine", dependencies: ["CrucibleCore", "CrucibleChem"], swiftSettings: optimised),
         .target(name: "CrucibleRocket", dependencies: ["CrucibleCore", "CrucibleChem"], swiftSettings: optimised),
         .target(name: "CrucibleCAD", dependencies: ["CrucibleCore", "CrucibleGeometry"], resources: [.copy("Resources/cad_bridge.py")]),
-        .target(name: "CrucibleAssistant", dependencies: ["CrucibleCore", "CrucibleGeometry", "CrucibleCAD", "CrucibleChem", "CrucibleEngine"]),
+        .target(name: "CrucibleAssistant", dependencies: ["CrucibleCore", "CrucibleGeometry", "CrucibleCAD", "CrucibleChem", "CrucibleEngine", "CrucibleRocket"]),
         .target(name: "CrucibleUI", dependencies: ["CrucibleCore", "CrucibleGPU", "CrucibleGeometry", "CrucibleFlow", "CrucibleAssistant", "CrucibleCAD"]),
         .executableTarget(name: "CrucibleApp", dependencies: ["CrucibleUI", "CrucibleFlow", "CrucibleCore"]),
         .executableTarget(name: "crucible", dependencies: ["CrucibleCore", "CrucibleFlow", "CrucibleGeometry", "CrucibleAssistant", "CrucibleCAD", "CrucibleEngine"]),
@@ -30,6 +30,6 @@ let package = Package(
         .testTarget(name: "CrucibleRocketTests", dependencies: ["CrucibleRocket", "CrucibleChem", "CrucibleCore"]),
         .testTarget(name: "CrucibleCADTests", dependencies: ["CrucibleCAD", "CrucibleCore", "CrucibleGPU", "CrucibleGeometry", "CrucibleFlow"]),
         .testTarget(name: "CrucibleUITests", dependencies: ["CrucibleUI", "CrucibleFlow", "CrucibleCore", "CrucibleGeometry", "CrucibleAssistant", "CrucibleCAD"]),
-        .testTarget(name: "CrucibleAssistantTests", dependencies: ["CrucibleAssistant", "CrucibleCore", "CrucibleGeometry", "CrucibleFlow", "CrucibleCAD", "CrucibleChem", "CrucibleEngine"]),
+        .testTarget(name: "CrucibleAssistantTests", dependencies: ["CrucibleAssistant", "CrucibleCore", "CrucibleGeometry", "CrucibleFlow", "CrucibleCAD", "CrucibleChem", "CrucibleEngine", "CrucibleRocket"]),
     ]
 )
