@@ -60,6 +60,27 @@ public enum EngineCycle {
     /// pressure over the motored one, V_d T_r (p − p_m) / (p_r V_r), in kelvin, once burning has started.
     static func gasSpeed(meanPistonSpeed: Double, combustionRise: Double) -> Double { 2.28 * meanPistonSpeed + 3.24e-3 * combustionRise }
 
+    /// Woschni's gas speed while a valve is open, m/s: 6.18 times the mean piston speed.
+    static func exchangeGasSpeed(meanPistonSpeed: Double) -> Double { 6.18 * meanPistonSpeed }
+
+    /// The temperature and pressure at which `mass` kg in `volume` m³, a share `burnt` of it burnt, holds `energy` J: Newton's
+    /// method from `start`.
+    static func temperatureHolding(
+        _ energy: Double, mass: Double, burnt share: Double, volume: Double, fluid: some EngineFluid, from start: (Double, Double)
+    ) throws -> (temperature: Double, pressure: Double) {
+        var (t, p) = start
+        for _ in 0..<60 {
+            let fresh = try fluid.unburnt(t)
+            let burnt = share > 0 ? try fluid.burnt(t, pressure: p) : fresh
+            let held = mass * ((1 - share) * fresh.energy + share * burnt.energy)
+            let change = (energy - held) / (mass * ((1 - share) * fresh.heatCapacity + share * burnt.heatCapacity))
+            t += change
+            p = mass * ((1 - share) * fresh.gasConstant + share * burnt.gasConstant) * t / volume
+            if abs(change) < 1e-10 * t { return (t, p) }
+        }
+        throw EngineError.noTemperature
+    }
+
     public static func closed(
         geometry: EngineGeometry, fluid: some EngineFluid, charge: EngineCharge, opening: Double, combustion: EngineCombustion?,
         wallTemperature: Double?, rpm: Double, step: Double = .pi / 720
@@ -70,20 +91,10 @@ public enum EngineCycle {
         let gamma = (start.heatCapacity + start.gasConstant) / start.heatCapacity
         var temperature = charge.temperature, pressure = reference.pressure
 
-        /// The temperature and pressure at which the charge holds `energy` J at `angle`, by Newton from the last ones found.
         func state(_ angle: Double, _ energy: Double) throws -> (temperature: Double, pressure: Double) {
-            let share = combustion?.burnt(at: angle) ?? 0, volume = geometry.volume(at: angle)
-            var (t, p) = (temperature, pressure)
-            for _ in 0..<60 {
-                let fresh = try fluid.unburnt(t)
-                let burnt = share > 0 ? try fluid.burnt(t, pressure: p) : fresh
-                let held = mass * ((1 - share) * fresh.energy + share * burnt.energy)
-                let change = (energy - held) / (mass * ((1 - share) * fresh.heatCapacity + share * burnt.heatCapacity))
-                t += change
-                p = mass * ((1 - share) * fresh.gasConstant + share * burnt.gasConstant) * t / volume
-                if abs(change) < 1e-10 * t { return (t, p) }
-            }
-            throw EngineError.noTemperature
+            try temperatureHolding(
+                energy, mass: mass, burnt: combustion?.burnt(at: angle) ?? 0, volume: geometry.volume(at: angle), fluid: fluid,
+                from: (temperature, pressure))
         }
 
         /// d(U, W, Q)/dθ at `angle`.

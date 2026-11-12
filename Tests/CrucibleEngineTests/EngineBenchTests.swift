@@ -1,0 +1,107 @@
+import CrucibleChem
+import Foundation
+import Testing
+
+@testable import CrucibleEngine
+
+/// The whole four strokes over a sweep of speeds: gas let in and out through the valves, friction, and what the crank gives.
+@Suite struct EngineBenchTests {
+    private func degrees(_ value: Double) -> Double { value * .pi / 180 }
+
+    /// A two-litre four of 86 x 86 mm at 10 : 1, four valves a cylinder, at full throttle on 95.
+    private var twoLitre: EngineSpec {
+        EngineSpec(
+            geometry: EngineGeometry(bore: 0.086, stroke: 0.086, rod: 0.143, compressionRatio: 10), cylinders: 4,
+            valves: EngineValves(
+                intakeOpensBeforeTop: degrees(10), intakeClosesAfterBottom: degrees(50), exhaustOpensBeforeBottom: degrees(50),
+                exhaustClosesAfterTop: degrees(10), intakeDiameter: 0.032, exhaustDiameter: 0.028, intakeLift: 0.0095, exhaustLift: 0.0085,
+                perCylinder: 2, discharge: 0.6),
+            intakePressure: 1e5, intakeTemperature: 300, exhaustPressure: 1.05e5, lambda: 1, burnDuration: degrees(50), combustionEfficiency: 0.98,
+            wallTemperature: 450, frictionScale: 1, pressureLimit: 120e5)
+    }
+
+    private let petrol = ChemFuels.named("95")!
+
+    @Test func theOrificeEquationChokesAtTheCriticalRatio() {
+        // Heywood eq. C.9: 1 cm² from 1 bar and 300 K, γ 1.4: 0.02334 kg/s once the pressure beyond is under 0.528 of it.
+        func flow(_ ratio: Double) -> Double {
+            EngineValves.massFlow(area: 1e-4, upstreamPressure: 1e5, upstreamTemperature: 300, downstreamPressure: ratio * 1e5, gasConstant: 287, gamma: 1.4)
+        }
+        #expect(abs(flow(0.3) - 0.023336) / 0.023336 < 1e-3 && abs(flow(0.5) - flow(0.3)) < 1e-12 && flow(0.9) < flow(0.6) && flow(1) == 0)
+        #expect(abs(flow(0.5282) - flow(0.5283)) < 1e-6 * flow(0.5), "no step where it chokes")
+    }
+
+    @Test func aValveOpensAsHalfASineUpToItsOwnDisc() {
+        let valves = twoLitre.valves
+        // Two inlets of 32 mm at 0.6: the curtain while the lift is low, the discs (2 x 804 mm²) once the curtain outgrows them.
+        let middle = (valves.intakeOpening + valves.intakeClosing) / 2, early = valves.intakeOpening + 0.05
+        #expect(abs(valves.intakeArea(at: middle) - 0.6 * 2 * .pi / 4 * 0.032 * 0.032) < 1e-12)
+        let curtain = 0.6 * 2 * .pi * 0.032 * 0.0095 * sin(.pi * 0.05 / (valves.intakeClosing - valves.intakeOpening))
+        #expect(abs(valves.intakeArea(at: early) - curtain) < 1e-12 && valves.intakeArea(at: valves.intakeClosing) == 0 && valves.exhaustArea(at: 0) == 0)
+        // Woschni with the valves open: 6.18 times the mean piston speed (Heywood eq. 12.20).
+        #expect(abs(EngineCycle.exchangeGasSpeed(meanPistonSpeed: 10) - 61.8) < 1e-12)
+    }
+
+    @Test func chenAndFlynnGiveTheHandNumbers() {
+        // 0.4 bar, 0.005 of the peak pressure, 0.09 bar per m/s of mean piston speed and 0.0009 per (m/s)²: 60 bar at 10 m/s is 1.69 bar.
+        #expect(abs(EngineFriction.meanPressure(peakPressure: 60e5, meanPistonSpeed: 10) - 1.69e5) < 1)
+    }
+
+    @Test func twentyFivePointsTakeLessThanASecond() throws {
+        let started = Date()
+        let points = try EngineBench.sweep(twoLitre, fuel: petrol, speeds: Array(stride(from: 1000.0, through: 7000, by: 250)))
+        let seconds = Date().timeIntervalSince(started)
+        #expect(points.count == 25 && seconds < 1, "\(seconds) s")
+        #expect(points.allSatisfy { $0.torque.isFinite && $0.torque > 0 }, "\(points.map(\.torque))")
+        #expect(points.allSatisfy { (0.7...1.0).contains($0.volumetricEfficiency) && $0.residual < 0.1 }, "\(points.map { ($0.volumetricEfficiency, $0.residual) })")
+    }
+
+    @Test func smallValvesChokeTheCylinderAtHighSpeed() throws {
+        // One inlet of 36 mm instead of two of 32: past the Mach index of about 0.5 the cylinder fills ever less (Heywood §6.2.3).
+        var twoValve = twoLitre
+        (twoValve.valves.perCylinder, twoValve.valves.intakeDiameter, twoValve.valves.exhaustDiameter) = (1, 0.036, 0.030)
+        (twoValve.valves.intakeLift, twoValve.valves.exhaustLift) = (0.009, 0.008)
+        let four = try EngineBench.sweep(twoLitre, fuel: petrol, speeds: [3000, 7000]).map(\.volumetricEfficiency)
+        let two = try EngineBench.sweep(twoValve, fuel: petrol, speeds: [3000, 7000]).map(\.volumetricEfficiency)
+        #expect((four + two).allSatisfy { (0.6...1.1).contains($0) } && two[1] < 0.9 * two[0] && four[1] > two[1] + 0.1, "four \(four), two \(two)")
+    }
+
+    @Test func aClosedThrottlePumpsAndLeavesMoreResidual() throws {
+        var throttled = twoLitre
+        throttled.intakePressure = 0.5e5
+        let open = try EngineBench.sweep(twoLitre, fuel: petrol, speeds: [2000])[0], closed = try EngineBench.sweep(throttled, fuel: petrol, speeds: [2000])[0]
+        #expect(closed.pumping < open.pumping && closed.pumping < -0.3e5, "\(closed.pumping) against \(open.pumping) Pa")
+        #expect(closed.residual > open.residual && closed.imep < 0.6 * open.imep && closed.efficiency < open.efficiency, "\(closed), \(open)")
+    }
+
+    @Test func theBrakeNumbersAgreeWithEachOther() throws {
+        let point = try EngineBench.sweep(twoLitre, fuel: petrol, speeds: [3500])[0]
+        let swept = twoLitre.geometry.displacement * 4
+        #expect(abs(point.power - point.torque * 3500 * .pi / 30) < 1e-9 * point.power)
+        #expect(abs(point.bmep - (point.imep - point.fmep)) < 1e-6 && abs(point.torque - point.bmep * swept / (4 * .pi)) < 1e-9 * point.torque)
+        #expect(abs(point.specificConsumption * (try petrol.lowerHeatingValue()) * point.efficiency - 1) < 1e-9)
+        // The fuel burnt is the air trapped over λ (A/F)s: the filling, the air's density at the inlet and the swept volume.
+        let air = point.volumetricEfficiency * 1e5 / (NASA7.gasConstant / ChemAir.molarMass * 300) * swept * 3500 / 120
+        #expect(abs(point.specificConsumption * point.power - air / (try petrol.stoichiometricAirFuel())) < 1e-9 * point.specificConsumption * point.power)
+    }
+
+    @Test func aTwoLitreFourMakesTheTorqueOfOne() throws {
+        // Heywood ch. 15: a naturally aspirated spark-ignition engine at full load, 9.5 to 13 bar of brake mean pressure, 230 to 320 g/kWh.
+        let point = try EngineBench.sweep(twoLitre, fuel: petrol, speeds: [4000])[0]
+        let grams = point.specificConsumption * 3.6e9
+        #expect((9.5e5...13e5).contains(point.bmep) && (230...320).contains(grams) && (0.26...0.36).contains(point.efficiency), "\(point), \(grams) g/kWh")
+        #expect(point.warnings.isEmpty, "\(point.warnings)")
+        // The spark is set for half the charge to have burnt 8° after the top: the pressure peaks some 10° to 20° after it, near the
+        // best torque (Heywood §9.3).
+        #expect((degrees(10)...degrees(20)).contains(point.peakAngle), "\(point.peakAngle * 180 / .pi)°")
+    }
+
+    @Test func limitsAreWarnedOf() throws {
+        var long = twoLitre
+        long.geometry.stroke = 0.1
+        long.pressureLimit = 40e5
+        let point = try EngineBench.sweep(long, fuel: petrol, speeds: [7600])[0]
+        #expect(point.warnings.contains { $0.contains("mean piston speed 25.3 m/s") }, "\(point.warnings)")
+        #expect(point.warnings.contains { $0.hasPrefix("peak pressure") }, "\(point.warnings)")
+    }
+}

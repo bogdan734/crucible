@@ -9,8 +9,9 @@ public struct EngineMixture: EngineFluid {
     public let residual: Double
     /// kg of fuel in a kilogram of fresh air and fuel.
     public let fuelShare: Double
-    /// Moles of each species in a kilogram of the charge.
-    private let fresh: [(fit: NASA7, moles: Double)]
+    /// Moles of each species in a kilogram of fresh air and fuel, and in a kilogram of the residual gas.
+    private let air: [(fit: NASA7, moles: Double)]
+    private let left: [(fit: NASA7, moles: Double)]
     private let table: EngineBurntTable
 
     public init(fuel: ChemFuel, lambda: Double, residual: Double) throws {
@@ -22,8 +23,8 @@ public struct EngineMixture: EngineFluid {
         for (part, fraction) in zip(fuel.mixture.parts, try fuel.mixture.massFractions()) {
             species.append((part.substance, fuelShare * fraction / part.substance.molarMass))
         }
-        let air = (1 - fuelShare) / ChemAir.molarMass
-        species += ChemAir.parts.map { ($0.substance, air * $0.share) }
+        let airMoles = (1 - fuelShare) / ChemAir.molarMass
+        species += ChemAir.parts.map { ($0.substance, airMoles * $0.share) }
         var atoms: [ChemElement: Double] = [:]
         for (substance, moles) in species {
             for (element, count) in substance.formula { atoms[element, default: 0] += moles * count }
@@ -31,18 +32,26 @@ public struct EngineMixture: EngineFluid {
         table = try EngineBurntTable(atoms: atoms)
         // The residual is burnt gas cooled in the exhaust: its make-up near 1000 K, where little is dissociated.
         let burnt = try ChemEquilibrium.solve(atoms: atoms, species: ChemProducts.combustion, temperature: 1000, pressure: 1e5)
-        let left = burnt.compactMap { name, moles in ChemProducts.combustion.first { $0.name == name }.map { ($0, moles) } }
-        fresh = (species.map { ($0.0, $0.1 * (1 - residual)) } + left.map { ($0.0, $0.1 * residual) }).compactMap { substance, moles in
-            substance.gas.map { (fit: $0, moles: moles) }
-        }
+        air = species.compactMap { substance, moles in substance.gas.map { (fit: $0, moles: moles) } }
+        left = burnt.compactMap { name, moles in ChemProducts.combustion.first { $0.name == name }?.gas.map { (fit: $0, moles: moles) } }
     }
+
+    private init(_ other: EngineMixture, residual: Double) {
+        (fuel, lambda, fuelShare, air, left, table) = (other.fuel, other.lambda, other.fuelShare, other.air, other.left, other.table)
+        self.residual = residual
+    }
+
+    /// The same air and fuel with another share of residual gas, on the same table of burnt gas.
+    public func with(residual: Double) -> EngineMixture { EngineMixture(self, residual: residual) }
 
     public func unburnt(_ temperature: Double) throws -> EngineFluidState {
         var (enthalpy, heat, moles) = (0.0, 0.0, 0.0)
-        for (fit, count) in fresh {
-            enthalpy += count * (try fit.enthalpy(temperature))
-            heat += count * (try fit.heatCapacity(temperature))
-            moles += count
+        for (part, share) in [(air, 1 - residual), (left, residual)] where share > 0 {
+            for (fit, count) in part {
+                enthalpy += share * count * (try fit.enthalpy(temperature))
+                heat += share * count * (try fit.heatCapacity(temperature))
+                moles += share * count
+            }
         }
         let gas = moles * NASA7.gasConstant
         return EngineFluidState(energy: enthalpy - gas * temperature, heatCapacity: heat - gas, gasConstant: gas)
