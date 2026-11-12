@@ -17,6 +17,7 @@ public struct EngineDucts: Equatable, Sendable {
         self.wallTemperature = wallTemperature
     }
 
-    /// How finely a pipe is cut: cells of about 2 cm, and never fewer than four.
-    static func cells(_ length: Double) -> Int { max(4, Int((length / 0.02).rounded())) }
+    /// How finely a pipe is cut: cells of about 3 cm, and never fewer than four; a quarter of the shortest wave a runner tunes to, at
+    /// 8000 rpm, is still ten cells.
+    static func cells(_ length: Double) -> Int { max(4, Int((length / 0.03).rounded())) }
 }

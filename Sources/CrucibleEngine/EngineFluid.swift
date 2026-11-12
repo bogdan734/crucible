@@ -12,8 +12,9 @@ public enum EngineError: Error, Equatable, Sendable {
     /// A fuel with no cetane number in a compression-ignition engine, and such an engine that does not inject into the cylinder.
     case noCetane(String)
     case portedCompression
-    /// Pipes given on one side only.
+    /// Pipes given on one side only, and a charger with pipes.
     case oneSidedDucts
+    case boostedPipes
 }
 
 extension EngineError: CustomStringConvertible {
@@ -28,6 +29,7 @@ extension EngineError: CustomStringConvertible {
         case .noCetane(let fuel): "\(fuel) has no cetane number, so when it lights in a compression-ignition engine cannot be told"
         case .portedCompression: "a compression-ignition engine injects its fuel into the cylinder: set its delivery to direct"
         case .oneSidedDucts: "give the pipes of both the intake and the exhaust, or of neither"
+        case .boostedPipes: "a charger is counted on the bench without pipes; give it without the intake and exhaust ducts"
         }
     }
 }

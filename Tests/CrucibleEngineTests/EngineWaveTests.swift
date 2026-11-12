@@ -5,7 +5,7 @@ import Testing
 @testable import CrucibleEngine
 
 /// Cylinders breathing through pipes: the waves in the runners fill the cylinder better at some speeds than at others.
-@Suite struct EngineWaveTests {
+@Suite(.serialized) struct EngineWaveTests {
     private func degrees(_ value: Double) -> Double { value * .pi / 180 }
 
     /// A single cylinder of 86 × 86 mm at 10 : 1 with four valves, breathing through an intake runner `runner` m long and 40 mm wide from

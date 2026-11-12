@@ -5,7 +5,7 @@ import Testing
 @testable import CrucibleEngine
 
 /// Cams moved along the crank, and variable timing that the bench sets for the best torque at each speed.
-@Suite struct EngineTimingTests {
+@Suite(.serialized) struct EngineTimingTests {
     private func degrees(_ value: Double) -> Double { value * .pi / 180 }
 
     private var valves: EngineValves {
@@ -56,7 +56,7 @@ import Testing
         // best intake shift moves later as the speed rises. Only a runner has gas whose rush counts, so one cylinder breathes through
         // pipes here; the plain bench, fed straight from a constant pressure, fills best near the cam's own timing at every speed.
         var phased = valves
-        phased.intakeRange = 0...degrees(25)
+        phased.intakeRange = degrees(2)...degrees(18)
         var spec = engine(phased)
         spec.cylinders = 1
         spec.intakeDucts = EngineDucts(runnerLength: 0.4, runnerDiameter: 0.04, volume: 3e-3, pipeLength: 0.3, pipeDiameter: 0.06, wallTemperature: 320)

@@ -182,7 +182,8 @@ struct EngineRun {
             volumetricEfficiency: air / (airDensity * swept), residual: sum.residual, gasFilm: sum.filmIntegral / (4 * .pi),
             gasTemperature: sum.filmTemperatureIntegral / sum.filmIntegral, burnDuration: duration, ignitionDelay: delay, pressureRise: sum.pressureRise,
             sparkRetard: knock.retard, knockLimited: knock.limited, intakeShift: spec.valves.intakeShift, exhaustShift: spec.valves.exhaustShift,
-            warnings: warnings)
+            exhaustTemperature: sum.exhaustTemperature, boostPressure: spec.intakePressure, backPressure: spec.exhaustPressure, wastegate: 0,
+            chargerPower: 0, warnings: warnings)
     }
 }
 
@@ -199,22 +200,25 @@ struct EngineCycleSum {
     var pressureRise: Double
     var trapped: Double
     var residual: Double
+    /// K: the gas that left through the exhaust, weighed by its mass.
+    var exhaustTemperature: Double
 
     init(
         work: Double, pumping: Double, peakPressure: Double, peakAngle: Double, filmIntegral: Double, filmTemperatureIntegral: Double,
-        pressureRise: Double, trapped: Double, residual: Double
+        pressureRise: Double, trapped: Double, residual: Double, exhaustTemperature: Double
     ) {
         (self.work, self.pumping, self.peakPressure, self.peakAngle) = (work, pumping, peakPressure, peakAngle)
         (self.filmIntegral, self.filmTemperatureIntegral, self.pressureRise, self.trapped, self.residual) = (
             filmIntegral, filmTemperatureIntegral, pressureRise, trapped, residual
         )
+        self.exhaustTemperature = exhaustTemperature
     }
 
     init(closed: EngineCycleResult, open: EngineExchange.End, trapped: Double, residual: Double) {
         self.init(
             work: closed.work + open.work, pumping: open.pumping, peakPressure: closed.peakPressure, peakAngle: closed.peakAngle,
             filmIntegral: closed.filmIntegral + open.filmIntegral, filmTemperatureIntegral: closed.filmTemperatureIntegral + open.filmTemperatureIntegral,
-            pressureRise: EngineCycleSum.steepest(closed), trapped: trapped, residual: residual)
+            pressureRise: EngineCycleSum.steepest(closed), trapped: trapped, residual: residual, exhaustTemperature: open.exhaustTemperature)
     }
 
     /// Pa per rad: the steepest rise of pressure along `closed`.
@@ -272,6 +276,22 @@ enum EngineStand {
             let point = try waves.point(rpm)
             self = .waves(waves)
             return point
+        }
+    }
+
+    /// Sets the pressure and temperature the plain bench breathes from and the pressure it breathes into: a charger's manifold and back
+    /// pressure. The bench with pipes is not charged.
+    mutating func condition(intake: Double, temperature: Double, exhaust: Double) throws {
+        guard case .plain(var run, let mode) = self else { throw EngineError.boostedPipes }
+        (run.spec.intakePressure, run.spec.intakeTemperature, run.spec.exhaustPressure) = (intake, temperature, exhaust)
+        self = .plain(run, mode)
+    }
+
+    /// The mixture of the bench: what the charger and the turbine pass.
+    var run: EngineRun {
+        switch self {
+        case .plain(let run, _): run
+        case .waves(let waves): waves.engine
         }
     }
 

@@ -40,6 +40,9 @@ struct EngineWaveRun {
         var pumping = 0.0
         var film = 0.0
         var filmTemperature = 0.0
+        /// kg that left through the exhaust in the open part, and that times its temperature.
+        var outflow = 0.0
+        var outflowHeat = 0.0
         /// The last whole cycle and its burn.
         var finished: (sum: EngineCycleSum, burn: Burn)?
     }
@@ -89,6 +92,9 @@ struct EngineWaveRun {
     /// Turns the cams to `intake` and `exhaust` rad later than their timing.
     mutating func retime(intake: Double, exhaust: Double) { (run.spec.valves.intakeShift, run.spec.valves.exhaustShift) = (intake, exhaust) }
 
+    /// The cylinders' physics, as the plain bench has it.
+    var engine: EngineRun { run }
+
     /// The crank angle of a cylinder at the global `angle`, within its cycle from the intake's closing.
     private func local(_ index: Int, at angle: Double) -> Double {
         let start = run.closing, turned = (angle - cylinders[index].offset - start).truncatingRemainder(dividingBy: 4 * .pi)
@@ -131,11 +137,12 @@ struct EngineWaveRun {
                 EngineCycleSum(
                     work: ended.work + cylinder.work, pumping: cylinder.pumping, peakPressure: ended.peakPressure, peakAngle: ended.peakAngle,
                     filmIntegral: ended.filmIntegral + cylinder.film, filmTemperatureIntegral: ended.filmTemperatureIntegral + cylinder.filmTemperature,
-                    pressureRise: EngineCycleSum.steepest(ended), trapped: trapped.mass * (1 - trapped.residual), residual: trapped.residual),
+                    pressureRise: EngineCycleSum.steepest(ended), trapped: trapped.mass * (1 - trapped.residual), residual: trapped.residual,
+                    exhaustTemperature: cylinder.outflow > 0 ? cylinder.outflowHeat / cylinder.outflow : ended.temperatures[ended.temperatures.count - 1]),
                 cylinder.burn
             )
         }
-        (cylinder.work, cylinder.pumping, cylinder.film, cylinder.filmTemperature) = (0, 0, 0, 0)
+        (cylinder.work, cylinder.pumping, cylinder.film, cylinder.filmTemperature, cylinder.outflow, cylinder.outflowHeat) = (0, 0, 0, 0, 0, 0)
         (cylinder.charge, cylinder.closed, cylinder.burn, cylinder.open) = (charge, closed, burn, false)
         cylinder.burntAtOpening = combustion == nil ? charge.residual : spec.combustionEfficiency + (1 - spec.combustionEfficiency) * charge.residual
         cylinders[index] = cylinder
@@ -202,6 +209,7 @@ struct EngineWaveRun {
             let face = EngineBoundary.face(of: network.pipes[runner], at: .start, against: outside, through: .orifice(area: exhaustArea), step: dt)
             faces.append((runner, .start, face))
             try take(face, inward: -1)
+            if face.mass > 0 { (cylinder.outflow, cylinder.outflowHeat) = (cylinder.outflow + dt * face.mass, cylinder.outflowHeat + dt * face.mass * temperature) }
         }
         let film = EngineCycle.filmCoefficient(
             bore: geometry.bore, pressure: pressure, temperature: temperature,
@@ -236,7 +244,7 @@ struct EngineWaveRun {
                         if spec.delivery == .direct {
                             let shut = EngineExchange.End(
                                 mass: charge.mass, temperature: charge.temperature, pressure: cylinder.pressure, burnt: charge.residual, work: 0, pumping: 0,
-                                filmIntegral: 0, filmTemperatureIntegral: 0)
+                                filmIntegral: 0, filmTemperatureIntegral: 0, exhaustTemperature: charge.temperature)
                             charge = try EngineBench.injected(shut, spec: spec, fresh: run.fresh, closing: run.closing, evaporation: run.evaporation)
                         }
                         try close(index, charge: charge, rpm: rpm)
@@ -272,7 +280,8 @@ struct EngineWaveRun {
         let sum = EngineCycleSum(
             work: mean(\.work), pumping: mean(\.pumping), peakPressure: peak?.peakPressure ?? 0, peakAngle: peak?.peakAngle ?? 0,
             filmIntegral: mean(\.filmIntegral), filmTemperatureIntegral: mean(\.filmTemperatureIntegral),
-            pressureRise: finished.map(\.sum.pressureRise).max() ?? 0, trapped: mean(\.trapped), residual: mean(\.residual))
+            pressureRise: finished.map(\.sum.pressureRise).max() ?? 0, trapped: mean(\.trapped), residual: mean(\.residual),
+            exhaustTemperature: mean(\.exhaustTemperature))
         var warnings: [String] = []
         if case let .spark(_, octane, slow) = mode {
             warnings += slow

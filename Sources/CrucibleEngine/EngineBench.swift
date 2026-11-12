@@ -34,6 +34,9 @@ public struct EngineSpec: Equatable, Sendable {
     /// The pipes it breathes through, intake and exhaust together; without them it breathes from and into constant pressures.
     public var intakeDucts: EngineDucts?
     public var exhaustDucts: EngineDucts?
+    /// What charges it above the room; with it the intake's pressure and temperature are the room's, and the exhaust's the turbine's
+    /// outlet.
+    public var boost: EngineBoost?
     /// Pa the cylinder is built for.
     public var pressureLimit: Double
     /// Kalghatgi's K of the engine: how much of the fuel's gap between RON and MON it sees (0 for a modern engine, 0.5 the pump average).
@@ -48,7 +51,7 @@ public struct EngineSpec: Equatable, Sendable {
         lambda: Double, delivery: EngineDelivery = .port, portCooling: Double = 0.3, burnDuration: Double, combustionEfficiency: Double,
         wallTemperature: Double, frictionScale: Double, pressureLimit: Double, knockK: Double = 0, ignition: EngineIgnition = .spark,
         injectionTiming: Double = 0, oil: EngineOil = EngineOil.reference.oil, oilTemperature: Double = EngineOil.reference.temperature,
-        intakeDucts: EngineDucts? = nil, exhaustDucts: EngineDucts? = nil
+        intakeDucts: EngineDucts? = nil, exhaustDucts: EngineDucts? = nil, boost: EngineBoost? = nil
     ) {
         self.geometry = geometry
         self.cylinders = cylinders
@@ -71,6 +74,7 @@ public struct EngineSpec: Equatable, Sendable {
         self.oilTemperature = oilTemperature
         self.intakeDucts = intakeDucts
         self.exhaustDucts = exhaustDucts
+        self.boost = boost
     }
 }
 
@@ -117,6 +121,14 @@ public struct EnginePoint: Equatable, Sendable {
     /// rad the cams were turned later at this speed.
     public var intakeShift: Double
     public var exhaustShift: Double
+    /// K: the gas leaving through the exhaust valves, weighed by its mass.
+    public var exhaustTemperature: Double
+    /// Pa in the intake manifold and before the turbine (or in the exhaust); the share of the exhaust the wastegate passes round the
+    /// turbine; W a supercharger takes from the crank, already out of the torque.
+    public var boostPressure: Double
+    public var backPressure: Double
+    public var wastegate: Double
+    public var chargerPower: Double
     public var warnings: [String]
 }
 
@@ -145,16 +157,24 @@ public enum EngineBench {
             guard spec.intakeDucts == nil, spec.exhaustDucts == nil else { throw EngineError.oneSidedDucts }
             stand = .plain(run, mode)
         }
+        if spec.boost != nil, case .waves = stand { throw EngineError.boostedPipes }
         let valves = spec.valves
+        // The charger's manifold, its temperature and the back pressure, carried from speed to speed.
+        var charge = (manifold: spec.intakePressure, temperature: spec.intakeTemperature, back: spec.exhaustPressure)
+        /// The bench at `rpm` on `stand`, charged when the engine has a charger.
+        func measure(_ stand: inout EngineStand, _ rpm: Double) throws -> EnginePoint {
+            guard let boost = spec.boost else { return try stand.point(rpm) }
+            return try charged(&stand, rpm, boost: boost, spec: spec, from: &charge)
+        }
         return try speeds.map { rpm in
-            guard valves.intakeRange != nil || valves.exhaustRange != nil else { return try stand.point(rpm) }
+            guard valves.intakeRange != nil || valves.exhaustRange != nil else { return try measure(&stand, rpm) }
             /// The bench at `rpm` with the cams turned `intake` and `exhaust` later, on a copy of `start`: the stand as it came to this
             /// speed for the cams as they are, then as it settled there, so that each turn tried starts from a cycle near its own.
             var start = stand
             func trial(_ intake: Double, _ exhaust: Double) throws -> (point: EnginePoint, stand: EngineStand) {
                 var copy = start
                 copy.retime(intake: intake, exhaust: exhaust)
-                return (try copy.point(rpm), copy)
+                return (try measure(&copy, rpm), copy)
             }
             var best = try trial(valves.intakeShift, valves.exhaustShift)
             start = best.stand
@@ -169,6 +189,60 @@ public enum EngineBench {
             stand = best.stand
             return best.point
         }
+    }
+
+    /// The bench at `rpm` charged by `boost`, from the manifold and back pressure in `charge`, which it leaves where they settled: the
+    /// cycle is run at a manifold and back pressure, its flows and exhaust heat set the charger's balance, and the two pressures move
+    /// half way toward it, until they move by under 0.01 %. The room is the spec's intake; the exhaust's pressure is the turbine's outlet.
+    static func charged(
+        _ stand: inout EngineStand, _ rpm: Double, boost: EngineBoost, spec: EngineSpec,
+        from charge: inout (manifold: Double, temperature: Double, back: Double)
+    ) throws -> EnginePoint {
+        let room = (pressure: spec.intakePressure, temperature: spec.intakeTemperature)
+        let air = try stand.run.fresh.withoutFuel().unburnt(room.temperature), share = stand.run.fresh.fuelShare
+        let airGas = ((air.heatCapacity + air.gasConstant) / air.heatCapacity, air.gasConstant)
+        let swept = spec.geometry.displacement * Double(spec.cylinders) * rpm / 120
+        var point: EnginePoint?, (wastegate, drive) = (0.0, 0.0)
+        for _ in 0..<60 {
+            try stand.condition(intake: charge.manifold, temperature: charge.temperature, exhaust: charge.back)
+            let found = try stand.point(rpm)
+            point = found
+            let flow = found.volumetricEfficiency * charge.manifold / (ChemAirConstant.value * charge.temperature) * swept
+            var next = charge
+            switch boost {
+            case .turbo(let turbo):
+                let burnt = try stand.run.fresh.burnt(found.exhaustTemperature, pressure: charge.back)
+                let balance = EngineCharging.balance(
+                    turbo, air: flow, exhaust: flow / (1 - share), exhaustTemperature: found.exhaustTemperature, ambient: room, outlet: spec.exhaustPressure,
+                    airGas: airGas, exhaustGas: ((burnt.heatCapacity + burnt.gasConstant) / burnt.heatCapacity, burnt.gasConstant))
+                (next.manifold, next.temperature, next.back, wastegate) = (balance.manifold, balance.temperature, balance.backPressure, balance.wastegate)
+            case .supercharger(let charger):
+                // It moves its own volume of the room's air each turn; the manifold rises until the engine takes that, no higher than the
+                // bypass lets it.
+                let moved = charger.displacement * charger.ratio * rpm / 60 * charger.volumetricEfficiency * room.pressure / (ChemAirConstant.value * room.temperature)
+                let loss = (charger.intercooler?.loss ?? 0) * flow * flow
+                next.manifold = min(charger.boost, charge.manifold * moved / flow)
+                let pressed = EngineCharging.compress(
+                    flow: flow, temperature: room.temperature, ratio: max(1, (next.manifold + loss) / room.pressure), efficiency: charger.efficiency, gas: airGas)
+                next.temperature = pressed.temperature - (charger.intercooler?.effectiveness ?? 0) * (pressed.temperature - room.temperature)
+                drive = pressed.power
+            }
+            let settled = abs(next.manifold - charge.manifold) < 1e-4 * charge.manifold && abs(next.back - charge.back) < 1e-4 * charge.back
+                && abs(next.temperature - charge.temperature) < 0.01
+            charge = (
+                (charge.manifold + next.manifold) / 2, (charge.temperature + next.temperature) / 2, (charge.back + next.back) / 2
+            )
+            if settled { break }
+        }
+        guard var found = point else { throw EngineError.noTemperature }
+        // The supercharger's drive comes off the crank.
+        let omega = rpm * .pi / 30, fuel = found.specificConsumption * found.power
+        found.torque -= drive / omega
+        found.power -= drive
+        found.bmep -= drive / swept
+        (found.specificConsumption, found.efficiency) = (fuel / found.power, found.efficiency * (found.power / (found.power + drive)))
+        (found.wastegate, found.chargerPower) = (wastegate, drive)
+        return found
     }
 
     /// The turn of a cam within `range` that gives the most torque, by golden section to a degree: the better of the last two tried.

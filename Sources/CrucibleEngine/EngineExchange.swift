@@ -16,6 +16,9 @@ enum EngineExchange {
         /// ∫h dθ and ∫h T dθ with the valves open, as `EngineCycleResult` has them.
         var filmIntegral: Double
         var filmTemperatureIntegral: Double
+        /// K: the temperature of the gas that left through the exhaust, weighed by its mass; the cylinder's at the exhaust's opening when
+        /// none left.
+        var exhaustTemperature: Double
     }
 
     /// `evaporation` is the heat, J per kilogram of what comes in, that fuel arriving as a liquid takes from the charge as it evaporates.
@@ -32,8 +35,8 @@ enum EngineExchange {
         // Below this share of the cylinder's mass the pocket is empty: its make-up and heat are then ratios of rounding.
         let empty = 1e-9
 
-        /// d(U, m, m_burnt, W, pocket mass, its burnt mass, its enthalpy)/dθ over a step of `span` rad: the pocket is the gas pushed
-        /// back into the intake.
+        /// d(U, m, m_burnt, W, pocket mass, its burnt mass, its enthalpy, ∫h, ∫h T, exhaust outflow, outflow times its temperature)/dθ
+        /// over a step of `span` rad: the pocket is the gas pushed back into the intake.
         func rates(_ angle: Double, _ y: [Double], span: Double) throws -> [Double] {
             let (energy, mass, share) = (y[0], y[1], min(1, max(0, y[2] / y[1])))
             var (dPocket, dPocketBurnt, dPocketEnthalpy) = (0.0, 0.0, 0.0)
@@ -45,7 +48,7 @@ enum EngineExchange {
             let heat = (1 - share) * unburnt.heatCapacity + share * burntGas.heatCapacity
             let gamma = (heat + gas) / heat
             let enthalpy = (1 - share) * unburnt.energy + share * burntGas.energy + gas * t
-            var (dEnergy, dMass, dBurnt) = (0.0, 0.0, 0.0)
+            var (dEnergy, dMass, dBurnt, leaving) = (0.0, 0.0, 0.0, 0.0)
             let intake = valves.intakeArea(at: angle), exhaust = valves.exhaustArea(at: angle)
             // Near equal pressures the orifice law is stiff: a step may pass no more than the mass that would bring the cylinder to the
             // pressure on the other side of the valve, so the flow settles instead of chattering.
@@ -73,7 +76,7 @@ enum EngineExchange {
                 let flow = EngineValves.massFlow(
                     area: exhaust, upstreamPressure: p, upstreamTemperature: t, downstreamPressure: spec.exhaustPressure, gasConstant: gas, gamma: gamma
                 ).limited(by: limited, spec.exhaustPressure)
-                (dEnergy, dMass, dBurnt) = (dEnergy - flow * enthalpy, dMass - flow, dBurnt - flow * share)
+                (dEnergy, dMass, dBurnt, leaving) = (dEnergy - flow * enthalpy, dMass - flow, dBurnt - flow * share, flow)
             } else {
                 let flow = EngineValves.massFlow(
                     area: exhaust, upstreamPressure: spec.exhaustPressure, upstreamTemperature: temperature, downstreamPressure: p,
@@ -86,12 +89,12 @@ enum EngineExchange {
             let work = p * geometry.volumeRate(at: angle)
             return [
                 (dEnergy - loss) / omega - work, dMass / omega, dBurnt / omega, work, dPocket / omega, dPocketBurnt / omega, dPocketEnthalpy / omega, film,
-                film * t,
+                film * t, leaving / omega, leaving * t / omega,
             ]
         }
 
         let unburntStart = try fresh.unburnt(temperature), burntStart = try fresh.burnt(temperature, pressure: pressure)
-        var y = [mass * ((1 - burnt) * unburntStart.energy + burnt * burntStart.energy), mass, mass * burnt, 0, 0, 0, 0, 0, 0]
+        var y = [mass * ((1 - burnt) * unburntStart.energy + burnt * burntStart.energy), mass, mass * burnt, 0, 0, 0, 0, 0, 0, 0, 0]
         var pumping = 0.0
         // Split at the bottom dead centres so that the pumping work is counted over exactly the exhaust and intake strokes.
         for (from, to) in [(valves.exhaustOpening, Double.pi), (.pi, 3 * .pi), (3 * .pi, valves.intakeClosing)] where to > from {
@@ -115,7 +118,7 @@ enum EngineExchange {
             y[0], mass: y[1], burnt: share, volume: geometry.volume(at: valves.intakeClosing), fluid: fresh, from: last)
         return End(
             mass: y[1], temperature: end.temperature, pressure: end.pressure, burnt: share, work: y[3], pumping: pumping, filmIntegral: y[7],
-            filmTemperatureIntegral: y[8])
+            filmTemperatureIntegral: y[8], exhaustTemperature: y[9] > 0 ? y[10] / y[9] : temperature)
     }
 }
 
