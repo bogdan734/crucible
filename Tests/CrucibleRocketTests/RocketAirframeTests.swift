@@ -1,0 +1,76 @@
+import Foundation
+import Testing
+
+@testable import CrucibleRocket
+
+/// The airframe by Barrowman: what each part adds to the normal force and where, the centre of pressure, the drag.
+@Suite struct RocketAirframeTests {
+    /// A model rocket of 25 mm: a nose of `shape` 70 mm long, 300 mm of tube, three fins of 50 mm root, 25 mm tip, 40 mm span and 25 mm
+    /// of sweep at the tube's end.
+    private func model(_ shape: RocketAirframe.NoseShape = .ogive) -> RocketAirframe {
+        RocketAirframe(
+            nose: .init(shape: shape, length: 0.07, diameter: 0.025), sections: [.tube(length: 0.3)],
+            fins: [.init(count: 3, rootChord: 0.05, tipChord: 0.025, span: 0.04, sweep: 0.025, position: 0.32, thickness: 0.002)], roughness: 20e-6)
+    }
+
+    @Test func theNoseCarriesTwoAndItsShapeSetsWhere() throws {
+        // Barrowman: any nose has a normal force slope of 2 per radian; a cone acts at two thirds of its length, an ogive at 0.466, a
+        // parabola at a half.
+        for (shape, share) in [(RocketAirframe.NoseShape.cone, 2.0 / 3), (.ogive, 0.466), (.parabola, 0.5)] {
+            let nose = try #require(model(shape).components.first)
+            #expect(nose.normalForceSlope == 2 && abs(nose.centre - share * 0.07) < 1e-12, "\(shape): \(nose)")
+        }
+    }
+
+    @Test func unsweptRectangularFinsActAtAQuarterOfTheirChord() throws {
+        // Fins of one chord c with nothing swept act a quarter chord behind their leading edge, as thin-wing theory has it.
+        var frame = model()
+        frame.fins = [.init(count: 4, rootChord: 0.04, tipChord: 0.04, span: 0.03, sweep: 0, position: 0.33, thickness: 0.002)]
+        let fins = try #require(frame.components.last)
+        #expect(abs(fins.centre - (0.33 + 0.01)) < 1e-12, "\(fins)")
+        // Their slope: 4N(S/d)² over 1 + √(1 + (2l/(c_r+c_t))²), the body's interference 1 + R/(S+R); l is the mid-chord line, the span.
+        let interference: Double = 1 + 0.0125 / (0.03 + 0.0125), lift: Double = 4 * 4 * pow(0.03 / 0.025, 2)
+        let spread: Double = 1 + (1 + pow(2 * 0.03 / 0.08, 2)).squareRoot()
+        let expected = interference * lift / spread
+        #expect(abs(fins.normalForceSlope - expected) < 1e-12, "\(fins.normalForceSlope) against \(expected)")
+        // Swept back by 20 mm into a parallelogram, its mean chord sits at half span: they act a quarter chord behind its leading
+        // edge there, 10 mm back, and their mid-chord line is √(S² + 20²) mm long.
+        frame.fins = [.init(count: 4, rootChord: 0.04, tipChord: 0.04, span: 0.03, sweep: 0.02, position: 0.33, thickness: 0.002)]
+        let swept = try #require(frame.components.last)
+        let line: Double = (0.03 * 0.03 + 0.02 * 0.02).squareRoot()
+        let leaning = interference * lift / (1 + (1 + pow(2 * line / 0.08, 2)).squareRoot())
+        #expect(abs(swept.centre - (0.33 + 0.01 + 0.01)) < 1e-12 && abs(swept.normalForceSlope - leaning) < 1e-12, "\(swept)")
+    }
+
+    @Test func aBoattailPullsTheCentreForward() throws {
+        // A transition narrowing from 25 to 20 mm has a negative slope, 2((d_aft/d)² − (d_fore/d)²), and moves the centre of pressure
+        // forward of where the same rocket without it has it.
+        var tapered = model()
+        tapered.sections = [.tube(length: 0.28), .transition(length: 0.02, aftDiameter: 0.02)]
+        let transition = try #require(tapered.components.first { $0.name == "transition" })
+        // It acts at X_P + L/3 (1 + (1 − d_f/d_a)/(1 − (d_f/d_a)²)) from its start 350 mm back.
+        let centre: Double = 0.35 + 0.02 / 3 * (1 + (1 - 1.25) / (1 - 1.25 * 1.25))
+        #expect(abs(transition.normalForceSlope - 2 * (0.64 - 1)) < 1e-12 && abs(transition.centre - centre) < 1e-12, "\(transition)")
+        #expect(tapered.centreOfPressure < model().centreOfPressure, "\(tapered.centreOfPressure) against \(model().centreOfPressure)")
+    }
+
+    @Test func theFinsHoldTheCentreBehindTheMass() throws {
+        // The centre lies between the nose's and the fins' and is their slopes' weighted mean; with the mass at 200 mm the margin is
+        // the gap over the diameter.
+        let frame = model()
+        let weighted = frame.components.reduce(0.0) { $0 + $1.normalForceSlope * $1.centre } / frame.normalForceSlope
+        #expect(abs(frame.centreOfPressure - weighted) < 1e-12 && frame.centreOfPressure > 0.07 && frame.centreOfPressure < 0.37)
+        #expect(abs(frame.stabilityMargin(centreOfMass: 0.2) - (frame.centreOfPressure - 0.2) / 0.025) < 1e-12 && frame.stabilityMargin(centreOfMass: 0.2) > 1)
+    }
+
+    @Test func aModelRocketsDragIsThatOfModelRocketsAndRisesTowardSound() {
+        // At 50 m/s near the ground the drag coefficient of such a rocket is a few tenths (model rockets fly at 0.3 to 0.75, as
+        // remembered of Apogee's notes: не проверено), and it grows as the speed nears that of sound.
+        let frame = model(), air = RocketAtmosphere.standard.at(0)
+        let slow = frame.drag(speed: 50, air: air), fast = frame.drag(speed: 0.9 * air.speedOfSound, air: air)
+        #expect((0.3...0.75).contains(slow) && fast > slow, "\(slow), \(fast)")
+        // The build-up as written, held until S15's tables replace it: 0.5354 at 50 m/s, 1.0763 at Mach 0.88.
+        let nearSound = frame.drag(speed: 300, air: air)
+        #expect(abs(slow - 0.535360828) < 1e-6 && abs(nearSound - 1.076322089) < 1e-6, "\(slow), \(nearSound)")
+    }
+}

@@ -602,7 +602,12 @@ Fine и reference для Ахмеда не гонялись: часы счёта
   ждут скачивания. Было: `RocketGrain` (канал: круг BATES, звезда, конус ломтями; торцы бронированы или горят) `.burnBack(web:) -> (perimeter,
   portArea)`; `RocketSolidMotor.fire(ambient:) -> [время, давление, тяга, расход]`, полный импульс, класс. Тесты: `aBatesSegmentBurnsAsItsFormula`
   (±0,5 %), `thePressureBalancesTheGasMadeAndLet`, `aStarIsProgressiveThenRegressive`, `theMotorsKeepThrustCurvesImpulse` (±3 %, ждёт кривых).
-- T14.7 Планер. `RocketAero`: Барроумен — обтекатель (конус, оживало, парабола), переходы, оперение с интерференцией; `centreOfPressure`,
+- T14.7 Планер — **готово 12.11** (1649 тестов, мутанты 13/13). `RocketAirframe`: обтекатель (конус, оживало, парабола), трубы и
+  конические переходы, наборы трапециевидных стабилизаторов; `components`, `normalForceSlope`, `centreOfPressure`, `stabilityMargin`,
+  `drag(speed:air:)`. Проверки независимые: конус 2/3, оживало 0,466, прямоугольное крыло — четверть хорды, параллелограмм — четверть
+  хорды на середине размаха; хвостовое сужение тянет центр вперёд. Сопротивление — набор OpenRocket по памяти (не проверено), закреплено
+  числами «как посчитано» (0,535 на 50 м/с) до таблиц S15; сверка центра с OpenRocket ждёт его запуска (скачивание — по «да»). Было:
+  `RocketAero`: Барроумен — обтекатель (конус, оживало, парабола), переходы, оперение с интерференцией; `centreOfPressure`,
   `normalForceSlope`, `stabilityMargin(cg:)`, `drag(mach:reynolds:)` (трение, донное, оперение; выше M 0,8 грубо до S15). Тесты:
   `aConeHasItsCentreTwoThirdsBack`, `finsMoveTheCentreBack`, `theBarrowmanExampleHoldsItsNumbers`, `dragRisesTowardSound`.
 - T14.8 Полёт. `RocketFlight`: 6 степеней свободы, переменные масса и инерция, тяга, аэродинамика с демпфированием, тяжесть и ветер,

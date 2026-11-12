@@ -1,0 +1,204 @@
+import Foundation
+
+/// A rocket's airframe from its nose back: the nose, tubes and conical transitions one after another, and sets of trapezoidal fins.
+/// Its normal force and centre of pressure are Barrowman's (J. S. and J. A. Barrowman, "The Theoretical Prediction of the Center of
+/// Pressure", NARAM-8, 1966, as Nakka's Appendix B and rocketmime.com set the equations out): subsonic, small angles of attack, thin flat
+/// fins, the body tube lifting nothing. Its drag is OpenRocket's build-up (Niskanen, 2013, as remembered: не проверено): skin friction
+/// with its compressibility, base drag, the fins' edges; above Mach 1 the pressure drag of nose and fins is left out until S15.
+public struct RocketAirframe: Equatable, Sendable {
+    public enum NoseShape: String, CaseIterable, Sendable {
+        case cone, ogive, parabola
+    }
+
+    public struct Nose: Equatable, Sendable {
+        public var shape: NoseShape
+        public var length: Double
+        public var diameter: Double
+
+        public init(shape: NoseShape, length: Double, diameter: Double) {
+            self.shape = shape
+            self.length = length
+            self.diameter = diameter
+        }
+    }
+
+    /// A length of tube at the diameter it starts at, or a cone changing it to `aftDiameter`.
+    public enum Section: Equatable, Sendable {
+        case tube(length: Double)
+        case transition(length: Double, aftDiameter: Double)
+    }
+
+    /// `count` fins of a root and tip chord, a span and the sweep of their leading edge, m, their root's leading edge `position` m from
+    /// the nose's tip, `thickness` m thick.
+    public struct Fins: Equatable, Sendable {
+        public var count: Int
+        public var rootChord: Double
+        public var tipChord: Double
+        public var span: Double
+        public var sweep: Double
+        public var position: Double
+        public var thickness: Double
+
+        public init(count: Int, rootChord: Double, tipChord: Double, span: Double, sweep: Double, position: Double, thickness: Double) {
+            self.count = count
+            self.rootChord = rootChord
+            self.tipChord = tipChord
+            self.span = span
+            self.sweep = sweep
+            self.position = position
+            self.thickness = thickness
+        }
+    }
+
+    public var nose: Nose
+    public var sections: [Section]
+    public var fins: [Fins]
+    /// m: the height of the surface's roughness.
+    public var roughness: Double
+
+    public init(nose: Nose, sections: [Section], fins: [Fins], roughness: Double) {
+        self.nose = nose
+        self.sections = sections
+        self.fins = fins
+        self.roughness = roughness
+    }
+
+    /// What a part adds: its normal force slope per radian on the nose's base area, and where it acts, m from the nose's tip.
+    public struct Component: Equatable, Sendable {
+        public var name: String
+        public var normalForceSlope: Double
+        public var centre: Double
+    }
+
+    /// m²: the nose's base, the area the coefficients are on.
+    public var referenceArea: Double { .pi * nose.diameter * nose.diameter / 4 }
+
+    /// m from the nose's tip to the airframe's end.
+    public var length: Double {
+        sections.reduce(nose.length) { total, section in
+            switch section {
+            case .tube(let length), .transition(let length, _): total + length
+            }
+        }
+    }
+
+    /// The diameter at `position` m from the nose's tip, behind the nose.
+    func diameter(at position: Double) -> Double {
+        var (start, diameter) = (nose.length, nose.diameter)
+        for section in sections {
+            switch section {
+            case .tube(let length):
+                if position <= start + length { return diameter }
+                start += length
+            case .transition(let length, let aft):
+                if position <= start + length { return diameter + (aft - diameter) * (position - start) / length }
+                (start, diameter) = (start + length, aft)
+            }
+        }
+        return diameter
+    }
+
+    /// The nose, each transition and each fin set, by Barrowman's equations.
+    public var components: [Component] {
+        let reference = nose.diameter
+        let share: Double = switch nose.shape {
+        case .cone: 2.0 / 3
+        case .ogive: 0.466
+        case .parabola: 0.5
+        }
+        var parts = [Component(name: "nose", normalForceSlope: 2, centre: share * nose.length)]
+        var (start, diameter) = (nose.length, nose.diameter)
+        for section in sections {
+            switch section {
+            case .tube(let length):
+                start += length
+            case .transition(let length, let aft):
+                let ratio = diameter / aft
+                parts.append(
+                    Component(
+                        name: "transition", normalForceSlope: 2 * (pow(aft / reference, 2) - pow(diameter / reference, 2)),
+                        centre: start + length / 3 * (1 + (1 - ratio) / (1 - ratio * ratio))))
+                (start, diameter) = (start + length, aft)
+            }
+        }
+        for set in fins {
+            let radius = self.diameter(at: set.position) / 2, chords = set.rootChord + set.tipChord
+            let midChord = (set.span * set.span + pow(set.sweep + (set.tipChord - set.rootChord) / 2, 2)).squareRoot()
+            let interference = 1 + (set.count == 6 ? 0.5 : 1) * radius / (set.span + radius)
+            let slope = interference * 4 * Double(set.count) * pow(set.span / reference, 2) / (1 + (1 + pow(2 * midChord / chords, 2)).squareRoot())
+            let centre = set.position + set.sweep / 3 * (set.rootChord + 2 * set.tipChord) / chords
+                + (chords - set.rootChord * set.tipChord / chords) / 6
+            parts.append(Component(name: "fins", normalForceSlope: slope, centre: centre))
+        }
+        return parts
+    }
+
+    /// Per radian, on the reference area.
+    public var normalForceSlope: Double { components.reduce(0) { $0 + $1.normalForceSlope } }
+
+    /// m from the nose's tip: the parts' centres weighed by their slopes.
+    public var centreOfPressure: Double { components.reduce(0) { $0 + $1.normalForceSlope * $1.centre } / normalForceSlope }
+
+    /// Calibers the centre of pressure lies behind `centreOfMass` (m from the nose's tip): above 1 to fly straight.
+    public func stabilityMargin(centreOfMass: Double) -> Double { (centreOfPressure - centreOfMass) / nose.diameter }
+
+    /// The drag coefficient on the reference area at `speed` m/s through `air`.
+    public func drag(speed: Double, air: RocketAir) -> Double {
+        let mach = speed / air.speedOfSound, total = length
+        let reynolds = air.density * speed * total / air.viscosity
+        let smooth = reynolds < 1e4 ? 1.48e-2 : 1 / pow(1.50 * log(reynolds) - 5.6, 2)
+        let rough = 0.032 * pow(roughness / total, 0.2)
+        let friction = max(smooth, rough) * (mach < 1 ? 1 - 0.1 * mach * mach : 1 / pow(1 + 0.15 * mach * mach, 0.58))
+        // The friction acts on the wetted body, thickened by its fineness, and on both sides of every fin, thickened by its thickness.
+        let fineness = total / nose.diameter
+        var finWetted = 0.0, finFront = 0.0
+        for set in fins {
+            let area = (set.rootChord + set.tipChord) / 2 * set.span, chord = (set.rootChord + set.tipChord) / 2
+            finWetted += 2 * Double(set.count) * area * (1 + 2 * set.thickness / chord)
+            finFront += Double(set.count) * set.span * set.thickness
+        }
+        let skin = friction * ((1 + 1 / (2 * fineness)) * bodyWettedArea + finWetted) / referenceArea
+        let base = mach < 1 ? 0.12 + 0.13 * mach * mach : 0.25 / mach
+        let aft = diameter(at: total)
+        let edge = mach < 0.9 ? pow(1 - mach * mach, -0.417) - 1 : mach < 1 ? 1 - 1.785 * (mach - 0.9) : 1.214 - 0.502 / (mach * mach) + 0.1095 / pow(mach, 4)
+        var nosePressure = 0.0
+        if nose.shape == .cone, mach < 1 {
+            let half = atan(nose.diameter / 2 / nose.length)
+            nosePressure = 0.8 * sin(half) * sin(half)
+        }
+        return skin + base * .pi * aft * aft / 4 / referenceArea + (edge + base) * finFront / referenceArea + nosePressure
+    }
+
+    /// m² of the nose's and the sections' outer surface.
+    private var bodyWettedArea: Double {
+        let radius = nose.diameter / 2, length = nose.length, slices = 200
+        func profile(_ x: Double) -> Double {
+            switch nose.shape {
+            case .cone: return radius * x / length
+            case .ogive:
+                let arc = (radius * radius + length * length) / (2 * radius)
+                return (arc * arc - (length - x) * (length - x)).squareRoot() + radius - arc
+            case .parabola:
+                let t = x / length
+                return radius * (2 * t - t * t)
+            }
+        }
+        var area = 0.0
+        for index in 0..<slices {
+            let (a, b) = (Double(index) * length / Double(slices), Double(index + 1) * length / Double(slices))
+            let (ra, rb) = (profile(a), profile(b))
+            area += .pi * (ra + rb) * ((rb - ra) * (rb - ra) + (b - a) * (b - a)).squareRoot()
+        }
+        var diameter = nose.diameter
+        for section in sections {
+            switch section {
+            case .tube(let length):
+                area += .pi * diameter * length
+            case .transition(let length, let aft):
+                area += .pi * (diameter + aft) / 2 * (pow((aft - diameter) / 2, 2) + length * length).squareRoot()
+                diameter = aft
+            }
+        }
+        return area
+    }
+}
