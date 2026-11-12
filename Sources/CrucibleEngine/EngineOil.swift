@@ -11,12 +11,15 @@ public struct EngineOil: Equatable, Sendable {
     public var kinematic100: Double
     /// kg/m³ at 15 °C.
     public var density: Double
+    /// J/(kg·K), near 100 °C: mineral and synthetic engine oils run 2000 to 2200, as remembered: не проверено.
+    public var heatCapacity: Double
 
-    public init(grade: String, kinematic40: Double, kinematic100: Double, density: Double = 860) {
+    public init(grade: String, kinematic40: Double, kinematic100: Double, density: Double = 860, heatCapacity: Double = 2100) {
         self.grade = grade
         self.kinematic40 = kinematic40
         self.kinematic100 = kinematic100
         self.density = density
+        self.heatCapacity = heatCapacity
     }
 
     public static let grades = [
