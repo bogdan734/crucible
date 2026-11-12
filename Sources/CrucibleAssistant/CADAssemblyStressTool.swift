@@ -35,6 +35,16 @@ extension ToolBox {
         return Self.assemblyAnswer(found, study: study)
     }
 
+    /// Whether a bonded joint would hold as a joint that is only pressed together: it opens where the parts pull apart, and slides as a
+    /// whole unless its friction reaches what it needs. Pulls on under 1 % of it are the edges of a bond and do not count.
+    static func jointVerdict(_ joint: CADAssemblyStress.Joint) -> String {
+        if joint.openingShare > 0.01 {
+            return String(format: "opens over %.0f %% of it, pulled apart by up to %.3g MPa: a joint only pressed together separates there", joint.openingShare * 100, joint.maxTension / 1e6)
+        }
+        guard let friction = joint.frictionNeeded else { return "carries nothing" }
+        return String(format: "stays shut; not to slide it needs a friction coefficient of %.2g or more", friction)
+    }
+
     /// What a study of an assembly found, part by part with the most loaded first, in megapascals, millimetres and kilograms.
     static func assemblyAnswer(_ found: CADAssemblyStress, study: CADAssemblyStudy) -> JSONValue {
         func megapascals(_ pascals: Double) -> JSONValue { .number(Digits.significant(pascals / 1e6)) }
@@ -53,8 +63,17 @@ extension ToolBox {
                 "largestMm": .number(Digits.significant(found.maxDisplacement * 1000)), "atMm": millimetres(found.displacementAt),
                 "directionMm": millimetres(found.displacement),
             ],
-            "joints": .number(Double(found.joints)),
-            "note": "parts that touch are bonded, as if glued or welded: a joint that opens or slides, friction and the preload of screws are not counted yet",
+            "joints": .array(
+                found.joints.map { joint in
+                    var entry: [String: JSONValue] = [
+                        "between": .array(joint.between.map { .string($0) }), "areaMm2": .number(Digits.significant(joint.area * 1e6)),
+                        "verdict": .string(Self.jointVerdict(joint)), "opensPercent": .number(Digits.significant(joint.openingShare * 100)),
+                        "maxTensionMPa": .number(Digits.significant(joint.maxTension / 1e6)), "tensionAtMm": millimetres(joint.tensionAt),
+                    ]
+                    entry["frictionNeeded"] = joint.frictionNeeded.map { .number(Digits.significant($0)) }
+                    return .object(entry)
+                }),
+            "note": "parts that touch are bonded in the model, as if glued or welded; each joint says whether a real one, only pressed together, would open or slide. The preload of screws is not counted yet",
             "massKg": .number(Digits.significant(found.parts.map(\.mass).reduce(0, +))),
             "mesh": mesh(found.meshSize, elements: found.elements, seconds: found.seconds),
         ]

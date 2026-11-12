@@ -53,7 +53,19 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(parts[0]["part"]?.string == "lower" && parts[0]["material"]?.string == "steel" && parts[1]["material"]?.string == "aluminium", "\(parts)")
         // Steel and aluminium in a row: F L / A (1 / Es + 1 / Ea) = 0.0385 mm.
         #expect(abs(number(result["movement"]?["largestMm"]) - 0.0385) / 0.0385 < 0.03, "\(result["movement"] ?? "none")")
-        #expect(number(result["joints"]) == 1 && result["note"]?.string?.contains("bonded") == true && outcome.edits.isEmpty, "\(result)")
+        guard case .array(let joints)? = result["joints"], joints.count == 1 else {
+            Issue.record("no joints: \(result)")
+            return
+        }
+        #expect(joints[0]["verdict"]?.string?.hasPrefix("stays shut") == true && joints[0]["between"] == ["lower", "upper"], "\(joints[0])")
+        #expect(result["note"]?.string?.contains("bonded") == true && outcome.edits.isEmpty, "\(result)")
+        // Pulled apart instead, the joint would open all over.
+        let pulled = await call(["part": "stack", "supports": held, "loads": [["region": ["part": "upper", "face": "top"], "force": [0, 0, 10000]]], "meshSize": 2.5]).result
+        guard case .array(let opened)? = pulled["joints"], let verdict = opened.first?["verdict"]?.string else {
+            Issue.record("no joints: \(pulled)")
+            return
+        }
+        #expect(verdict.hasPrefix("opens over 100 % of it"), "\(verdict)")
         #expect(abs(number(result["massKg"]) - 0.0211) < 1e-4, "15.7 g of steel and 5.4 of aluminium: \(result["massKg"] ?? "none")")
         await builder.stop()
     }

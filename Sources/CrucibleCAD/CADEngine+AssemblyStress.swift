@@ -49,9 +49,17 @@ extension CADEngine {
                 vonMisesAwayAt: try point("von_mises_away_at", in: entry), safetyFactor: largest > 0 ? material.yieldStrength / largest : .infinity,
                 safetyFactorAway: away > 0 ? material.yieldStrength / away : .infinity, mass: try number("volume", in: entry) / 1e9 * material.density)
         }
+        guard let checks = reply["joints"] as? [[String: Any]] else { throw CADError.failed("the engine's assembly stress reply lacks joints") }
+        let joints = try checks.map { entry -> CADAssemblyStress.Joint in
+            guard let between = entry["between"] as? [String] else { throw CADError.failed("the engine's assembly stress reply lacks between") }
+            return CADAssemblyStress.Joint(
+                between: between, area: try number("area", in: entry) / 1e6, openingShare: try number("opening_share", in: entry),
+                maxTension: try number("max_tension", in: entry) * 1e6, tensionAt: try point("tension_at", in: entry),
+                frictionNeeded: entry["friction_needed"] as? Double)
+        }
         return CADAssemblyStress(
             parts: stressed, maxDisplacement: try number("max_displacement") / 1000, displacementAt: try point("displacement_at"),
-            displacement: try point("displacement"), joints: reply["joints"] as? Int ?? 0, nodes: reply["nodes"] as? Int ?? 0,
+            displacement: try point("displacement"), joints: joints, nodes: reply["nodes"] as? Int ?? 0,
             elements: reply["elements"] as? Int ?? 0, meshSize: try number("mesh_size"), seconds: try number("seconds"))
     }
 }

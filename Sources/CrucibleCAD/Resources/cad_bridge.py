@@ -1507,7 +1507,7 @@ def assembly_stress(request):
         dict(spec["material"], solids=["Solid%d" % (n + 1) for n, k in enumerate(owner) if k == index]) for index, spec in enumerate(specs)
     ])
     solids_of = [[n for n, piece in enumerate(shape.Solids) if any(face.isSame(other) for other in piece.Faces)] for face in shape.Faces]
-    joints = [face for face, solids in zip(shape.Faces, solids_of) if len({owner[n] for n in solids}) > 1]
+    joints = [(face, sorted({owner[n] for n in solids})) for face, solids in zip(shape.Faces, solids_of) if len({owner[n] for n in solids}) > 1]
 
     def where(given, label):
         if given["part"] not in names:
@@ -1537,7 +1537,7 @@ def assembly_stress(request):
         kept = set()
         for number in range(1, len(request["supports"]) + 1):
             kept.update(grouped["Support%d_Nodes" % number])
-        for face in joints:
+        for face, _ in joints:
             kept.update(fem.getNodesByFace(face))
         far = far_from([nodes[number] for number in kept], AWAY_ELEMENTS * size)
         parts = []
@@ -1549,8 +1549,11 @@ def assembly_stress(request):
                 "name": names[k], "max_von_mises": mises[worst], "von_mises_at": list(nodes[numbers[worst]]),
                 "max_von_mises_away": mises[away], "von_mises_away_at": list(nodes[numbers[away]]), "volume": placed.Volume,
             })
+        stress = [list(getattr(result, "NodeStress" + name)) for name in ("XX", "YY", "ZZ", "XY", "XZ", "YZ")]
+        checks = [joint_check(face, between, fem, row_of, nodes, stress) for face, between in joints]
         return {
-            "ok": True, "parts": parts, "joints": len(joints), "max_displacement": overall["max_displacement"],
+            "ok": True, "parts": parts, "joints": [dict(check, between=[names[k] for k in pair]) for check, (_, pair) in zip(checks, joints)],
+            "max_displacement": overall["max_displacement"],
             "displacement_at": overall["displacement_at"], "displacement": overall["displacement"],
             "nodes": mesh.FemMesh.NodeCount, "elements": mesh.FemMesh.VolumeCount, "mesh_size": size, "seconds": time.time() - started,
         }
@@ -1564,6 +1567,33 @@ def assembly_stress(request):
         return solved(request, shape, "static", constrain, read)
     finally:
         settings.SetBool("AnalysisGroupMeshing", grouping)
+
+
+def joint_check(face, between, fem, row_of, nodes, stress):
+    """How a face where two parts are bonded is loaded: the share of its nodes that pull it apart and the largest pull, MPa, and the
+    friction it would need not to slide as a whole, the shear on it over the pressure. A pull counts once it passes 1 % of the largest
+    stress across the face: at its edges a bond pulls a little whatever the load."""
+    pulls, rows = [], [row_of[number] for number in fem.getNodesByFace(face) if number in row_of]
+    sheared = pressed = 0.0
+    numbers = [number for number in fem.getNodesByFace(face) if number in row_of]
+    for number, row in zip(numbers, rows):
+        point = nodes[number]
+        u, v = face.Surface.parameter(point)
+        n = face.normalAt(u, v)
+        xx, yy, zz, xy, xz, yz = (column[row] for column in stress)
+        t = FreeCAD.Vector(xx * n.x + xy * n.y + xz * n.z, xy * n.x + yy * n.y + yz * n.z, xz * n.x + yz * n.y + zz * n.z)
+        normal = t.dot(n)
+        shear = (t - n * normal).Length
+        pulls.append((normal, point))
+        sheared += shear
+        pressed += max(-normal, 0.0)
+    largest = max((abs(normal) for normal, _ in pulls), default=0.0)
+    pulling = [(normal, point) for normal, point in pulls if normal > 0.01 * largest]
+    worst = max(pulling, default=(0.0, FreeCAD.Vector()), key=lambda item: item[0])
+    return {
+        "area": face.Area, "opening_share": len(pulling) / len(pulls) if pulls else 0.0, "max_tension": worst[0], "tension_at": list(worst[1]),
+        "friction_needed": sheared / pressed if pressed > 0 else None,
+    }
 
 
 def inner_point(face):

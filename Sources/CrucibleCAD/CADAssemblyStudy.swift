@@ -84,13 +84,30 @@ public struct CADAssemblyStress: Equatable, Sendable {
         public var mass: Double
     }
 
+    /// A face where two parts are bonded, read from the stress across it: whether a real joint, not bonded, would open there or
+    /// slide.
+    public struct Joint: Equatable, Sendable {
+        /// The names of the two parts.
+        public var between: [String]
+        /// Square metres.
+        public var area: Double
+        /// The share of the face, by its nodes, that the parts pull apart: a joint that is not bonded opens there.
+        public var openingShare: Double
+        /// The largest pull across the face, Pa, and where, metres.
+        public var maxTension: Double
+        public var tensionAt: SIMD3<Double>
+        /// The friction the joint needs not to slide as a whole: the shear on the face over the pressure on it. Nil when nothing
+        /// presses it.
+        public var frictionNeeded: Double?
+    }
+
     public var parts: [Part]
     /// How far the most moved node goes, metres; where it stood and which way it went.
     public var maxDisplacement: Double
     public var displacementAt: SIMD3<Double>
     public var displacement: SIMD3<Double>
-    /// How many pairs of faces of two parts touch and were bonded.
-    public var joints: Int
+    /// The faces where two parts touch and were bonded.
+    public var joints: [Joint]
     public var nodes: Int
     public var elements: Int
     /// The element size the mesh was made with, millimetres.

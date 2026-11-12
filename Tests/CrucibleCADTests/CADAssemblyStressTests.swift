@@ -36,7 +36,8 @@ private let engineIsThere = CADEngine.isAvailable()
     @Test func blocksStackedAndPressedCarryTheLoadThroughTheirJoint() async throws {
         let found = try await engine.stress(placing: try await stack(), study: try pressed(10_000))
         let wanted = try squeeze()
-        #expect(found.joints == 1, "one pair of faces touches: \(found.joints)")
+        #expect(found.joints.count == 1 && found.joints[0].between == ["lower", "upper"], "one pair of faces touches: \(found.joints)")
+        #expect(found.joints[0].openingShare < 0.01 && abs(found.joints[0].area - 1e-4) < 1e-9, "pressed shut: \(found.joints)")
         #expect(abs(found.maxDisplacement - wanted) / wanted < 0.03, "\(found.maxDisplacement * 1000) mm against \(wanted * 1000)")
         let upper = try #require(found.parts.first { $0.name == "upper" })
         #expect(abs(upper.safetyFactorAway - 276e6 / upper.maxVonMisesAway) < 1e-9 && abs(upper.mass - 0.0054) < 1e-6, "aluminium: \(upper)")
@@ -55,6 +56,22 @@ private let engineIsThere = CADEngine.isAvailable()
         for part in found.parts {
             #expect(abs(part.maxVonMisesAway - 100e6) / 100e6 < 0.05, "\(part.name): \(part.maxVonMisesAway / 1e6) MPa at \(part.vonMisesAwayAt)")
         }
+        // Pulled apart, the joint would open all over, by the 100 MPa that the bond carries.
+        let joint = try #require(found.joints.first)
+        #expect(joint.openingShare > 0.99 && abs(joint.maxTension - 100e6) / 100e6 < 0.1 && joint.frictionNeeded == nil, "\(joint)")
+        await engine.stop()
+    }
+
+    @Test func aStackPressedAndPushedSidewaysNeedsTheFrictionOfThePushOverThePress() async throws {
+        // Both of steel, 10 kN down and 200 N sideways on the top: the joint stays pressed (the bending is 24 MPa against the 100 of
+        // the press) and slides unless its friction reaches 200 / 10 000.
+        var study = try pressed(10_000)
+        study.materials["upper"] = try material("steel")
+        study.loads = [CADPartLoad(part: "upper", load: CADLoad(region: CADRegion(face: "top"), force: [200, 0, -10_000]))]
+        let joint = try #require(try await engine.stress(placing: try await stack(), study: study).joints.first)
+        #expect(joint.openingShare < 0.01, "\(joint)")
+        let needed = try #require(joint.frictionNeeded)
+        #expect(abs(needed - 0.02) / 0.02 < 0.25, "\(needed)")
         await engine.stop()
     }
 
@@ -70,7 +87,7 @@ private let engineIsThere = CADEngine.isAvailable()
             materials: ["plate": try material("steel"), "pin": try material("steel")], supports: [CADPartRegion(part: "plate", region: CADRegion(face: "bottom"))],
             loads: [CADPartLoad(part: "pin", load: CADLoad(region: CADRegion(face: "top"), force: [0, 0, 1000]))], meshSize: 1.5)
         let found = try await engine.stress(placing: [CADAssemblyPart(name: "plate", step: plate.step), CADAssemblyPart(name: "pin", step: pin.step)], study: study)
-        #expect(found.joints == 1, "the pin's round face in the bore: \(found.joints)")
+        #expect(found.joints.count == 1, "the pin's round face in the bore: \(found.joints)")
         let carried = try #require(found.parts.first { $0.name == "pin" })
         let wanted = 1000 / (Double.pi * 16e-6)
         #expect(abs(carried.maxVonMisesAway - wanted) / wanted < 0.05, "\(carried.maxVonMisesAway / 1e6) MPa at \(carried.vonMisesAwayAt) against \(wanted / 1e6)")
