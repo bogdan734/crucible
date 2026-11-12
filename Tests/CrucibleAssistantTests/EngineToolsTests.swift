@@ -44,7 +44,8 @@ import Testing
         #expect((150...700).contains(number(loads?["gasSide"]?["coefficientWm2K"])) && loads?["cadHeat"]?.string?.hasPrefix("cad_heat with air") == true, "\(loads ?? "none")")
         let coolant = result["coolant"]
         #expect(number(coolant?["freezesCelsius"]) == -33.8 && number(coolant?["boilsCelsius"]) == 107.2 && (100...250).contains(number(coolant?["wallCelsius"])), "\(coolant ?? "none")")
-        #expect(result["flagged"] == ["knock breaks ring lands and erodes pistons; it is not counted until the knock model comes (S5)"], "\(result["flagged"] ?? "none")")
+        #expect(result["flagged"] == ["knock breaks ring lands and erodes pistons: the bench keeps the spark back from it, and what an engine run into it suffers is not counted"], "\(result["flagged"] ?? "none")")
+        #expect(result["knock"]?.string?.hasPrefix("knock on 95 puts the spark back from best torque at") == true, "\(result["knock"] ?? "none")")
     }
 
     @Test func anotherFuelIsSetOnTheEngineAndTheBenchSaysWhatChanged() async throws {

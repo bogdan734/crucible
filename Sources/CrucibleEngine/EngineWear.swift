@@ -22,7 +22,7 @@ public enum EngineWear {
         if made.contains("H2") {
             flags.append("hydrogen embrittles high-strength steel, and any hot spot lights it: pre-ignition and backfire")
         }
-        flags.append("knock breaks ring lands and erodes pistons; it is not counted until the knock model comes (S5)")
+        flags.append("knock breaks ring lands and erodes pistons: the bench keeps the spark back from it, and what an engine run into it suffers is not counted")
         return flags
     }
 

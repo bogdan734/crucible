@@ -9,7 +9,7 @@ import Testing
     private func flags(_ name: String) throws -> [String] { EngineWear.flags(for: try #require(ChemFuels.named(name))) }
 
     @Test func eachFuelIsFlaggedForWhatItDoesToAnEngine() throws {
-        let knock = "knock breaks ring lands and erodes pistons; it is not counted until the knock model comes (S5)"
+        let knock = "knock breaks ring lands and erodes pistons: the bench keeps the spark back from it, and what an engine run into it suffers is not counted"
         #expect(try flags("95") == [knock], "petrol is flagged for knock alone")
         let diesel = try flags("diesel")
         #expect(diesel.count == 3 && diesel[0].hasPrefix("sulphur") && diesel[1].contains("HFRR"), "\(diesel)")

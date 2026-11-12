@@ -4,6 +4,9 @@ public enum EngineError: Error, Equatable, Sendable {
     case outOfTable(temperature: Double, pressure: Double)
     /// No temperature holds the cylinder's energy.
     case noTemperature
+    /// A fuel with no research octane number in a spark engine, and one with no motor octane number for an engine whose K is not 0.
+    case noOctane(String)
+    case noMotorOctane(String)
 }
 
 extension EngineError: CustomStringConvertible {
@@ -12,6 +15,8 @@ extension EngineError: CustomStringConvertible {
         case let .outOfTable(temperature, pressure):
             String(format: "the burnt gas reaches %.0f K at %.1f bar, beyond its table (250–3500 K, 0.2–400 bar)", temperature, pressure / 1e5)
         case .noTemperature: "no temperature holds the cylinder's energy: the cycle did not settle"
+        case .noOctane(let fuel): "\(fuel) has no research octane number, so whether it knocks in a spark engine cannot be told"
+        case .noMotorOctane(let fuel): "the engine's knock factor K needs the motor octane number of \(fuel), and it has none"
         }
     }
 }

@@ -26,8 +26,10 @@ extension ToolBox {
                 its gas takes the place of at the port, the most its evaporation cools the charge, its ratings); the balance at the \
                 redline and the firing intervals; the loads its hardest point hands the parts (the peak cylinder pressure for \
                 cad_stress with cycle, the gas's mean film and temperature for cad_heat); the coolant (where it freezes and boils, \
-                its film, the wall temperature it leads to); and what the fuel does to the engine that is flagged, not computed. The spark is set for half the charge burnt 8° after the top: knock, and with \
-                it what a fuel's octane number changes, is not counted yet. The model is not changed.
+                its film, the wall temperature it leads to); and what the fuel does to the engine that is flagged, not computed. The spark is set for \
+                best torque, half the charge burnt 8° after the top, and put back as far as it takes for the end gas not to \
+                knock at the fuel's octane number (knock and sparkRetardDeg say where and how far): a poorer petrol costs torque \
+                where the spark has to go later. The model is not changed.
                 """,
             parameters: schema(
                 ["engine": "id of an engine component; the first engine when left out"], required: [],
@@ -91,6 +93,7 @@ extension ToolBox {
                 "bsfcGkWh": rounded(point.specificConsumption * 3.6e9), "bmepBar": rounded(point.bmep / 1e5),
                 "efficiencyPercent": rounded(point.efficiency * 100), "fillingPercent": rounded(point.volumetricEfficiency * 100),
                 "residualPercent": rounded(point.residual * 100), "peakPressureBar": rounded(point.peakPressure / 1e5),
+                "sparkRetardDeg": rounded(point.sparkRetard * 180 / .pi),
             ]
         }
         var warnings: [String] = []
@@ -151,10 +154,23 @@ extension ToolBox {
             ],
             "coolant": .object(coolant),
             "flagged": .array(EngineWear.flags(for: fuel).map { .string($0) }),
+            "knock": .string(Self.knockWords(points, fuel: fuel)),
             "note": .string(
                 "one zone, Wiebe burning, Woschni's heat loss, Chen and Flynn's friction; valve discharge, burn duration and friction fitted on "
-                    + "three engines' passports, the bench within 10 % of six; the spark is not limited by knock yet"),
+                    + "three engines' passports, the bench within 10 % of six; knock by Livengood and Wu over Douaud and Eyzat's delay of the "
+                    + "unburnt gas, a correlation fitted to other engines: its limit is an estimate"),
         ]
+    }
+
+    /// Where knock put the spark back, in words.
+    static func knockWords(_ points: [EnginePoint], fuel: ChemFuel) -> String {
+        let limited = points.filter(\.knockLimited)
+        guard let worst = limited.max(by: { $0.sparkRetard < $1.sparkRetard }) else {
+            return "knock does not limit the spark at these speeds on \(fuel.name)"
+        }
+        return String(
+            format: "knock on %@ puts the spark back from best torque at %d of %d speeds, by up to %.0f° at %.0f rpm, and costs torque there",
+            fuel.name, limited.count, points.count, worst.sparkRetard * 180 / .pi, worst.rpm)
     }
 
     private func fuelProperties(_ arguments: JSONValue) throws -> JSONValue {

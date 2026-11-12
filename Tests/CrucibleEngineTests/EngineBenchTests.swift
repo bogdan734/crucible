@@ -52,7 +52,7 @@ import Testing
         let started = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
         let points = try EngineBench.sweep(twoLitre, fuel: petrol, speeds: Array(stride(from: 1000.0, through: 7000, by: 250)))
         let seconds = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - started) / 1e9
-        #expect(points.count == 25 && seconds < 1, "\(seconds) s")
+        #expect(points.count == 25 && seconds < 1, "\(seconds) s; retards \(points.map { ($0.rpm, ($0.sparkRetard * 180 / .pi).rounded()) })")
         #expect(points.allSatisfy { $0.torque.isFinite && $0.torque > 0 }, "\(points.map(\.torque))")
         #expect(points.allSatisfy { (0.7...1.0).contains($0.volumetricEfficiency) && $0.residual < 0.1 }, "\(points.map { ($0.volumetricEfficiency, $0.residual) })")
     }
@@ -103,6 +103,24 @@ import Testing
         // The spark is set for half the charge to have burnt 8° after the top: the pressure peaks some 10° to 20° after it, near the
         // best torque (Heywood §9.3).
         #expect((degrees(10)...degrees(20)).contains(point.peakAngle), "\(point.peakAngle * 180 / .pi)°")
+    }
+
+    @Test func aPoorPetrolForcesTheSparkLater() throws {
+        // At 12 : 1, full throttle and 2000 rpm the end gas of 92 ignites by itself before the flame reaches it at the best-torque spark:
+        // the spark goes later and the engine makes less than on 98.
+        var spec = twoLitre
+        spec.geometry.compressionRatio = 12
+        let poor = try #require(try EngineBench.sweep(spec, fuel: ChemFuels.named("92")!, speeds: [2000]).first)
+        let good = try #require(try EngineBench.sweep(spec, fuel: ChemFuels.named("98")!, speeds: [2000]).first)
+        #expect(poor.knockLimited && poor.sparkRetard > good.sparkRetard + degrees(1), "92: \(poor.sparkRetard * 180 / .pi)°, 98: \(good.sparkRetard * 180 / .pi)°")
+        #expect(poor.torque < 0.99 * good.torque, "\(poor.torque) against \(good.torque) N·m")
+        // At 10 : 1 on 95 the limit is found to half a degree: 10° after best torque at 2000 rpm.
+        let usual = try #require(try EngineBench.sweep(twoLitre, fuel: petrol, speeds: [2000]).first)
+        #expect(usual.knockLimited && abs(usual.sparkRetard - degrees(10)) < degrees(0.5), "\(usual.sparkRetard * 180 / .pi)°")
+        // A fuel no octane number describes is refused in a spark engine; hydrogen, which none stops, is warned of.
+        #expect(throws: EngineError.noOctane("diesel")) { try EngineBench.sweep(spec, fuel: ChemFuels.named("diesel")!, speeds: [2000]) }
+        let hydrogen = try #require(try EngineBench.sweep(twoLitre, fuel: ChemFuels.named("hydrogen")!, speeds: [3000]).first)
+        #expect(!hydrogen.knockLimited && hydrogen.warnings.contains { $0.hasPrefix("hydrogen has no octane number to stop at") }, "\(hydrogen.warnings)")
     }
 
     @Test func limitsAreWarnedOf() throws {
