@@ -20,7 +20,7 @@ public struct EngineSpec: Equatable, Sendable {
     /// The share of a liquid fuel's heat of evaporation the charge gives up when the fuel goes in at the port; the rest comes from
     /// the hot port walls and valve. 0.3 is an estimate, не проверено; fuel injected into the cylinder takes all of it from the charge.
     public var portCooling: Double
-    /// rad of crank from spark to the end of burning.
+    /// rad of crank from spark to the end of burning, on petrol at λ 1; another fuel or mixture stretches or shortens it by its flame speed.
     public var burnDuration: Double
     /// The share of the charge that burns.
     public var combustionEfficiency: Double
@@ -82,6 +82,8 @@ public struct EnginePoint: Equatable, Sendable {
     /// the mean heat flow into a wall at T_w is h (T − T_w).
     public var gasFilm: Double
     public var gasTemperature: Double
+    /// rad of crank the burn took: the spec's, stretched or shortened by the fuel's flame speed.
+    public var burnDuration: Double
     /// rad the spark was put back from its best-torque angle to keep clear of knock, and whether knock set it.
     public var sparkRetard: Double
     public var knockLimited: Bool
@@ -115,8 +117,11 @@ public enum EngineBench {
             temperature: spec.intakeTemperature + 20, residual: 0.05)
         // Wiebe's half-burnt point, as a share of the burn.
         let half = pow(-log(1 - 0.5 * (1 - exp(-5))) / 5, 1.0 / 3)
-        let best = EngineCombustion(
-            start: 8 * .pi / 180 - half * spec.burnDuration, duration: spec.burnDuration, efficiency: spec.combustionEfficiency)
+        // The burn fitted on petrol at λ 1, stretched or shortened by the fuel's flame speed at this mixture.
+        let flame = try EngineFlame.duration(spec.burnDuration, fuel: fuel, phi: 1 / spec.lambda)
+        let duration = flame ?? spec.burnDuration
+        let best = EngineCombustion(start: 8 * .pi / 180 - half * duration, duration: duration, efficiency: spec.combustionEfficiency)
+        let slow = flame == nil ? ["no flame speed is known here for \(fuel.name): it burns over the duration fitted on petrol"] : []
         let octane = try knockOctane(of: fuel, k: spec.knockK)
         return try speeds.map { rpm in
             /// The closed part from the intake's closing to `end`, by steps of `step` rad.
@@ -154,7 +159,7 @@ public enum EngineBench {
                 return log(try EngineKnock.integral(
                     try closedPart(later, end: end, step: 2 * step), unburnt: fresh.with(residual: state.residual), octane: octane, rpm: rpm, end: end))
             }
-            var (retard, limited, warnings) = (0.0, false, [String]())
+            var (retard, limited, warnings) = (0.0, false, slow)
             var (closed, open) = try settle(best)
             if let octane, case let early = try knock(0, octane: octane), early >= 0 {
                 limited = true
@@ -180,7 +185,7 @@ public enum EngineBench {
             }
             return point(
                 spec, rpm: rpm, closed: closed, open: open, trapped: state.mass * (1 - state.residual), residual: state.residual,
-                fuelShare: fresh.fuelShare, heating: heating, airConstant: ChemAirConstant.value, knock: (retard, limited, warnings))
+                fuelShare: fresh.fuelShare, heating: heating, airConstant: ChemAirConstant.value, duration: duration, knock: (retard, limited, warnings))
         }
     }
 
@@ -214,7 +219,7 @@ public enum EngineBench {
 
     private static func point(
         _ spec: EngineSpec, rpm: Double, closed: EngineCycleResult, open: EngineExchange.End, trapped: Double, residual: Double, fuelShare: Double,
-        heating: Double, airConstant: Double, knock: (retard: Double, limited: Bool, warnings: [String])
+        heating: Double, airConstant: Double, duration: Double, knock: (retard: Double, limited: Bool, warnings: [String])
     ) -> EnginePoint {
         let swept = spec.geometry.displacement, speed = spec.geometry.meanPistonSpeed(rpm: rpm)
         let imep = (closed.work + open.work) / swept
@@ -236,7 +241,7 @@ public enum EngineBench {
             bmep: bmep, efficiency: power / (fuelFlow * heating), peakPressure: closed.peakPressure, peakAngle: closed.peakAngle, volumetricEfficiency: air / (airDensity * swept),
             residual: residual, gasFilm: (closed.filmIntegral + open.filmIntegral) / (4 * .pi),
             gasTemperature: (closed.filmTemperatureIntegral + open.filmTemperatureIntegral) / (closed.filmIntegral + open.filmIntegral),
-            sparkRetard: knock.retard, knockLimited: knock.limited, warnings: warnings)
+            burnDuration: duration, sparkRetard: knock.retard, knockLimited: knock.limited, warnings: warnings)
     }
 }
 

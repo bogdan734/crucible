@@ -123,6 +123,17 @@ import Testing
         #expect(!hydrogen.knockLimited && hydrogen.warnings.contains { $0.hasPrefix("hydrogen has no octane number to stop at") }, "\(hydrogen.warnings)")
     }
 
+    @Test func aLeanMixtureBurnsLongerOnTheBench() throws {
+        // λ 1.2 stretches the 50° burn by (28.08 / 22.70)^(2/3), to 57.6°; hydrogen at λ 1 burns in a quarter of it.
+        var lean = twoLitre
+        lean.lambda = 1.2
+        let stoichiometric = try #require(try EngineBench.sweep(twoLitre, fuel: petrol, speeds: [6000]).first)
+        let thin = try #require(try EngineBench.sweep(lean, fuel: petrol, speeds: [6000]).first)
+        #expect(abs(stoichiometric.burnDuration - degrees(50)) < 1e-9 && abs(thin.burnDuration - degrees(57.60)) < degrees(0.01), "\(thin.burnDuration * 180 / .pi)°")
+        let hydrogen = try #require(try EngineBench.sweep(twoLitre, fuel: ChemFuels.named("hydrogen")!, speeds: [6000]).first)
+        #expect(abs(hydrogen.burnDuration - degrees(13.07)) < degrees(0.01), "\(hydrogen.burnDuration * 180 / .pi)°")
+    }
+
     @Test func limitsAreWarnedOf() throws {
         var long = twoLitre
         long.geometry.stroke = 0.1
