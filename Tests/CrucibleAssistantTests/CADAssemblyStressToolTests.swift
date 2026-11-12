@@ -71,6 +71,28 @@ private let engineIsThere = CADEngine.isAvailable()
         await builder.stop()
     }
 
+    @Test func aButtWeldPulledBackAndForthIsAnsweredByItsCategory() async throws {
+        let plate: JSONValue = [["kind": "box", "id": "plate", "size": [50, 20, 10]]]
+        let parts: JSONValue = [
+            ["id": "left", "name": "Left", "material": "steel", "features": plate], ["id": "right", "name": "Right", "material": "steel", "x": "50 mm", "features": plate],
+        ]
+        let built = await tools.call(ToolCall(id: "assemble", name: "cad_assemble", arguments: ["id": "butt", "name": "Butt", "parts": parts, "ground": "left", "mates": []]), turn: UUID())
+        #expect(built.result["error"] == nil, "\(built.result)")
+        let result = await call([
+            "part": "butt", "supports": [["part": "left", "face": "left"]], "loads": [["region": ["part": "right", "face": "right"], "force": [10000, 0, 0]]],
+            "welded": [["between": ["left", "right"]]], "cycle": ["ratio": -1, "cycles": 1e6], "meshSize": 2.5,
+        ]).result
+        #expect(result["error"] == nil, "\(result)")
+        guard case .array(let welds)? = result["welds"], welds.count == 1 else {
+            Issue.record("no welds: \(result)")
+            return
+        }
+        // ±10 kN on 200 mm²: a range of 100 MPa, 4.7e5 cycles at category 71: short of the million asked.
+        #expect(abs(number(welds[0]["rangeMPa"]) - 100) < 1 && abs(number(welds[0]["lifeCycles"]) - 4.7e5) / 4.7e5 < 0.03, "\(welds[0])")
+        #expect(welds[0]["verdict"]?.string?.hasPrefix("fails after about") == true && welds[0]["verdict"]?.string?.contains("before the 1e+06 asked") == true, "\(welds[0])")
+        await builder.stop()
+    }
+
     @Test func aStackIsAnsweredPartByPartWithItsJointBonded() async throws {
         await stack()
         let outcome = await call(["part": "stack", "supports": held, "loads": pressed, "meshSize": 2.5])

@@ -1,7 +1,7 @@
 import Foundation
 
 extension CADStudyReader {
-    private static let assemblyMembers = ["material", "supports", "loads", "gravity", "meshSize", "screws"] + numbers
+    private static let assemblyMembers = ["material", "supports", "loads", "gravity", "meshSize", "screws", "welded", "cycle"] + numbers
 
     /// Reads a strength study of an assembly the way a model writes it: each support and the region of each load names its part,
     /// `{"supports": [{"part": "base", "face": "bottom"}], "loads": [{"region": {"part": "lid", "face": "top"}, "force": [0, 0, -500]}]}`,
@@ -45,14 +45,42 @@ extension CADStudyReader {
             given["region"] = rest
             loads.append(CADPartLoad(part: part, load: try load(given, path: path)))
         }
-        try steadyNeedsCycle(loads.map(\.load))
+        let cycle = try object["cycle"].map { value throws(Failure) in try CADStudyReader.cycle(from: value) }
+        if cycle == nil { try steadyNeedsCycle(loads.map(\.load)) }
+        let welds = try welded(object["welded"], parts: parts)
         var size: Double?
         if let value = object["meshSize"] {
             guard let number = value as? Double else { throw Failure(description: "meshSize must be a number, the element size in mm") }
             size = number
         }
-        let study = CADAssemblyStudy(materials: materials, supports: supports, loads: loads, gravity: weight, meshSize: size, screws: tightened)
+        let study = CADAssemblyStudy(
+            materials: materials, supports: supports, loads: loads, gravity: weight, meshSize: size, screws: tightened, welds: welds, cycle: cycle)
         if let problem = study.problem(parts: parts) { throw Failure(description: placed(problem)) }
         return study
+    }
+
+    /// The joints marked as welded, `[{"between": ["base", "rib"], "category": 71}]`, categories in MPa.
+    private static func welded(_ value: Any?, parts: [String]) throws(Failure) -> [CADWeld] {
+        guard let value else { return [] }
+        guard let items = value as? [Any] else { throw Failure(description: #"welded must be a list like [{"between": ["base", "rib"], "category": 71}]"#) }
+        var welds: [CADWeld] = []
+        for (index, item) in items.enumerated() {
+            let path = "welded[\(index)]"
+            guard let given = item as? [String: Any] else { throw Failure(description: "\(path) must be an object like {\"between\": [\"base\", \"rib\"]}") }
+            for member in given.keys.sorted() where !["between", "category", "shearCategory"].contains(member) {
+                throw Failure(description: "\(path).\(member) is no member of a weld; the members are between, category, shearCategory")
+            }
+            guard let between = given["between"] as? [String], between.count == 2, between.allSatisfy(parts.contains) else {
+                throw Failure(description: "\(path).between must name the two parts the weld joins: of \(parts.joined(separator: ", "))")
+            }
+            var weld = CADWeld(between: between)
+            for (member, set) in [("category", { (weld: inout CADWeld, value: Double) in weld.category = value }), ("shearCategory", { (weld: inout CADWeld, value: Double) in weld.shearCategory = value })] {
+                guard let found = given[member] else { continue }
+                guard let megapascals = found as? Double else { throw Failure(description: "\(path).\(member) must be a number, MPa at 2e6 cycles") }
+                set(&weld, megapascals * 1e6)
+            }
+            welds.append(weld)
+        }
+        return welds
     }
 }

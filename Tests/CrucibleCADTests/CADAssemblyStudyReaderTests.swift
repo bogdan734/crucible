@@ -47,6 +47,16 @@ import Testing
         #expect(try complaint(#"{\#(held), "screws": [{"part": "middle", "size": "M8", "torqueNm": 25}]}"#)?.hasPrefix("screws[0].part must name the part that is the screw") == true)
     }
 
+    @Test func weldsAreReadWithTheirCycle() throws {
+        let steel = try #require(CADMaterials.named("steel"))
+        let study = try read(#"{\#(held), \#(pressed), "welded": [{"between": ["lower", "upper"], "category": 80}], "cycle": {"ratio": 0}}"#, own: ["lower": steel, "upper": steel])
+        #expect(study.welds == [CADWeld(between: ["lower", "upper"], category: 80e6)] && study.cycle == CADCycle(ratio: 0))
+        #expect(try complaint(#"{\#(held), \#(pressed), "welded": [{"between": ["lower", "upper"]}]}"#, own: ["lower": steel, "upper": steel]) == "welded joints need a cycle: how the loads come and go")
+        #expect(try complaint(#"{\#(held), \#(pressed), "welded": [{"between": ["lower"]}], "cycle": {"ratio": -1}}"#)?.hasPrefix("welded[0].between must name the two parts") == true)
+        #expect(try complaint(#"{\#(held), \#(pressed), "welded": [{"between": ["lower", "upper"], "fillet": 5}], "cycle": {"ratio": -1}}"#)?.hasPrefix("welded[0].fillet is no member of a weld") == true)
+        #expect(try complaint(#"{\#(held), \#(pressed), "welded": [{"between": ["lower", "upper"]}], "cycle": {"ratio": -1}}"#)?.contains("upper is of aluminium") == true)
+    }
+
     @Test func aMistakeIsToldWhereItIs() throws {
         #expect(try complaint(#"{\#(held), \#(pressed)}"#, own: ["lower": try #require(steel)]) == "part upper has no material: give it one, or name a material here for the parts that have none")
         #expect(try complaint(#"{"supports": [{"part": "middle", "face": "bottom"}], \#(pressed)}"#) == "supports[0].part must name a part of the assembly: one of lower, upper")

@@ -43,7 +43,9 @@ extension ToolBox {
                 (assembly only): [{part, size: "M8", torqueNm or preloadKN, grade 8.8, 10.9 or 12.9, method torque, angle or \
                 impact, threadFriction, headFriction, settlingUm}], each a part of the assembly with a round shank, tightened \
                 before the loads come (the loads may then be left out); the answer gives each screw's preload range, what the \
-                loads add to it and its margins, and judges each joint at the least preload. \
+                loads add to it and its margins, and judges each joint at the least preload. welded (assembly only, with \
+                cycle): [{between: [part, part], category, shearCategory}] marks joints as full-penetration steel welds, judged \
+                by EN 1993-1-9 for the category in MPa from its tables (71 if left out). \
                 meshSize: the element size in mm; leave \
                 it out and the engine chooses one (about 40 000 elements).
                 Example, a bracket bolted down through its hole and loaded at its far end: {"part": "bracket", "material": \
@@ -83,6 +85,9 @@ extension ToolBox {
                     "screws": [
                         "type": "array", "description": "for an assembly: screws tightened before the loads, [{part, size, torqueNm or preloadKN, grade, method}]",
                         "items": ["type": "object"],
+                    ],
+                    "welded": [
+                        "type": "array", "description": "for an assembly with cycle: welded joints, [{between: [part, part], category}]", "items": ["type": "object"],
                     ],
                 ]))
     ) { box, arguments, _ in

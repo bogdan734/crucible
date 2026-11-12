@@ -1569,6 +1569,20 @@ def traction(stress, row, normal):
     return FreeCAD.Vector(xx * normal.x + xy * normal.y + xz * normal.z, xy * normal.x + yy * normal.y + yz * normal.z, xz * normal.x + yz * normal.y + zz * normal.z)
 
 
+def forces_across(triangles, nodes, row_of, stress, normal):
+    """N across a face: the normal force along `normal` and the shear force as a vector in the face, both integrated as `force_across`."""
+    pressing, shearing = 0.0, FreeCAD.Vector()
+    for triangle in triangles:
+        a, b, c = (nodes[number] for number in triangle[:3])
+        area = (b - a).cross(c - a).Length / 2
+        for number in triangle[3:]:
+            t = traction(stress, row_of[number], normal)
+            along = t.dot(normal)
+            pressing += area / 3 * along
+            shearing += (t - normal * along) * (area / 3)
+    return pressing, shearing
+
+
 def force_across(triangles, nodes, row_of, stress, normal):
     """N across a face along `normal`: the normal stress on its quadratic triangles, integrated exactly for a quadratic field, where
     the corner nodes weigh nothing and the middle ones a third each."""
@@ -1688,7 +1702,8 @@ def assembly_stress(request):
         joint_nodes = [fem.getNodesByFace(face) for face, _ in joints]
         for found in joint_nodes:
             kept.update(found)
-        elements = deck_tetrahedra(decks[-1]) if slices else {}
+        measured = bool(slices) or bool(request.get("joint_forces"))
+        elements = deck_tetrahedra(decks[-1]) if measured else {}
         return {
             "numbers": numbers, "row_of": {number: row for row, number in enumerate(numbers)},
             "nodes": {number: FreeCAD.Vector(point) for number, point in fem.Nodes.items()},
@@ -1698,7 +1713,7 @@ def assembly_stress(request):
                 for k in range(len(shapes))
             ],
             "kept": kept, "joint_nodes": joint_nodes,
-            "joint_triangles": [face_triangles(fem.getccxVolumesByFace(face), elements) for face, _ in joints] if slices else [],
+            "joint_triangles": [face_triangles(fem.getccxVolumesByFace(face), elements) for face, _ in joints] if measured else [],
             "slice_triangles": [face_triangles(fem.getccxVolumesByFace(cut["face"]), elements) for cut in slices],
             "stress": [list(getattr(result, "NodeStress" + name)) for name in ("XX", "YY", "ZZ", "XY", "XZ", "YZ")],
             "moved": [FreeCAD.Vector(vector) for vector in result.DisplacementVectors], "size": size, "mesh": fem.copy(),
@@ -1728,6 +1743,23 @@ def assembly_stress(request):
             if unit["numbers"] != loaded["numbers"]:
                 raise Refused("the screw's unit state was solved on another mesh; send the call again")
             units.append(unit)
+        # A weld wears by the range of the loads that come and go alone: with steady loads besides them, those are solved apart.
+        cycling = None
+        if request.get("cyclic_loads") is not None:
+            def cycled(doc, analysis, part):
+                held = fix_supports(doc, analysis, part, shape, request["supports"], where)
+                pushed(doc, analysis, part, shape, request["cyclic_loads"], where)
+                return held
+
+            def stress_only(results, mesh, size, held):
+                result = results[0]
+                return {"stress": [list(getattr(result, "NodeStress" + name)) for name in ("XX", "YY", "ZZ", "XY", "XZ", "YZ")], "numbers": list(result.NodeNumbers)}
+
+            alone = dict(request, loads=request["cyclic_loads"])
+            alone.pop("gravity", None)
+            cycling = solved(alone, shape, "static", cycled, stress_only, meshed=loaded["mesh"])
+            if cycling["numbers"] != loaded["numbers"]:
+                raise Refused("the loads that come and go were solved on another mesh; send the call again")
     finally:
         settings.SetBool("AnalysisGroupMeshing", grouping)
 
@@ -1772,10 +1804,13 @@ def assembly_stress(request):
     stress_low = combined(low, "stress") if slices else None
     for index, (face, pair) in enumerate(joints):
         check = dict(joint_check(face, loaded["joint_nodes"][index], row_of, nodes, stress_high), between=[names[k] for k in pair])
+        u, v = face.Surface.parameter(face.CenterOfMass)
+        normal = face.normalAt(u, v)
+        if request.get("joint_forces"):
+            pressing, shearing = forces_across(loaded["joint_triangles"][index], nodes, row_of, (cycling or loaded)["stress"], normal)
+            check["normal_force"], check["shear_force"] = pressing, shearing.Length
         if slices:
             check["at_low"] = joint_check(face, loaded["joint_nodes"][index], row_of, nodes, stress_low)
-            u, v = face.Surface.parameter(face.CenterOfMass)
-            normal = face.normalAt(u, v)
             check["clamp_high"] = -force_across(loaded["joint_triangles"][index], nodes, row_of, stress_high, normal)
             check["clamp_low"] = -force_across(loaded["joint_triangles"][index], nodes, row_of, stress_low, normal)
         checks.append(check)

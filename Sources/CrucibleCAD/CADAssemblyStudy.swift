@@ -35,10 +35,13 @@ public struct CADAssemblyStudy: Equatable, Sendable {
     public var meshSize: Double?
     /// The screws tightened before the loads come: each a part of the assembly.
     public var screws: [CADScrew]
+    /// The joints welded, judged against how the loads that are not steady come and go.
+    public var welds: [CADWeld]
+    public var cycle: CADCycle?
 
     public init(
         materials: [String: CADMaterial], supports: [CADPartRegion], loads: [CADPartLoad], gravity: SIMD3<Double>? = nil, meshSize: Double? = nil,
-        screws: [CADScrew] = []
+        screws: [CADScrew] = [], welds: [CADWeld] = [], cycle: CADCycle? = nil
     ) {
         self.materials = materials
         self.supports = supports
@@ -46,6 +49,8 @@ public struct CADAssemblyStudy: Equatable, Sendable {
         self.gravity = gravity
         self.meshSize = meshSize
         self.screws = screws
+        self.welds = welds
+        self.cycle = cycle
     }
 
     /// What is wrong with the study of the parts named `parts` before a solver sees it; nil when it can be tried.
@@ -62,6 +67,20 @@ public struct CADAssemblyStudy: Equatable, Sendable {
         for (index, screw) in screws.enumerated() {
             if !parts.contains(screw.part) { return "screw \(index + 1): \(screw.part) is no part of the assembly; the parts are \(named)" }
             if let problem = screw.problem() { return "screw \(index + 1): \(problem)" }
+        }
+        if !welds.isEmpty {
+            guard let cycle else { return "welded joints need a cycle: how the loads come and go" }
+            if let problem = cycle.problem() { return "cycle: \(problem)" }
+            if !loads.contains(where: { !$0.load.steady }) { return "a weld wears by the loads that come and go: every load is steady" }
+        }
+        for (index, weld) in welds.enumerated() {
+            guard weld.between.count == 2, weld.between[0] != weld.between[1], weld.between.allSatisfy(parts.contains) else {
+                return "weld \(index + 1): between must name two parts of the assembly; the parts are \(named)"
+            }
+            for part in weld.between where !["steel", "stainless steel"].contains(materials[part]?.name ?? "") {
+                return "weld \(index + 1): \(part) is of \(materials[part]?.name ?? "no material"); EN 1993-1-9 judges welds in steel, and aluminium's EN 1999-1-3 is not in yet"
+            }
+            if !(weld.category > 0 && weld.shearCategory > 0) { return "weld \(index + 1): its categories must be above 0" }
         }
         for (index, support) in supports.enumerated() {
             if !parts.contains(support.part) { return "support \(index + 1): \(support.part) is no part of the assembly; the parts are \(named)" }
@@ -115,6 +134,23 @@ public struct CADAssemblyStress: Equatable, Sendable {
         public var frictionNeededLow: Double?
         public var clampLow: Double?
         public var clampHigh: Double?
+        /// N across the face under the loads that come and go: along its normal (a pull above 0) and in it; measured for welds.
+        public var normalForce: Double?
+        public var shearForce: Double?
+    }
+
+    /// A welded joint by EN 1993-1-9: the nominal ranges across it and the cycles they take, nil where they wear nothing.
+    public struct Weld: Equatable, Sendable {
+        public var between: [String]
+        public var category: Double
+        public var shearCategory: Double
+        /// Pa: (1 − R) times the force across the face over its area.
+        public var range: Double
+        public var shearRange: Double
+        public var life: Double?
+        public var shearLife: Double?
+        /// Both at once, by Miner.
+        public var combinedLife: Double?
     }
 
     /// A screw tightened: the joint's resilience it measured, what settling took, its preload and the force in it with the loads on.
@@ -144,6 +180,7 @@ public struct CADAssemblyStress: Equatable, Sendable {
     /// The faces where two parts touch and were bonded.
     public var joints: [Joint]
     public var screws: [Screw]
+    public var welds: [Weld]
     public var nodes: Int
     public var elements: Int
     /// The element size the mesh was made with, millimetres.

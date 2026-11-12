@@ -53,6 +53,26 @@ extension ToolBox {
         return String(format: "stays shut; not to slide it needs a friction coefficient of %.2g or more", friction)
     }
 
+    /// A weld by EN 1993-1-9, in megapascals and cycles.
+    static func weldAnswer(_ weld: CADAssemblyStress.Weld, asked: Double?) -> JSONValue {
+        func count(_ cycles: Double) -> String { String(format: "%.2g", cycles) }
+        let verdict: String
+        switch (weld.combinedLife, asked) {
+        case (nil, _): verdict = "lasts for ever: its ranges stay under the cut-offs of its categories"
+        case (let life?, let asked?) where life >= asked: verdict = "lasts the \(count(asked)) cycles asked and fails after about \(count(life))"
+        case (let life?, let asked?): verdict = "fails after about \(count(life)) cycles, before the \(count(asked)) asked"
+        case (let life?, nil): verdict = "fails after about \(count(life)) cycles"
+        }
+        var entry: [String: JSONValue] = [
+            "between": .array(weld.between.map { .string($0) }), "verdict": .string(verdict),
+            "categoryMPa": .number(Digits.significant(weld.category / 1e6)), "shearCategoryMPa": .number(Digits.significant(weld.shearCategory / 1e6)),
+            "rangeMPa": .number(Digits.significant(weld.range / 1e6)), "shearRangeMPa": .number(Digits.significant(weld.shearRange / 1e6)),
+            "note": .string("EN 1993-1-9: the nominal range across the joint, (1 − R) times its force over its area, against the category from the code's tables 8.1 to 8.10 (71 a transverse butt weld made from one side, unless said); γ_Mf 1.15; the steel's grade and the mean stress do not count, an as-welded joint already holds tension up to the yield"),
+        ]
+        entry["lifeCycles"] = weld.combinedLife.map { .number(Digits.significant($0)) }
+        return .object(entry)
+    }
+
     /// A screw tightened, in kilonewtons: the preload it may have, what settling took, what the loads add, the force in it, and how far
     /// it is from the limits of its class.
     static func screwAnswer(_ screw: CADAssemblyStress.Screw, given: CADScrew?) -> JSONValue {
@@ -117,6 +137,9 @@ extension ToolBox {
             "massKg": .number(Digits.significant(found.parts.map(\.mass).reduce(0, +))),
             "mesh": mesh(found.meshSize, elements: found.elements, seconds: found.seconds),
         ]
+        if !found.welds.isEmpty {
+            answer["welds"] = .array(found.welds.map { weldAnswer($0, asked: study.cycle?.cycles) })
+        }
         if !found.screws.isEmpty {
             answer["screws"] = .array(found.screws.map { screw in screwAnswer(screw, given: study.screws.first { $0.part == screw.name }) })
         }

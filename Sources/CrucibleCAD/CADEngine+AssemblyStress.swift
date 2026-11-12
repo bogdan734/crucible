@@ -28,6 +28,16 @@ extension CADEngine {
         ]
         if let size = study.meshSize { body["mesh_size"] = size }
         if let gravity = study.gravity { body["gravity"] = [gravity.x, gravity.y, gravity.z] }
+        if !study.welds.isEmpty {
+            body["joint_forces"] = true
+            if study.loads.contains(where: \.load.steady) {
+                body["cyclic_loads"] = try study.loads.filter { !$0.load.steady }.map { given -> [String: Any] in
+                    var load = try object(given.load) as? [String: Any] ?? [:]
+                    load["part"] = given.part
+                    return load
+                }
+            }
+        }
         body["screws"] = study.screws.map { screw -> [String: Any] in
             ["part": screw.part, "preload_min": screw.leastPreload ?? 0, "preload_max": screw.largestPreload ?? 0, "settling": screw.settling * 1000]
         }
@@ -60,8 +70,21 @@ extension CADEngine {
                 between: between, area: try number("area", in: entry) / 1e6, openingShare: try number("opening_share", in: entry),
                 maxTension: try number("max_tension", in: entry) * 1e6, tensionAt: try point("tension_at", in: entry),
                 frictionNeeded: entry["friction_needed"] as? Double, openingShareLow: low?["opening_share"] as? Double,
-                frictionNeededLow: low?["friction_needed"] as? Double, clampLow: entry["clamp_low"] as? Double, clampHigh: entry["clamp_high"] as? Double)
+                frictionNeededLow: low?["friction_needed"] as? Double, clampLow: entry["clamp_low"] as? Double, clampHigh: entry["clamp_high"] as? Double,
+                normalForce: entry["normal_force"] as? Double, shearForce: entry["shear_force"] as? Double)
         }
+        // A study with welds has a cycle (`problem`); its ratio sets the range.
+        let welded = try study.cycle.map { cycle in try study.welds.enumerated().map { index, weld -> CADAssemblyStress.Weld in
+            let ratio = cycle.ratio
+            guard let joint = joints.first(where: { Set($0.between) == Set(weld.between) }), let normal = joint.normalForce, let shear = joint.shearForce else {
+                throw CADError.failed("weld \(index + 1): \(weld.between.joined(separator: " and ")) do not touch, so there is no joint to weld")
+            }
+            let range = (1 - ratio) * abs(normal) / joint.area, shearRange = (1 - ratio) * shear / joint.area
+            let life = CADWeldRules.life(range: range, category: weld.category), shearLife = CADWeldRules.shearLife(range: shearRange, category: weld.shearCategory)
+            return CADAssemblyStress.Weld(
+                between: weld.between, category: weld.category, shearCategory: weld.shearCategory, range: range, shearRange: shearRange, life: life,
+                shearLife: shearLife, combinedLife: CADWeldRules.combined(normal: life, shear: shearLife))
+        } } ?? []
         let tightened = try (reply["screws"] as? [[String: Any]] ?? []).map { entry -> CADAssemblyStress.Screw in
             guard let name = entry["name"] as? String, let screw = study.screws.first(where: { $0.part == name }), let grade = CADBoltRules.grade(screw.grade),
                 let pitch = screw.threadPitch
@@ -76,7 +99,7 @@ extension CADEngine {
         }
         return CADAssemblyStress(
             parts: stressed, maxDisplacement: try number("max_displacement") / 1000, displacementAt: try point("displacement_at"),
-            displacement: try point("displacement"), joints: joints, screws: tightened, nodes: reply["nodes"] as? Int ?? 0,
+            displacement: try point("displacement"), joints: joints, screws: tightened, welds: welded, nodes: reply["nodes"] as? Int ?? 0,
             elements: reply["elements"] as? Int ?? 0, meshSize: try number("mesh_size"), seconds: try number("seconds"))
     }
 }
