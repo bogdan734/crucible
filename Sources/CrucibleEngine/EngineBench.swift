@@ -32,11 +32,16 @@ public struct EngineSpec: Equatable, Sendable {
     public var pressureLimit: Double
     /// Kalghatgi's K of the engine: how much of the fuel's gap between RON and MON it sees (0 for a modern engine, 0.5 the pump average).
     public var knockK: Double
+    /// How the charge lights: a spark, or the heat of compression once the fuel is injected, and then how far before the top the
+    /// injection starts, rad.
+    public var ignition: EngineIgnition
+    public var injectionTiming: Double
 
     public init(
         geometry: EngineGeometry, cylinders: Int, valves: EngineValves, intakePressure: Double, intakeTemperature: Double, exhaustPressure: Double,
         lambda: Double, delivery: EngineDelivery = .port, portCooling: Double = 0.3, burnDuration: Double, combustionEfficiency: Double,
-        wallTemperature: Double, frictionScale: Double, pressureLimit: Double, knockK: Double = 0
+        wallTemperature: Double, frictionScale: Double, pressureLimit: Double, knockK: Double = 0, ignition: EngineIgnition = .spark,
+        injectionTiming: Double = 0
     ) {
         self.geometry = geometry
         self.cylinders = cylinders
@@ -53,7 +58,14 @@ public struct EngineSpec: Equatable, Sendable {
         self.frictionScale = frictionScale
         self.pressureLimit = pressureLimit
         self.knockK = knockK
+        self.ignition = ignition
+        self.injectionTiming = injectionTiming
     }
+}
+
+/// How the charge of a cylinder lights.
+public enum EngineIgnition: String, CaseIterable, Sendable {
+    case spark, compression
 }
 
 /// What the bench reads at one speed. Pressures are mean effective pressures over the swept volume, Pa: indicated (the four strokes),
@@ -84,6 +96,10 @@ public struct EnginePoint: Equatable, Sendable {
     public var gasTemperature: Double
     /// rad of crank the burn took: the spec's, stretched or shortened by the fuel's flame speed.
     public var burnDuration: Double
+    /// rad from the start of injection to ignition in a compression-ignition engine; 0 for a spark.
+    public var ignitionDelay: Double
+    /// Pa per rad: the steepest rise of the cylinder pressure, which a diesel's premixed burn makes loud.
+    public var pressureRise: Double
     /// rad the spark was put back from its best-torque angle to keep clear of knock, and whether knock set it.
     public var sparkRetard: Double
     public var knockLimited: Bool
@@ -106,86 +122,22 @@ public enum EngineBench {
     /// the cycle is run until the charge it traps settles. A liquid fuel takes the heat it evaporates with from the charge:
     /// `portCooling` of it in the port while the air comes in, all of it in the cylinder once the intake has shut.
     public static func sweep(_ spec: EngineSpec, fuel: ChemFuel, speeds: [Double]) throws -> [EnginePoint] {
-        let fresh = try EngineMixture(fuel: fuel, lambda: spec.lambda, residual: 0)
-        let breathing = spec.delivery == .port ? fresh : fresh.withoutFuel()
-        let evaporation = fuel.state == .liquid ? try fuel.evaporationHeat() : 0
-        let heating = try fuel.lowerHeatingValue()
-        let closing = spec.valves.intakeClosing - 4 * .pi
-        let inlet = try fresh.unburnt(spec.intakeTemperature)
-        var state = (
-            mass: 0.9 * spec.intakePressure * spec.geometry.volume(at: closing) / (inlet.gasConstant * spec.intakeTemperature),
-            temperature: spec.intakeTemperature + 20, residual: 0.05)
-        // Wiebe's half-burnt point, as a share of the burn.
-        let half = pow(-log(1 - 0.5 * (1 - exp(-5))) / 5, 1.0 / 3)
-        // The burn fitted on petrol at λ 1, stretched or shortened by the fuel's flame speed at this mixture.
-        let flame = try EngineFlame.duration(spec.burnDuration, fuel: fuel, phi: 1 / spec.lambda)
-        let duration = flame ?? spec.burnDuration
-        let best = EngineCombustion(start: 8 * .pi / 180 - half * duration, duration: duration, efficiency: spec.combustionEfficiency)
-        let slow = flame == nil ? ["no flame speed is known here for \(fuel.name): it burns over the duration fitted on petrol"] : []
-        let octane = try knockOctane(of: fuel, k: spec.knockK)
-        return try speeds.map { rpm in
-            /// The closed part from the intake's closing to `end`, by steps of `step` rad.
-            func closedPart(_ combustion: EngineCombustion, end: Double = spec.valves.exhaustOpening, step: Double = step) throws -> EngineCycleResult {
-                try EngineCycle.closed(
-                    geometry: spec.geometry, fluid: fresh.with(residual: state.residual),
-                    charge: EngineCharge(mass: state.mass, temperature: state.temperature, angle: closing), opening: end,
-                    combustion: combustion, wallTemperature: spec.wallTemperature, rpm: rpm, step: step)
-            }
-            /// The cycle run with `combustion` until the charge it traps settles: its closed and open parts.
-            func settle(_ combustion: EngineCombustion) throws -> (EngineCycleResult, EngineExchange.End) {
-                var found: (EngineCycleResult, EngineExchange.End)?
-                for _ in 0..<30 {
-                    let cycle = try closedPart(combustion)
-                    let burnt = spec.combustionEfficiency + (1 - spec.combustionEfficiency) * state.residual
-                    let exchange = try EngineExchange.run(
-                        spec, fresh: breathing, mass: state.mass, temperature: cycle.temperatures[cycle.temperatures.count - 1],
-                        pressure: cycle.pressures[cycle.pressures.count - 1], burnt: burnt, rpm: rpm, step: step,
-                        evaporation: spec.delivery == .port ? spec.portCooling * fresh.fuelShare * evaporation : 0)
-                    let next = spec.delivery == .port ? (exchange.mass, exchange.temperature, exchange.burnt)
-                        : try injected(exchange, spec: spec, fresh: fresh, closing: closing, evaporation: evaporation)
-                    let settled = abs(next.0 - state.mass) < 1e-5 * state.mass && abs(next.1 - state.temperature) < 0.05 && abs(next.2 - state.residual) < 1e-5
-                    found = (cycle, exchange)
-                    state = next
-                    if settled { break }
-                }
-                guard let found else { throw EngineError.noTemperature }
-                return found
-            }
-            /// The log of how much of its delay the end gas spends before a burn put back by `retard` has reached it: above 0 it knocks.
-            /// Only the trace to the end of the burn counts, so it is run no further, by steps of a degree.
-            func knock(_ retard: Double, octane: Double) throws -> Double {
-                let later = EngineCombustion(start: best.start + retard, duration: best.duration, efficiency: best.efficiency)
-                let end = min(later.start + later.duration, spec.valves.exhaustOpening)
-                return log(try EngineKnock.integral(
-                    try closedPart(later, end: end, step: 2 * step), unburnt: fresh.with(residual: state.residual), octane: octane, rpm: rpm, end: end))
-            }
-            var (retard, limited, warnings) = (0.0, false, slow)
-            var (closed, open) = try settle(best)
-            if let octane, case let early = try knock(0, octane: octane), early >= 0 {
-                limited = true
-                let late = try knock(retardLimit, octane: octane)
-                if late >= 0 {
-                    retard = retardLimit
-                    warnings.append(String(format: "it knocks even with the spark %.0f° after best torque: the fuel's octane number is too low for it", retardLimit * 180 / .pi))
-                } else {
-                    // The log falls nearly straight with the retard: false position, each try kept a quarter step inside the ends so
-                    // that both of them move.
-                    var (low, high, atLow, atHigh) = (0.0, retardLimit, early, late)
-                    while high - low > retardStep {
-                        let tried = min(max(high - atHigh * (high - low) / (atHigh - atLow), low + retardStep / 4), high - retardStep / 4)
-                        let found = try knock(tried, octane: octane)
-                        if found >= 0 { (low, atLow) = (tried, found) } else { (high, atHigh) = (tried, found) }
-                    }
-                    retard = high
-                }
-                (closed, open) = try settle(EngineCombustion(start: best.start + retard, duration: best.duration, efficiency: best.efficiency))
-            }
-            if octane == nil {
-                warnings.append("hydrogen has no octane number to stop at: any hot spot lights it, so pre-ignition and backfire are its limits, not knock")
-            }
-            return point(
-                spec, rpm: rpm, closed: closed, open: open, trapped: state.mass * (1 - state.residual), residual: state.residual,
-                fuelShare: fresh.fuelShare, heating: heating, airConstant: ChemAirConstant.value, duration: duration, knock: (retard, limited, warnings))
+        var run = try EngineRun(spec, fuel: fuel)
+        switch spec.ignition {
+        case .spark:
+            // The burn fitted on petrol at λ 1, stretched or shortened by the fuel's flame speed at this mixture; Wiebe's half-burnt
+            // point, as a share of it, 8° after the top.
+            let flame = try EngineFlame.duration(spec.burnDuration, fuel: fuel, phi: 1 / spec.lambda)
+            let duration = flame ?? spec.burnDuration
+            let half = pow(-log(1 - 0.5 * (1 - exp(-5))) / 5, 1.0 / 3)
+            let best = EngineCombustion(start: 8 * .pi / 180 - half * duration, duration: duration, efficiency: spec.combustionEfficiency)
+            let slow = flame == nil ? ["no flame speed is known here for \(fuel.name): it burns over the duration fitted on petrol"] : []
+            let octane = try knockOctane(of: fuel, k: spec.knockK)
+            return try speeds.map { try run.spark($0, best: best, octane: octane, warnings: slow) }
+        case .compression:
+            guard spec.delivery == .direct else { throw EngineError.portedCompression }
+            guard let cetane = fuel.ratings.cetane else { throw EngineError.noCetane(fuel.name) }
+            return try speeds.map { try run.compression($0, cetane: cetane) }
         }
     }
 
@@ -215,33 +167,6 @@ public enum EngineBench {
             energy, mass: mass, burnt: 0, volume: spec.geometry.volume(at: closing), fluid: fresh.with(residual: residual),
             from: (exchange.temperature, exchange.pressure))
         return (mass, state.temperature, residual)
-    }
-
-    private static func point(
-        _ spec: EngineSpec, rpm: Double, closed: EngineCycleResult, open: EngineExchange.End, trapped: Double, residual: Double, fuelShare: Double,
-        heating: Double, airConstant: Double, duration: Double, knock: (retard: Double, limited: Bool, warnings: [String])
-    ) -> EnginePoint {
-        let swept = spec.geometry.displacement, speed = spec.geometry.meanPistonSpeed(rpm: rpm)
-        let imep = (closed.work + open.work) / swept
-        let fmep = spec.frictionScale * EngineFriction.meanPressure(peakPressure: closed.peakPressure, meanPistonSpeed: speed)
-        let bmep = imep - fmep
-        let torque = bmep * swept * Double(spec.cylinders) / (4 * .pi)
-        let power = torque * rpm * .pi / 30
-        let fuelFlow = trapped * fuelShare * Double(spec.cylinders) * rpm / 120
-        let air = trapped * (1 - fuelShare), airDensity = spec.intakePressure / (airConstant * spec.intakeTemperature)
-        var warnings = knock.warnings
-        if speed > pistonSpeedLimit {
-            warnings.append(String(format: "mean piston speed %.1f m/s is above the %.0f m/s production engines keep under", speed, pistonSpeedLimit))
-        }
-        if closed.peakPressure > spec.pressureLimit {
-            warnings.append(String(format: "peak pressure %.0f bar is above the %.0f bar the cylinder is built for", closed.peakPressure / 1e5, spec.pressureLimit / 1e5))
-        }
-        return EnginePoint(
-            rpm: rpm, torque: torque, power: power, specificConsumption: fuelFlow / power, imep: imep, pumping: open.pumping / swept, fmep: fmep,
-            bmep: bmep, efficiency: power / (fuelFlow * heating), peakPressure: closed.peakPressure, peakAngle: closed.peakAngle, volumetricEfficiency: air / (airDensity * swept),
-            residual: residual, gasFilm: (closed.filmIntegral + open.filmIntegral) / (4 * .pi),
-            gasTemperature: (closed.filmTemperatureIntegral + open.filmTemperatureIntegral) / (closed.filmIntegral + open.filmIntegral),
-            burnDuration: duration, sparkRetard: knock.retard, knockLimited: knock.limited, warnings: warnings)
     }
 }
 

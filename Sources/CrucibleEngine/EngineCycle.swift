@@ -18,19 +18,30 @@ public struct EngineCombustion: Equatable, Sendable {
     public var start: Double
     public var duration: Double
     public var efficiency: Double
+    /// The share of the charge that burns at once, over `premixedDuration`, as the fuel a diesel has mixed in its delay does; 0 for a
+    /// spark flame.
+    public var premixedShare: Double
+    public var premixedDuration: Double
 
-    public init(start: Double, duration: Double, efficiency: Double) {
+    public init(start: Double, duration: Double, efficiency: Double, premixedShare: Double = 0, premixedDuration: Double = 0) {
         self.start = start
         self.duration = duration
         self.efficiency = efficiency
+        self.premixedShare = premixedShare
+        self.premixedDuration = premixedDuration
     }
 
-    /// The share of the charge burnt at `angle`, reaching `efficiency` at the end of the burn.
+    /// The share of the charge burnt at `angle`, reaching `efficiency` at the end of the burn: Wiebe's law, or two of them started
+    /// together, the premixed part and the rest.
     func burnt(at angle: Double) -> Double {
-        let progress = (angle - start) / duration
-        guard progress > 0 else { return 0 }
-        guard progress < 1 else { return efficiency }
-        return efficiency * (1 - exp(-5 * pow(progress, 3))) / (1 - exp(-5))
+        func wiebe(_ duration: Double) -> Double {
+            let progress = (angle - start) / duration
+            guard progress > 0 else { return 0 }
+            guard progress < 1 else { return 1 }
+            return (1 - exp(-5 * pow(progress, 3))) / (1 - exp(-5))
+        }
+        let premixed = premixedShare > 0 ? premixedShare * wiebe(premixedDuration) : 0
+        return efficiency * ((1 - premixedShare) * wiebe(duration) + premixed)
     }
 }
 

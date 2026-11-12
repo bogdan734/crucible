@@ -9,6 +9,9 @@ public enum EngineError: Error, Equatable, Sendable {
     case noMotorOctane(String)
     /// A mixture so lean or rich that its flame-speed fit gives it no speed.
     case noFlame(String, lambda: Double)
+    /// A fuel with no cetane number in a compression-ignition engine, and such an engine that does not inject into the cylinder.
+    case noCetane(String)
+    case portedCompression
 }
 
 extension EngineError: CustomStringConvertible {
@@ -20,6 +23,8 @@ extension EngineError: CustomStringConvertible {
         case .noOctane(let fuel): "\(fuel) has no research octane number, so whether it knocks in a spark engine cannot be told"
         case .noMotorOctane(let fuel): "the engine's knock factor K needs the motor octane number of \(fuel), and it has none"
         case let .noFlame(fuel, lambda): String(format: "at λ %.2f a mixture of %@ is past where its flame-speed fit gives it any speed: it does not burn", lambda, fuel)
+        case .noCetane(let fuel): "\(fuel) has no cetane number, so when it lights in a compression-ignition engine cannot be told"
+        case .portedCompression: "a compression-ignition engine injects its fuel into the cylinder: set its delivery to direct"
         }
     }
 }
