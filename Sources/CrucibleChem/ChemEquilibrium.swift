@@ -42,10 +42,6 @@ public enum ChemEquilibrium {
         let scale = given.reduce(0, +)
         let (l, n) = (elements.count, gases.count)
 
-        // Start where every species has the same fraction, as near as potentials of the elements allow (least squares).
-        let target = potential.map { $0 - log(Double(n)) }
-        let normal = (0..<l).map { i in (0..<l).map { k in (0..<n).reduce(0) { $0 + counts[$1][i] * counts[$1][k] } } }
-        let right = (0..<l).map { i in (0..<n).reduce(0) { $0 + counts[$1][i] * target[$1] } }
         func fractions(_ lambda: [Double]) -> [Double] {
             (0..<n).map { j in exp(min(700, -potential[j] + (0..<l).reduce(0) { $0 + counts[j][$1] * lambda[$1] })) }
         }
@@ -55,9 +51,18 @@ public enum ChemEquilibrium {
             (lambda, logTotal) = (guess.potentials.map { $0 * guess.temperature / temperature }, guess.logTotal)
             x = fractions(lambda)
         } else {
+            // Start from the species a cold gas would be, the least Gibbs energy without the mixing: the potentials of the elements
+            // make those species' fractions what the linear program gives, and every other species follows from them.
+            guard let moles = linearStart(costs: potential, counts: counts, given: given.map { $0 / scale }) else { throw ChemError.noEquilibrium }
+            let total = moles.reduce(0, +)
+            let present = (0..<n).filter { moles[$0] > 0 }
+            // A species the program leaves at nothing still sits in its basis: a trace far below the rest stands for it.
+            let target = present.map { potential[$0] + log(max(moles[$0], 1e-10 * total) / total) }
+            let normal = (0..<l).map { i in (0..<l).map { k in present.reduce(0) { $0 + counts[$1][i] * counts[$1][k] } } }
+            let right = (0..<l).map { i in present.indices.reduce(0) { $0 + counts[present[$1]][i] * target[$1] } }
             lambda = pseudoSolve(normal, right)
             x = fractions(lambda)
-            logTotal = log(scale / (0..<n).reduce(0) { sum, j in sum + x[j] * counts[j].reduce(0, +) })
+            logTotal = log(total * scale)
         }
 
         for _ in 0..<mostSteps {
@@ -134,6 +139,62 @@ public enum ChemEquilibrium {
             }
         }
         throw ChemError.noEquilibrium
+    }
+
+    /// The moles of each species, for `given` atoms of each element, that give the least Σ costs·moles: the linear program of a gas
+    /// so cold that the mixing does not count, solved by the simplex method in two phases with Bland's rule. Every species the
+    /// solution uses is in it, at nothing when the vertex is degenerate, so `moles` is above 0 exactly for those. Nil when the atoms
+    /// cannot be made of the species.
+    static func linearStart(costs: [Double], counts: [[Double]], given: [Double]) -> [Double]? {
+        let (n, l) = (costs.count, given.count), width = n + l, eps = 1e-12
+        // [A | I | b], the artificial variables first in the basis.
+        var rows = (0..<l).map { i in (0..<n).map { counts[$0][i] } + (0..<l).map { $0 == i ? 1.0 : 0 } + [given[i]] }
+        var basis = (0..<l).map { n + $0 }
+        func pivot(_ row: Int, _ column: Int) {
+            let lead = rows[row][column]
+            rows[row] = rows[row].map { $0 / lead }
+            for other in 0..<l where other != row && rows[other][column] != 0 {
+                let factor = rows[other][column]
+                rows[other] = zip(rows[other], rows[row]).map { $0 - factor * $1 }
+            }
+            basis[row] = column
+        }
+        /// Pivots until no column that may enter lowers `cost`; false when that does not end.
+        func minimise(_ cost: [Double], entering allowed: Int) -> Bool {
+            for _ in 0..<1000 {
+                let entering = (0..<allowed).first { j in
+                    !basis.contains(j) && cost[j] - (0..<l).reduce(0) { $0 + cost[basis[$1]] * rows[$1][j] } < -1e-9
+                }
+                guard let column = entering else { return true }
+                var leaving: Int?
+                for row in 0..<l where rows[row][column] > eps {
+                    let ratio = rows[row][width] / rows[row][column]
+                    if let best = leaving {
+                        let bestRatio = rows[best][width] / rows[best][column]
+                        if ratio < bestRatio - eps || (abs(ratio - bestRatio) <= eps && basis[row] < basis[best]) { leaving = row }
+                    } else {
+                        leaving = row
+                    }
+                }
+                guard let row = leaving else { return false }
+                pivot(row, column)
+            }
+            return false
+        }
+        // Phase one: drive the artificial variables to nothing; whatever is left of them, the atoms cannot be made.
+        guard minimise(Array(repeating: 0, count: n) + Array(repeating: 1, count: l), entering: width),
+            (0..<l).allSatisfy({ basis[$0] < n || rows[$0][width] < 1e-9 })
+        else { return nil }
+        for row in 0..<l where basis[row] >= n {
+            if let column = (0..<n).first(where: { !basis.contains($0) && abs(rows[row][$0]) > 1e-9 }) { pivot(row, column) }
+        }
+        // Phase two: the least cost, the artificial variables never entering again.
+        guard minimise(costs + Array(repeating: 0, count: l), entering: n) else { return nil }
+        var moles = [Double](repeating: 0, count: n)
+        for row in 0..<l where basis[row] < n { moles[basis[row]] = max(rows[row][width], 0) }
+        // A species in the basis at nothing is still the cold gas's: it gets the least positive amount, for the start to see it.
+        for row in 0..<l where basis[row] < n && moles[basis[row]] == 0 { moles[basis[row]] = .leastNonzeroMagnitude }
+        return moles
     }
 
     /// How closely the atoms and the fractions must add up, as a share of all the atoms.

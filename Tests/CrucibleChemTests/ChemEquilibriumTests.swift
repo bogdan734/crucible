@@ -30,6 +30,44 @@ import Testing
         #expect(moles["Ar"] == nil, "no argon was given, so none is made")
     }
 
+    @Test func leanAndRichMixturesSettleFromColdAtAnyTemperature() throws {
+        // Methane at λ 0.7 to 2.5, from 250 to 3500 K and 0.2 to 400 bar, each started cold: the atoms are kept.
+        for lambda in [0.7, 0.85, 1.2, 2.5] {
+            let given: [ChemElement: Double] = [.C: 1, .H: 4, .O: 4 * lambda, .N: 7.52 * 2 * lambda]
+            for temperature in [250.0, 300, 450, 800, 1500, 2500, 3500] {
+                for pressure in [0.2e5, 1e5, 40e5, 400e5] {
+                    let kept = try atoms(of: try ChemEquilibrium.solve(atoms: given, species: ChemProducts.combustion, temperature: temperature, pressure: pressure))
+                    for (element, wanted) in given {
+                        #expect(abs(kept[element, default: 0] / wanted - 1) < 1e-9, "λ \(lambda), \(temperature) K, \(pressure) Pa: \(element)")
+                    }
+                }
+            }
+        }
+        // At 300 K the complete burn: lean, the oxygen left over, 2 (λ − 1) moles; rich, with neither methane nor soot in the set, the
+        // water-gas shift takes carbon to CO2 and leaves hydrogen: of 3.4 oxygen atoms at λ 0.85, CO2 1, H2O 1.4, H2 0.6, short of
+        // its constant near 10⁵ by the few micromoles of CO it keeps.
+        let lean = try ChemEquilibrium.solve(atoms: [.C: 1, .H: 4, .O: 4.8, .N: 7.52 * 2.4], species: ChemProducts.combustion, temperature: 300, pressure: 1e5)
+        #expect(abs(lean["O2", default: 0] - 0.4) < 1e-9 && abs(lean["CO2", default: 0] - 1) < 1e-9 && abs(lean["H2O", default: 0] - 2) < 1e-9, "\(lean)")
+        let rich = try ChemEquilibrium.solve(atoms: [.C: 1, .H: 4, .O: 3.4, .N: 7.52 * 1.7], species: ChemProducts.combustion, temperature: 300, pressure: 1e5)
+        #expect(abs(rich["CO2", default: 0] - 1) < 1e-4 && abs(rich["H2O", default: 0] - 1.4) < 1e-4 && abs(rich["H2", default: 0] - 0.6) < 1e-4, "\(rich)")
+        #expect((1e-6...1e-5).contains(rich["CO", default: 0]), "\(rich)")
+    }
+
+    @Test func theStartIsTheColdGasWhateverOrderTheSpeciesComeIn() throws {
+        // The species listed back to front: the search starts from the least Gibbs energy of the cold gas, not from the first species
+        // that can make the atoms, and lands where it does in the usual order.
+        for lambda in [0.7, 1.0, 1.5] {
+            let given: [ChemElement: Double] = [.C: 1, .H: 4, .O: 4 * lambda, .N: 7.52 * 2 * lambda, .Ar: 0.09 * lambda]
+            for temperature in [300.0, 1500, 3000] {
+                let usual = try ChemEquilibrium.solve(atoms: given, species: ChemProducts.combustion, temperature: temperature, pressure: 1e5)
+                let reversed = try ChemEquilibrium.solve(atoms: given, species: ChemProducts.combustion.reversed(), temperature: temperature, pressure: 1e5)
+                for (name, moles) in usual where moles > 1e-9 {
+                    #expect(abs(reversed[name, default: 0] / moles - 1) < 1e-6, "λ \(lambda), \(temperature) K: \(name)")
+                }
+            }
+        }
+    }
+
     @Test func coolProductsAreTheCompleteBurn() throws {
         let moles = try ChemEquilibrium.solve(atoms: methaneInAir, species: ChemProducts.combustion, temperature: 1000, pressure: atmosphere)
         let total = moles.values.reduce(0, +)

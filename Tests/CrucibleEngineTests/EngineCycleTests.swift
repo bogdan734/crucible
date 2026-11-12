@@ -126,3 +126,20 @@ import Testing
         #expect(throws: EngineError.outOfTable(temperature: 1000, pressure: 1e9)) { try mixture.burnt(1000, pressure: 1e9) }
     }
 }
+
+/// Every mixture an engine may run on has its burnt gas tabled: lean and rich, petrol, natural gas and hydrogen.
+@Suite struct EngineBurntTableTests {
+    @Test func leanAndRichMixturesHaveTheirTables() throws {
+        var failed: [String] = []
+        for name in ["95", "CNG", "hydrogen", "E85"] {
+            for lambda in [0.7, 0.85, 1.0, 1.2, 1.5, 2.0, 2.5] {
+                do {
+                    _ = try EngineMixture(fuel: ChemFuels.named(name)!, lambda: lambda, residual: 0)
+                } catch {
+                    failed.append("\(name) at λ \(lambda): \(error)")
+                }
+            }
+        }
+        #expect(failed.isEmpty, "\(failed)")
+    }
+}
