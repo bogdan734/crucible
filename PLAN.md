@@ -587,7 +587,11 @@ Fine и reference для Ахмеда не гонялись: часы счёта
   попадал на энергоэффективное ядро и выходил за секунду. `RocketChamber.burn(oxidizer:fuel:mixtureRatio:pressure:) -> RocketChamber.State {temperature, moles, molarMass, gamma,
   enthalpy, entropy}`; `ChemEquilibrium.adiabatic` берёт приписанную энтальпию реагента. Тесты: `theChamberKeepsTheReactantsEnthalpy`,
   `aRicherMixtureIsColderAndLighter`, `hydrogenAndOxygenBurnAsCEASays` (±1 % по T_c — ждёт прогона CEA).
-- T14.5 Сопло. `RocketNozzle.expand(_:areaRatio:ambient:shifting:) -> Performance {throat, exit, c*, C_F, Isp вакуум и снаружи}`,
+- T14.5 Сопло — **готово 12.11** (1637 тестов, мутанты 12/12). Против CEA 3.3.4: пример 8 (равновесное) — c* 2332,48 против 2332,34 м/с,
+  горло 30,656 бар и 3185,96 K, Isp в вакууме при ε 25/50/75 — 4348,43/4487,15/4554,76 против 4348,51/4487,30/4554,91 м/с; пример 12
+  (заморозка после горла) — c* 1707,86 против 1707,92, Isp при ε 25 — 3078,16 против 3078,09. Аргон (постоянная c_p, без реакций) даёт
+  идеальную ракету до 1e-6. Горло — максимум потока золотым сечением, изэнтропа — Ньютон по T с секущей, выход — ложное положение по
+  логарифмам. `RocketNozzle.expand(_:areaRatio:ambient:shifting:) -> Performance {throat, exit, c*, C_F, Isp вакуум и снаружи}`,
   `RocketNozzle.band` (замороженное…равновесное, потери c* 1–6 %, C_F 1–8 % по Саттону). Тесты: `aFrozenExpansionNearsTheIdealFormulas`,
   `shiftingGivesMoreThanFrozen`, `hydrogenAndOxygenCharacteristicVelocityAsCEASays` (±1 %, ждёт CEA).
 - T14.6 Твёрдый заряд. `RocketGrain` (канал: круг BATES, звезда, конус ломтями; торцы бронированы или горят) `.burnBack(web:) -> (perimeter,

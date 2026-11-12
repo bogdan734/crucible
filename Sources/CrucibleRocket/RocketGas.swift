@@ -27,8 +27,29 @@ public struct RocketGas: Equatable, Sendable {
         (self.enthalpy, self.entropy, self.heatCapacity) = (enthalpy, entropy, heat)
     }
 
+    /// The kilogram of `atoms` at equilibrium among `species` at `temperature` (K) and `pressure` (Pa), its solve started from `guess`
+    /// and leaving it where it ended.
+    static func equilibrium(
+        atoms: [ChemElement: Double], species: [ChemSubstance], temperature: Double, pressure: Double, guess: inout ChemEquilibrium.Guess?
+    ) throws(ChemError) -> RocketGas {
+        let moles = try ChemEquilibrium.solve(atoms: atoms, species: species, temperature: temperature, pressure: pressure, guess: &guess)
+        return try RocketGas(species: species, amounts: species.map { moles[$0.name] ?? 0 }, temperature: temperature, pressure: pressure)
+    }
+
     /// kg/mol of the mixture.
     public var molarMass: Double { 1 / amounts.reduce(0, +) }
+
+    /// kg/m³, as an ideal gas.
+    public var density: Double { pressure * molarMass / (NASA7.gasConstant * temperature) }
+
+    /// mol of each element in the kilogram.
+    public var atoms: [ChemElement: Double] {
+        var atoms: [ChemElement: Double] = [:]
+        for (substance, moles) in zip(species, amounts) {
+            for (element, count) in substance.formula { atoms[element, default: 0] += moles * count }
+        }
+        return atoms
+    }
 
     /// The ratio of the heat capacities with the composition frozen.
     public var gamma: Double { heatCapacity / (heatCapacity - NASA7.gasConstant / molarMass) }
