@@ -68,6 +68,21 @@ public struct ChemFuel: Equatable, Sendable {
         try lowerHeatingValue() / (1 + stoichiometricAirFuel())
     }
 
+    /// J/kg to evaporate it from a liquid, its parts' heats added by mass.
+    public func evaporationHeat() throws(ChemError) -> Double { try liquidSum(\.evaporationHeat) }
+
+    /// J/(kg·K) as a liquid.
+    public func liquidHeatCapacity() throws(ChemError) -> Double { try liquidSum(\.heatCapacity) }
+
+    private func liquidSum(_ property: KeyPath<ChemLiquid, Double>) throws(ChemError) -> Double {
+        var sum = 0.0
+        for (part, fraction) in zip(mixture.parts, try mixture.massFractions()) {
+            guard let liquid = part.substance.liquid else { throw ChemError.noLiquid(part.substance.name) }
+            sum += fraction * liquid[keyPath: property]
+        }
+        return sum
+    }
+
     /// kg/m³ as a liquid, its parts' volumes added.
     public func density() throws(ChemError) -> Double {
         var volume = 0.0

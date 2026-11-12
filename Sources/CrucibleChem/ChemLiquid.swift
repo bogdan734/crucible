@@ -4,11 +4,14 @@ public struct ChemLiquid: Equatable, Sendable {
     public var density: Double
     /// J/kg at 25 °C.
     public var evaporationHeat: Double
+    /// J/(kg·K) at 25 °C.
+    public var heatCapacity: Double
     public var source: String
 
-    public init(density: Double, evaporationHeat: Double, source: String) {
+    public init(density: Double, evaporationHeat: Double, heatCapacity: Double, source: String) {
         self.density = density
         self.evaporationHeat = evaporationHeat
+        self.heatCapacity = heatCapacity
         self.source = source
     }
 }

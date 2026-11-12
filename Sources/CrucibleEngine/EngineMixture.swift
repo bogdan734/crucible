@@ -2,17 +2,20 @@ import CrucibleChem
 import Foundation
 
 /// Air and a fuel's vapour at `lambda`, with a share `residual` by mass of burnt gas left from the cycle before; it burns to the
-/// equilibrium of the same atoms, which a table over temperature and pressure holds.
+/// equilibrium of the same atoms, which a table over temperature and pressure holds. Without its fuel (`withoutFuel`) the fresh part
+/// is air alone: what an engine that injects into the cylinder breathes.
 public struct EngineMixture: EngineFluid {
     public let fuel: ChemFuel
     public let lambda: Double
     public let residual: Double
     /// kg of fuel in a kilogram of fresh air and fuel.
     public let fuelShare: Double
-    /// Moles of each species in a kilogram of fresh air and fuel, and in a kilogram of the residual gas.
+    /// Moles of each species in a kilogram of fresh air and fuel, in a kilogram of air, and in a kilogram of the residual gas.
+    private let fueled: [(fit: NASA7, moles: Double)]
     private let air: [(fit: NASA7, moles: Double)]
     private let left: [(fit: NASA7, moles: Double)]
     private let table: EngineBurntTable
+    private let carriesFuel: Bool
 
     public init(fuel: ChemFuel, lambda: Double, residual: Double) throws {
         self.fuel = fuel
@@ -25,6 +28,8 @@ public struct EngineMixture: EngineFluid {
         }
         let airMoles = (1 - fuelShare) / ChemAir.molarMass
         species += ChemAir.parts.map { ($0.substance, airMoles * $0.share) }
+        air = ChemAir.parts.compactMap { part in part.substance.gas.map { (fit: $0, moles: part.share / ChemAir.molarMass) } }
+        carriesFuel = true
         var atoms: [ChemElement: Double] = [:]
         for (substance, moles) in species {
             for (element, count) in substance.formula { atoms[element, default: 0] += moles * count }
@@ -32,21 +37,35 @@ public struct EngineMixture: EngineFluid {
         table = try EngineBurntTable(atoms: atoms)
         // The residual is burnt gas cooled in the exhaust: its make-up near 1000 K, where little is dissociated.
         let burnt = try ChemEquilibrium.solve(atoms: atoms, species: ChemProducts.combustion, temperature: 1000, pressure: 1e5)
-        air = species.compactMap { substance, moles in substance.gas.map { (fit: $0, moles: moles) } }
+        fueled = species.compactMap { substance, moles in substance.gas.map { (fit: $0, moles: moles) } }
         left = burnt.compactMap { name, moles in ChemProducts.combustion.first { $0.name == name }?.gas.map { (fit: $0, moles: moles) } }
     }
 
-    private init(_ other: EngineMixture, residual: Double) {
-        (fuel, lambda, fuelShare, air, left, table) = (other.fuel, other.lambda, other.fuelShare, other.air, other.left, other.table)
+    private init(_ other: EngineMixture, residual: Double, carriesFuel: Bool) {
+        (fuel, lambda, fuelShare, fueled, air, left, table) = (other.fuel, other.lambda, other.fuelShare, other.fueled, other.air, other.left, other.table)
         self.residual = residual
+        self.carriesFuel = carriesFuel
     }
 
     /// The same air and fuel with another share of residual gas, on the same table of burnt gas.
-    public func with(residual: Double) -> EngineMixture { EngineMixture(self, residual: residual) }
+    public func with(residual: Double) -> EngineMixture { EngineMixture(self, residual: residual, carriesFuel: carriesFuel) }
+
+    /// Air alone as the fresh part, the residual and the burnt gas as before.
+    public func withoutFuel() -> EngineMixture { EngineMixture(self, residual: residual, carriesFuel: false) }
+
+    /// J/kg of the fuel as a vapour at `temperature`, heats of formation included.
+    func fuelEnthalpy(_ temperature: Double) throws -> Double {
+        var enthalpy = 0.0
+        for (part, fraction) in zip(fuel.mixture.parts, try fuel.mixture.massFractions()) {
+            guard let fit = part.substance.gas else { throw ChemError.noGas(part.substance.name) }
+            enthalpy += fraction / part.substance.molarMass * (try fit.enthalpy(temperature))
+        }
+        return enthalpy
+    }
 
     public func unburnt(_ temperature: Double) throws -> EngineFluidState {
         var (enthalpy, heat, moles) = (0.0, 0.0, 0.0)
-        for (part, share) in [(air, 1 - residual), (left, residual)] where share > 0 {
+        for (part, share) in [(carriesFuel ? fueled : air, 1 - residual), (left, residual)] where share > 0 {
             for (fit, count) in part {
                 enthalpy += share * count * (try fit.enthalpy(temperature))
                 heat += share * count * (try fit.heatCapacity(temperature))

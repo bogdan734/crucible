@@ -7,6 +7,7 @@ enum EngineExchange {
     struct End {
         var mass: Double
         var temperature: Double
+        var pressure: Double
         /// The burnt share by mass: the residual for the next cycle.
         var burnt: Double
         /// J the gas gave the piston, and over the exhaust and intake strokes alone (bottom to bottom).
@@ -14,8 +15,10 @@ enum EngineExchange {
         var pumping: Double
     }
 
+    /// `evaporation` is the heat, J per kilogram of what comes in, that fuel arriving as a liquid takes from the charge as it evaporates.
     static func run(
-        _ spec: EngineSpec, fresh: EngineMixture, mass: Double, temperature: Double, pressure: Double, burnt: Double, rpm: Double, step: Double
+        _ spec: EngineSpec, fresh: EngineMixture, mass: Double, temperature: Double, pressure: Double, burnt: Double, rpm: Double, step: Double,
+        evaporation: Double
     ) throws -> End {
         let geometry = spec.geometry, valves = spec.valves, omega = rpm * .pi / 30
         let inlet = try fresh.unburnt(spec.intakeTemperature)
@@ -54,7 +57,7 @@ enum EngineExchange {
                     (dEnergy, dMass, dBurnt) = (dEnergy + flow * specific, dMass + flow, dBurnt + flow * burntShare)
                     (dPocket, dPocketBurnt, dPocketEnthalpy) = (-flow, -flow * burntShare, -flow * specific)
                 } else {
-                    (dEnergy, dMass) = (dEnergy + flow * (inlet.energy + inlet.gasConstant * spec.intakeTemperature), dMass + flow)
+                    (dEnergy, dMass) = (dEnergy + flow * (inlet.energy + inlet.gasConstant * spec.intakeTemperature - evaporation), dMass + flow)
                 }
             } else {
                 let flow = EngineValves.massFlow(
@@ -104,7 +107,7 @@ enum EngineExchange {
         let share = min(1, max(0, y[2] / y[1]))
         let end = try EngineCycle.temperatureHolding(
             y[0], mass: y[1], burnt: share, volume: geometry.volume(at: valves.intakeClosing), fluid: fresh, from: last)
-        return End(mass: y[1], temperature: end.temperature, burnt: share, work: y[3], pumping: pumping)
+        return End(mass: y[1], temperature: end.temperature, pressure: end.pressure, burnt: share, work: y[3], pumping: pumping)
     }
 }
 

@@ -1,6 +1,11 @@
 import CrucibleChem
 import Foundation
 
+/// Where the fuel goes in: with the air through the intake port, or straight into the cylinder once the intake has shut.
+public enum EngineDelivery: String, CaseIterable, Sendable {
+    case port, direct
+}
+
 /// An engine as the bench runs it: one cylinder's crank and valves, how many cylinders, what it breathes and burns.
 public struct EngineSpec: Equatable, Sendable {
     public var geometry: EngineGeometry
@@ -11,6 +16,10 @@ public struct EngineSpec: Equatable, Sendable {
     public var intakeTemperature: Double
     public var exhaustPressure: Double
     public var lambda: Double
+    public var delivery: EngineDelivery
+    /// The share of a liquid fuel's heat of evaporation the charge gives up when the fuel goes in at the port; the rest comes from
+    /// the hot port walls and valve. 0.3 is an estimate, не проверено; fuel injected into the cylinder takes all of it from the charge.
+    public var portCooling: Double
     /// rad of crank from spark to the end of burning.
     public var burnDuration: Double
     /// The share of the charge that burns.
@@ -24,7 +33,8 @@ public struct EngineSpec: Equatable, Sendable {
 
     public init(
         geometry: EngineGeometry, cylinders: Int, valves: EngineValves, intakePressure: Double, intakeTemperature: Double, exhaustPressure: Double,
-        lambda: Double, burnDuration: Double, combustionEfficiency: Double, wallTemperature: Double, frictionScale: Double, pressureLimit: Double
+        lambda: Double, delivery: EngineDelivery = .port, portCooling: Double = 0.3, burnDuration: Double, combustionEfficiency: Double,
+        wallTemperature: Double, frictionScale: Double, pressureLimit: Double
     ) {
         self.geometry = geometry
         self.cylinders = cylinders
@@ -33,6 +43,8 @@ public struct EngineSpec: Equatable, Sendable {
         self.intakeTemperature = intakeTemperature
         self.exhaustPressure = exhaustPressure
         self.lambda = lambda
+        self.delivery = delivery
+        self.portCooling = portCooling
         self.burnDuration = burnDuration
         self.combustionEfficiency = combustionEfficiency
         self.wallTemperature = wallTemperature
@@ -74,9 +86,12 @@ public enum EngineBench {
     static let step = Double.pi / 360
 
     /// Each speed (rpm) at the spec's throttle and mixture; the spark is set so that half the charge has burnt 8° after the top, near
-    /// the best torque (Heywood §9.3); the cycle is run until the charge it traps settles.
+    /// the best torque (Heywood §9.3); the cycle is run until the charge it traps settles. A liquid fuel takes the heat it evaporates
+    /// with from the charge: `portCooling` of it in the port while the air comes in, all of it in the cylinder once the intake has shut.
     public static func sweep(_ spec: EngineSpec, fuel: ChemFuel, speeds: [Double]) throws -> [EnginePoint] {
         let fresh = try EngineMixture(fuel: fuel, lambda: spec.lambda, residual: 0)
+        let breathing = spec.delivery == .port ? fresh : fresh.withoutFuel()
+        let evaporation = fuel.state == .liquid ? try fuel.evaporationHeat() : 0
         let heating = try fuel.lowerHeatingValue()
         let closing = spec.valves.intakeClosing - 4 * .pi
         let inlet = try fresh.unburnt(spec.intakeTemperature)
@@ -96,18 +111,37 @@ public enum EngineBench {
                     combustion: combustion, wallTemperature: spec.wallTemperature, rpm: rpm, step: step)
                 let burnt = spec.combustionEfficiency + (1 - spec.combustionEfficiency) * state.residual
                 let exchange = try EngineExchange.run(
-                    spec, fresh: fresh, mass: state.mass, temperature: cycle.temperatures[cycle.temperatures.count - 1],
-                    pressure: cycle.pressures[cycle.pressures.count - 1], burnt: burnt, rpm: rpm, step: step)
-                let settled = abs(exchange.mass - state.mass) < 1e-5 * state.mass && abs(exchange.temperature - state.temperature) < 0.05
-                    && abs(exchange.burnt - state.residual) < 1e-5
+                    spec, fresh: breathing, mass: state.mass, temperature: cycle.temperatures[cycle.temperatures.count - 1],
+                    pressure: cycle.pressures[cycle.pressures.count - 1], burnt: burnt, rpm: rpm, step: step,
+                    evaporation: spec.delivery == .port ? spec.portCooling * fresh.fuelShare * evaporation : 0)
+                let next = spec.delivery == .port ? (exchange.mass, exchange.temperature, exchange.burnt)
+                    : try injected(exchange, spec: spec, fresh: fresh, closing: closing, evaporation: evaporation)
+                let settled = abs(next.0 - state.mass) < 1e-5 * state.mass && abs(next.1 - state.temperature) < 0.05 && abs(next.2 - state.residual) < 1e-5
                 (closed, open) = (cycle, exchange)
-                state = (exchange.mass, exchange.temperature, exchange.burnt)
+                state = next
                 if settled { break }
             }
             guard let closed, let open else { throw EngineError.noTemperature }
             return point(spec, rpm: rpm, closed: closed, open: open, trapped: state.mass * (1 - state.residual), residual: state.residual,
                 fuelShare: fresh.fuelShare, heating: heating, airConstant: ChemAirConstant.value)
         }
+    }
+
+    /// The charge once the fuel has been injected into the air the cylinder trapped, at the intake's temperature, and has evaporated
+    /// in it: mass, temperature and residual share.
+    static func injected(
+        _ exchange: EngineExchange.End, spec: EngineSpec, fresh: EngineMixture, closing: Double, evaporation: Double
+    ) throws -> (Double, Double, Double) {
+        let air = fresh.withoutFuel()
+        let unburnt = try air.unburnt(exchange.temperature), burnt = try air.burnt(exchange.temperature, pressure: exchange.pressure)
+        let held = exchange.mass * ((1 - exchange.burnt) * unburnt.energy + exchange.burnt * burnt.energy)
+        let fuel = exchange.mass * (1 - exchange.burnt) * fresh.fuelShare / (1 - fresh.fuelShare)
+        let energy = held + fuel * (try fresh.fuelEnthalpy(spec.intakeTemperature) - evaporation)
+        let mass = exchange.mass + fuel, residual = exchange.mass * exchange.burnt / mass
+        let state = try EngineCycle.temperatureHolding(
+            energy, mass: mass, burnt: 0, volume: spec.geometry.volume(at: closing), fluid: fresh.with(residual: residual),
+            from: (exchange.temperature, exchange.pressure))
+        return (mass, state.temperature, residual)
     }
 
     private static func point(
