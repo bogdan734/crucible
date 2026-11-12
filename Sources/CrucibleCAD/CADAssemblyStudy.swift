@@ -1,0 +1,99 @@
+import Foundation
+import simd
+
+/// A region of one part of an assembly, read in the assembly's frame.
+public struct CADPartRegion: Equatable, Sendable {
+    public var part: String
+    public var region: CADRegion
+
+    public init(part: String, region: CADRegion) {
+        self.part = part
+        self.region = region
+    }
+}
+
+/// A load on one part of an assembly; its region and direction are in the assembly's frame.
+public struct CADPartLoad: Equatable, Sendable {
+    public var part: String
+    public var load: CADLoad
+
+    public init(part: String, load: CADLoad) {
+        self.part = part
+        self.load = load
+    }
+}
+
+/// The parts of an assembly held and pushed as one, each of its own material, bonded where they touch, as if glued or welded.
+public struct CADAssemblyStudy: Equatable, Sendable {
+    /// The material of each part, by its name.
+    public var materials: [String: CADMaterial]
+    public var supports: [CADPartRegion]
+    public var loads: [CADPartLoad]
+    /// The acceleration of gravity in the assembly's frame, m/s²; nil for none.
+    public var gravity: SIMD3<Double>?
+    /// The longest edge of a mesh element, millimetres; nil lets the engine choose.
+    public var meshSize: Double?
+
+    public init(
+        materials: [String: CADMaterial], supports: [CADPartRegion], loads: [CADPartLoad], gravity: SIMD3<Double>? = nil, meshSize: Double? = nil
+    ) {
+        self.materials = materials
+        self.supports = supports
+        self.loads = loads
+        self.gravity = gravity
+        self.meshSize = meshSize
+    }
+
+    /// What is wrong with the study of the parts named `parts` before a solver sees it; nil when it can be tried.
+    public func problem(parts: [String]) -> String? {
+        let named = parts.joined(separator: ", ")
+        for part in parts where materials[part] == nil { return "part \(part) has no material" }
+        for part in parts {
+            if let problem = materials[part]?.problem() { return "\(part): \(problem)" }
+        }
+        if supports.isEmpty { return "a study needs at least one support: a face of a part that holds it still" }
+        if loads.isEmpty && gravity == nil { return "a study needs at least one load: a force or a pressure on a face of a part, or gravity" }
+        for (index, support) in supports.enumerated() {
+            if !parts.contains(support.part) { return "support \(index + 1): \(support.part) is no part of the assembly; the parts are \(named)" }
+            if let problem = support.region.problem() { return "support \(index + 1): \(problem)" }
+        }
+        for (index, load) in loads.enumerated() {
+            if !parts.contains(load.part) { return "load \(index + 1): \(load.part) is no part of the assembly; the parts are \(named)" }
+            if let problem = load.load.problem() { return "load \(index + 1): \(problem)" }
+        }
+        if let gravity, let problem = CADStudy.problem(ofGravity: gravity) { return problem }
+        if let meshSize, !(meshSize > 0 && meshSize.isFinite) { return "mesh size must be a positive length in mm" }
+        return nil
+    }
+}
+
+/// What a study of an assembly found, in the assembly's frame: the stress in each part and how far the assembly moves.
+public struct CADAssemblyStress: Equatable, Sendable {
+    public struct Part: Equatable, Sendable {
+        public var name: String
+        /// The largest von Mises stress in the part, Pa, and where, metres; and the largest two element sizes from every support and
+        /// joint, where the stress depends on how they are idealized.
+        public var maxVonMises: Double
+        public var vonMisesAt: SIMD3<Double>
+        public var maxVonMisesAway: Double
+        public var vonMisesAwayAt: SIMD3<Double>
+        /// The part's yield strength over those two.
+        public var safetyFactor: Double
+        public var safetyFactorAway: Double
+        /// Kilograms.
+        public var mass: Double
+    }
+
+    public var parts: [Part]
+    /// How far the most moved node goes, metres; where it stood and which way it went.
+    public var maxDisplacement: Double
+    public var displacementAt: SIMD3<Double>
+    public var displacement: SIMD3<Double>
+    /// How many pairs of faces of two parts touch and were bonded.
+    public var joints: Int
+    public var nodes: Int
+    public var elements: Int
+    /// The element size the mesh was made with, millimetres.
+    public var meshSize: Double
+    public var seconds: Double
+}

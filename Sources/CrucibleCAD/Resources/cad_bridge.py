@@ -1382,24 +1382,27 @@ def solved(request, shape, kind, constrain, read):
         part.Shape = shape
         analysis = ObjectsFem.makeAnalysis(doc, "Analysis")
 
-        material = ObjectsFem.makeMaterialSolid(doc, "Material")
-        given = request["material"]
-        values = material.Material
-        values["Name"] = "Material"
-        values["YoungsModulus"] = "%.12g MPa" % given["youngs"]
-        values["PoissonRatio"] = "%.12g" % given["poisson"]
-        values["Density"] = "%.12g kg/m^3" % given["density"]
-        if "conductivity" in given:
-            values["ThermalConductivity"] = "%.12g W/m/K" % given["conductivity"]
-        if "expansion" in given:
-            # FreeCAD's writer wants the temperature the expansion is counted from. With an expansion that does not change with
-            # temperature CalculiX counts the strain from the initial temperature anyway, which `heat` sets to the same one.
-            values["ThermalExpansionCoefficient"] = "%.12g m/m/K" % given["expansion"]
-            values["ThermalExpansionReferenceTemperature"] = "%.12g K" % request["reference"]
-        if "specific_heat" in given:
-            values["SpecificHeat"] = "%.12g J/kg/K" % given["specific_heat"]
-        material.Material = values
-        analysis.addObject(material)
+        # One material for the part, or one for each part of an assembly with the solids that are of it.
+        for number, given in enumerate(request.get("materials") or [request["material"]], 1):
+            material = ObjectsFem.makeMaterialSolid(doc, "Material%d" % number)
+            values = material.Material
+            values["Name"] = "Material%d" % number
+            values["YoungsModulus"] = "%.12g MPa" % given["youngs"]
+            values["PoissonRatio"] = "%.12g" % given["poisson"]
+            values["Density"] = "%.12g kg/m^3" % given["density"]
+            if "conductivity" in given:
+                values["ThermalConductivity"] = "%.12g W/m/K" % given["conductivity"]
+            if "expansion" in given:
+                # FreeCAD's writer wants the temperature the expansion is counted from. With an expansion that does not change with
+                # temperature CalculiX counts the strain from the initial temperature anyway, which `heat` sets to the same one.
+                values["ThermalExpansionCoefficient"] = "%.12g m/m/K" % given["expansion"]
+                values["ThermalExpansionReferenceTemperature"] = "%.12g K" % request["reference"]
+            if "specific_heat" in given:
+                values["SpecificHeat"] = "%.12g J/kg/K" % given["specific_heat"]
+            material.Material = values
+            if given.get("solids"):
+                material.References = [(part, name) for name in given["solids"]]
+            analysis.addObject(material)
         plastic = request.get("plastic")
         if plastic:
             # Past the yield strength the material flows: stress (MPa) against plastic strain, rising by the hardening, as CalculiX's
@@ -1485,6 +1488,112 @@ def solved(request, shape, kind, constrain, read):
         shutil.rmtree(work, ignore_errors=True)
 
 
+ON_FACE = 1e-4  # mm: a piece of a face of the joined parts this close to a face of a part is a piece of that face
+
+
+def assembly_stress(request):
+    """The parts of an assembly, each where it stands and of its own material, held and pushed as one. They are cut into pieces
+    where they meet (FreeCAD's general fuse): two parts that touch share the face between them, so the mesh is one there and they
+    are bonded, as if glued or welded. A support or a load names its part; its region and direction are read in the assembly's
+    frame."""
+    started = time.time()
+    specs = request["parts"]
+    names = [spec["name"] for spec in specs]
+    shapes = placed_parts(specs)
+    shape = shapes[0].generalFuse(shapes[1:])[0] if len(shapes) > 1 else Part.makeCompound(shapes)
+    # The fuse does not keep the order of the parts: a piece is the part's it shares the most volume with.
+    owner = [max(range(len(shapes)), key=lambda k: piece.common(shapes[k]).Volume) for piece in shape.Solids]
+    request = dict(request, materials=[
+        dict(spec["material"], solids=["Solid%d" % (n + 1) for n, k in enumerate(owner) if k == index]) for index, spec in enumerate(specs)
+    ])
+    solids_of = [[n for n, piece in enumerate(shape.Solids) if any(face.isSame(other) for other in piece.Faces)] for face in shape.Faces]
+    joints = [face for face, solids in zip(shape.Faces, solids_of) if len({owner[n] for n in solids}) > 1]
+
+    def where(given, label):
+        if given["part"] not in names:
+            raise Refused("%s: %s is no part of the assembly; the parts are %s" % (label, given["part"], ", ".join(names)))
+        k = names.index(given["part"])
+        mine = [shapes[k].Faces[int(face[4:]) - 1] for face in faces_of(shapes[k], given["region"], label)]
+        return [
+            "Face%d" % (n + 1) for n, face in enumerate(shape.Faces)
+            if any(owner[m] == k for m in solids_of[n])
+            and any(face.Surface.TypeId == whole.Surface.TypeId and whole.distToShape(Part.Vertex(inner_point(face)))[0] < ON_FACE for whole in mine)
+        ]
+
+    def constrain(doc, analysis, part):
+        held = fix_supports(doc, analysis, part, shape, request["supports"], where)
+        pushed(doc, analysis, part, shape, request["loads"], where)
+        return held
+
+    def read(results, mesh, size, held):
+        result = results[0]
+        overall = strained(result, mesh, size, held, shape)
+        numbers, mises, nodes = list(result.NodeNumbers), list(result.vonMises), mesh.FemMesh.Nodes
+        row_of = {number: row for row, number in enumerate(numbers)}
+        # Gmsh grouped the nodes of each part's material and of each support, so they are read, not looked for.
+        fem = mesh.FemMesh
+        grouped = {fem.getGroupName(group): fem.getGroupElements(group) for group in fem.Groups}
+        # Where parts are bonded the stress depends on the bond as it does at a support: both are kept clear of.
+        kept = set()
+        for number in range(1, len(request["supports"]) + 1):
+            kept.update(grouped["Support%d_Nodes" % number])
+        for face in joints:
+            kept.update(fem.getNodesByFace(face))
+        far = far_from([nodes[number] for number in kept], AWAY_ELEMENTS * size)
+        parts = []
+        for k, placed in enumerate(shapes):
+            rows = [row_of[number] for number in grouped["Material%d_Nodes" % (k + 1)] if number in row_of]
+            worst = max(rows, key=mises.__getitem__)
+            away = next((row for row in sorted(rows, key=mises.__getitem__, reverse=True) if far(nodes[numbers[row]])), worst)
+            parts.append({
+                "name": names[k], "max_von_mises": mises[worst], "von_mises_at": list(nodes[numbers[worst]]),
+                "max_von_mises_away": mises[away], "von_mises_away_at": list(nodes[numbers[away]]), "volume": placed.Volume,
+            })
+        return {
+            "ok": True, "parts": parts, "joints": len(joints), "max_displacement": overall["max_displacement"],
+            "displacement_at": overall["displacement_at"], "displacement": overall["displacement"],
+            "nodes": mesh.FemMesh.NodeCount, "elements": mesh.FemMesh.VolumeCount, "mesh_size": size, "seconds": time.time() - started,
+        }
+
+    # Gmsh groups the elements of what the analysis names, so FreeCAD writes the material of each part without looking for its elements
+    # one by one; the setting is FreeCAD's own and is put back.
+    settings = FreeCAD.ParamGet("User parameter:BaseApp/Preferences/Mod/Fem/General")
+    grouping = settings.GetBool("AnalysisGroupMeshing", False)
+    settings.SetBool("AnalysisGroupMeshing", True)
+    try:
+        return solved(request, shape, "static", constrain, read)
+    finally:
+        settings.SetBool("AnalysisGroupMeshing", grouping)
+
+
+def inner_point(face):
+    """A point inside `face`, the middle of the first triangle FreeCAD cuts it into; its centre of mass may lie in a hole."""
+    points, triangles = face.tessellate(0.1)
+    corners = [points[index] for index in triangles[0]]
+    return (corners[0] + corners[1] + corners[2]) * (1 / 3)
+
+
+def far_from(points, reach):
+    """A test of whether a point is at least `reach` from every one of `points`: the points are kept in cells of that size, so a
+    test looks only at the cells round its point."""
+    cells = {}
+
+    def cell(point):
+        return (math.floor(point.x / reach), math.floor(point.y / reach), math.floor(point.z / reach))
+
+    for point in points:
+        cells.setdefault(cell(point), []).append(point)
+
+    def far(point):
+        x, y, z = cell(point)
+        return all(
+            (other - point).Length >= reach
+            for dx in (-1, 0, 1) for dy in (-1, 0, 1) for dz in (-1, 0, 1) for other in cells.get((x + dx, y + dy, z + dz), ())
+        )
+
+    return far
+
+
 def carried_share(status):
     """The share of the loads at the last step CalculiX balanced, from its status file: a line per attempt, `step increment attempt
     iterations total-time step-time increment-time`, an attempt that did not balance marked with a U."""
@@ -1497,12 +1606,13 @@ def carried_share(status):
     return share
 
 
-def pushed(doc, analysis, part, shape, loads):
-    """Puts each load of a strength study on its faces: a force in newtons spread over them, or a pressure in megapascals."""
+def pushed(doc, analysis, part, shape, loads, where=None):
+    """Puts each load of a strength study on its faces: a force in newtons spread over them, or a pressure in megapascals. `where`
+    names the faces of a load, `where(load, label)`; without it they are the faces of `shape` its region names."""
     import ObjectsFem
 
     for number, load in enumerate(loads, 1):
-        names = faces_of(shape, load["region"], "load %d" % number)
+        names = (where or (lambda given, label: faces_of(shape, given["region"], label)))(load, "load %d" % number)
         if load.get("force"):
             newtons = math.sqrt(sum(item * item for item in load["force"]))
             push = ObjectsFem.makeConstraintForce(doc, "Load%d" % number)
@@ -1521,13 +1631,14 @@ def pushed(doc, analysis, part, shape, loads):
             analysis.addObject(press)
 
 
-def fix_supports(doc, analysis, part, shape, supports):
-    """Fixes the faces of each support; returns the faces held."""
+def fix_supports(doc, analysis, part, shape, supports, where=None):
+    """Fixes the faces of each support; returns the faces held. `where` names the faces of a support, `where(support, label)`; without
+    it a support is a region of `shape`."""
     import ObjectsFem
 
     held = []
     for number, region in enumerate(supports, 1):
-        names = faces_of(shape, region, "support %d" % number)
+        names = (where or (lambda given, label: faces_of(shape, given, label)))(region, "support %d" % number)
         held += [shape.Faces[int(name[4:]) - 1] for name in names]
         fixed = ObjectsFem.makeConstraintFixed(doc, "Support%d" % number)
         fixed.References = [(part, name) for name in names]
@@ -2447,7 +2558,7 @@ def flat(request):
 
 OPS = {
     "build": answer, "assemble": assemble, "inspect_step": inspect_step, "sketch": solve_sketch, "stress": stress,
-    "drawing": drawing, "flat": flat, "mesh": print_mesh, "heat": heat, "modes": modes, "buckling": buckling,
+    "drawing": drawing, "flat": flat, "mesh": print_mesh, "heat": heat, "modes": modes, "buckling": buckling, "assembly_stress": assembly_stress,
 }
 
 
