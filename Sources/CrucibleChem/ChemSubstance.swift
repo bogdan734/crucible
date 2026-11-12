@@ -9,16 +9,27 @@ public struct ChemSubstance: Equatable, Sendable {
     /// Atoms in one molecule; a mixture standing for a fuel may have fractions.
     public var formula: [ChemElement: Double]
     public var gas: NASA7?
+    public var liquid: ChemLiquid?
     public var source: String
 
-    public init(name: String, aliases: [String], formula: [ChemElement: Double], gas: NASA7?, source: String) {
+    public init(name: String, aliases: [String], formula: [ChemElement: Double], gas: NASA7?, liquid: ChemLiquid?, source: String) {
         self.name = name
         self.aliases = aliases
         self.formula = formula
         self.gas = gas
+        self.liquid = liquid
         self.source = source
     }
 
     /// kg/mol.
     public var molarMass: Double { formula.reduce(0) { $0 + $1.key.atomicMass * $1.value } }
+
+    /// J/mol at 298.15 K: the gas's from its fit, a liquid's less its heat of evaporation.
+    public func formationEnthalpy(asLiquid: Bool) throws(ChemError) -> Double {
+        guard let gas else { throw ChemError.noGas(name) }
+        let vapour = try gas.enthalpy(298.15)
+        guard asLiquid else { return vapour }
+        guard let liquid else { throw ChemError.noLiquid(name) }
+        return vapour - liquid.evaporationHeat * molarMass
+    }
 }

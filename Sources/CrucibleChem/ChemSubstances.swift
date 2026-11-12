@@ -11,11 +11,19 @@ public enum ChemSubstances {
     }
 
     private static func gas(
-        _ name: String, _ aliases: [String], _ formula: [ChemElement: Double], ranges: [Double], _ coefficients: [[Double]], note: String
+        _ name: String, _ aliases: [String], _ formula: [ChemElement: Double], ranges: [Double], _ coefficients: [[Double]], note: String,
+        liquid: ChemLiquid? = nil
     ) -> ChemSubstance {
         ChemSubstance(
-            name: name, aliases: aliases, formula: formula, gas: NASA7(ranges: ranges, coefficients: coefficients),
+            name: name, aliases: aliases, formula: formula, gas: NASA7(ranges: ranges, coefficients: coefficients), liquid: liquid,
             source: "NASA TM-4513 (McBride, Gordon, Reno 1993), data \(note), from Cantera's nasa_gas.yaml")
+    }
+
+    /// A liquid: density near 20 °C, kg/m³, and the heat of evaporation at 25 °C, kJ/mol.
+    private static func liquid(
+        _ density: Double, evaporation kilojoules: Double, molarMass: Double, source: String = "NIST Chemistry WebBook, as remembered: не проверено"
+    ) -> ChemLiquid {
+        ChemLiquid(density: density, evaporationHeat: kilojoules * 1000 / molarMass, source: source)
     }
 
     private static let common: [Double] = [200, 1000, 6000]
@@ -124,37 +132,41 @@ public enum ChemSubstances {
             [
                 [5.71539582, -0.0152309129, 6.52441155e-05, -7.10806889e-08, 2.61352698e-11, -2.56427656e+04, -1.50409823],
                 [3.60134486, 0.0102430954, -3.59985517e-06, 5.72505986e-10, -3.3911764e-14, -2.5997191e+04, 4.70512253],
-            ], note: "L 8/88"),
+            ], note: "L 8/88", liquid: liquid(791.8, evaporation: 37.43, molarMass: 0.032042)),
         gas(
             "C2H5OH", ["ethanol", "этанол", "спирт"], [.C: 2, .H: 6, .O: 1], ranges: common,
             [
                 [4.85868178, -3.7400674e-03, 6.95550267e-05, -8.86541147e-08, 3.5168443e-11, -2.99961309e+04, 4.80192294],
                 [6.5628977, 0.0152034264, -5.38922247e-06, 8.62150224e-10, -5.12824683e-14, -3.15257984e+04, -9.47557644],
-            ], note: "L 8/88"),
+            ], note: "L 8/88", liquid: liquid(789.3, evaporation: 42.32, molarMass: 0.046069)),
         gas(
             "C7H8", ["toluene", "толуол"], [.C: 7, .H: 8], ranges: common,
             [
                 [1.611914, 0.0211188902, 8.53221453e-05, -1.32566876e-07, 5.59406109e-11, 4096.51976, 20.2973614],
                 [12.939475, 0.0266921558, -9.68420108e-06, 1.5739214e-09, -9.46670482e-14, -677.035769, -46.7255302],
-            ], note: "L 1/93"),
+            ], note: "L 1/93", liquid: liquid(866.9, evaporation: 38.01, molarMass: 0.092141)),
         gas(
             "C7H16", ["n-heptane", "heptane", "гептан"], [.C: 7, .H: 16], ranges: common,
             [
                 [11.1532484, -9.49415433e-03, 1.95571181e-04, -2.4975252e-07, 9.84873213e-11, -2.67711735e+04, -15.909611],
                 [18.5354704, 0.0391420468, -1.38030268e-05, 2.22403874e-09, -1.3345258e-13, -3.19500783e+04, -70.190284],
-            ], note: "X10/85"),
+            ], note: "X10/85", liquid: liquid(683.8, evaporation: 36.57, molarMass: 0.100205)),
         gas(
             "C8H18", ["isooctane", "изооктан", "2,2,4-trimethylpentane"], [.C: 8, .H: 18], ranges: common,
             [
                 [0.815737338, 0.0732643959, 1.78300688e-05, -6.9358962e-08, 3.21629382e-11, -3.04772862e+04, 24.1509994],
                 [15.9899273, 0.055318479, -1.95267072e-05, 3.11779172e-09, -1.85312577e-13, -3.58757973e+04, -60.1161414],
-            ], note: "X 4/85"),
+            ], note: "X 4/85", liquid: liquid(691.9, evaporation: 35.14, molarMass: 0.114232)),
         gas(
             "C12H23", ["Jet-A", "kerosene", "керосин"], [.C: 12, .H: 23], ranges: [273.15, 1000, 5000],
             [
                 [2.0869217, 0.13314965, -8.1157452e-05, 2.9409286e-08, -6.5195213e-12, -3.5912814e+04, 27.3552972],
                 [24.880201, 0.078250048, -3.1550973e-05, 5.78789e-09, -3.9827968e-13, -4.3110684e+04, -93.6552468],
-            ], note: "L 6/88"),
+            ], note: "L 6/88",
+            liquid: liquid(
+                820, evaporation: 53.746, molarMass: 0.167316,
+                source: "density between Jet-A's 775–840 and EN 590's 820–845 kg/m³; heat of evaporation from the heats of formation of NASA CEA's "
+                    + "Jet-A(L) and Jet-A(g); as remembered: не проверено")),
         gas(
             "NH3", ["ammonia", "аммиак"], [.N: 1, .H: 3], ranges: common,
             [
