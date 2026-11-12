@@ -135,7 +135,7 @@ public enum CADStudyReader {
         return region
     }
 
-    private static func load(_ value: Any, path: String) throws(Failure) -> CADLoad {
+    static func load(_ value: Any, path: String) throws(Failure) -> CADLoad {
         guard let given = value as? [String: Any] else {
             throw Failure(description: "\(path) must be a load like {\"region\": {\"face\": \"right\"}, \"force\": [0, 0, -100]}")
         }

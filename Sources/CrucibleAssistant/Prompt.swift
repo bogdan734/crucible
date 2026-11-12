@@ -105,7 +105,8 @@ enum Prompt {
         the only load; buckling: true for anything slender pressed along its length; plastic: true to see it flow past its \
         yield and whether it gives way); the answer says if it holds and with what \
         safety factor, the largest stress away from supports and how far the part moves. A stress right at a support \
-        depends on the mesh: judge the part by the one away from supports.
+        depends on the mesh: judge the part by the one away from supports. `cad_stress` takes an assembly too: its parts are \
+        solved as one, bonded where they touch, each support and load naming its part ({"part": "base", "face": "bottom"}).
         - How hot a part gets in use is asked with `cad_heat`: the faces kept at a temperature (held, in °C), the heat let \
         in through faces (inflows, in W), the watts made inside (power) and the air round it (air: a film coefficient in \
         W/(m2 K) and its °C). Supports added to that give the stress its growth makes; that stress is judged against the \

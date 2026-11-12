@@ -1,5 +1,6 @@
 import CrucibleCAD
 import CrucibleCore
+import CrucibleGeometry
 import Foundation
 import simd
 
@@ -26,7 +27,11 @@ extension ToolBox {
                 at some share of the loads. Where a part \
                 has several, near: [x, y, z] \
                 (mm, a point of the part in its own frame) or radius (mm) picks one; the error lists the candidates. \
-                Directions and points are in the part's own frame, lengths in mm. meshSize: the element size in mm; leave \
+                Directions and points are in the part's own frame, lengths in mm. part may be an assembly too, a group of CAD \
+                parts: its parts are solved as one, bonded where they touch, each of its own material (material is then for the \
+                parts that have none); each support names its part, {"part": "base", "face": "bottom"}, and so does the region \
+                of each load, both in the assembly's frame; the answer gives each part's stress, the most loaded first. \
+                meshSize: the element size in mm; leave \
                 it out and the engine chooses one (about 40 000 elements).
                 Example, a bracket bolted down through its hole and loaded at its far end: {"part": "bracket", "material": \
                 "steel", "supports": [{"axis": "z"}], "loads": [{"region": {"face": "right"}, "force": [0, 0, -500]}]}.
@@ -65,9 +70,12 @@ extension ToolBox {
     private func stress(_ arguments: JSONValue) async throws -> JSONValue {
         guard let cad else { throw Failure("there is no FreeCAD here, so no strength can be checked") }
         let target = try component(arguments, "part")
-        guard target.kind == CADPart.kind else { throw Failure("\(target.id.raw) is a \(target.kind); the strength of a CAD part can be checked") }
+        guard target.kind == CADPart.kind || target.kind == ShapeKinds.group.kind else {
+            throw Failure("\(target.id.raw) is a \(target.kind); the strength of a CAD part or of an assembly of them can be checked")
+        }
         guard case .object(var members) = arguments else { throw Failure("the arguments must be an object like {\"part\": …, \"material\": …, \"supports\": […], \"loads\": […]}") }
         members["part"] = nil
+        if target.kind == ShapeKinds.group.kind { return try await assemblyStress(target, members, cad: cad) }
         let buckling = members.removeValue(forKey: "buckling")
         guard buckling == nil || buckling == .bool(true) || buckling == .bool(false) else { throw Failure("buckling must be true or false") }
         // A call that names no material at all is about the one the part is made of.

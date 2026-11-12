@@ -160,6 +160,16 @@ public struct CADAssembly: Sendable {
         return try CADPart.recipe(of: component).isFastener
     }
 
+    /// The material of each part that has one, by its component id.
+    public var materials: [String: CADMaterial] {
+        Dictionary(uniqueKeysWithValues: parts.compactMap { part in graph.components[part.id].flatMap(CADPart.material(of:)).map { (part.id.raw, $0) } })
+    }
+
+    /// The parts, where they stand now, held and pushed as one and bonded where they touch; each is named by its component id.
+    public func stress(builder: CADPartBuilder, study: CADAssemblyStudy) async throws -> CADAssemblyStress {
+        try await builder.engine.stress(placing: try await placed(builder), study: study)
+    }
+
     /// Writes the parts, where they stand, as one STEP file; each is named by its component id.
     public func export(to file: URL, builder: CADPartBuilder) async throws {
         _ = try await builder.engine.assemble(try await placed(builder), mates: [], export: file)
