@@ -25,7 +25,8 @@ import Testing
 
     @Test func enthalpyAndEntropyRiseByTheHeatCapacity() throws {
         // dh/dT = cp and ds/dT = cp/T, by central differences, in both ranges of every gas.
-        for substance in ChemSubstances.all {
+        // Every gas of the table; the glycols are there only as liquids.
+        for substance in ChemSubstances.all where substance.gas != nil {
             let fit = try #require(substance.gas)
             for temperature in [300.0, 800, 1500, 3000, 4500] {
                 let step = 1e-3, cp = try fit.heatCapacity(temperature)

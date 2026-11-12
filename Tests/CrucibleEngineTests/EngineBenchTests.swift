@@ -75,6 +75,14 @@ import Testing
         #expect(closed.residual > open.residual && closed.imep < 0.6 * open.imep && closed.efficiency < open.efficiency, "\(closed), \(open)")
     }
 
+    @Test func theWallsSeeAHotterGasMoreOftenAtHigherSpeed() throws {
+        // Woschni's coefficient over a whole cycle grows with the piston's speed; the temperature it weighs is that of a flame
+        // diluted by the cooler strokes, between 1000 and 1700 K.
+        let points = try EngineBench.sweep(twoLitre, fuel: petrol, speeds: [1500, 3000, 6000])
+        #expect(points.allSatisfy { (150...700).contains($0.gasFilm) && (1000...1700).contains($0.gasTemperature) }, "\(points.map { ($0.gasFilm, $0.gasTemperature) })")
+        #expect(points[0].gasFilm < points[1].gasFilm && points[1].gasFilm < points[2].gasFilm)
+    }
+
     @Test func theBrakeNumbersAgreeWithEachOther() throws {
         let point = try EngineBench.sweep(twoLitre, fuel: petrol, speeds: [3500])[0]
         let swept = twoLitre.geometry.displacement * 4

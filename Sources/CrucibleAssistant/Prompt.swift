@@ -110,7 +110,8 @@ enum Prompt {
         solved as one, bonded where they touch, each support and load naming its part ({"part": "base", "face": "bottom"}).
         - An engine is a component of kind engine (load_preset adds one of six classes: i4-1.8, i6-3.0, v6-3.5, \
         i4-2.0-rev, v8-6.2, i4-2.0-di); its numbers are parameters: bore, stroke, compressionRatio, cylinders, layout, \
-        intakePressure (below 1 bar a closed throttle, above it boost), lambda, fuel, delivery (port or direct) and more. \
+        intakePressure (below 1 bar a closed throttle, above it boost), lambda, fuel, delivery (port or direct), coolant and \
+        glycolShare, and more. \
         `engine_bench` runs it and answers torque, power, consumption, limits and how its fuel acts. "This engine on 92" or \
         "switch it to methane in the port" is set_parameter fuel (and delivery), then engine_bench again; say what changed and \
         along which path. A fuel of one's own is a component of kind fuel under the engine (part1…part4 from the table, \

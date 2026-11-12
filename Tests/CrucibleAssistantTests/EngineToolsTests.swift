@@ -38,6 +38,13 @@ import Testing
         #expect(result["fuel"]?["name"]?.string == "95" && abs(number(result["fuel"]?["airFuelRatio"]) - 14.57) < 0.01, "\(result["fuel"] ?? "none")")
         #expect(number(result["balance"]?["secondaryForceN"]) > 0 && number(result["balance"]?["primaryForceN"]) < 1e-6, "\(result["balance"] ?? "none")")
         #expect(result["firingIntervalsDeg"] == [180, 180, 180, 180] && result["engine"]?["layout"]?.string == "inline", "\(result)")
+        // What the cycle hands to the parts, the coolant it is kept by, and what the fuel does that is not computed.
+        let loads = result["partLoads"]
+        #expect((4...9).contains(number(loads?["peakCylinderPressureMPa"])) && loads?["pistonCrown"]?.string?.contains("cycle {ratio: 0}") == true, "\(loads ?? "none")")
+        #expect((150...700).contains(number(loads?["gasSide"]?["coefficientWm2K"])) && loads?["cadHeat"]?.string?.hasPrefix("cad_heat with air") == true, "\(loads ?? "none")")
+        let coolant = result["coolant"]
+        #expect(number(coolant?["freezesCelsius"]) == -33.8 && number(coolant?["boilsCelsius"]) == 107.2 && (100...250).contains(number(coolant?["wallCelsius"])), "\(coolant ?? "none")")
+        #expect(result["flagged"] == ["knock breaks ring lands and erodes pistons; it is not counted until the knock model comes (S5)"], "\(result["flagged"] ?? "none")")
     }
 
     @Test func anotherFuelIsSetOnTheEngineAndTheBenchSaysWhatChanged() async throws {

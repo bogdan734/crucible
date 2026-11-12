@@ -38,6 +38,15 @@ import Testing
         #expect(abs(try setup.fuel.stoichiometricAirFuel() - 9.85) < 0.1, "between ethanol's 9.0 and isooctane's 15.1")
     }
 
+    @Test func theCoolantIsWaterOrWaterWithAGlycol() throws {
+        let plain = try EngineKinds.bench(of: "engine", in: try graph([Component(id: "engine", kind: "engine", name: "Мотор")]), registry: registry)
+        #expect(plain.coolant == ChemCoolant(glycol: .ethylene, share: 0.5) && abs(plain.coolantTemperature - 363.15) < 1e-9)
+        let water = Component(id: "engine", kind: "engine", name: "Мотор", values: ["coolant": .choice("water"), "glycolShare": .number(0.4)])
+        #expect(try EngineKinds.bench(of: "engine", in: try graph([water]), registry: registry).coolant.share == 0, "water has no glycol whatever its share says")
+        let propylene = Component(id: "engine", kind: "engine", name: "Мотор", values: ["coolant": .choice("propylene"), "glycolShare": .number(0.4)])
+        #expect(try EngineKinds.bench(of: "engine", in: try graph([propylene]), registry: registry).coolant == ChemCoolant(glycol: .propylene, share: 0.4))
+    }
+
     @Test func whatTheBenchCannotRunIsNamed() throws {
         let seven = Component(id: "engine", kind: "engine", name: "Мотор", values: ["cylinders": .integer(7)])
         #expect(throws: EngineKinds.Problem("an inline engine has 1 to 6 or 8 cylinders")) { try EngineKinds.bench(of: "engine", in: try graph([seven]), registry: registry) }

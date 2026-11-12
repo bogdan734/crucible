@@ -16,6 +16,9 @@ extension EngineKinds {
         public var layout: EngineLayout
         public var speeds: [Double]
         public var reciprocatingMass: Double
+        public var coolant: ChemCoolant
+        /// K.
+        public var coolantTemperature: Double
     }
 
     /// The bench of the engine `id`: its own values, formulas worked out, and the fuel of one's own under it if there is one, else the
@@ -54,7 +57,10 @@ extension EngineKinds {
         let (idle, redline) = (read.number("idle") * 30 / .pi, read.number("redline") * 30 / .pi)
         guard redline > idle else { throw Problem("the redline must be above the lowest bench speed") }
         let speeds = (0..<25).map { idle + (redline - idle) * Double($0) / 24 }
-        return Bench(spec: spec, fuel: fuel, layout: layout, speeds: speeds, reciprocatingMass: read.number("reciprocatingMass"))
+        let coolant = ChemCoolant(glycol: read.choice("coolant") == "propylene" ? .propylene : .ethylene, share: read.choice("coolant") == "water" ? 0 : read.number("glycolShare"))
+        return Bench(
+            spec: spec, fuel: fuel, layout: layout, speeds: speeds, reciprocatingMass: read.number("reciprocatingMass"), coolant: coolant,
+            coolantTemperature: read.number("coolantTemperature"))
     }
 
     /// The fuel a `fuel` component makes: up to four substances with their shares, as a liquid or a gas, with what is typed of its ratings.

@@ -75,6 +75,10 @@ public struct EnginePoint: Equatable, Sendable {
     public var volumetricEfficiency: Double
     /// The burnt share of the charge when the intake shuts.
     public var residual: Double
+    /// What the walls see of the gas over a whole cycle: Woschni's coefficient, W/(m²·K), and the temperature it weighs, K, so that
+    /// the mean heat flow into a wall at T_w is h (T − T_w).
+    public var gasFilm: Double
+    public var gasTemperature: Double
     public var warnings: [String]
 }
 
@@ -166,7 +170,8 @@ public enum EngineBench {
         return EnginePoint(
             rpm: rpm, torque: torque, power: power, specificConsumption: fuelFlow / power, imep: imep, pumping: open.pumping / swept, fmep: fmep,
             bmep: bmep, efficiency: power / (fuelFlow * heating), peakPressure: closed.peakPressure, peakAngle: closed.peakAngle, volumetricEfficiency: air / (airDensity * swept),
-            residual: residual, warnings: warnings)
+            residual: residual, gasFilm: (closed.filmIntegral + open.filmIntegral) / (4 * .pi),
+            gasTemperature: (closed.filmTemperatureIntegral + open.filmTemperatureIntegral) / (closed.filmIntegral + open.filmIntegral), warnings: warnings)
     }
 }
 

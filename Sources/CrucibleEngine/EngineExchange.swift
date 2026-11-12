@@ -13,6 +13,9 @@ enum EngineExchange {
         /// J the gas gave the piston, and over the exhaust and intake strokes alone (bottom to bottom).
         var work: Double
         var pumping: Double
+        /// ∫h dθ and ∫h T dθ with the valves open, as `EngineCycleResult` has them.
+        var filmIntegral: Double
+        var filmTemperatureIntegral: Double
     }
 
     /// `evaporation` is the heat, J per kilogram of what comes in, that fuel arriving as a liquid takes from the charge as it evaporates.
@@ -81,11 +84,14 @@ enum EngineExchange {
                 bore: geometry.bore, pressure: p, temperature: t, gasSpeed: EngineCycle.exchangeGasSpeed(meanPistonSpeed: geometry.meanPistonSpeed(rpm: rpm)))
             let loss = film * geometry.wallArea(at: angle) * (t - spec.wallTemperature)
             let work = p * geometry.volumeRate(at: angle)
-            return [(dEnergy - loss) / omega - work, dMass / omega, dBurnt / omega, work, dPocket / omega, dPocketBurnt / omega, dPocketEnthalpy / omega]
+            return [
+                (dEnergy - loss) / omega - work, dMass / omega, dBurnt / omega, work, dPocket / omega, dPocketBurnt / omega, dPocketEnthalpy / omega, film,
+                film * t,
+            ]
         }
 
         let unburntStart = try fresh.unburnt(temperature), burntStart = try fresh.burnt(temperature, pressure: pressure)
-        var y = [mass * ((1 - burnt) * unburntStart.energy + burnt * burntStart.energy), mass, mass * burnt, 0, 0, 0, 0]
+        var y = [mass * ((1 - burnt) * unburntStart.energy + burnt * burntStart.energy), mass, mass * burnt, 0, 0, 0, 0, 0, 0]
         var pumping = 0.0
         // Split at the bottom dead centres so that the pumping work is counted over exactly the exhaust and intake strokes.
         for (from, to) in [(valves.exhaustOpening, Double.pi), (.pi, 3 * .pi), (3 * .pi, valves.intakeClosing)] where to > from {
@@ -107,7 +113,9 @@ enum EngineExchange {
         let share = min(1, max(0, y[2] / y[1]))
         let end = try EngineCycle.temperatureHolding(
             y[0], mass: y[1], burnt: share, volume: geometry.volume(at: valves.intakeClosing), fluid: fresh, from: last)
-        return End(mass: y[1], temperature: end.temperature, pressure: end.pressure, burnt: share, work: y[3], pumping: pumping)
+        return End(
+            mass: y[1], temperature: end.temperature, pressure: end.pressure, burnt: share, work: y[3], pumping: pumping, filmIntegral: y[7],
+            filmTemperatureIntegral: y[8])
     }
 }
 

@@ -50,7 +50,7 @@ import Testing
             let fresh = try EngineMixture(fuel: fuel, lambda: 1, residual: 0)
             let volume = twoLitre.geometry.volume(at: closing), air = fresh.withoutFuel()
             let gas = 0.95 * (try air.unburnt(400)).gasConstant + 0.05 * (try air.burnt(400, pressure: 1e5)).gasConstant
-            let end = EngineExchange.End(mass: 1e5 * volume / (gas * 400), temperature: 400, pressure: 1e5, burnt: 0.05, work: 0, pumping: 0)
+            let end = EngineExchange.End(mass: 1e5 * volume / (gas * 400), temperature: 400, pressure: 1e5, burnt: 0.05, work: 0, pumping: 0, filmIntegral: 0, filmTemperatureIntegral: 0)
             let evaporation = fuel.state == .liquid ? try fuel.evaporationHeat() : 0
             let (mass, temperature, residual) = try EngineBench.injected(end, spec: twoLitre, fresh: fresh, closing: closing, evaporation: evaporation)
             let added = end.mass * 0.95 * fresh.fuelShare / (1 - fresh.fuelShare)

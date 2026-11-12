@@ -7,6 +7,9 @@ import Foundation
 extension ToolBox {
     static var engineTools: [Tool] { [engineBenchTool, fuelPropertiesTool] }
 
+    /// A head's cooling gallery and the wall in front of it, as the bench's answer states them.
+    static let gallerySpeed = 1.5, galleryDiameter = 0.010, wallThickness = 0.008, wallConductivity = 150.0
+
     static let engineBenchTool = Tool(
         spec: ToolSpec(
             name: "engine_bench",
@@ -21,7 +24,9 @@ extension ToolBox {
                 brake mean pressure, efficiency, filling, residual gas and peak cylinder pressure; warnings past the limits; the \
                 fuel and the ways it reaches the result (the air it needs, its heat, the energy in a kilogram of mixture, the air \
                 its gas takes the place of at the port, the most its evaporation cools the charge, its ratings); the balance at the \
-                redline and the firing intervals. The spark is set for half the charge burnt 8° after the top: knock, and with \
+                redline and the firing intervals; the loads its hardest point hands the parts (the peak cylinder pressure for \
+                cad_stress with cycle, the gas's mean film and temperature for cad_heat); the coolant (where it freezes and boils, \
+                its film, the wall temperature it leads to); and what the fuel does to the engine that is flagged, not computed. The spark is set for half the charge burnt 8° after the top: knock, and with \
                 it what a fuel's octane number changes, is not counted yet. The model is not changed.
                 """,
             parameters: schema(
@@ -94,6 +99,28 @@ extension ToolBox {
                 warnings.append(String(format: "from %.0f rpm: ", point.rpm) + warning)
             }
         }
+        let hardest = points.max { $0.peakPressure < $1.peakPressure } ?? strongest
+        let celsius = { (kelvin: Double) in rounded(kelvin - 273.15) }
+        var coolant: [String: JSONValue]
+        do {
+            // A cooling gallery of 10 mm at 1.5 m/s behind an aluminium wall of 8 mm: what a head is like, said in the answer.
+            let (film, _) = try setup.coolant.filmCoefficient(speed: Self.gallerySpeed, diameter: Self.galleryDiameter, temperature: setup.coolantTemperature)
+            let (wall, flux) = EngineWear.wallTemperature(
+                gasFilm: hardest.gasFilm, gasTemperature: hardest.gasTemperature, coolantFilm: film, coolantTemperature: setup.coolantTemperature,
+                thickness: Self.wallThickness, conductivity: Self.wallConductivity)
+            coolant = [
+                "glycol": .string(setup.coolant.share > 0 ? setup.coolant.glycol.rawValue : "none"), "sharePercent": rounded(setup.coolant.share * 100),
+                "freezesCelsius": celsius(try setup.coolant.freezing()), "boilsCelsius": celsius(try setup.coolant.boiling()),
+                "filmWm2K": rounded(film), "wallCelsius": celsius(wall), "heatFluxKWm2": rounded(flux / 1000),
+                "assumptions": .string("a gallery of 10 mm at 1.5 m/s behind an aluminium wall of 8 mm, 150 W/(m K); the coolant's viscosity at its temperature, its other properties at 25 °C; boiling at one atmosphere, a pressure cap raises it"),
+            ]
+            if abs(wall - spec.wallTemperature) > 20 {
+                coolant["note"] = .string(
+                    String(format: "the cycle took the walls at %.0f °C; with this coolant they come out at %.0f °C: set wallTemperature to agree", spec.wallTemperature - 273.15, wall - 273.15))
+            }
+        } catch {
+            coolant = ["error": .string("\(error)")]
+        }
         let redline = speeds.max() ?? strongest.rpm
         let balance = EngineBalance(layout: setup.layout, geometry: spec.geometry, reciprocatingMass: setup.reciprocatingMass, rpm: redline)
         let firings = setup.layout.firingAngles().sorted()
@@ -114,6 +141,16 @@ extension ToolBox {
                 "primaryMomentNm": rounded(balance.primaryMoment), "secondaryMomentNm": rounded(balance.secondaryMoment),
             ],
             "firingIntervalsDeg": .array(intervals),
+            "partLoads": [
+                "atRpm": rounded(hardest.rpm), "peakCylinderPressureMPa": rounded(hardest.peakPressure / 1e6),
+                "pistonCrown": .string(
+                    String(format: "cad_stress with loads [{region: the crown, pressure: %.3g}] and cycle {ratio: 0}: the pressure rises from about 0 to its peak every cycle", hardest.peakPressure / 1e6)),
+                "gasSide": ["coefficientWm2K": rounded(hardest.gasFilm), "celsius": celsius(hardest.gasTemperature)],
+                "cadHeat": .string(
+                    String(format: "cad_heat with air [{region: the faces the gas touches, coefficient: %.3g, celsius: %.4g}], the cycle's mean", hardest.gasFilm, hardest.gasTemperature - 273.15)),
+            ],
+            "coolant": .object(coolant),
+            "flagged": .array(EngineWear.flags(for: fuel).map { .string($0) }),
             "note": .string(
                 "one zone, Wiebe burning, Woschni's heat loss, Chen and Flynn's friction; valve discharge, burn duration and friction fitted on "
                     + "three engines' passports, the bench within 10 % of six; the spark is not limited by knock yet"),

@@ -42,6 +42,9 @@ public struct EngineCycleResult: Equatable, Sendable {
     /// J the gas gave the piston from closing to opening, and the heat it lost to the walls.
     public var work: Double
     public var heatLoss: Double
+    /// ∫h dθ and ∫h T dθ over the span, Woschni's coefficient h in W/(m²·K): what the walls see of the gas, for its means over a cycle.
+    public var filmIntegral: Double
+    public var filmTemperatureIntegral: Double
     public var peakPressure: Double
     public var peakAngle: Double
     public var peakTemperature: Double
@@ -98,10 +101,10 @@ public enum EngineCycle {
         }
 
         /// d(U, W, Q)/dθ at `angle`.
-        func rates(_ angle: Double, _ energy: Double) throws -> (energy: Double, work: Double, heat: Double) {
+        func rates(_ angle: Double, _ energy: Double) throws -> (energy: Double, work: Double, heat: Double, film: Double, filmTemperature: Double) {
             (temperature, pressure) = try state(angle, energy)
             let work = pressure * geometry.volumeRate(at: angle)
-            var heat = 0.0
+            var heat = 0.0, coefficient = 0.0
             if let walls = wallTemperature {
                 let burning = combustion.map { angle >= $0.start } ?? false
                 let motored = reference.pressure * pow(reference.volume / geometry.volume(at: angle), gamma)
@@ -109,11 +112,12 @@ public enum EngineCycle {
                 let speed = gasSpeed(meanPistonSpeed: geometry.meanPistonSpeed(rpm: rpm), combustionRise: rise)
                 let film = filmCoefficient(bore: geometry.bore, pressure: pressure, temperature: temperature, gasSpeed: speed)
                 heat = film * geometry.wallArea(at: angle) * (temperature - walls) / omega
+                coefficient = film
             }
-            return (-work - heat, work, heat)
+            return (-work - heat, work, heat, coefficient, coefficient * temperature)
         }
 
-        var energy = mass * start.energy, work = 0.0, heatLoss = 0.0, angle = charge.angle
+        var energy = mass * start.energy, work = 0.0, heatLoss = 0.0, angle = charge.angle, films = 0.0, filmTemperatures = 0.0
         var angles = [angle], pressures = [pressure], temperatures = [temperature]
         while angle < opening - 1e-12 {
             let h = min(step, opening - angle)
@@ -124,6 +128,8 @@ public enum EngineCycle {
             energy += h / 6 * (k1.energy + 2 * k2.energy + 2 * k3.energy + k4.energy)
             work += h / 6 * (k1.work + 2 * k2.work + 2 * k3.work + k4.work)
             heatLoss += h / 6 * (k1.heat + 2 * k2.heat + 2 * k3.heat + k4.heat)
+            films += h / 6 * (k1.film + 2 * k2.film + 2 * k3.film + k4.film)
+            filmTemperatures += h / 6 * (k1.filmTemperature + 2 * k2.filmTemperature + 2 * k3.filmTemperature + k4.filmTemperature)
             angle += h
             (temperature, pressure) = try state(angle, energy)
             angles.append(angle)
@@ -132,7 +138,8 @@ public enum EngineCycle {
         }
         let peak = pressures.indices.max { pressures[$0] < pressures[$1] } ?? 0
         return EngineCycleResult(
-            angles: angles, pressures: pressures, temperatures: temperatures, work: work, heatLoss: heatLoss, peakPressure: pressures[peak],
+            angles: angles, pressures: pressures, temperatures: temperatures, work: work, heatLoss: heatLoss, filmIntegral: films,
+            filmTemperatureIntegral: filmTemperatures, peakPressure: pressures[peak],
             peakAngle: angles[peak], peakTemperature: temperatures.max() ?? temperature)
     }
 }

@@ -51,11 +51,14 @@ public enum ChemSubstances {
                 [4.63659493, 2.74131991e-03, -9.95828531e-07, 1.60373011e-10, -9.16103468e-15, -4.90249341e+04, -1.93534855],
             ], note: "L 7/88"),
         gas(
-            "H2O", ["water vapour", "steam", "водяной пар"], [.H: 2, .O: 1], ranges: common,
+            "H2O", ["water vapour", "steam", "водяной пар", "water", "вода"], [.H: 2, .O: 1], ranges: common,
             [
                 [4.19864056, -2.0364341e-03, 6.52040211e-06, -5.48797062e-09, 1.77197817e-12, -3.02937267e+04, -0.849032208],
                 [2.67703787, 2.97318329e-03, -7.7376969e-07, 9.44336689e-11, -4.26900959e-15, -2.98858938e+04, 6.88255571],
-            ], note: "L 8/89"),
+            ], note: "L 8/89",
+            liquid: ChemLiquid(
+                density: 997.05, evaporationHeat: 43.99e3 / 0.018015, heatCapacity: 75.33 / 0.018015, viscosity: 0.890e-3, conductivity: 0.607,
+                boiling: 373.12, freezing: 273.15, source: "IAPWS values at 25 °C as the NIST Chemistry WebBook gives them, as remembered: не проверено")),
         gas(
             "CO", ["carbon monoxide", "угарный газ"], [.C: 1, .O: 1], ranges: common,
             [
@@ -204,5 +207,17 @@ public enum ChemSubstances {
                 [3.02002308, 0.0295904321, -3.01342458e-05, 1.42360407e-08, -2.44100049e-12, -640.040162, 11.8059606],
                 [11.5752899, 4.01616086e-03, -1.57178323e-06, 2.68274309e-10, -1.66922019e-14, -2921.91226, -31.9488439],
             ], note: "TPIS89"),
+        ChemSubstance(
+            name: "C2H6O2", aliases: ["ethylene glycol", "monoethylene glycol", "этиленгликоль"], formula: [.C: 2, .H: 6, .O: 2], gas: nil,
+            liquid: ChemLiquid(
+                density: 1113.2, evaporationHeat: 65.6e3 / 0.062068, heatCapacity: 149.5 / 0.062068, viscosity: 16.1e-3, conductivity: 0.258,
+                boiling: 470.5, freezing: 260.2, source: "NIST Chemistry WebBook and coolant makers' tables at 25 °C, as remembered: не проверено"),
+            source: "a coolant: no gas data, so it cannot be burnt here"),
+        ChemSubstance(
+            name: "C3H8O2", aliases: ["propylene glycol", "monopropylene glycol", "пропиленгликоль"], formula: [.C: 3, .H: 8, .O: 2], gas: nil,
+            liquid: ChemLiquid(
+                density: 1036.1, evaporationHeat: 67.0e3 / 0.076095, heatCapacity: 190.8 / 0.076095, viscosity: 42.0e-3, conductivity: 0.200,
+                boiling: 461.4, freezing: 214, source: "NIST Chemistry WebBook and coolant makers' tables at 25 °C, as remembered: не проверено"),
+            source: "a coolant: no gas data, so it cannot be burnt here"),
     ]
 }

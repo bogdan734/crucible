@@ -73,6 +73,12 @@ public enum EngineKinds {
             number("portCooling", .dimensionless, "%", hard: 0...1, typical: 0.1...0.6, 0.3, ru: ["доля охлаждения заряда при впрыске во впуск"], en: ["port cooling share"], doc: "Какую долю теплоты испарения жидкое топливо берёт у заряда во впуске; остальное — у стенок канала и клапана. 0,3 — оценка, не проверено.", group: "Топливо", level: .expert),
     ]
 
+    private static let cooling: [ParameterSpec] = [
+            choice("coolant", [("water", ["вода"], ["water"]), ("ethylene", ["этиленгликоль с водой", "тосол", "антифриз"], ["ethylene glycol", "antifreeze"]), ("propylene", ["пропиленгликоль с водой"], ["propylene glycol"])], "ethylene", ru: ["охлаждающая жидкость", "охлаждение"], en: ["coolant"], doc: "Вода или вода с гликолем: от неё теплоотдача со стенки, замерзание и кипение.", group: "Охлаждение"),
+            number("glycolShare", .dimensionless, "%", hard: 0...0.6, typical: 0.3...0.6, 0.5, ru: ["доля гликоля"], en: ["glycol share"], doc: "Доля гликоля по объёму; таблицы замерзания и кипения кончаются на 60 %.", group: "Охлаждение"),
+            number("coolantTemperature", .temperature, "degC", hard: 273.15...420, typical: 343...383, 363.15, ru: ["температура охлаждающей жидкости"], en: ["coolant temperature"], doc: "Температура жидкости в рубашке.", group: "Охлаждение", level: .engineer),
+    ]
+
     private static let burning: [ParameterSpec] = [
             degrees("burnDuration", 40, hard: 5...150, typical: 30...70, ru: ["длительность горения"], en: ["burn duration"], doc: "Углы коленвала от искры до конца горения по Вибе; искра ставится так, чтобы половина сгорела на 8° после ВМТ. 40° подобрано по паспортам трёх моторов.", group: "Горение"),
             number("combustionEfficiency", .dimensionless, "%", hard: 0.5...1, typical: 0.9...0.99, 0.98, ru: ["полнота сгорания"], en: ["combustion efficiency"], doc: "Доля заряда, которая сгорает.", group: "Горение", level: .engineer),
@@ -88,7 +94,7 @@ public enum EngineKinds {
 
     public static let engine = ComponentSpec(
         kind: "engine", names: [.ru: "Двигатель", .uk: "Двигун", .en: "Engine"],
-        parameters: geometry + arrangement + valves + timing + breathing + fueling + burning + limits)
+        parameters: geometry + arrangement + valves + timing + breathing + fueling + burning + cooling + limits)
 
     /// The fuel presets, each by its name and the first of its names in Cyrillic.
     private static let fuelOptions: [(String, [String], [String])] = ChemFuels.all.map { fuel in
