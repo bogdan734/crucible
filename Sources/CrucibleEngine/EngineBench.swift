@@ -28,6 +28,9 @@ public struct EngineSpec: Equatable, Sendable {
     public var wallTemperature: Double
     /// Times Chen and Flynn's friction.
     public var frictionScale: Double
+    /// The oil, and its temperature in the sump, K.
+    public var oil: EngineOil
+    public var oilTemperature: Double
     /// Pa the cylinder is built for.
     public var pressureLimit: Double
     /// Kalghatgi's K of the engine: how much of the fuel's gap between RON and MON it sees (0 for a modern engine, 0.5 the pump average).
@@ -41,7 +44,7 @@ public struct EngineSpec: Equatable, Sendable {
         geometry: EngineGeometry, cylinders: Int, valves: EngineValves, intakePressure: Double, intakeTemperature: Double, exhaustPressure: Double,
         lambda: Double, delivery: EngineDelivery = .port, portCooling: Double = 0.3, burnDuration: Double, combustionEfficiency: Double,
         wallTemperature: Double, frictionScale: Double, pressureLimit: Double, knockK: Double = 0, ignition: EngineIgnition = .spark,
-        injectionTiming: Double = 0
+        injectionTiming: Double = 0, oil: EngineOil = EngineOil.reference.oil, oilTemperature: Double = EngineOil.reference.temperature
     ) {
         self.geometry = geometry
         self.cylinders = cylinders
@@ -60,6 +63,8 @@ public struct EngineSpec: Equatable, Sendable {
         self.knockK = knockK
         self.ignition = ignition
         self.injectionTiming = injectionTiming
+        self.oil = oil
+        self.oilTemperature = oilTemperature
     }
 }
 

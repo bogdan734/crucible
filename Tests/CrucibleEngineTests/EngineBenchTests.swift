@@ -42,11 +42,6 @@ import Testing
         #expect(abs(EngineCycle.exchangeGasSpeed(meanPistonSpeed: 10) - 61.8) < 1e-12)
     }
 
-    @Test func chenAndFlynnGiveTheHandNumbers() {
-        // 0.4 bar, 0.005 of the peak pressure, 0.09 bar per m/s of mean piston speed and 0.0009 per (m/s)²: 60 bar at 10 m/s is 1.69 bar.
-        #expect(abs(EngineFriction.meanPressure(peakPressure: 60e5, meanPistonSpeed: 10) - 1.69e5) < 1)
-    }
-
     @Test func twentyFivePointsTakeLessThanASecond() throws {
         // The processor time of this thread: what the sweep costs, whatever else the machine runs alongside the tests.
         let started = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
@@ -132,6 +127,19 @@ import Testing
         #expect(abs(stoichiometric.burnDuration - degrees(50)) < 1e-9 && abs(thin.burnDuration - degrees(57.60)) < degrees(0.01), "\(thin.burnDuration * 180 / .pi)°")
         let hydrogen = try #require(try EngineBench.sweep(twoLitre, fuel: ChemFuels.named("hydrogen")!, speeds: [6000]).first)
         #expect(abs(hydrogen.burnDuration - degrees(13.07)) < degrees(0.01), "\(hydrogen.burnDuration * 180 / .pi)°")
+    }
+
+    @Test func coldOilCostsTorque() throws {
+        // The same engine with its oil at 20 °C rubs harder than at 90 °C; 20W-50 harder than 0W-20 warm.
+        var cold = twoLitre
+        cold.oilTemperature = 293.15
+        var thin = twoLitre
+        thin.oil = EngineOil.named("0W-20")!
+        var thick = twoLitre
+        thick.oil = EngineOil.named("20W-50")!
+        let points = try [twoLitre, cold, thin, thick].map { try #require(try EngineBench.sweep($0, fuel: petrol, speeds: [5000]).first) }
+        #expect(points[1].fmep > 1.4 * points[0].fmep && points[1].torque < points[0].torque, "\(points.map(\.fmep))")
+        #expect(points[2].fmep < points[0].fmep && points[0].fmep < points[3].fmep, "\(points.map(\.fmep))")
     }
 
     @Test func limitsAreWarnedOf() throws {

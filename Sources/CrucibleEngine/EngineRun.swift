@@ -138,7 +138,8 @@ struct EngineRun {
         let swept = spec.geometry.displacement, speed = spec.geometry.meanPistonSpeed(rpm: rpm)
         let trapped = state.mass * (1 - state.residual), fuelShare = fresh.fuelShare
         let imep = (closed.work + open.work) / swept
-        let fmep = spec.frictionScale * EngineFriction.meanPressure(peakPressure: closed.peakPressure, meanPistonSpeed: speed)
+        let fmep = spec.frictionScale
+            * EngineFriction.meanPressure(peakPressure: closed.peakPressure, meanPistonSpeed: speed, oil: spec.oil, temperature: spec.oilTemperature)
         let bmep = imep - fmep
         let torque = bmep * swept * Double(spec.cylinders) / (4 * .pi)
         let power = torque * rpm * .pi / 30
