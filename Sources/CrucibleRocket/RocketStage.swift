@@ -1,3 +1,5 @@
+import CrucibleWorld
+
 /// A stage, with what rides on it while it is the lowest: the airframe of the whole stack then, its dry mass, kg, where that sits, m
 /// from the nose's tip, its inertia across the axis about its own centre, kg·m², its engine, where its propellant and its nozzle's exit
 /// sit, the seconds after burnout it is dropped, and the parachute the last stage comes down on.
@@ -48,9 +50,9 @@ public struct RocketLaunch: Equatable, Sendable {
     public var elevation: Double
     public var azimuth: Double
     public var railLength: Double
-    public var wind: RocketWind?
+    public var wind: WorldWind?
 
-    public init(altitude: Double, elevation: Double, azimuth: Double = 0, railLength: Double, wind: RocketWind? = nil) {
+    public init(altitude: Double, elevation: Double, azimuth: Double = 0, railLength: Double, wind: WorldWind? = nil) {
         self.altitude = altitude
         self.elevation = elevation
         self.azimuth = azimuth

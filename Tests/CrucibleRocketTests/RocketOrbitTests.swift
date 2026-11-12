@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import simd
+import CrucibleWorld
 
 @testable import CrucibleRocket
 
@@ -18,13 +19,13 @@ import simd
 
     @Test func aCircleHasItsSpeed() {
         // 400 km up at √(μ/r) across the radius: no eccentricity, the radius for its semi-major axis, 92.41 minutes round.
-        let radius = RocketGravity.radius + 400_000
-        let orbit = RocketOrbit(position: SIMD3(radius, 0, 0), velocity: SIMD3(0, (RocketGravity.parameter / radius).squareRoot(), 0))
+        let radius = WorldGravity.radius + 400_000
+        let orbit = RocketOrbit(position: SIMD3(radius, 0, 0), velocity: SIMD3(0, (WorldGravity.parameter / radius).squareRoot(), 0))
         #expect(orbit.eccentricity < 1e-12 && abs(orbit.semiMajorAxis - radius) < 1e-6, "\(orbit)")
-        #expect(abs(orbit.period - 2 * .pi * (radius * radius * radius / RocketGravity.parameter).squareRoot()) < 1e-9 && abs(orbit.period / 60 - 92.41) < 0.01)
+        #expect(abs(orbit.period - 2 * .pi * (radius * radius * radius / WorldGravity.parameter).squareRoot()) < 1e-9 && abs(orbit.period / 60 - 92.41) < 0.01)
         #expect(abs(orbit.perigeeAltitude - 400_000) < 1e-6 && abs(orbit.apogeeAltitude - 400_000) < 1e-6)
         // Faster by a tenth the circle opens into an ellipse whose perigee is where it was given.
-        let faster = RocketOrbit(position: SIMD3(radius, 0, 0), velocity: SIMD3(0, 1.1 * (RocketGravity.parameter / radius).squareRoot(), 0))
+        let faster = RocketOrbit(position: SIMD3(radius, 0, 0), velocity: SIMD3(0, 1.1 * (WorldGravity.parameter / radius).squareRoot(), 0))
         #expect(abs(faster.perigeeAltitude - 400_000) < 1e-6 && faster.apogeeAltitude > 3_000_000, "\(faster)")
     }
 

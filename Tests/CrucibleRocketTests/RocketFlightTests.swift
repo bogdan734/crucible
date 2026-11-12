@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import simd
+import CrucibleWorld
 
 @testable import CrucibleRocket
 
@@ -42,7 +43,7 @@ import simd
     }
 
     /// A model rocket of 60 g dry on 12 g of propellant giving 15 N for 1.2 s, off a 1 m rail straight up.
-    private func modelFlight(wind: RocketWind?, parachute: RocketParachute? = nil, duration: Double = 60) throws -> RocketFlight.Result {
+    private func modelFlight(wind: WorldWind?, parachute: RocketParachute? = nil, duration: Double = 60) throws -> RocketFlight.Result {
         let engine = RocketEngine.steady(thrust: 15, massFlow: 0.01, burnTime: 1.2, exitArea: 0)
         let vehicle = [stage(model, dry: 0.06, centre: 0.2, engine: engine, propellant: 0.33, parachute: parachute)]
         return try RocketFlight.fly(vehicle, launch: RocketLaunch(altitude: 0, elevation: .pi / 2, railLength: 1, wind: wind), duration: duration)
@@ -51,7 +52,7 @@ import simd
     @Test func aStableRocketTurnsIntoTheWind() throws {
         // A wind from the west blows the air east; the rocket's nose turns into the air coming at it, so it climbs away west, upwind.
         // Without wind it climbs straight and comes down where it rose.
-        let windy = try modelFlight(wind: RocketWind(speed10: 5, from: 270 * .pi / 180, exponent: 1.0 / 7))
+        let windy = try modelFlight(wind: WorldWind(speed10: 5, from: 270 * .pi / 180, exponent: 1.0 / 7))
         let still = try modelFlight(wind: nil)
         #expect(windy.apogeePosition.x < -1 && abs(still.apogeePosition.x) < 1e-6 && abs(still.apogeePosition.y) < 1e-6, "\(windy.apogeePosition), \(still.apogeePosition)")
         #expect(windy.apogee < still.apogee && still.apogee > 50 && still.railExitSpeed > 5, "\(windy.apogee), \(still.apogee), \(still.railExitSpeed)")
@@ -63,9 +64,9 @@ import simd
         let flight = try modelFlight(wind: nil)
         let (drag, area, dt) = (model.dragModel(), model.referenceArea, 1e-4)
         func acceleration(_ time: Double, _ height: Double, _ speed: Double) -> Double {
-            let air = RocketAtmosphere.standard.at(height), burning = time < 1.2
+            let air = WorldAtmosphere.standard.at(height), burning = time < 1.2
             let resist = 0.5 * air.density * speed * abs(speed) * area * drag.coefficient(speed: abs(speed), air: air)
-            return ((burning ? 15 : 0) - resist) / (0.072 - 0.01 * min(time, 1.2)) - RocketGravity.at(altitude: height)
+            return ((burning ? 15 : 0) - resist) / (0.072 - 0.01 * min(time, 1.2)) - WorldGravity.at(altitude: height)
         }
         var (time, height, speed) = (0.0, 0.0, 0.0)
         while time < 1.2 || speed > 0 {
@@ -81,7 +82,7 @@ import simd
         let engine = RocketEngine.steady(thrust: 15, massFlow: 0.01, burnTime: 1.2, exitArea: 5e-5)
         let flight = try RocketFlight.fly([stage(model, dry: 0.06, centre: 0.2, engine: engine, propellant: 0.33)], launch: RocketLaunch(altitude: 0, elevation: .pi / 2, railLength: 1), duration: 2)
         let early = try #require(flight.samples.first { $0.time > 0.2 })
-        #expect(abs(early.thrust - (15 - RocketAtmosphere.standard.at(early.altitude).pressure * 5e-5)) < 1e-9, "\(early.thrust)")
+        #expect(abs(early.thrust - (15 - WorldAtmosphere.standard.at(early.altitude).pressure * 5e-5)) < 1e-9, "\(early.thrust)")
     }
 
     @Test func launchedAtAnAngleItFollowsItsPath() throws {
@@ -149,7 +150,7 @@ import simd
         let vehicle = [stage(model, dry: 50, centre: 0.2, engine: engine, propellant: 0.2)]
         let flight = try RocketFlight.fly(vehicle, launch: RocketLaunch(altitude: 300_000, elevation: .pi / 2, railLength: 0), duration: 400)
         let coast = flight.samples.filter { $0.time > 21 && $0.time < flight.apogeeTime }
-        let energies = coast.map { $0.speed * $0.speed / 2 - RocketGravity.parameter / (RocketGravity.radius + $0.altitude) }
+        let energies = coast.map { $0.speed * $0.speed / 2 - WorldGravity.parameter / (WorldGravity.radius + $0.altitude) }
         #expect(coast.count > 100 && (energies.max()! - energies.min()!) < 1e-7 * abs(energies[0]), "\(energies.first!), \(energies.last!)")
     }
 
@@ -157,8 +158,8 @@ import simd
         // A chute of 0.1 m² and drag coefficient 0.8 opened a second after apogee: near the ground the rocket falls at √(2mg/(ρ C A)).
         let flight = try modelFlight(wind: nil, parachute: RocketParachute(area: 0.1, dragCoefficient: 0.8, delay: 1), duration: 900)
         let low = try #require(flight.samples.last { $0.altitude > 5 && $0.altitude < 15 })
-        let air = RocketAtmosphere.standard.at(low.altitude)
-        let terminal = (2 * 0.06 * RocketGravity.at(altitude: low.altitude) / (air.density * 0.8 * 0.1)).squareRoot()
+        let air = WorldAtmosphere.standard.at(low.altitude)
+        let terminal = (2 * 0.06 * WorldGravity.at(altitude: low.altitude) / (air.density * 0.8 * 0.1)).squareRoot()
         #expect(abs(low.speed / terminal - 1) < 0.01 && flight.events.map(\.name).contains("parachute"), "\(low.speed) against \(terminal)")
         #expect(flight.landing > flight.apogeeTime && abs(flight.samples.last!.altitude) < 1e-6, "\(flight.landing), \(flight.samples.last!.altitude)")
     }

@@ -1,4 +1,5 @@
 import Foundation
+import CrucibleWorld
 
 /// A rocket's airframe from its nose back: the nose, tubes and conical transitions one after another, and sets of trapezoidal fins.
 /// Its normal force and centre of pressure are Barrowman's (J. S. and J. A. Barrowman, "The Theoretical Prediction of the Center of
@@ -143,7 +144,7 @@ public struct RocketAirframe: Equatable, Sendable {
     public func stabilityMargin(centreOfMass: Double) -> Double { (centreOfPressure - centreOfMass) / nose.diameter }
 
     /// The drag coefficient on the reference area at `speed` m/s through `air`.
-    public func drag(speed: Double, air: RocketAir) -> Double { dragModel().coefficient(speed: speed, air: air) }
+    public func drag(speed: Double, air: WorldAir) -> Double { dragModel().coefficient(speed: speed, air: air) }
 
     /// What the drag needs of the airframe, worked out once: its length, diameters, roughness and wetted and frontal areas.
     public struct Drag: Equatable, Sendable {
@@ -160,7 +161,7 @@ public struct RocketAirframe: Equatable, Sendable {
         let nosePressure: Double
 
         /// The drag coefficient at `speed` m/s through `air`.
-        public func coefficient(speed: Double, air: RocketAir) -> Double {
+        public func coefficient(speed: Double, air: WorldAir) -> Double {
             let mach = speed / air.speedOfSound
             let reynolds = air.density * speed * length / air.viscosity
             let smooth = reynolds < 1e4 ? 1.48e-2 : 1 / pow(1.50 * log(reynolds) - 5.6, 2)

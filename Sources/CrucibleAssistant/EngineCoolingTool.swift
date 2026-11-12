@@ -3,6 +3,7 @@ import CrucibleCore
 import CrucibleEngine
 import CrucibleRocket
 import Foundation
+import CrucibleWorld
 
 /// The tool that settles an engine's coolant, oil and walls at a car's speed in the air of a place.
 extension ToolBox {
@@ -45,7 +46,7 @@ extension ToolBox {
         guard let speedKmh = arguments["vehicleSpeedKmh"]?.number, speedKmh >= 0 else { throw Failure("vehicleSpeedKmh must be a number of 0 or more") }
         let air = (arguments["ambientC"]?.number ?? 20) + 273.15, altitude = arguments["altitudeM"]?.number ?? 0
         guard air > 200, air < 340 else { throw Failure("ambientC must lie between −73 and 67 °C") }
-        let pressure = RocketAtmosphere.standard.at(altitude).pressure
+        let pressure = WorldAtmosphere.standard.at(altitude).pressure
         var speeds = [0.2, 0.5, 0.8].map { setup.speeds[0] + $0 * (setup.speeds[setup.speeds.count - 1] - setup.speeds[0]) }
         if case .array(let given)? = arguments["speeds"] {
             speeds = try given.map { value in

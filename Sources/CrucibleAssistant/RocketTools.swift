@@ -1,6 +1,7 @@
 import CrucibleChem
 import CrucibleRocket
 import Foundation
+import CrucibleWorld
 
 /// The tools that work out a rocket's engine, a solid motor and a flight from what the chat gives; the project is not changed.
 extension ToolBox {
@@ -221,7 +222,7 @@ extension ToolBox {
             airframe: airframe, dryMass: dry, dryCentre: centre, dryInertia: dry * length * length / 12,
             engine: .steady(thrust: thrust, massFlow: propellant / burn, burnTime: burn, exitArea: 0), propellantCentre: position, nozzle: length,
             separation: 0, parachute: parachute)
-        let wind: RocketWind? = (launch?["windMs"]?.number).map { RocketWind(speed10: $0, from: (launch?["windFromDeg"]?.number ?? 270) * .pi / 180, exponent: 1.0 / 7) }
+        let wind: WorldWind? = (launch?["windMs"]?.number).map { WorldWind(speed10: $0, from: (launch?["windFromDeg"]?.number ?? 270) * .pi / 180, exponent: 1.0 / 7) }
         let angle = (launch?["angleDeg"]?.number ?? 90) * .pi / 180
         let flight: RocketFlight.Result
         do {

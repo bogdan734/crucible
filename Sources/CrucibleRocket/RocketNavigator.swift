@@ -1,5 +1,6 @@
 import Foundation
 import simd
+import CrucibleWorld
 
 /// Inertial navigation with satellite fixes. The IMU's readings are integrated strapdown: the attitude turned by the gyros, the velocity
 /// by the accelerometers turned to the Earth's axes at the step's middle plus gravity, the position by the velocity. An error-state
@@ -21,7 +22,7 @@ public enum RocketNavigator {
     /// The pull of the round Earth at `position`, m/s².
     public static func gravity(_ position: SIMD3<Double>) -> SIMD3<Double> {
         let distance = simd_length(position)
-        return -RocketGravity.parameter * position / (distance * distance * distance)
+        return -WorldGravity.parameter * position / (distance * distance * distance)
     }
 
     /// The readings integrated from `start`, known to 0.1 m, 0.01 m/s and a milliradian, the IMU's biases unknown to their sigmas;
@@ -85,7 +86,7 @@ public enum RocketNavigator {
     private static func propagated(_ covariance: RocketMatrix, attitude: simd_quatd, force: SIMD3<Double>, position: SIMD3<Double>, dt: Double, imu: RocketIMU) -> RocketMatrix {
         var transition = RocketMatrix.identity(15)
         let rotation = simd_matrix3x3(attitude), distance = simd_length(position), up = position / distance
-        let gradient = RocketGravity.parameter / (distance * distance * distance)
+        let gradient = WorldGravity.parameter / (distance * distance * distance)
         let skew = [[0, -force.z, force.y], [force.z, 0, -force.x], [-force.y, force.x, 0]]
         for i in 0..<3 {
             transition[i, 3 + i] = dt

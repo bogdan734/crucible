@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import simd
+import CrucibleWorld
 
 @testable import CrucibleRocket
 
@@ -10,7 +11,7 @@ import simd
     /// for `seconds`, at 100 samples a second, by fourth-order steps of the same models the navigator uses.
     private func truth(seconds: Double) -> [RocketTruth] {
         let force = SIMD3<Double>(2 * 9.80665, 0, 0), rate = SIMD3<Double>(0, 0, 0.01), dt = 0.01
-        var (position, velocity) = (SIMD3(RocketGravity.radius, 0, 0), SIMD3<Double>.zero)
+        var (position, velocity) = (SIMD3(WorldGravity.radius, 0, 0), SIMD3<Double>.zero)
         var attitude = simd_quatd(angle: 0, axis: SIMD3(0, 0, 1))
         var samples: [RocketTruth] = []
         for index in 0...Int(seconds / dt) {
@@ -37,11 +38,11 @@ import simd
     @Test func theAccelerometerFeelsThePushNotTheFall() {
         // On the pad the pad pushes up at g; a perfect accelerometer reads that along the body's axis, and nothing falling free.
         let still = RocketTruth(
-            time: 0, position: SIMD3(RocketGravity.radius, 0, 0), velocity: .zero, attitude: simd_quatd(angle: 0, axis: SIMD3(0, 0, 1)), rate: .zero,
-            specificForce: -RocketNavigator.gravity(SIMD3(RocketGravity.radius, 0, 0)))
+            time: 0, position: SIMD3(WorldGravity.radius, 0, 0), velocity: .zero, attitude: simd_quatd(angle: 0, axis: SIMD3(0, 0, 1)), rate: .zero,
+            specificForce: -RocketNavigator.gravity(SIMD3(WorldGravity.radius, 0, 0)))
         let perfect = RocketIMU(accelerometerNoise: 0, accelerometerBias: 0, gyroNoise: 0, gyroBias: 0)
         let reading = perfect.measure([still], seed: 1)[0]
-        #expect(abs(reading.specificForce.x - RocketGravity.at(altitude: 0)) < 1e-12 && reading.rate == .zero, "\(reading)")
+        #expect(abs(reading.specificForce.x - WorldGravity.at(altitude: 0)) < 1e-12 && reading.rate == .zero, "\(reading)")
         // A biased one without noise errs by the same vector at every reading, as large as its sigma or so.
         let biased = RocketIMU(accelerometerNoise: 0, accelerometerBias: 0.05, gyroNoise: 0, gyroBias: 1e-4).measure(Array(repeating: still, count: 10), seed: 3)
         let (force, turn) = (biased[0].specificForce - still.specificForce, biased[0].rate)

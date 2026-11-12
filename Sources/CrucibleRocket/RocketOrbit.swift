@@ -1,5 +1,6 @@
 import Foundation
 import simd
+import CrucibleWorld
 
 /// A two-body orbit round the Earth by Kepler's elements: the semi-major axis, m; the eccentricity; the inclination, the ascending
 /// node's longitude, the argument of periapsis and the true anomaly, rad; about the axes the flight is flown in, the poles along z. An
@@ -15,7 +16,7 @@ public struct RocketOrbit: Equatable, Sendable {
     public var parameter: Double
 
     /// The orbit of a body at `position`, m, moving at `velocity`, m/s, round the Earth's centre.
-    public init(position: SIMD3<Double>, velocity: SIMD3<Double>, parameter: Double = RocketGravity.parameter) {
+    public init(position: SIMD3<Double>, velocity: SIMD3<Double>, parameter: Double = WorldGravity.parameter) {
         let radius = simd_length(position), speed = simd_length(velocity)
         let momentum = simd_cross(position, velocity), node = simd_cross(SIMD3(0, 0, 1), momentum)
         let pointing = ((speed * speed - parameter / radius) * position - simd_dot(position, velocity) * velocity) / parameter
@@ -54,8 +55,8 @@ public struct RocketOrbit: Equatable, Sendable {
     public var period: Double { isBound ? 2 * .pi * (semiMajorAxis * semiMajorAxis * semiMajorAxis / parameter).squareRoot() : .infinity }
 
     /// m above the Earth's mean radius at the nearest and farthest points; the farthest is infinite for an orbit that does not close.
-    public var perigeeAltitude: Double { semiMajorAxis * (1 - eccentricity) - RocketGravity.radius }
-    public var apogeeAltitude: Double { isBound ? semiMajorAxis * (1 + eccentricity) - RocketGravity.radius : .infinity }
+    public var perigeeAltitude: Double { semiMajorAxis * (1 - eccentricity) - WorldGravity.radius }
+    public var apogeeAltitude: Double { isBound ? semiMajorAxis * (1 + eccentricity) - WorldGravity.radius : .infinity }
 }
 
 /// Coming back through the air.

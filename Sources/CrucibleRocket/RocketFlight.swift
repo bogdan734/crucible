@@ -1,5 +1,6 @@
 import Foundation
 import simd
+import CrucibleWorld
 
 /// A rocket's flight with six degrees of freedom round a non-spinning round Earth: its centre moves under thrust along its axis, drag
 /// against the air it moves through, Barrowman's normal force at the centre of pressure and gravity; it turns under the moment of that
@@ -107,7 +108,7 @@ public enum RocketFlight {
     public static func fly(
         _ stages: [RocketStage], launch: RocketLaunch, duration: Double, step: Double = 1e-3, guidance: RocketPitchProgram? = nil
     ) throws -> Result {
-        let atmosphere = RocketAtmosphere.standard, radius = RocketGravity.radius
+        let atmosphere = WorldAtmosphere.standard, radius = WorldGravity.radius
         let pad = SIMD3(radius + launch.altitude, 0, 0)
         let (padUp, padEast, padNorth) = (SIMD3<Double>(1, 0, 0), SIMD3<Double>(0, 1, 0), SIMD3<Double>(0, 0, 1))
         let rail = cos(launch.elevation) * (sin(launch.azimuth) * padEast + cos(launch.azimuth) * padNorth) + sin(launch.elevation) * padUp
@@ -172,7 +173,7 @@ public enum RocketFlight {
         func slope(_ s: State, _ t: Double) -> (State, thrust: Double, attack: Double, dynamic: Double, mach: Double) {
             let distance = simd_length(s.position), altitude = distance - radius
             let air = atmosphere.at(altitude), loaded = mass(t)
-            let gravity = -RocketGravity.parameter * s.position / (distance * distance * distance)
+            let gravity = -WorldGravity.parameter * s.position / (distance * distance * distance)
             let thrust = loaded.thrust > 0 ? max(0, loaded.thrust - air.pressure * (stages[lowest].engine?.exitArea ?? 0)) : 0
             let relative = s.velocity - wind(at: s.position), speed = simd_length(relative)
             let dynamic = 0.5 * air.density * speed * speed

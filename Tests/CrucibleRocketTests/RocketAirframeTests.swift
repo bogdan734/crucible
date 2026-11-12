@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import CrucibleWorld
 
 @testable import CrucibleRocket
 
@@ -66,7 +67,7 @@ import Testing
     @Test func aModelRocketsDragIsThatOfModelRocketsAndRisesTowardSound() {
         // At 50 m/s near the ground the drag coefficient of such a rocket is a few tenths (model rockets fly at 0.3 to 0.75, as
         // remembered of Apogee's notes: не проверено), and it grows as the speed nears that of sound.
-        let frame = model(), air = RocketAtmosphere.standard.at(0)
+        let frame = model(), air = WorldAtmosphere.standard.at(0)
         let slow = frame.drag(speed: 50, air: air), fast = frame.drag(speed: 0.9 * air.speedOfSound, air: air)
         #expect((0.3...0.75).contains(slow) && fast > slow, "\(slow), \(fast)")
         // The build-up as written, held until S15's tables replace it: 0.5354 at 50 m/s, 1.0763 at Mach 0.88.
