@@ -34,5 +34,8 @@ import Testing
         let both = try #require(Rules.combined(normal: 1e6, shear: 2e6))
         #expect(abs(both - 1.0 / (1.0 / 1e6 + 1.0 / 2e6)) < 1e-6)
         #expect(Rules.combined(normal: nil, shear: nil) == nil && Rules.combined(normal: 3e5, shear: nil) == 3e5)
+        // One alone is itself, not the reciprocal of its reciprocal, which rounds: 1 / (1 / 470678.4651620826) is not it.
+        let lone = 470678.4651620826
+        #expect(1 / (1 / lone) != lone && Rules.combined(normal: lone, shear: nil) == lone && Rules.combined(normal: nil, shear: lone) == lone)
     }
 }

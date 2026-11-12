@@ -22,9 +22,11 @@ public enum CADWeldRules {
         return 2e6 * pow(category / stress, 5)
     }
 
-    /// Cycles to failure under both at once, each cycle taking 1/N of each (Palmgren and Miner); nil when neither wears.
+    /// Cycles to failure under both at once, each cycle taking 1/N of each (Palmgren and Miner); the one that wears when the other does
+    /// not, as it is; nil when neither wears.
     public static func combined(normal: Double?, shear: Double?) -> Double? {
-        let damage = (normal.map { 1 / $0 } ?? 0) + (shear.map { 1 / $0 } ?? 0)
-        return damage > 0 ? 1 / damage : nil
+        guard let normal else { return shear }
+        guard let shear else { return normal }
+        return 1 / (1 / normal + 1 / shear)
     }
 }
