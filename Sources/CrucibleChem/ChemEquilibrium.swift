@@ -9,9 +9,26 @@ public enum ChemEquilibrium {
 
     private static let mostSteps = 500
 
+    /// Where a solve ended, to start the next one near: the potentials of the elements given (over RT), the log of the total moles,
+    /// and the temperature, K.
+    public struct Guess: Equatable, Sendable {
+        var potentials: [Double]
+        var logTotal: Double
+        var temperature: Double
+    }
+
     /// Moles of each of `species` at equilibrium, by name, for `atoms` moles of each element at `temperature` (K) and `pressure` (Pa).
     /// Species with an element that is not given are left out.
     public static func solve(atoms: [ChemElement: Double], species: [ChemSubstance], temperature: Double, pressure: Double) throws(ChemError) -> [String: Double] {
+        var guess: Guess?
+        return try solve(atoms: atoms, species: species, temperature: temperature, pressure: pressure, guess: &guess)
+    }
+
+    /// As `solve`, starting from `guess` when it is of the same atoms, and leaving there where this one ended: a table of
+    /// neighbouring states takes a few steps each.
+    public static func solve(
+        atoms: [ChemElement: Double], species: [ChemSubstance], temperature: Double, pressure: Double, guess: inout Guess?
+    ) throws(ChemError) -> [String: Double] {
         let elements = ChemElement.allCases.filter { atoms[$0, default: 0] > 0 }
         let gases = species.compactMap { substance in
             substance.gas.flatMap { fit in substance.formula.keys.allSatisfy { atoms[$0, default: 0] > 0 } ? (substance, fit) : nil }
@@ -29,12 +46,19 @@ public enum ChemEquilibrium {
         let target = potential.map { $0 - log(Double(n)) }
         let normal = (0..<l).map { i in (0..<l).map { k in (0..<n).reduce(0) { $0 + counts[$1][i] * counts[$1][k] } } }
         let right = (0..<l).map { i in (0..<n).reduce(0) { $0 + counts[$1][i] * target[$1] } }
-        var lambda = pseudoSolve(normal, right)
         func fractions(_ lambda: [Double]) -> [Double] {
             (0..<n).map { j in exp(min(700, -potential[j] + (0..<l).reduce(0) { $0 + counts[j][$1] * lambda[$1] })) }
         }
-        var x = fractions(lambda)
-        var logTotal = log(scale / (0..<n).reduce(0) { sum, j in sum + x[j] * counts[j].reduce(0, +) })
+        var lambda: [Double], logTotal: Double, x: [Double]
+        if let guess, guess.potentials.count == l {
+            // The potentials are chemical potentials over RT: at another temperature they scale nearly as 1/T.
+            (lambda, logTotal) = (guess.potentials.map { $0 * guess.temperature / temperature }, guess.logTotal)
+            x = fractions(lambda)
+        } else {
+            lambda = pseudoSolve(normal, right)
+            x = fractions(lambda)
+            logTotal = log(scale / (0..<n).reduce(0) { sum, j in sum + x[j] * counts[j].reduce(0, +) })
+        }
 
         for _ in 0..<mostSteps {
             let total = exp(logTotal)
@@ -42,6 +66,7 @@ public enum ChemEquilibrium {
             var residual = (0..<l).map { (total * held[$0] - given[$0]) / scale }
             residual.append(x.reduce(0, +) - 1)
             if residual.allSatisfy({ abs($0) < tolerance }) {
+                guess = Guess(potentials: lambda, logTotal: logTotal, temperature: temperature)
                 return Dictionary(uniqueKeysWithValues: zip(gases.map(\.0.name), x.map { $0 * total }))
             }
             // The sum of the fractions is weighed as the atoms are, so that the system is symmetric; a species far below the others
@@ -89,8 +114,9 @@ public enum ChemEquilibrium {
         }
         // False position with Illinois' halving between the ends of the fits: the products' enthalpy rises with temperature.
         var (cold, hot) = (lowest + 1, highest)
-        var (coldExcess, coldMoles) = try excess(cold), (hotExcess, hotMoles) = try excess(hot)
-        guard coldExcess <= 0 else { return (cold, coldMoles) }
+        let (startExcess, startMoles) = try excess(cold)
+        guard startExcess <= 0 else { return (cold, startMoles) }
+        var coldExcess = startExcess, hotExcess = try excess(hot).0
         guard hotExcess >= 0 else { throw ChemError.outOfRange(temperature: highest, lowest: lowest, highest: highest) }
         var side = 0
         for _ in 0..<200 {
@@ -98,11 +124,11 @@ public enum ChemEquilibrium {
             let (middleExcess, middleMoles) = try excess(middle)
             if abs(middleExcess) < 1e-9 * abs(enthalpy) + 1e-6 || hot - cold < 1e-9 { return (middle, middleMoles) }
             if middleExcess < 0 {
-                (cold, coldExcess, coldMoles) = (middle, middleExcess, middleMoles)
+                (cold, coldExcess) = (middle, middleExcess)
                 if side == -1 { hotExcess /= 2 }
                 side = -1
             } else {
-                (hot, hotExcess, hotMoles) = (middle, middleExcess, middleMoles)
+                (hot, hotExcess) = (middle, middleExcess)
                 if side == 1 { coldExcess /= 2 }
                 side = 1
             }

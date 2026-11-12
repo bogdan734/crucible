@@ -92,6 +92,18 @@ import Testing
         #expect((30...120).contains(vapour.temperature - poured.temperature), "\(vapour.temperature) against \(poured.temperature)")
     }
 
+    @Test func aWarmStartLandsWhereAColdOneDoes() throws {
+        var guess: ChemEquilibrium.Guess?
+        for temperature in stride(from: 300.0, through: 3500, by: 400) {
+            let warm = try ChemEquilibrium.solve(atoms: methaneInAir, species: ChemProducts.combustion, temperature: temperature, pressure: 3e6, guess: &guess)
+            let cold = try ChemEquilibrium.solve(atoms: methaneInAir, species: ChemProducts.combustion, temperature: temperature, pressure: 3e6)
+            for (name, moles) in cold where moles > 1e-9 {
+                #expect(abs(warm[name, default: 0] - moles) / moles < 1e-6, "\(name) at \(temperature) K")
+            }
+        }
+        #expect(guess != nil)
+    }
+
     @Test func whatCannotBeSolvedIsRefused() throws {
         #expect(throws: ChemError.outOfRange(temperature: 7000, lowest: 200, highest: 6000)) {
             try ChemEquilibrium.solve(atoms: methaneInAir, species: ChemProducts.combustion, temperature: 7000, pressure: atmosphere)

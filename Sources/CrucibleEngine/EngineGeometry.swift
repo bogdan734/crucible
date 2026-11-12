@@ -37,6 +37,11 @@ public struct EngineGeometry: Equatable, Sendable {
         return pistonArea * a * s * (1 + a * cos(angle) / (rod * rod - a * a * s * s).squareRoot())
     }
 
+    /// m² of wall the gas touches: head and piston crown taken flat, and the liner down to the piston.
+    public func wallArea(at angle: Double) -> Double {
+        2 * pistonArea + .pi * bore * (travel(at: angle) + clearance / pistonArea)
+    }
+
     /// m/s, away from the head when positive.
     public func pistonSpeed(at angle: Double, rpm: Double) -> Double { volumeRate(at: angle) / pistonArea * rpm * .pi / 30 }
 
