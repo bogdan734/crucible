@@ -43,10 +43,9 @@ import Testing
     }
 
     @Test func twentyFivePointsTakeLessThanASecond() throws {
-        // The processor time of this thread: what the sweep costs, whatever else the machine runs alongside the tests.
-        let started = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
-        let points = try EngineBench.sweep(twoLitre, fuel: petrol, speeds: Array(stride(from: 1000.0, through: 7000, by: 250)))
-        let seconds = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - started) / 1e9
+        // The processor time of the sweep on a performance core: what it costs, whatever else the machine runs alongside the tests.
+        let (spec, fuel) = (twoLitre, petrol)
+        let (points, seconds) = try processorTime { try EngineBench.sweep(spec, fuel: fuel, speeds: Array(stride(from: 1000.0, through: 7000, by: 250))) }
         #expect(points.count == 25 && seconds < 1, "\(seconds) s; retards \(points.map { ($0.rpm, ($0.sparkRetard * 180 / .pi).rounded()) })")
         #expect(points.allSatisfy { $0.torque.isFinite && $0.torque > 0 }, "\(points.map(\.torque))")
         #expect(points.allSatisfy { (0.7...1.0).contains($0.volumetricEfficiency) && $0.residual < 0.1 }, "\(points.map { ($0.volumetricEfficiency, $0.residual) })")

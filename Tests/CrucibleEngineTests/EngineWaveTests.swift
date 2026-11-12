@@ -42,12 +42,11 @@ import Testing
     }
 
     @Test func fourCylindersSweepFiveSpeedsInSixSeconds() throws {
-        // The processor time of this thread for a four of 2 l with its pipes: 25 speeds within half a minute, five within six seconds.
+        // The processor time on a performance core for a four of 2 l with its pipes: 25 speeds within half a minute, five within six seconds.
         var four = single(runner: 0.4)
         four.cylinders = 4
-        let started = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
-        let points = try EngineBench.sweep(four, fuel: petrol, speeds: [2000, 3000, 4000, 5000, 6000])
-        let seconds = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - started) / 1e9
+        let (spec, fuel) = (four, petrol)
+        let (points, seconds) = try processorTime { try EngineBench.sweep(spec, fuel: fuel, speeds: [2000, 3000, 4000, 5000, 6000]) }
         #expect(seconds < 6 && points.allSatisfy { $0.torque > 0 && (0.7...1.3).contains($0.volumetricEfficiency) }, "\(seconds) s, \(points.map(\.volumetricEfficiency))")
         // Breathing costs work at full throttle, a little: the pumping mean pressure is below nothing and above −1.5 bar.
         #expect(points.allSatisfy { (-1.5e5..<0).contains($0.pumping) }, "\(points.map(\.pumping))")

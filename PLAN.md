@@ -580,7 +580,11 @@ Fine и reference для Ахмеда не гонялись: часы счёта
   `RocketPropellants.all`: кислород 90 K, водород 20 K, RP-1, метан, N₂O₄, MMH, перекись заданной крепости, этанол, вода, перхлорат аммония с
   HTPB; недостающие вещества и продукты (HCl, Cl, Cl₂) — в `ChemSubstances` с источником. Тесты: `everyPropellantNamesItsSource`,
   `theAssignedEnthalpiesAreNASAs`.
-- T14.4 Камера. `RocketChamber.burn(oxidizer:fuel:mixtureRatio:pressure:) -> RocketChamber.State {temperature, moles, molarMass, gamma,
+- T14.4 Камера — **готово 12.11** (1633 теста, мутанты 8/10 + сильный E1b; Ch4 эквивалентен, E1 слаб). Пример 8: 3384,03 K против
+  3383,845, M 12,7153 против 12,716, S 18 659,4 против 18 659 Дж/(кг·K), доли H₂O, H₂, OH, H в 0,2 %; пример 12: 3382,08 против 3382,319 K.
+  Для этого OH и HO₂ сдвинуты к теплоте образования `thermo.inp` (37,278 и 12,02 кДж/моль вместо 39,35 и 12,55 из TM-4513: OH был на
+  5 % ниже, пламя на 5,6 K горячее). Тесты скорости стенда меряют процессорное время на потоке высшего QoS: под нагрузкой ворот поток
+  попадал на энергоэффективное ядро и выходил за секунду. `RocketChamber.burn(oxidizer:fuel:mixtureRatio:pressure:) -> RocketChamber.State {temperature, moles, molarMass, gamma,
   enthalpy, entropy}`; `ChemEquilibrium.adiabatic` берёт приписанную энтальпию реагента. Тесты: `theChamberKeepsTheReactantsEnthalpy`,
   `aRicherMixtureIsColderAndLighter`, `hydrogenAndOxygenBurnAsCEASays` (±1 % по T_c — ждёт прогона CEA).
 - T14.5 Сопло. `RocketNozzle.expand(_:areaRatio:ambient:shifting:) -> Performance {throat, exit, c*, C_F, Isp вакуум и снаружи}`,

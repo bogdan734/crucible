@@ -40,9 +40,10 @@ import Testing
     @Test func theEnthalpyAtRoomTemperatureIsTheHeatOfFormation() throws {
         // JANAF and CODATA, kJ/mol at 298.15 K; the elements as they stand are 0.
         let formed: [(String, Double)] = [("CO2", -393.51), ("H2O", -241.83), ("CO", -110.53), ("CH4", -74.87), ("C3H8", -104.68), ("NH3", -45.90)]
-        for (name, wanted) in formed + [("O2", 0), ("N2", 0), ("H2", 0), ("Cl", 121.30), ("Cl2", 0), ("H2O2", -136.11)] {
+        // OH and HO2 as NASA's CEA has them now (thermo.inp, read 12.11.2026): 37.278 kJ/mol (Ruscic 2002) and 12.02.
+        for (name, wanted) in formed + [("O2", 0), ("N2", 0), ("H2", 0), ("Cl", 121.30), ("Cl2", 0), ("H2O2", -136.11), ("OH", 37.278), ("HO2", 12.02)] {
             let found = try gas(name).enthalpy(298.15) / 1000
-            #expect(abs(found - wanted) < 0.5, "\(name): \(found) kJ/mol")
+            #expect(abs(found - wanted) < (name == "OH" || name == "HO2" ? 0.01 : 0.5), "\(name): \(found) kJ/mol")
         }
         // Hydrogen chloride's fit starts at 300 K: −92.31 kJ/mol at 298.15 K and cp near 29.1 J/(mol K) put it at −92.26 there.
         #expect(abs(try gas("HCl").enthalpy(300) / 1000 + 92.26) < 0.5)

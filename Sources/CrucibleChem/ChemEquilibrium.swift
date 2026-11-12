@@ -106,6 +106,14 @@ public enum ChemEquilibrium {
             }
             for (element, count) in reactant.substance.formula { atoms[element, default: 0] += reactant.moles * count }
         }
+        return try adiabatic(atoms: atoms, enthalpy: enthalpy, pressure: pressure, products: products)
+    }
+
+    /// The temperature `atoms` moles of each element holding `enthalpy` J reach at equilibrium at `pressure` (Pa), and the moles of
+    /// `products` there: a flame whose reactants' enthalpy is given as it is assigned, such as a cryogenic propellant's.
+    public static func adiabatic(
+        atoms: [ChemElement: Double], enthalpy: Double, pressure: Double, products: [ChemSubstance]
+    ) throws(ChemError) -> (temperature: Double, moles: [String: Double]) {
         let fits = products.compactMap(\.gas)
         let lowest = fits.compactMap(\.ranges.first).max() ?? .nan, highest = fits.compactMap(\.ranges.last).min() ?? .nan
         func excess(_ temperature: Double) throws(ChemError) -> (Double, [String: Double]) {
