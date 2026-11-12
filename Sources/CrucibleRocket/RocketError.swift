@@ -4,4 +4,6 @@ public enum RocketError: Error, Equatable, Sendable {
     case strength(Double)
     /// A nozzle's exit narrower than its throat.
     case areaRatio(Double)
+    /// A grain that makes too little gas to hold even 1 kPa behind its throat.
+    case noPressure
 }

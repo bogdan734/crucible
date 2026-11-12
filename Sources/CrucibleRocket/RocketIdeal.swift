@@ -27,6 +27,17 @@ public enum RocketIdeal {
         flowFunction(gamma) / (pow(1 / pressureRatio, 1 / gamma) * expansion(gamma, pressureRatio))
     }
 
+    /// The chamber's pressure over the exit's that a nozzle of `areaRatio` reaches with the flow supersonic past the throat, by
+    /// bisection on its log between the critical ratio and 10⁸.
+    public static func pressureRatio(gamma: Double, areaRatio: Double) -> Double {
+        var (low, high) = (gamma / (gamma - 1) * log((gamma + 1) / 2), log(1e8))
+        for _ in 0..<200 {
+            let middle = (low + high) / 2
+            if self.areaRatio(gamma: gamma, pressureRatio: exp(middle)) < areaRatio { low = middle } else { high = middle }
+        }
+        return exp(low)
+    }
+
     /// Thrust over chamber pressure times throat area: the momentum the gas leaves with, and the exit's pressure against the air's
     /// (`ambientRatio`, the air's pressure over the chamber's) over the whole exit.
     public static func thrustCoefficient(gamma: Double, pressureRatio: Double, ambientRatio: Double) -> Double {

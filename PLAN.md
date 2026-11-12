@@ -594,7 +594,12 @@ Fine и reference для Ахмеда не гонялись: часы счёта
   логарифмам. `RocketNozzle.expand(_:areaRatio:ambient:shifting:) -> Performance {throat, exit, c*, C_F, Isp вакуум и снаружи}`,
   `RocketNozzle.band` (замороженное…равновесное, потери c* 1–6 %, C_F 1–8 % по Саттону). Тесты: `aFrozenExpansionNearsTheIdealFormulas`,
   `shiftingGivesMoreThanFrozen`, `hydrogenAndOxygenCharacteristicVelocityAsCEASays` (±1 %, ждёт CEA).
-- T14.6 Твёрдый заряд. `RocketGrain` (канал: круг BATES, звезда, конус ломтями; торцы бронированы или горят) `.burnBack(web:) -> (perimeter,
+- T14.6 Твёрдый заряд — **готово 12.11** (1644 теста, мутанты 15/15). `RocketPort` (круг, звезда — точная SDF многоугольника),
+  `RocketGrain.regression()` на сетке 512² (треугольники в ячейке, работаются только ячейки у контура), `RocketSolidPropellant` (закон
+  Сен-Робера по участкам давления, c* идеальный), `RocketSolidMotor.fire(ambient:)` (квазистационарно, 400 шагов свода), класс по импульсу,
+  `RocketIdeal.pressureRatio(gamma:areaRatio:)`. BATES против формулы 1e-6, звезда прогрессивна до 15 мм и дегрессивна до 22,2 мм, рост
+  канала со скоростью периметра 1 %, импульс = η C_F c* M в вакууме до 1e-7. Конус — позже; пресеты топлив — в T14.11; ворота ThrustCurve
+  ждут скачивания. Было: `RocketGrain` (канал: круг BATES, звезда, конус ломтями; торцы бронированы или горят) `.burnBack(web:) -> (perimeter,
   portArea)`; `RocketSolidMotor.fire(ambient:) -> [время, давление, тяга, расход]`, полный импульс, класс. Тесты: `aBatesSegmentBurnsAsItsFormula`
   (±0,5 %), `thePressureBalancesTheGasMadeAndLet`, `aStarIsProgressiveThenRegressive`, `theMotorsKeepThrustCurvesImpulse` (±3 %, ждёт кривых).
 - T14.7 Планер. `RocketAero`: Барроумен — обтекатель (конус, оживало, парабола), переходы, оперение с интерференцией; `centreOfPressure`,
