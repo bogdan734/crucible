@@ -45,7 +45,14 @@ extension ToolBox {
                 before the loads come (the loads may then be left out); the answer gives each screw's preload range, what the \
                 loads add to it and its margins, and judges each joint at the least preload. welded (assembly only, with \
                 cycle): [{between: [part, part], category, shearCategory}] marks joints as full-penetration steel welds, judged \
-                by EN 1993-1-9 for the category in MPa from its tables (71 if left out). \
+                by EN 1993-1-9 for the category in MPa from its tables (71 if left out). environment asks what the air and \
+                the years do to it: {class, years, outdoors?, celsius?, zincUm?}, class the air by ISO 9223 from C1 (heated \
+                indoors), C2 (unheated, rural), C3 (urban, mild coast), C4 (industrial, coast), C5 (salt coast) to CX \
+                (offshore, tropical), years how long it must last, outdoors true when it stands in the sun, celsius the \
+                temperature it works at (20 if left out), zincUm the zinc on its steel; the answer then has life: for carbon \
+                steel what each face loses, what that leaves of its thinnest wall and of its safety factor, for ABS the hours \
+                in which heat takes half of its strength, and flags in words for what is not counted (pitting, salt, creep, \
+                sunlight, corrosion fatigue, two metals that touch). Immersion, soil and chemicals are not covered. \
                 meshSize: the element size in mm; leave \
                 it out and the engine chooses one (about 40 000 elements).
                 Example, a bracket bolted down through its hole and loaded at its far end: {"part": "bracket", "material": \
@@ -89,6 +96,9 @@ extension ToolBox {
                     "welded": [
                         "type": "array", "description": "for an assembly with cycle: welded joints, [{between: [part, part], category}]", "items": ["type": "object"],
                     ],
+                    "environment": [
+                        "type": "object", "description": "what the air and the years do: {class: C1, C2, C3, C4, C5 or CX, years, outdoors?, celsius?, zincUm?}",
+                    ],
                 ]))
     ) { box, arguments, _ in
         try await box.stress(arguments)
@@ -102,7 +112,8 @@ extension ToolBox {
         }
         guard case .object(var members) = arguments else { throw Failure("the arguments must be an object like {\"part\": …, \"material\": …, \"supports\": […], \"loads\": […]}") }
         members["part"] = nil
-        if target.kind == ShapeKinds.group.kind { return try await assemblyStress(target, members, cad: cad) }
+        let environment = try Self.environment(members.removeValue(forKey: "environment"))
+        if target.kind == ShapeKinds.group.kind { return try await assemblyStress(target, members, cad: cad, environment: environment) }
         let buckling = members.removeValue(forKey: "buckling")
         guard buckling == nil || buckling == .bool(true) || buckling == .bool(false) else { throw Failure("buckling must be true or false") }
         // A call that names no material at all is about the one the part is made of.
@@ -120,6 +131,7 @@ extension ToolBox {
         } catch {
             throw Failure(error.description)
         }
+        try Self.zincNeedsSteel(environment, materials: [study.material], of: target.id.raw)
         report("Считаю прочность «\(target.name)»: сетка и расчёт, это до минуты")
         let found: CADStress
         var bowed: CADBuckling?
@@ -152,6 +164,17 @@ extension ToolBox {
         }
         if let mode = bowed?.modes.first { answer["buckling"] = Self.bucklingAnswer(mode) }
         if let lasting, let cycle, let data = study.material.fatigue { answer["fatigue"] = Self.fatigueAnswer(lasting, cycle: cycle, data: data) }
+        if let environment {
+            // The margin the verdict trusts; a plastic study gives none.
+            let factor = study.hardening == nil ? (found.verdict == .holds ? found.safetyFactor : found.safetyFactorAway) : nil
+            let wall = try await thinnestWall(target.id, of: study.material, cad: cad)
+            let celsius = environment.celsius ?? 20
+            let life = CADLife.of(
+                study.material, in: environment, celsius: celsius, wall: wall, safetyFactor: factor, stress: found.maxVonMisesAway, cycled: cycle != nil)
+            var block = Self.lifeAnswer(life, material: study.material, environment: environment, stress: found.maxVonMisesAway)
+            block["environment"] = .string(Self.environmentWords(environment, celsius: celsius))
+            answer["life"] = .object(block)
+        }
         return .object(answer)
     }
 

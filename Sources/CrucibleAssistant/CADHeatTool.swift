@@ -26,7 +26,9 @@ extension ToolBox {
                 front, back or +x … -z, in the part's own frame) or {axis} (x, y or z: every face of a hole or shaft along it), \
                 with near [x, y, z] in mm or radius in mm to pick one. probes: points [x, y, z] in mm, in the part's own frame, \
                 whose temperature (and stress, when it is held) the answer gives, read at the node of the mesh nearest each. \
-                meshSize: the element size in mm; leave it out and the engine chooses one.
+                meshSize: the element size in mm; leave it out and the engine chooses one. environment, as in cad_stress but \
+                without celsius, asks what the air and the years do to it, judged at the hottest temperature it reaches; the \
+                safety factor is not scaled for corrosion, since the stress of blocked growth does not rise as a wall thins.
                 Example, an aluminium heat sink on a 30 W chip in still air at 25 °C: {"part": "sink", "material": \
                 "aluminium", "inflows": [{"region": {"face": "bottom"}, "watts": 30}], "air": [{"coefficient": 10, \
                 "celsius": 25}]}.
@@ -60,6 +62,9 @@ extension ToolBox {
                         "anyOf": [["type": "boolean"], ["type": "array", "items": ["type": "number"]]],
                     ],
                     "meshSize": ["type": "number", "description": "element size in mm; leave out to let the engine choose"],
+                    "environment": [
+                        "type": "object", "description": "what the air and the years do: {class: C1, C2, C3, C4, C5 or CX, years, outdoors?, zincUm?}",
+                    ],
                 ]))
     ) { box, arguments, _ in
         try await box.heat(arguments)
@@ -71,6 +76,10 @@ extension ToolBox {
         guard target.kind == CADPart.kind else { throw Failure("\(target.id.raw) is a \(target.kind); the heat of a CAD part can be worked out") }
         guard case .object(var members) = arguments else { throw Failure("the arguments must be an object like {\"part\": …, \"held\": […], \"air\": […]}") }
         members["part"] = nil
+        let environment = try Self.environment(members.removeValue(forKey: "environment"))
+        if environment?.celsius != nil {
+            throw Failure("environment.celsius is for cad_stress: cad_heat judges the part at the hottest temperature it finds")
+        }
         // A call that names no material at all is about the one the part is made of.
         let ownNumbers = ["youngsGPa", "poisson", "densityKgM3", "yieldMPa", "conductivityWmK", "expansionUmMK"]
         if members["material"] == nil, !ownNumbers.contains(where: { members[$0] != nil }), let own = CADPart.material(of: target) {
@@ -83,6 +92,7 @@ extension ToolBox {
         } catch {
             throw Failure(error.description)
         }
+        try Self.zincNeedsSteel(environment, materials: [study.material], of: target.id.raw)
         report("Считаю нагрев «\(target.name)»: сетка и расчёт, это до минуты")
         let found: CADHeat
         do {
@@ -90,7 +100,16 @@ extension ToolBox {
         } catch {
             throw Failure(Self.describeStudy(error, of: target.id.raw))
         }
-        return Self.heatAnswer(found, study: study)
+        let answer = Self.heatAnswer(found, study: study)
+        guard let environment, case .object(var object) = answer else { return answer }
+        let celsius = found.hottest - CADHeatStudy.zeroCelsius
+        let wall = try await thinnestWall(target.id, of: study.material, cad: cad)
+        let stress = found.stress?.maxVonMisesAway
+        let life = CADLife.of(study.material, in: environment, celsius: celsius, wall: wall, safetyFactor: nil, stress: stress, cycled: false)
+        var block = Self.lifeAnswer(life, material: study.material, environment: environment, stress: stress)
+        block["environment"] = .string(Self.environmentWords(environment, celsius: celsius))
+        object["life"] = .object(block)
+        return .object(object)
     }
 
     /// The verdict of a held part judged at each point by the yield its material keeps at that point's temperature, in place of the

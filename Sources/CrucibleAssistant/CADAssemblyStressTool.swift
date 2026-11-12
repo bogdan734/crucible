@@ -6,7 +6,7 @@ import simd
 
 /// `cad_stress` asked of an assembly: its parts held and pushed as one, bonded where they touch.
 extension ToolBox {
-    func assemblyStress(_ target: Component, _ members: [String: JSONValue], cad: CADPartBuilder) async throws -> JSONValue {
+    func assemblyStress(_ target: Component, _ members: [String: JSONValue], cad: CADPartBuilder, environment: CADEnvironment?) async throws -> JSONValue {
         let assembly: CADAssembly
         do {
             assembly = try CADAssembly.read(target.id, in: store.graph, registry: store.registry)
@@ -25,6 +25,7 @@ extension ToolBox {
         } catch {
             throw Failure(error.description)
         }
+        try Self.zincNeedsSteel(environment, materials: Array(study.materials.values), of: target.id.raw)
         report("Считаю прочность сборки «\(target.name)»: деталей \(names.count), сетка и расчёт, это до минуты")
         let found: CADAssemblyStress
         do {
@@ -32,7 +33,27 @@ extension ToolBox {
         } catch {
             throw Failure(Self.describeStudy(error, of: target.id.raw))
         }
-        return Self.assemblyAnswer(found, study: study)
+        let answer = Self.assemblyAnswer(found, study: study)
+        guard let environment, case .object(var object) = answer else { return answer }
+        let celsius = environment.celsius ?? 20
+        var lives: [JSONValue] = []
+        for part in found.parts.sorted(by: { $0.safetyFactorAway < $1.safetyFactorAway }) {
+            guard let material = study.materials[part.name], let id = assembly.parts.first(where: { $0.id.raw == part.name })?.id else {
+                throw Failure("\(part.name) was solved but is no part of \(target.id.raw)")
+            }
+            let wall = try await thinnestWall(id, of: material, cad: cad)
+            let life = CADLife.of(
+                material, in: environment, celsius: celsius, wall: wall, safetyFactor: part.safetyFactorAway, stress: part.maxVonMisesAway,
+                cycled: study.cycle != nil)
+            var entry = Self.lifeAnswer(life, material: material, environment: environment, stress: part.maxVonMisesAway)
+            entry["part"] = .string(part.name)
+            lives.append(.object(entry))
+        }
+        object["life"] = [
+            "environment": .string(Self.environmentWords(environment, celsius: celsius)), "parts": .array(lives),
+            "flags": .array(Self.galvanicWords(found.joints.map(\.between), materials: study.materials, in: environment).map { .string($0) }),
+        ]
+        return .object(object)
     }
 
     /// Whether a bonded joint would hold as a joint that is only pressed together: it opens where the parts pull apart, and slides as a

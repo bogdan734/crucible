@@ -143,11 +143,13 @@ private let engineIsThere = CADEngine.isAvailable()
 
     @Test func aCycledBarIsToldWhetherItLastsAndHowLong() async throws {
         await make("bar", Self.box([100, 10, 10]))
-        func cycled(_ newtons: Double, _ cycle: JSONValue, material: String = "steel") async -> JSONValue {
-            await call("cad_stress", ["part": "bar", "material": .string(material), "supports": held, "loads": pushed([.number(newtons), 0, 0]), "cycle": cycle]).result
+        func cycled(_ newtons: Double, _ cycle: JSONValue, material: String = "steel", environment: JSONValue? = nil) async -> JSONValue {
+            var arguments: [String: JSONValue] = ["part": "bar", "material": .string(material), "supports": held, "loads": pushed([.number(newtons), 0, 0]), "cycle": cycle]
+            arguments["environment"] = environment
+            return await call("cad_stress", .object(arguments)).result
         }
-        // +-10 kN on 100 mm2: 100 MPa back and forth against S235's 130 after Marin's factors: under its endurance limit.
-        let lasting = await cycled(10_000, ["ratio": -1])
+        // +-10 kN on 100 mm2: 100 MPa back and forth against S235's 130 after Marin's factors: under its endurance limit, which C3 takes away.
+        let lasting = await cycled(10_000, ["ratio": -1], environment: ["class": "C3", "years": 20])
         let fatigue = lasting["fatigue"]
         #expect(lasting["error"] == nil && lasting["verdict"]?.string?.hasPrefix("holds:") == true, "\(lasting)")
         #expect(fatigue?["verdict"]?.string?.hasPrefix("lasts for ever: the cycle stays under the endurance limit") == true, "\(fatigue ?? "none")")
@@ -155,6 +157,8 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(abs(number(fatigue?["strengthMPa"]) - 130.1) < 0.1 && number(fatigue?["factors"]?["reliability"]) == 0.897, "\(fatigue ?? "none")")
         #expect(number(fatigue?["meanMPa"]) == 0 && abs(number(fatigue?["amplitudeMPa"]) - 100) < 5, "\(fatigue ?? "none")")
         #expect(fatigue?["assumptions"]?.string?.contains("notch") == true && fatigue?["source"]?.string?.contains("Shigley") == true, "\(fatigue ?? "none")")
+        let wet = lasting["life"]?["flags"]
+        #expect(wet == ["in C3 corrosion takes away the endurance limit of loads that come and go: a fatigue verdict of for ever does not stand, and corrosion fatigue is not counted"], "\(wet ?? "none")")
         // +-20 kN for 1e5 cycles: 200 MPa, which Basquin's line gives about 4e4 cycles.
         let short = await cycled(20_000, ["ratio": -1, "cycles": 1e5])["fatigue"]
         #expect(short?["verdict"]?.string?.hasPrefix("fails after about ") == true && short?["verdict"]?.string?.contains("before the 1e+05 asked") == true, "\(short ?? "none")")
@@ -170,6 +174,30 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(noData == "material ABS has no fatigue data: its endurance is not known here", "\(noData ?? "none")")
         let wrong = await cycled(100, ["ratio": 2])["error"]?.string
         #expect(wrong?.hasPrefix("cycle: ratio must be below 1") == true, "\(wrong ?? "none")")
+        await builder.stop()
+    }
+
+    @Test func aSteelPlateInWetAirThinsAndItsMarginFalls() async throws {
+        await make("plate", Self.box([100, 40, 4]))
+        let air: JSONValue = ["class": "C3", "years": 20]
+        let result = await call("cad_stress", ["part": "plate", "material": "steel", "supports": held, "loads": pushed([0, 0, -20]), "environment": air]).result
+        #expect(result["error"] == nil, "\(result)")
+        // The print check finds the plate's 4 mm; each face loses 119.8 to 279.9 µm, and the margin falls by the square of what is left.
+        let life = result["life"], corrosion = life?["corrosion"], wall = number(corrosion?["thinnestWallMm"])
+        #expect(abs(wall - 4) < 0.05, "\(life ?? "none")")
+        guard case .array(let left)? = corrosion?["wallLeftMm"], case .array(let margin)? = corrosion?["safetyFactor"], left.count == 2, margin.count == 2 else {
+            Issue.record("no wall left: \(life ?? "none")")
+            return
+        }
+        #expect(abs(number(left[0]) - (wall - 0.5599)) < 0.01 && abs(number(left[1]) - (wall - 0.2396)) < 0.01, "\(left)")
+        let factor = number(result["safetyFactor"])
+        #expect(abs(number(margin[0]) / (factor * pow(number(left[0]) / wall, 2)) - 1) < 3e-3, "\(margin) of \(factor)")
+        #expect(abs(number(margin[1]) / (factor * pow(number(left[1]) / wall, 2)) - 1) < 3e-3, "\(margin) of \(factor)")
+        #expect(life?["environment"]?.string == "C3, urban or a mild coast, for 20 years at 20 °C" && life?["flags"] == [], "\(life ?? "none")")
+        // Zinc on a part of aluminium is a mistake, named before any solve.
+        let coated: JSONValue = ["class": "C3", "years": 20, "zincUm": 85]
+        let zinc = await call("cad_stress", ["part": "plate", "material": "aluminium", "supports": held, "loads": pushed([0, 0, -20]), "environment": coated])
+        #expect(zinc.result["error"]?.string == "environment.zincUm is a coat on carbon steel, and plate has none: it is aluminium", "\(zinc.result)")
         await builder.stop()
     }
 

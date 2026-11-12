@@ -95,6 +95,24 @@ private let engineIsThere = CADEngine.isAvailable()
         await builder.stop()
     }
 
+    @Test func aHotAluminiumBarIsJudgedForCreepAtItsHottest() async throws {
+        await make("bar", Self.bar)
+        // One end at 150 °C, the other at 20: judged at the hotter.
+        let hot: JSONValue = [held("left", 150), held("right", 20)]
+        let result = await call(["part": "bar", "material": "aluminium", "held": hot, "environment": ["class": "C2", "years": 10]]).result
+        #expect(result["error"] == nil, "\(result)")
+        #expect(result["life"]?["environment"]?.string == "C2, unheated or rural, for 10 years at 150 °C", "\(result["life"] ?? "none")")
+        guard case .array(let flags)? = result["life"]?["flags"] else {
+            Issue.record("no flags: \(result)")
+            return
+        }
+        #expect(flags.count == 2 && flags.last?.string?.hasPrefix("at 150 °C, at or above the 100 °C from which aluminium creeps") == true, "\(flags)")
+        let asked = await call(["part": "bar", "material": "aluminium", "held": hot, "environment": ["class": "C2", "years": 10, "celsius": 30]])
+        #expect(
+            asked.result["error"]?.string == "environment.celsius is for cad_stress: cad_heat judges the part at the hottest temperature it finds", "\(asked.result)")
+        await builder.stop()
+    }
+
     @Test func aMistakeIsAnsweredWithItsPlaceAndWhatWouldWork() async throws {
         await make("rod", ["kind": "cylinder", "id": "rod", "radius": 5, "height": 50])
         let nowhere = await call(["part": "rod", "material": "steel", "held": [held("top", 50), held("left", 20)]]).result["error"]?.string

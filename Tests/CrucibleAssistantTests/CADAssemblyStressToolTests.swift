@@ -80,7 +80,7 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(built.result["error"] == nil, "\(built.result)")
         let result = await call([
             "part": "butt", "supports": [["part": "left", "face": "left"]], "loads": [["region": ["part": "right", "face": "right"], "force": [10000, 0, 0]]],
-            "welded": [["between": ["left", "right"]]], "cycle": ["ratio": -1, "cycles": 1e6], "meshSize": 2.5,
+            "welded": [["between": ["left", "right"]]], "cycle": ["ratio": -1, "cycles": 1e6], "meshSize": 2.5, "environment": ["class": "C3", "years": 20],
         ]).result
         #expect(result["error"] == nil, "\(result)")
         guard case .array(let welds)? = result["welds"], welds.count == 1 else {
@@ -90,6 +90,15 @@ private let engineIsThere = CADEngine.isAvailable()
         // ±10 kN on 200 mm²: a range of 100 MPa, 4.7e5 cycles at category 71: short of the million asked.
         #expect(abs(number(welds[0]["rangeMPa"]) - 100) < 1 && abs(number(welds[0]["lifeCycles"]) - 4.7e5) / 4.7e5 < 0.03, "\(welds[0])")
         #expect(welds[0]["verdict"]?.string?.hasPrefix("fails after about") == true && welds[0]["verdict"]?.string?.contains("before the 1e+06 asked") == true, "\(welds[0])")
+        // In C3 each welded part loses the endurance limit to corrosion.
+        guard case .array(let lives)? = result["life"]?["parts"], lives.count == 2 else {
+            Issue.record("no lives: \(result)")
+            return
+        }
+        #expect(lives.allSatisfy { life in
+            guard case .array(let flags)? = life["flags"] else { return false }
+            return flags.first?.string?.hasPrefix("in C3 corrosion takes away the endurance limit") == true
+        }, "\(lives)")
         await builder.stop()
     }
 
@@ -121,6 +130,26 @@ private let engineIsThere = CADEngine.isAvailable()
         }
         #expect(verdict.hasPrefix("opens over 100 % of it"), "\(verdict)")
         #expect(abs(number(result["massKg"]) - 0.0211) < 1e-4, "15.7 g of steel and 5.4 of aluminium: \(result["massKg"] ?? "none")")
+        await builder.stop()
+    }
+
+    @Test func aStackOfSteelAndAluminiumInWetAirIsFlaggedWhereTheyTouch() async throws {
+        await stack()
+        let result = await call(["part": "stack", "supports": held, "loads": pressed, "environment": ["class": "C4", "years": 10]]).result
+        #expect(result["error"] == nil, "\(result)")
+        guard case .array(let parts)? = result["life"]?["parts"], parts.count == 2, case .array(let flags)? = result["life"]?["flags"] else {
+            Issue.record("no life: \(result)")
+            return
+        }
+        // The steel block's thinnest wall is its 10 mm; the aluminium one pits, and is the less noble where they touch.
+        let lower = try #require(parts.first { $0["part"] == "lower" }), upper = try #require(parts.first { $0["part"] == "upper" })
+        #expect(abs(number(lower["corrosion"]?["thinnestWallMm"]) - 10) < 0.1, "\(lower)")
+        guard case .array(let pits)? = upper["flags"] else {
+            Issue.record("no flags: \(upper)")
+            return
+        }
+        #expect(upper["corrosion"] == nil && pits.first?.string?.hasPrefix("aluminium does not thin evenly") == true, "\(upper)")
+        #expect(flags.count == 1 && flags.first?.string?.hasPrefix("upper, of aluminium, touches lower, of steel, in C4") == true, "\(flags)")
         await builder.stop()
     }
 
