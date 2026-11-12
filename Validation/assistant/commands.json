@@ -199,6 +199,18 @@
      "expect": [{"value": ["engine1", "fuel", "92"]}, {"called": "engine_bench"}]},
     {"id": "ru-engine-03", "lang": "ru", "split": "tune", "start": "tunnel", "say": ["Какая теплота сгорания у E85 и сколько воздуха ему нужно на килограмм?"],
      "solution": [[{"name": "fuel_properties", "arguments": {"fuel": "E85"}}]],
-     "expect": [{"called": "fuel_properties"}, {"unchanged": true}]}
+     "expect": [{"called": "fuel_properties"}, {"unchanged": true}]},
+    {"id": "ru-engine-04", "lang": "ru", "split": "tune", "start": "engine", "say": ["Поставь на этот мотор турбину с наддувом 1,8 бар и прогони на 2000 и 5000 оборотах"],
+     "solution": [[{"name": "set_parameter", "arguments": {"component": "engine1", "key": "charger", "value": "turbo"}}, {"name": "set_parameter", "arguments": {"component": "engine1", "key": "boostPressure", "value": "1.8 bar"}}, {"name": "engine_bench", "arguments": {"speeds": [2000, 5000]}}]],
+     "expect": [{"value": ["engine1", "charger", "turbo"]}, {"value": ["engine1", "boostPressure", 180000]}, {"called": "engine_bench"}]},
+    {"id": "ru-engine-05", "lang": "ru", "split": "hidden", "start": "engine", "say": ["Сколько процентов момента этот мотор теряет на 92-м против 95-го на 3000 оборотах?"],
+     "solution": [[{"name": "engine_bench", "arguments": {"speeds": [3000]}}, {"name": "set_parameter", "arguments": {"component": "engine1", "key": "fuel", "value": "92"}}, {"name": "engine_bench", "arguments": {"speeds": [3000]}}]],
+     "expect": [{"value": ["engine1", "fuel", "92"]}, {"called": "engine_bench"}]},
+    {"id": "ru-engine-06", "lang": "ru", "split": "hidden", "start": "engine", "say": ["Залей в него масло 0W-20 и скажи, насколько упадёт трение на 6000 оборотах"],
+     "solution": [[{"name": "set_parameter", "arguments": {"component": "engine1", "key": "oilGrade", "value": "0W-20"}}, {"name": "engine_bench", "arguments": {"speeds": [6000]}}]],
+     "expect": [{"value": ["engine1", "oilGrade", "0W-20"]}, {"called": "engine_bench"}]},
+    {"id": "ru-engine-07", "lang": "ru", "split": "tune", "start": "tunnel", "say": ["Добавь турбодизель два литра и прогони его на 2000 оборотах"],
+     "solution": [[{"name": "load_preset", "arguments": {"preset": "i4-2.0-tdi"}}, {"name": "engine_bench", "arguments": {"speeds": [2000]}}]],
+     "expect": [{"added": {"kind": "engine", "values": {"ignition": "compression", "fuel": "diesel"}}}, {"called": "engine_bench"}]}
   ]
 }

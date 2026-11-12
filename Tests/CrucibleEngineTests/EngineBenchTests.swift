@@ -118,6 +118,20 @@ import Testing
         #expect(!hydrogen.knockLimited && hydrogen.warnings.contains { $0.hasPrefix("hydrogen has no octane number to stop at") }, "\(hydrogen.warnings)")
     }
 
+    @Test func theBenchSaysWhatKnockCosts() throws {
+        // 12 : 1 on 92 at 2000 rpm: the cost is the closed work of the trapped charge at best spark less with the spark put back, less the
+        // friction its higher peak pressure adds. A K of −50 lifts the octane index of 92 (RON 92, MON 83) past any knock, so the same
+        // engine on the same fuel runs at best spark: the difference in torque is the cost within 5 % (3.3 % when this was written), the
+        // rest the charge and the blowdown changing with the later burn.
+        var spec = twoLitre
+        spec.geometry.compressionRatio = 12
+        let poor = try #require(try EngineBench.sweep(spec, fuel: ChemFuels.named("92")!, speeds: [2000]).first)
+        spec.knockK = -50
+        let free = try #require(try EngineBench.sweep(spec, fuel: ChemFuels.named("92")!, speeds: [2000]).first)
+        #expect(!free.knockLimited && free.knockCost == 0, "\(free.sparkRetard * 180 / .pi)°")
+        #expect(poor.knockLimited && poor.knockCost > 1 && abs(poor.knockCost / (free.torque - poor.torque) - 1) < 0.05, "\(poor.knockCost) against \(free.torque - poor.torque)")
+    }
+
     @Test func aLeanMixtureBurnsLongerOnTheBench() throws {
         // λ 1.2 stretches the 50° burn by (28.08 / 22.70)^(2/3), to 57.6°; hydrogen at λ 1 burns in a quarter of it.
         var lean = twoLitre

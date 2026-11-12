@@ -81,6 +81,26 @@ import Testing
         #expect(charged.allSatisfy { $0.chargerPower == 0 }, "a turbine drives its compressor, not the crank")
     }
 
+    @Test func aChokedCompressorPassesNoMoreAir() throws {
+        // At 3500 rpm the engine would take about 0.1 kg/s at 1.8 bar; a compressor that chokes at 0.08 kg/s (at 1 bar and 298.15 K)
+        // passes 0.08 × √(298.15/330) kg/s of a room at 330 K, and the manifold falls to what that fills.
+        var turbo = EngineTurbo(
+            boost: 1.8e5, compressorEfficiency: 0.72, turbineEfficiency: 0.7, turbineArea: 3e-4, mechanicalEfficiency: 0.95,
+            intercooler: EngineIntercooler(effectiveness: 0.75, loss: 2e5))
+        func warm(_ boost: EngineBoost) -> EngineSpec {
+            var spec = engine(boost)
+            spec.intakeTemperature = 330
+            return spec
+        }
+        let free = try #require(try EngineBench.sweep(warm(.turbo(turbo)), fuel: premium, speeds: [3500]).first)
+        turbo.choke = 0.08
+        let choked = try #require(try EngineBench.sweep(warm(.turbo(turbo)), fuel: premium, speeds: [3500]).first)
+        let share = try EngineRun(engine(nil), fuel: premium).fresh.fuelShare
+        func air(_ point: EnginePoint) -> Double { point.specificConsumption * point.power * (1 - share) / share }
+        #expect(air(free) > 0.09 && abs(free.boostPressure / 1.8e5 - 1) < 0.001, "\(air(free)) kg/s at \(free.boostPressure)")
+        #expect(abs(air(choked) / (0.08 * (298.15 / 330.0).squareRoot()) - 1) < 0.005 && choked.boostPressure < 1.7e5, "\(air(choked)) kg/s at \(choked.boostPressure)")
+    }
+
     @Test func aSuperchargerTakesItsDriveFromTheCrank() throws {
         // A litre a turn at twice the crank's speed fills more than the engine takes at 2000 rpm: the bypass holds 1.6 bar, and the drive
         // costs torque that the charge more than pays back, though the denser charge knocks and puts the spark well back.

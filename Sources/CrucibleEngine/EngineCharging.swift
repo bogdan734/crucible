@@ -15,7 +15,8 @@ public struct EngineIntercooler: Equatable, Sendable {
 /// A turbocharger at its mean over a cycle: a compressor pressing the room's air to the manifold pressure its wastegate holds, Pa, at its
 /// isentropic efficiency; a turbine of an effective area, m², passing the exhaust from the back pressure it raises to the outlet at its
 /// own efficiency; the shaft passing a share of the turbine's work. The efficiencies are taken constant, each the middle of a real map,
-/// so the turbocharger has no surge, choke or speed lines.
+/// so the turbocharger has no surge or speed lines; its choke is the most air the compressor passes, kg/s at 1 bar and 298.15 K (nil:
+/// it never chokes), and past it the manifold falls to what that air fills.
 public struct EngineTurbo: Equatable, Sendable {
     public var boost: Double
     public var compressorEfficiency: Double
@@ -23,10 +24,11 @@ public struct EngineTurbo: Equatable, Sendable {
     public var turbineArea: Double
     public var mechanicalEfficiency: Double
     public var intercooler: EngineIntercooler?
+    public var choke: Double?
 
     public init(
         boost: Double, compressorEfficiency: Double, turbineEfficiency: Double, turbineArea: Double, mechanicalEfficiency: Double,
-        intercooler: EngineIntercooler? = nil
+        intercooler: EngineIntercooler? = nil, choke: Double? = nil
     ) {
         self.boost = boost
         self.compressorEfficiency = compressorEfficiency
@@ -34,6 +36,7 @@ public struct EngineTurbo: Equatable, Sendable {
         self.turbineArea = turbineArea
         self.mechanicalEfficiency = mechanicalEfficiency
         self.intercooler = intercooler
+        self.choke = choke
     }
 }
 

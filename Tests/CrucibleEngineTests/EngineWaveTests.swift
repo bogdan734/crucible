@@ -63,11 +63,12 @@ import Testing
     }
 
     @Test func inTheOpenTheWavesAgreeWithTheConstantPressureBench() throws {
-        // Runners 60 mm long and 80 mm wide into 50 l on each side: nothing for a wave to tune, so the cylinder breathes as from and into
-        // constant pressures, and the bench without pipes says the same within 1.5 % (0.7 % when this was written), port or direct.
-        for (delivery, rpm) in [(EngineDelivery.port, 2000.0), (.port, 6000), (.direct, 4000)] {
+        // Runners 60 mm long and 80 mm wide into 50 l on each side: nothing for a wave to tune, so the cylinders breathe as from and into
+        // constant pressures, and the bench without pipes says the same within 1.5 % (0.7 % when this was written), port or direct, one
+        // cylinder or four.
+        for (delivery, rpm, cylinders) in [(EngineDelivery.port, 2000.0, 4), (.port, 6000, 1), (.direct, 4000, 1)] {
             var open = single(runner: 0.06)
-            open.delivery = delivery
+            (open.delivery, open.cylinders) = (delivery, cylinders)
             open.intakeDucts = EngineDucts(runnerLength: 0.06, runnerDiameter: 0.08, volume: 0.05, pipeLength: 0.06, pipeDiameter: 0.3, wallTemperature: 300)
             open.exhaustDucts = EngineDucts(runnerLength: 0.06, runnerDiameter: 0.08, volume: 0.05, pipeLength: 0.06, pipeDiameter: 0.3, wallTemperature: 450)
             var plain = open
@@ -76,6 +77,8 @@ import Testing
             let still = try #require(try EngineBench.sweep(plain, fuel: petrol, speeds: [rpm]).first)
             #expect(abs(waves.volumetricEfficiency / still.volumetricEfficiency - 1) < 0.015 && abs(waves.torque / still.torque - 1) < 0.015, "\(delivery) \(rpm): \(waves.volumetricEfficiency) / \(still.volumetricEfficiency), \(waves.torque) / \(still.torque)")
             #expect(abs(waves.residual - still.residual) < 0.003 && abs(waves.pumping - still.pumping) < 0.01e5 && abs(waves.sparkRetard - still.sparkRetard) < degrees(0.5), "\(delivery) \(rpm)")
+            // What knock costs is worked out alike, from the cycles the pipes settled on.
+            #expect(abs(waves.knockCost - still.knockCost) < 0.5 * Double(cylinders) && (waves.knockCost > 0) == waves.knockLimited, "\(delivery) \(rpm): \(waves.knockCost) / \(still.knockCost)")
         }
     }
 

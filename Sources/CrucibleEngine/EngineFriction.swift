@@ -6,8 +6,14 @@
 public enum EngineFriction {
     /// Pa, with `oil` at `temperature` K.
     public static func meanPressure(peakPressure: Double, meanPistonSpeed: Double, oil: EngineOil, temperature: Double) -> Double {
+        let found = parts(peakPressure: peakPressure, meanPistonSpeed: meanPistonSpeed, oil: oil, temperature: temperature)
+        return found.fixed + found.load + found.shear
+    }
+
+    /// The mean pressure in its three parts, Pa: the fixed one, the one the peak pressure loads, and the oil sheared at speed.
+    public static func parts(peakPressure: Double, meanPistonSpeed: Double, oil: EngineOil, temperature: Double) -> (fixed: Double, load: Double, shear: Double) {
         let reference = EngineOil.reference
         let thickness = (oil.viscosity(at: temperature) / reference.oil.viscosity(at: reference.temperature)).squareRoot()
-        return 0.4e5 + 0.005 * peakPressure + thickness * (0.09e5 * meanPistonSpeed + 0.0009e5 * meanPistonSpeed * meanPistonSpeed)
+        return (0.4e5, 0.005 * peakPressure, thickness * (0.09e5 * meanPistonSpeed + 0.0009e5 * meanPistonSpeed * meanPistonSpeed))
     }
 }

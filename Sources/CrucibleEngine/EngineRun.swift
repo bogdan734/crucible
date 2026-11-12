@@ -130,12 +130,30 @@ struct EngineRun {
         var warnings = given
         var (closed, open) = try settle(rpm) { _ in best }
         let found = try sparkBurn(state, rpm: rpm, best: best, octane: octane)
-        if found.limited { (closed, open) = try settle(rpm) { _ in found.burn } }
+        var cost = 0.0
+        if found.limited {
+            (closed, open) = try settle(rpm) { _ in found.burn }
+            cost = try knockCost(state, rpm: rpm, best: best, against: closed)
+        }
         if let warning = found.warning { warnings.append(warning) }
         if octane == nil {
             warnings.append("hydrogen has no octane number to stop at: any hot spot lights it, so pre-ignition and backfire are its limits, not knock")
         }
-        return point(rpm, closed: closed, open: open, duration: best.duration, delay: 0, knock: (found.retard, found.limited, warnings))
+        return point(rpm, closed: closed, open: open, duration: best.duration, delay: 0, knock: (found.retard, found.limited, cost, warnings))
+    }
+
+    /// N·m the engine loses when each cylinder's `charge`, whose closed part is `closed` with its spark put back, does not burn at
+    /// `best` instead: the work it would gain less the friction its higher peak pressure would add.
+    func knockCost(_ charge: Charge, rpm: Double, best: EngineCombustion, against closed: EngineCycleResult) throws -> Double {
+        let atBest = try closedPart(best, charge: charge, rpm: rpm)
+        let gained = atBest.work - closed.work - (friction(atBest.peakPressure, rpm: rpm) - friction(closed.peakPressure, rpm: rpm)) * spec.geometry.displacement
+        return gained * Double(spec.cylinders) / (4 * .pi)
+    }
+
+    /// The friction mean pressure at `rpm` with the cylinder pressure peaking at `peak` Pa.
+    func friction(_ peak: Double, rpm: Double) -> Double {
+        spec.frictionScale
+            * EngineFriction.meanPressure(peakPressure: peak, meanPistonSpeed: spec.geometry.meanPistonSpeed(rpm: rpm), oil: spec.oil, temperature: spec.oilTemperature)
     }
 
     /// A compression-ignition engine at `rpm` on a fuel of `cetane`.
@@ -146,24 +164,23 @@ struct EngineRun {
             delay = found.delay
             return found.burn
         }
-        return point(rpm, closed: closed, open: open, duration: spec.burnDuration, delay: delay.isFinite ? delay : 0, knock: (0, false, misfire(delay).map { [$0] } ?? []))
+        return point(rpm, closed: closed, open: open, duration: spec.burnDuration, delay: delay.isFinite ? delay : 0, knock: (0, false, 0, misfire(delay).map { [$0] } ?? []))
     }
 
     /// What the bench reads at `rpm` from the settled cycle of `closed` and `open`.
     private func point(
         _ rpm: Double, closed: EngineCycleResult, open: EngineExchange.End, duration: Double, delay: Double,
-        knock: (retard: Double, limited: Bool, warnings: [String])
+        knock: (retard: Double, limited: Bool, cost: Double, warnings: [String])
     ) -> EnginePoint {
         let sum = EngineCycleSum(closed: closed, open: open, trapped: state.mass * (1 - state.residual), residual: state.residual)
         return point(rpm, sum: sum, duration: duration, delay: delay, knock: knock)
     }
 
     /// What the bench reads at `rpm` from one cylinder's cycle as `sum` gives it.
-    func point(_ rpm: Double, sum: EngineCycleSum, duration: Double, delay: Double, knock: (retard: Double, limited: Bool, warnings: [String])) -> EnginePoint {
+    func point(_ rpm: Double, sum: EngineCycleSum, duration: Double, delay: Double, knock: (retard: Double, limited: Bool, cost: Double, warnings: [String])) -> EnginePoint {
         let swept = spec.geometry.displacement, speed = spec.geometry.meanPistonSpeed(rpm: rpm), fuelShare = fresh.fuelShare
         let imep = sum.work / swept
-        let fmep = spec.frictionScale
-            * EngineFriction.meanPressure(peakPressure: sum.peakPressure, meanPistonSpeed: speed, oil: spec.oil, temperature: spec.oilTemperature)
+        let fmep = friction(sum.peakPressure, rpm: rpm)
         let bmep = imep - fmep
         let torque = bmep * swept * Double(spec.cylinders) / (4 * .pi)
         let power = torque * rpm * .pi / 30
@@ -181,7 +198,7 @@ struct EngineRun {
             bmep: bmep, efficiency: power / (fuelFlow * heating), peakPressure: sum.peakPressure, peakAngle: sum.peakAngle,
             volumetricEfficiency: air / (airDensity * swept), residual: sum.residual, gasFilm: sum.filmIntegral / (4 * .pi),
             gasTemperature: sum.filmTemperatureIntegral / sum.filmIntegral, burnDuration: duration, ignitionDelay: delay, pressureRise: sum.pressureRise,
-            sparkRetard: knock.retard, knockLimited: knock.limited, intakeShift: spec.valves.intakeShift, exhaustShift: spec.valves.exhaustShift,
+            sparkRetard: knock.retard, knockLimited: knock.limited, knockCost: knock.cost, intakeShift: spec.valves.intakeShift, exhaustShift: spec.valves.exhaustShift,
             exhaustTemperature: sum.exhaustTemperature, boostPressure: spec.intakePressure, backPressure: spec.exhaustPressure, wastegate: 0,
             chargerPower: 0, warnings: warnings)
     }

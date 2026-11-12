@@ -1,10 +1,15 @@
 {
-  "name": "Passport peaks of six naturally aspirated spark-ignition engines, for calibrating and checking the bench",
+  "name": "Passport peaks of six naturally aspirated spark-ignition engines and two turbocharged ones, a petrol and a diesel, for calibrating and checking the bench",
   "source": "makers' figures as quoted by secondary sources; each preset in Sources/CrucibleEngine/EnginePresets.swift names its own",
   "urls": [
     "https://en.wikipedia.org/wiki/Toyota_ZR_engine", "https://www.bimmerarchive.org/m-code/n52b30o0.html", "https://en.wikipedia.org/wiki/BMW_N52",
     "https://australiancar.reviews/?p=52379", "https://en.wikipedia.org/wiki/Honda_K_engine", "https://gmauthority.com/blog/gm/gm-engines/ls3/",
-    "https://owners-manual.mazda.com/gen/en/cx-30/cx-30_8hp8eo19k/contents/10020101.html"
+    "https://owners-manual.mazda.com/gen/en/cx-30/cx-30_8hp8eo19k/contents/10020101.html",
+    "https://www.auto-data.net/en/volkswagen-golf-vii-5-door-gti-2.0-tsi-220hp-18409",
+    "https://www.autohints.com/audi-ea888-chhb-2l-220hp-inline-4-cylinder-engine-13881",
+    "https://www.auto-data.net/de/volkswagen-golf-vii-variant-facelift-2017-2.0-tdi-150hp-dsg-27628",
+    "https://www.angurten.de/is/technische-daten/VW-Golf+VII-20+TDI+SCR+%28150+PS%29-110-kW-150-PS-1360-16225.html",
+    "https://www.fiches-auto.fr"
   ],
   "kind": "secondary quotes; figures marked in the presets as remembered are не проверено",
   "accessed": "2026-11-12",
@@ -14,7 +19,9 @@
     { "preset": "v6-3.5", "class": "Toyota 2GR-FE", "torqueNm": 337, "atRpm": 4700, "powerKw": 201, "powerAtRpm": 6200, "set": "calibration" },
     { "preset": "i4-2.0-rev", "class": "Honda K20A2", "torqueNm": 193, "atRpm": 5900, "powerKw": 149, "powerAtRpm": 7400, "set": "held out" },
     { "preset": "v8-6.2", "class": "GM LS3", "torqueNm": 575, "atRpm": 4600, "powerKw": 321, "powerAtRpm": 5900, "set": "held out" },
-    { "preset": "i4-2.0-di", "class": "Mazda Skyactiv-G 2.0", "torqueNm": 203, "atRpm": 4000, "powerKw": 116, "powerAtRpm": 6000, "set": "held out" }
+    { "preset": "i4-2.0-di", "class": "Mazda Skyactiv-G 2.0", "torqueNm": 203, "atRpm": 4000, "powerKw": 116, "powerAtRpm": 6000, "set": "held out" },
+    { "preset": "i4-2.0-tsi", "class": "VW EA888 Gen3 CHHB", "torqueNm": 350, "fromRpm": 1500, "atRpm": 4400, "powerKw": 162, "powerFromRpm": 4500, "powerAtRpm": 6200, "set": "charging fitted" },
+    { "preset": "i4-2.0-tdi", "class": "VW EA288 2.0 TDI 150 PS", "torqueNm": 340, "fromRpm": 1750, "atRpm": 3000, "powerKw": 110, "powerFromRpm": 3500, "powerAtRpm": 4000, "set": "charging fitted" }
   ],
-  "used": "EnginePresetTests: valve discharge 0.45, burn duration 40° and friction scale 0.5 fitted on the calibration set; peaks within 10 % there and 15 % on the held-out set"
+  "used": "EnginePresetTests: valve discharge 0.45, burn duration 40° and friction scale 0.5 fitted on the calibration set; peaks within 10 % there and 15 % on the held-out set; the two turbocharged ones keep the common constants, their boost, turbine throat, compressor choke and (petrol) octane index K or (diesel) λ and injection timing fitted to their own passport, within 15 % at both ends of the torque plateau and at the top of the power band"
 }

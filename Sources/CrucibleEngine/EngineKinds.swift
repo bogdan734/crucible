@@ -61,8 +61,8 @@ public enum EngineKinds {
     ]
 
     private static let breathing: [ParameterSpec] = [
-            number("intakePressure", .pressure, "bar", hard: 0.1e5...6e5, typical: 0.3e5...2.5e5, 1e5, ru: ["давление во впуске", "наддув"], en: ["intake pressure", "manifold pressure", "boost"], doc: "Давление во впускном коллекторе: меньше атмосферного — дроссель прикрыт, больше — наддув.", group: "Впуск и выпуск"),
-            number("intakeTemperature", .temperature, "degC", hard: 230...450, typical: 260...340, 300, ru: ["температура во впуске"], en: ["intake temperature"], doc: "Температура воздуха во впускном коллекторе.", group: "Впуск и выпуск"),
+            number("intakePressure", .pressure, "bar", hard: 0.1e5...6e5, typical: 0.3e5...2.5e5, 1e5, ru: ["давление во впуске"], en: ["intake pressure", "manifold pressure"], doc: "Давление во впускном коллекторе: меньше атмосферного — дроссель прикрыт. С наддувом это давление воздуха снаружи, а во впуске его держит наддув.", group: "Впуск и выпуск"),
+            number("intakeTemperature", .temperature, "degC", hard: 230...450, typical: 260...340, 300, ru: ["температура во впуске"], en: ["intake temperature"], doc: "Температура воздуха во впускном коллекторе; с наддувом — воздуха снаружи.", group: "Впуск и выпуск"),
             number("exhaustPressure", .pressure, "bar", hard: 0.5e5...6e5, typical: 0.95e5...1.5e5, 1.05e5, ru: ["давление в выпуске"], en: ["exhaust pressure", "back pressure"], doc: "Давление в выпускном коллекторе.", group: "Впуск и выпуск", level: .engineer),
     ]
 
@@ -92,9 +92,59 @@ public enum EngineKinds {
             number("redline", .angularVelocity, "rpm", hard: 500 * .pi / 30...20000 * .pi / 30, typical: 4000 * .pi / 30...9000 * .pi / 30, 7000 * .pi / 30, ru: ["отсечка", "максимальные обороты"], en: ["redline", "rev limit"], doc: "До каких оборотов стенд снимает кривые.", group: "Пределы"),
     ]
 
+    private static let lighting: [ParameterSpec] = [
+            choice("ignition", [("spark", ["искра", "искровое зажигание"], ["spark", "spark ignition"]), ("compression", ["сжатие", "дизель", "воспламенение от сжатия"], ["compression", "diesel", "compression ignition"])], "spark", ru: ["зажигание"], en: ["ignition"], doc: "Искра поджигает смесь, или топливо, впрыснутое в горячий сжатый воздух, загорается само после задержки (дизель).", group: "Горение"),
+            degrees("injectionTiming", 8, hard: -30...60, typical: 0...25, ru: ["начало впрыска до ВМТ", "угол опережения впрыска"], en: ["start of injection before top dead centre", "injection timing"], doc: "Для дизеля: за сколько градусов до ВМТ начинается впрыск; от него и задержки зависит, когда топливо загорится.", group: "Горение"),
+            number("knockK", .dimensionless, "1", hard: -2...2, typical: -1...1, 0, ru: ["K октанового индекса", "чувствительность к октановому"], en: ["octane index K", "Kalghatgi K"], doc: "Какое октановое число видит мотор: RON − K (RON − MON). 0 — по RON; 0,5 — средний старый мотор; ниже 0 — современный с наддувом и прямым впрыском (Калгатги).", group: "Горение", level: .engineer),
+    ]
+
+    private static let lubrication: [ParameterSpec] = [
+            choice("oilGrade", EngineOil.grades.map { ($0.grade, [$0.grade], [$0.grade]) }, EngineOil.reference.oil.grade, ru: ["масло", "класс масла", "вязкость масла"], en: ["oil", "oil grade"], doc: "Класс вязкости масла по SAE J300; гидродинамическое трение растёт как корень из вязкости.", group: "Масло"),
+            number("oilTemperature", .temperature, "degC", hard: 233.15...423.15, typical: 333.15...393.15, EngineOil.reference.temperature, ru: ["температура масла"], en: ["oil temperature"], doc: "Температура масла в картере: холодное масло вязче, и мотор трёт сильнее.", group: "Масло"),
+    ]
+
+    private static let charging: [ParameterSpec] = [
+            choice("charger", [("none", ["нет", "атмосферный"], ["none", "naturally aspirated"]), ("turbo", ["турбо", "турбонаддув", "турбина"], ["turbo", "turbocharger"]), ("supercharger", ["нагнетатель", "механический наддув", "компрессор"], ["supercharger"])], "none", ru: ["наддув"], en: ["charging", "forced induction"], doc: "Атмосферный мотор, турбокомпрессор на выхлопе или нагнетатель от вала. С наддувом давление и температура впуска — это воздух снаружи.", group: "Наддув"),
+            number("boostPressure", .pressure, "bar", hard: 1e5...4e5, typical: 1.3e5...2.6e5, 1.8e5, ru: ["давление наддува", "давление во впуске с наддувом"], en: ["boost pressure", "manifold pressure target"], doc: "Абсолютное давление во впускном коллекторе, которое держит перепускной клапан.", group: "Наддув"),
+            number("compressorEfficiency", .dimensionless, "%", hard: 0.3...0.9, typical: 0.6...0.8, 0.72, ru: ["КПД компрессора"], en: ["compressor efficiency"], doc: "Изоэнтропический КПД компрессора турбины (одно число, середина карты).", group: "Наддув", level: .engineer),
+            number("turbineEfficiency", .dimensionless, "%", hard: 0.3...0.9, typical: 0.6...0.8, 0.7, ru: ["КПД турбины"], en: ["turbine efficiency"], doc: "Изоэнтропический КПД турбины.", group: "Наддув", level: .engineer),
+            millimetres("turbineThroat", 20, hard: 5...100, typical: 12...40, ru: ["диаметр горла турбины", "размер турбины"], en: ["turbine throat diameter", "turbine size"], doc: "Диаметр, равный по площади тому, через что турбина пропускает газ: меньше — раньше дует, но больше противодавление.", group: "Наддув", level: .engineer),
+            number("compressorChoke", .massFlow, "kg/s", hard: 0.01...5, typical: 0.05...0.5, 0.3, ru: ["запирание компрессора", "предельный расход компрессора"], en: ["compressor choke", "compressor choke flow"], doc: "Самый большой расход воздуха через компрессор при 1 бар и 25 °C (линия запирания его карты): выше этих оборотов наддув падает, и мощность не растёт.", group: "Наддув", level: .engineer),
+            number("turboMechanicalEfficiency", .dimensionless, "%", hard: 0.5...1, typical: 0.9...0.98, 0.95, ru: ["механический КПД турбокомпрессора"], en: ["turbocharger mechanical efficiency"], doc: "Доля работы турбины, доходящая до компрессора.", group: "Наддув", level: .engineer),
+            number("intercoolerEffectiveness", .dimensionless, "%", hard: 0...1, typical: 0.5...0.85, 0.75, ru: ["эффективность интеркулера"], en: ["intercooler effectiveness"], doc: "Какую долю нагрева в компрессоре интеркулер снимает обратно к температуре снаружи; 0 — интеркулера нет.", group: "Наддув", level: .engineer),
+            number("intercoolerDrop", .pressure, "kPa", hard: 0...50e3, typical: 2e3...10e3, 5e3, ru: ["потеря давления в интеркулере"], en: ["intercooler pressure drop"], doc: "Сколько давления интеркулер теряет при 0,1 кг/с воздуха; растёт как квадрат расхода.", group: "Наддув", level: .engineer),
+            number("superchargerDisplacement", .volume, "L", hard: 0.1e-3...5e-3, typical: 0.5e-3...2.5e-3, 1e-3, ru: ["объём нагнетателя за оборот"], en: ["supercharger displacement"], doc: "Сколько воздуха нагнетатель перекачивает за свой оборот.", group: "Наддув", level: .engineer),
+            number("superchargerRatio", .dimensionless, "1", hard: 0.5...5, typical: 1...3, 2, ru: ["передаточное число нагнетателя"], en: ["supercharger drive ratio"], doc: "Оборотов нагнетателя на оборот коленвала.", group: "Наддув", level: .engineer),
+            number("superchargerFilling", .dimensionless, "%", hard: 0.3...1, typical: 0.6...0.9, 0.8, ru: ["наполнение нагнетателя"], en: ["supercharger volumetric efficiency"], doc: "Какую долю своего объёма нагнетатель на деле подаёт.", group: "Наддув", level: .engineer),
+            number("superchargerEfficiency", .dimensionless, "%", hard: 0.3...0.9, typical: 0.5...0.75, 0.6, ru: ["КПД нагнетателя"], en: ["supercharger efficiency"], doc: "Изоэнтропический КПД нагнетателя; привод берёт работу с вала.", group: "Наддув", level: .engineer),
+    ]
+
+    private static let ducting: [ParameterSpec] = [
+            choice("ducts", [("none", ["нет", "без труб"], ["none"]), ("tuned", ["есть", "с трубами", "настроенные трубы"], ["pipes", "tuned pipes"])], "none", ru: ["трубы впуска и выпуска"], en: ["intake and exhaust pipes"], doc: "Без труб мотор дышит из постоянного давления и в постоянное; с трубами по ним ходят волны, и длина патрубков настраивает наполнение на свои обороты.", group: "Трубы"),
+            millimetres("intakeRunnerLength", 400, hard: 30...3000, typical: 150...700, ru: ["длина впускного патрубка"], en: ["intake runner length"], doc: "Патрубок каждого цилиндра от ресивера до клапана: длиннее — настройка на меньшие обороты.", group: "Трубы", level: .engineer),
+            millimetres("intakeRunnerDiameter", 40, hard: 10...200, typical: 25...60, ru: ["диаметр впускного патрубка"], en: ["intake runner diameter"], doc: "Внутренний диаметр впускного патрубка.", group: "Трубы", level: .engineer),
+            number("plenumVolume", .volume, "L", hard: 0.1e-3...100e-3, typical: 1e-3...10e-3, 3e-3, ru: ["объём ресивера"], en: ["plenum volume"], doc: "Объём, где сходятся впускные патрубки.", group: "Трубы", level: .engineer),
+            millimetres("intakePipeLength", 300, hard: 30...3000, typical: 100...800, ru: ["длина впускной трубы"], en: ["intake pipe length"], doc: "Труба от воздуха снаружи до ресивера.", group: "Трубы", level: .engineer),
+            millimetres("intakePipeDiameter", 60, hard: 10...300, typical: 40...100, ru: ["диаметр впускной трубы"], en: ["intake pipe diameter"], doc: "Внутренний диаметр впускной трубы.", group: "Трубы", level: .engineer),
+            millimetres("exhaustRunnerLength", 500, hard: 30...3000, typical: 150...1000, ru: ["длина выпускного патрубка"], en: ["exhaust runner length", "header length"], doc: "Патрубок каждого цилиндра от клапана до коллектора.", group: "Трубы", level: .engineer),
+            millimetres("exhaustRunnerDiameter", 35, hard: 10...200, typical: 25...55, ru: ["диаметр выпускного патрубка"], en: ["exhaust runner diameter"], doc: "Внутренний диаметр выпускного патрубка.", group: "Трубы", level: .engineer),
+            number("collectorVolume", .volume, "L", hard: 0.1e-3...100e-3, typical: 0.5e-3...5e-3, 1e-3, ru: ["объём выпускного коллектора"], en: ["collector volume"], doc: "Объём, где сходятся выпускные патрубки.", group: "Трубы", level: .engineer),
+            millimetres("tailPipeLength", 1000, hard: 30...6000, typical: 300...3000, ru: ["длина выпускной трубы"], en: ["tail pipe length"], doc: "Труба от коллектора наружу.", group: "Трубы", level: .engineer),
+            millimetres("tailPipeDiameter", 45, hard: 10...300, typical: 35...80, ru: ["диаметр выпускной трубы"], en: ["tail pipe diameter"], doc: "Внутренний диаметр выпускной трубы.", group: "Трубы", level: .engineer),
+            number("intakeWallTemperature", .temperature, "degC", hard: 230...500, typical: 290...350, 320, ru: ["температура стенок впуска"], en: ["intake wall temperature"], doc: "Стенки впускных труб, к которым греется воздух.", group: "Трубы", level: .engineer),
+            number("exhaustWallTemperature", .temperature, "degC", hard: 300...1200, typical: 500...900, 600, ru: ["температура стенок выпуска"], en: ["exhaust wall temperature"], doc: "Стенки выпускных труб, которым отдаёт тепло выхлоп.", group: "Трубы", level: .engineer),
+    ]
+
+    private static let phasing: [ParameterSpec] = [
+            degrees("intakeShift", 0, hard: -60...60, typical: -30...30, ru: ["сдвиг впускного распредвала"], en: ["intake cam shift"], doc: "На сколько градусов коленвала весь впуск сдвинут позже (меньше нуля — раньше).", group: "Фазы"),
+            degrees("exhaustShift", 0, hard: -60...60, typical: -30...30, ru: ["сдвиг выпускного распредвала"], en: ["exhaust cam shift"], doc: "На сколько градусов весь выпуск сдвинут позже.", group: "Фазы"),
+            degrees("intakePhaser", 0, hard: 0...80, typical: 0...50, ru: ["фазовращатель впуска", "VVT впуска"], en: ["intake phaser", "intake VVT"], doc: "На сколько градусов в каждую сторону фазовращатель может повернуть впускной вал; 0 — его нет. Стенд сам ставит лучший сдвиг на каждых оборотах.", group: "Фазы"),
+            degrees("exhaustPhaser", 0, hard: 0...80, typical: 0...50, ru: ["фазовращатель выпуска", "VVT выпуска"], en: ["exhaust phaser", "exhaust VVT"], doc: "То же для выпускного вала.", group: "Фазы"),
+    ]
+
     public static let engine = ComponentSpec(
         kind: "engine", names: [.ru: "Двигатель", .uk: "Двигун", .en: "Engine"],
-        parameters: geometry + arrangement + valves + timing + breathing + fueling + burning + cooling + limits)
+        parameters: geometry + arrangement + valves + timing + phasing + breathing + ducting + charging + fueling + lighting + burning + lubrication + cooling + limits)
 
     /// The fuel presets, each by its name and the first of its names in Cyrillic.
     private static let fuelOptions: [(String, [String], [String])] = ChemFuels.all.map { fuel in

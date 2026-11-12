@@ -49,4 +49,5 @@ public struct Dimension: Hashable, Codable, Sendable {
     public static let power = energy / time
     public static let angularVelocity = dimensionless / time
     public static let density = mass / volume
+    public static let massFlow = mass / time
 }

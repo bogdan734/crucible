@@ -64,6 +64,41 @@ import Testing
         #expect(number(direct["peaks"]?["torqueNm"]) > number(gas["peaks"]?["torqueNm"]) && direct["engine"]?["delivery"]?.string == "direct", "\(direct)")
     }
 
+    @Test func aChargedEngineAnswersItsBoostAndADieselItsIgnition() async throws {
+        _ = await call("load_preset", ["preset": "i4-2.0-tsi"])
+        let petrol = await call("engine_bench", ["speeds": [1000, 3000, 6200]]).result
+        guard case .array(let rows)? = petrol["points"], rows.count == 3 else {
+            Issue.record("no points: \(petrol)")
+            return
+        }
+        // Short of its boost at 1000 rpm, holding it at 3000 with the wastegate open, choked at 6200.
+        #expect(number(rows[0]["boostBar"]) < 2 && abs(number(rows[1]["boostBar"]) - 2.15) < 0.01 && number(rows[2]["boostBar"]) < 2.1, "\(rows)")
+        #expect(number(rows[1]["wastegatePercent"]) > 10 && number(rows[1]["backPressureBar"]) > 1.5 && (800...1300).contains(number(rows[1]["exhaustCelsius"])), "\(rows[1])")
+        #expect(number(rows[1]["knockCostNm"]) > 0 && rows[1]["ignitionDelayDeg"] == nil && petrol["engine"]?["charger"]?.string == "turbo", "\(rows[1])")
+        let charging = petrol["charging"]?.string ?? ""
+        let fallen = String(format: "chokes at 0.16 kg/s and the boost falls to %.2f bar at 6200 rpm", number(rows[2]["boostBar"]))
+        #expect(charging.contains("holds 2.15 bar") && charging.contains(fallen) && charging.contains("cannot pay for it: 1.24 bar at 1000 rpm"), "\(charging)")
+        // What knock costs is said where it costs most, also as a share of the torque the engine would make at best spark.
+        let dearest = rows.max { number($0["knockCostNm"]) < number($1["knockCostNm"]) } ?? rows[0]
+        let (cost, torque) = (number(dearest["knockCostNm"]), number(dearest["torqueNm"]))
+        let said = String(format: "costs up to %.0f N·m, %.0f %% of the torque at best spark, at %.0f rpm", cost, 100 * cost / (torque + cost), number(dearest["rpm"]))
+        #expect(petrol["knock"]?.string?.contains(said) == true, "\(petrol["knock"] ?? "none") against \(said)")
+        // Friction in its three parts at the speed of peak power, with the oil it was worked out for.
+        let friction = petrol["friction"], top = rows[2]
+        let parts = number(friction?["fixedBar"]) + number(friction?["loadBar"]) + number(friction?["oilShearBar"])
+        #expect(abs(parts - number(top["frictionBar"])) < 0.01 && number(friction?["atRpm"]) == 6200 && friction?["oil"]?.string == "5W-30 at 90 °C", "\(friction ?? "none")")
+
+        let added = await call("load_preset", ["preset": "i4-2.0-tdi"])
+        let root = try #require(added.result["root"]?.string)
+        let diesel = await call("engine_bench", ["engine": .string(root), "speeds": [2000]]).result
+        guard case .array(let lit)? = diesel["points"], lit.count == 1 else {
+            Issue.record("no points: \(diesel)")
+            return
+        }
+        #expect((1...5).contains(number(lit[0]["ignitionDelayDeg"])) && (1...10).contains(number(lit[0]["pressureRiseBarPerDeg"])) && lit[0]["sparkRetardDeg"] == nil, "\(lit[0])")
+        #expect(diesel["engine"]?["ignition"]?.string == "compression" && diesel["knock"] == nil && diesel["ignition"]?.string?.contains("delay") == true, "\(diesel)")
+    }
+
     @Test func aFuelIsDescribedFromItsMakeUp() async throws {
         let petrol = await call("fuel_properties", ["fuel": "95"]).result
         #expect(abs(number(petrol["heatMJkg"]) - 43.0) < 0.1 && petrol["ratings"]?["ron"] == 95 && abs(number(petrol["chargeCoolingK"]) - 21.2) < 0.2, "\(petrol)")

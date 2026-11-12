@@ -15,13 +15,21 @@ extension ToolBox {
             name: "engine_bench",
             description: """
                 Run an engine on the bench: one zone of gas in each cylinder, burnt to chemical equilibrium, breathing through its \
-                valves, losing heat to its walls and work to friction, in under a second. engine: id of an engine component; left \
-                out, the first engine. speeds: the rpm to run; left out, 25 from its lowest bench speed to its redline. To try \
-                another fuel, set the engine's fuel (a preset: 92, 95, 98, 100, E10, E85, diesel, winter diesel, CNG, LPG, \
-                hydrogen, methanol, ethanol) or put a fuel component of one's own under it, then run it again; delivery port or \
-                direct says whether the fuel goes in with the air or into the shut cylinder.
+                valves, losing heat to its walls and work to friction, in about a second; with pipes, a charger or phasers it \
+                takes longer, up to a minute. engine: id of an engine component; left out, the first engine. speeds: the rpm to \
+                run; left out, 25 from its lowest bench speed to its redline. To try another fuel, set the engine's fuel (a \
+                preset: 92, 95, 98, 100, E10, E85, diesel, winter diesel, CNG, LPG, hydrogen, methanol, ethanol) or put a fuel \
+                component of one's own under it, then run it again; delivery port or direct says whether the fuel goes in with \
+                the air or into the shut cylinder. ignition compression with fuel diesel makes a diesel (injectionTiming); charger \
+                turbo or supercharger with boostPressure charges it (turbineThroat, compressorChoke, intercoolerEffectiveness); \
+                ducts tuned lets waves run in its pipes (runner lengths and diameters); intakePhaser and exhaustPhaser let the \
+                bench turn the cams for the best torque at each speed; oilGrade and oilTemperature set its friction.
                 The answer: peak torque and peak power and where; each speed's torque, power, brake specific fuel consumption, \
-                brake mean pressure, efficiency, filling, residual gas and peak cylinder pressure; warnings past the limits; the \
+                brake mean pressure, efficiency, filling, residual gas, peak cylinder pressure, friction, pumping and exhaust \
+                temperature, with a spark engine's retard and what knock costs (knockCostNm), a diesel's ignition delay and \
+                steepest pressure rise, a charged engine's boost, back pressure and wastegate share or supercharger drive, and the \
+                cam turns a phaser chose; charging and ignition in words; friction at peak power in its fixed, load and oil-shear \
+                parts with the oil; warnings past the limits; the \
                 fuel and the ways it reaches the result (the air it needs, its heat, the energy in a kilogram of mixture, the air \
                 its gas takes the place of at the port, the most its evaporation cools the charge, its ratings); the balance at the \
                 redline and the firing intervals; the loads its hardest point hands the parts (the peak cylinder pressure for \
@@ -87,14 +95,30 @@ extension ToolBox {
             throw Failure("no speed to run")
         }
         func rounded(_ value: Double) -> JSONValue { .number(Digits.significant(value)) }
+        let phased = spec.valves.intakeRange != nil || spec.valves.exhaustRange != nil
         let rows: [JSONValue] = points.map { point in
-            [
+            var row: [String: JSONValue] = [
                 "rpm": rounded(point.rpm), "torqueNm": rounded(point.torque), "powerKW": rounded(point.power / 1000),
                 "bsfcGkWh": rounded(point.specificConsumption * 3.6e9), "bmepBar": rounded(point.bmep / 1e5),
                 "efficiencyPercent": rounded(point.efficiency * 100), "fillingPercent": rounded(point.volumetricEfficiency * 100),
                 "residualPercent": rounded(point.residual * 100), "peakPressureBar": rounded(point.peakPressure / 1e5),
-                "sparkRetardDeg": rounded(point.sparkRetard * 180 / .pi),
+                "frictionBar": rounded(point.fmep / 1e5), "pumpingBar": rounded(point.pumping / 1e5), "exhaustCelsius": rounded(point.exhaustTemperature - 273.15),
             ]
+            switch spec.ignition {
+            case .spark: (row["sparkRetardDeg"], row["knockCostNm"]) = (rounded(point.sparkRetard * 180 / .pi), rounded(point.knockCost))
+            case .compression:
+                (row["ignitionDelayDeg"], row["pressureRiseBarPerDeg"]) = (rounded(point.ignitionDelay * 180 / .pi), rounded(point.pressureRise * .pi / 180 / 1e5))
+            }
+            switch spec.boost {
+            case .turbo?:
+                (row["boostBar"], row["backPressureBar"], row["wastegatePercent"]) = (
+                    rounded(point.boostPressure / 1e5), rounded(point.backPressure / 1e5), rounded(point.wastegate * 100)
+                )
+            case .supercharger?: (row["boostBar"], row["chargerDriveKW"]) = (rounded(point.boostPressure / 1e5), rounded(point.chargerPower / 1000))
+            case nil: break
+            }
+            if phased { (row["intakeShiftDeg"], row["exhaustShiftDeg"]) = (rounded(point.intakeShift * 180 / .pi), rounded(point.exhaustShift * 180 / .pi)) }
+            return .object(row)
         }
         var warnings: [String] = []
         for point in points {
@@ -124,14 +148,31 @@ extension ToolBox {
         } catch {
             coolant = ["error": .string("\(error)")]
         }
+        // Friction is highest where the engine turns fastest at its strongest: said in its parts at peak power.
+        let rubbing = EngineFriction.parts(
+            peakPressure: mightiest.peakPressure, meanPistonSpeed: spec.geometry.meanPistonSpeed(rpm: mightiest.rpm), oil: spec.oil, temperature: spec.oilTemperature)
+        let friction: JSONValue = [
+            "atRpm": rounded(mightiest.rpm), "fixedBar": rounded(spec.frictionScale * rubbing.fixed / 1e5),
+            "loadBar": rounded(spec.frictionScale * rubbing.load / 1e5), "oilShearBar": rounded(spec.frictionScale * rubbing.shear / 1e5),
+            "oil": .string(String(format: "%@ at %.0f °C", spec.oil.grade, spec.oilTemperature - 273.15)),
+            "note": .string(
+                String(format: "Chen and Flynn's terms times frictionScale %.2g: a fixed part with the auxiliaries, a part the peak pressure loads (rings and bearings rubbing at their edges), the oil sheared at speed, which goes as the root of the oil's viscosity: cold or thick oil rubs harder", spec.frictionScale)),
+        ]
         let redline = speeds.max() ?? strongest.rpm
         let balance = EngineBalance(layout: setup.layout, geometry: spec.geometry, reciprocatingMass: setup.reciprocatingMass, rpm: redline)
         let firings = setup.layout.firingAngles().sorted()
         let intervals = zip(firings, firings.dropFirst() + [(firings.first ?? 0) + 4 * .pi]).map { rounded(($1 - $0) * 180 / .pi) }
-        return [
+        let charger: String
+        switch spec.boost {
+        case .turbo?: charger = "turbo"
+        case .supercharger?: charger = "supercharger"
+        case nil: charger = "none"
+        }
+        var answer: [String: JSONValue] = [
             "engine": [
                 "id": .string(engine.id.raw), "name": .string(engine.name), "displacementL": rounded(spec.geometry.displacement * Double(spec.cylinders) * 1000),
                 "cylinders": .number(Double(spec.cylinders)), "layout": .string(setup.layout.kind.rawValue), "delivery": .string(spec.delivery.rawValue),
+                "ignition": .string(spec.ignition.rawValue), "charger": .string(charger), "pipes": .bool(spec.intakeDucts != nil),
             ],
             "peaks": [
                 "torqueNm": rounded(strongest.torque), "torqueAtRpm": rounded(strongest.rpm), "powerKW": rounded(mightiest.power / 1000),
@@ -153,13 +194,70 @@ extension ToolBox {
                     String(format: "cad_heat with air [{region: the faces the gas touches, coefficient: %.3g, celsius: %.4g}], the cycle's mean", hardest.gasFilm, hardest.gasTemperature - 273.15)),
             ],
             "coolant": .object(coolant),
+            "friction": friction,
             "flagged": .array(EngineWear.flags(for: fuel).map { .string($0) }),
-            "knock": .string(Self.knockWords(points, fuel: fuel)),
             "note": .string(
                 "one zone, Wiebe burning, Woschni's heat loss, Chen and Flynn's friction; valve discharge, burn duration and friction fitted on "
-                    + "three engines' passports, the bench within 10 % of six; knock by Livengood and Wu over Douaud and Eyzat's delay of the "
-                    + "unburnt gas, a correlation fitted to other engines: its limit is an estimate"),
+                    + "three engines' passports, the bench within 10 % of six without charging and within 15 % of two turbocharged ones at "
+                    + "three speeds, their charging fitted to each; knock by Livengood and Wu over Douaud and Eyzat's delay of the unburnt gas, "
+                    + "a correlation fitted to other engines: its limit is an estimate; a diesel's delay by Hardenberg and Hase; a turbocharger "
+                    + "at its mean, with constant efficiencies and a choke"),
         ]
+        switch spec.ignition {
+        case .spark: answer["knock"] = .string(Self.knockWords(points, fuel: fuel))
+        case .compression: answer["ignition"] = .string(Self.ignitionWords(points))
+        }
+        if let words = Self.chargingWords(points, boost: spec.boost) { answer["charging"] = .string(words) }
+        return .object(answer)
+    }
+
+    /// What the charger did over `points`, in words; nil for an engine without one.
+    static func chargingWords(_ points: [EnginePoint], boost: EngineBoost?) -> String? {
+        guard let boost else { return nil }
+        var words: [String] = []
+        switch boost {
+        case .turbo(let turbo):
+            let short = { (point: EnginePoint) in point.boostPressure < 0.998 * turbo.boost }
+            if let held = points.first(where: { !short($0) }) {
+                words.append(String(format: "the turbocharger holds %.2f bar from %.0f rpm", turbo.boost / 1e5, held.rpm))
+            } else {
+                words.append(String(format: "the turbocharger never reaches its %.2f bar here", turbo.boost / 1e5))
+            }
+            if let lagging = points.first(where: { short($0) && $0.wastegate == 0 }) {
+                words.append(String(format: "below that the exhaust cannot pay for it: %.2f bar at %.0f rpm", lagging.boostPressure / 1e5, lagging.rpm))
+            }
+            // Short of its boost with the wastegate open, the turbine could pay for more: the compressor passes no more air.
+            if let choke = turbo.choke, let choked = points.last(where: { short($0) && $0.wastegate > 0 }) {
+                words.append(String(format: "its compressor chokes at %.2f kg/s and the boost falls to %.2f bar at %.0f rpm", choke, choked.boostPressure / 1e5, choked.rpm))
+            }
+            if let back = points.max(by: { $0.backPressure < $1.backPressure }) {
+                words.append(String(format: "the exhaust before the turbine reaches %.2f bar at %.0f rpm, which the pistons push against", back.backPressure / 1e5, back.rpm))
+            }
+        case .supercharger(let charger):
+            if let held = points.first(where: { $0.boostPressure >= 0.998 * charger.boost }) {
+                words.append(String(format: "the supercharger's bypass holds %.2f bar from %.0f rpm", charger.boost / 1e5, held.rpm))
+            }
+            if let slow = points.first(where: { $0.boostPressure < 0.998 * charger.boost }) {
+                words.append(String(format: "it moves too little air below that: %.2f bar at %.0f rpm", slow.boostPressure / 1e5, slow.rpm))
+            }
+            if let hungriest = points.max(by: { $0.chargerPower < $1.chargerPower }) {
+                words.append(String(format: "its drive takes up to %.1f kW from the crank at %.0f rpm, already out of the torque", hungriest.chargerPower / 1000, hungriest.rpm))
+            }
+        }
+        return words.joined(separator: "; ")
+    }
+
+    /// How a compression-ignition engine lit over `points`, in words.
+    static func ignitionWords(_ points: [EnginePoint]) -> String {
+        guard let longest = points.max(by: { $0.ignitionDelay < $1.ignitionDelay }), let shortest = points.min(by: { $0.ignitionDelay < $1.ignitionDelay }),
+            let loudest = points.max(by: { $0.pressureRise < $1.pressureRise })
+        else { return "no speed was run" }
+        let delay = longest.ignitionDelay - shortest.ignitionDelay < 0.05 * .pi / 180
+            ? String(format: "%.1f° of crank", longest.ignitionDelay * 180 / .pi)
+            : String(format: "%.1f° to %.1f° of crank, longest at %.0f rpm", shortest.ignitionDelay * 180 / .pi, longest.ignitionDelay * 180 / .pi, longest.rpm)
+        return String(
+            format: "the fuel lights by itself after its delay from the start of injection: %@; what mixed in the delay burns at once and sets how loud it is: the pressure rises at most %.1f bar a degree, at %.0f rpm",
+            delay, loudest.pressureRise * .pi / 180 / 1e5, loudest.rpm)
     }
 
     /// Where knock put the spark back, in words.
@@ -168,9 +266,11 @@ extension ToolBox {
         guard let worst = limited.max(by: { $0.sparkRetard < $1.sparkRetard }) else {
             return "knock does not limit the spark at these speeds on \(fuel.name)"
         }
+        let dearest = limited.max { $0.knockCost < $1.knockCost } ?? worst
         return String(
-            format: "knock on %@ puts the spark back from best torque at %d of %d speeds, by up to %.0f° at %.0f rpm, and costs torque there",
-            fuel.name, limited.count, points.count, worst.sparkRetard * 180 / .pi, worst.rpm)
+            format: "knock on %@ puts the spark back from best torque at %d of %d speeds, by up to %.0f° at %.0f rpm; it costs up to %.0f N·m, %.0f %% of the torque at best spark, at %.0f rpm",
+            fuel.name, limited.count, points.count, worst.sparkRetard * 180 / .pi, worst.rpm, dearest.knockCost,
+            100 * dearest.knockCost / (dearest.torque + dearest.knockCost), dearest.rpm)
     }
 
     private func fuelProperties(_ arguments: JSONValue) throws -> JSONValue {

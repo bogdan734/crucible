@@ -47,6 +47,50 @@ import Testing
         #expect(try EngineKinds.bench(of: "engine", in: try graph([propylene]), registry: registry).coolant == ChemCoolant(glycol: .propylene, share: 0.4))
     }
 
+    @Test func everyNameOfAnEngineParameterFindsIt() throws {
+        // A word that names two parameters names neither, so each name is the parameter's own.
+        let graph = try graph([Component(id: "engine", kind: "engine", name: "Мотор")])
+        let engine = try #require(graph.components["engine"])
+        for parameter in EngineKinds.engine.parameters {
+            for name in parameter.names.values.joined() {
+                #expect(graph.parameter(named: name, of: engine, registry: registry)?.key == parameter.key, "«\(name)» of \(parameter.key.raw)")
+            }
+        }
+    }
+
+    @Test func aTurboDieselIsReadWithItsChargerOilAndPhaser() throws {
+        let diesel = Component(
+            id: "engine", kind: "engine", name: "Дизель",
+            values: [
+                "ignition": .choice("compression"), "injectionTiming": .number(6 * .pi / 180), "fuel": .choice("diesel"), "knockK": .number(-0.5),
+                "oilGrade": .choice("0W-20"), "oilTemperature": .number(373.15), "charger": .choice("turbo"), "boostPressure": .number(2.4e5),
+                "turbineThroat": .number(0.025), "intercoolerEffectiveness": .number(0.8), "intercoolerDrop": .number(4e3), "compressorChoke": .number(0.2),
+                "intakeShift": .number(5 * .pi / 180), "intakePhaser": .number(25 * .pi / 180),
+            ])
+        let spec = try EngineKinds.bench(of: "engine", in: try graph([diesel]), registry: registry).spec
+        #expect(spec.ignition == .compression && abs(spec.injectionTiming - 6 * .pi / 180) < 1e-12 && spec.knockK == -0.5)
+        #expect(spec.oil == EngineOil.named("0W-20") && spec.oilTemperature == 373.15)
+        guard case .turbo(let turbo)? = spec.boost else { Issue.record("no turbocharger: \(String(describing: spec.boost))"); return }
+        // A throat of 25 mm passes as 4.909 cm²; the cooler loses 4 kPa at 0.1 kg/s, 4e5 Pa per (kg/s)².
+        #expect(turbo.boost == 2.4e5 && turbo.compressorEfficiency == 0.72 && turbo.turbineEfficiency == 0.7 && turbo.mechanicalEfficiency == 0.95 && turbo.choke == 0.2)
+        #expect(abs(turbo.turbineArea - 4.9087e-4) < 1e-8 && turbo.intercooler == EngineIntercooler(effectiveness: 0.8, loss: 4e5), "\(turbo)")
+        // ±25° about a shift of 5°: from 20° early to 30° late; the exhaust has no phaser.
+        let range = try #require(spec.valves.intakeRange)
+        #expect(abs(range.lowerBound + 20 * .pi / 180) < 1e-12 && abs(range.upperBound - 30 * .pi / 180) < 1e-12 && spec.valves.exhaustRange == nil)
+        #expect(abs(spec.valves.intakeShift - 5 * .pi / 180) < 1e-12 && spec.intakeDucts == nil && spec.exhaustDucts == nil, "no pipes unless asked")
+    }
+
+    @Test func pipesAndASuperchargerAreRead() throws {
+        let piped = Component(id: "engine", kind: "engine", name: "Мотор", values: ["ducts": .choice("tuned"), "intakeRunnerLength": .number(0.3)])
+        let spec = try EngineKinds.bench(of: "engine", in: try graph([piped]), registry: registry).spec
+        #expect(spec.intakeDucts == EngineDucts(runnerLength: 0.3, runnerDiameter: 0.04, volume: 3e-3, pipeLength: 0.3, pipeDiameter: 0.06, wallTemperature: 320))
+        #expect(spec.exhaustDucts == EngineDucts(runnerLength: 0.5, runnerDiameter: 0.035, volume: 1e-3, pipeLength: 1, pipeDiameter: 0.045, wallTemperature: 600))
+        let blown = Component(
+            id: "engine", kind: "engine", name: "Мотор", values: ["charger": .choice("supercharger"), "boostPressure": .number(1.6e5), "intercoolerEffectiveness": .number(0)])
+        let charged = try EngineKinds.bench(of: "engine", in: try graph([blown]), registry: registry).spec
+        #expect(charged.boost == .supercharger(EngineSupercharger(displacement: 1e-3, ratio: 2, volumetricEfficiency: 0.8, efficiency: 0.6, boost: 1.6e5)))
+    }
+
     @Test func whatTheBenchCannotRunIsNamed() throws {
         let seven = Component(id: "engine", kind: "engine", name: "Мотор", values: ["cylinders": .integer(7)])
         #expect(throws: EngineKinds.Problem("an inline engine has 1 to 6 or 8 cylinders")) { try EngineKinds.bench(of: "engine", in: try graph([seven]), registry: registry) }

@@ -118,6 +118,9 @@ public struct EnginePoint: Equatable, Sendable {
     /// rad the spark was put back from its best-torque angle to keep clear of knock, and whether knock set it.
     public var sparkRetard: Double
     public var knockLimited: Bool
+    /// N·m the spark put back for knock costs: the closed work of the charge as trapped, at best spark less with the spark put back;
+    /// 0 where knock does not limit it.
+    public var knockCost: Double
     /// rad the cams were turned later at this speed.
     public var intakeShift: Double
     public var exhaustShift: Double
@@ -210,7 +213,12 @@ public enum EngineBench {
             let flow = found.volumetricEfficiency * charge.manifold / (ChemAirConstant.value * charge.temperature) * swept
             var next = charge
             switch boost {
-            case .turbo(let turbo):
+            case .turbo(var turbo):
+                if let choke = turbo.choke {
+                    // A choke is a corrected flow: the room's air passes in proportion to its pressure over the root of its temperature.
+                    let passed = choke * room.pressure / 1e5 * (298.15 / room.temperature).squareRoot()
+                    turbo.boost = min(turbo.boost, charge.manifold * passed / flow)
+                }
                 let burnt = try stand.run.fresh.burnt(found.exhaustTemperature, pressure: charge.back)
                 let balance = EngineCharging.balance(
                     turbo, air: flow, exhaust: flow / (1 - share), exhaustTemperature: found.exhaustTemperature, ambient: room, outlet: spec.exhaustPressure,

@@ -36,17 +36,50 @@ extension EngineKinds {
         } catch {
             throw Problem(error.description)
         }
-        let valves = EngineValves(
+        var valves = EngineValves(
             intakeOpensBeforeTop: read.number("intakeOpens"), intakeClosesAfterBottom: read.number("intakeCloses"),
             exhaustOpensBeforeBottom: read.number("exhaustOpens"), exhaustClosesAfterTop: read.number("exhaustCloses"),
             intakeDiameter: read.number("intakeValve"), exhaustDiameter: read.number("exhaustValve"), intakeLift: read.number("intakeLift"),
             exhaustLift: read.number("exhaustLift"), perCylinder: read.integer("valvesPerCylinder"), discharge: read.number("valveDischarge"))
-        let spec = EngineSpec(
+        (valves.intakeShift, valves.exhaustShift) = (read.number("intakeShift"), read.number("exhaustShift"))
+        // A phaser turns its cam either way from where the shift sets it.
+        func phaser(_ key: String, around shift: Double) -> ClosedRange<Double>? {
+            read.number(key) > 0 ? (shift - read.number(key))...(shift + read.number(key)) : nil
+        }
+        (valves.intakeRange, valves.exhaustRange) = (phaser("intakePhaser", around: valves.intakeShift), phaser("exhaustPhaser", around: valves.exhaustShift))
+        var spec = EngineSpec(
             geometry: geometry, cylinders: layout.cylinders.count, valves: valves, intakePressure: read.number("intakePressure"),
             intakeTemperature: read.number("intakeTemperature"), exhaustPressure: read.number("exhaustPressure"), lambda: read.number("lambda"),
             delivery: EngineDelivery(rawValue: read.choice("delivery")) ?? .port, portCooling: read.number("portCooling"),
             burnDuration: read.number("burnDuration"), combustionEfficiency: read.number("combustionEfficiency"),
-            wallTemperature: read.number("wallTemperature"), frictionScale: read.number("frictionScale"), pressureLimit: read.number("pressureLimit"))
+            wallTemperature: read.number("wallTemperature"), frictionScale: read.number("frictionScale"), pressureLimit: read.number("pressureLimit"),
+            knockK: read.number("knockK"), ignition: EngineIgnition(rawValue: read.choice("ignition")) ?? .spark, injectionTiming: read.number("injectionTiming"),
+            oil: EngineOil.named(read.choice("oilGrade")) ?? EngineOil.reference.oil, oilTemperature: read.number("oilTemperature"))
+        if read.choice("ducts") == "tuned" {
+            spec.intakeDucts = EngineDucts(
+                runnerLength: read.number("intakeRunnerLength"), runnerDiameter: read.number("intakeRunnerDiameter"), volume: read.number("plenumVolume"),
+                pipeLength: read.number("intakePipeLength"), pipeDiameter: read.number("intakePipeDiameter"), wallTemperature: read.number("intakeWallTemperature"))
+            spec.exhaustDucts = EngineDucts(
+                runnerLength: read.number("exhaustRunnerLength"), runnerDiameter: read.number("exhaustRunnerDiameter"), volume: read.number("collectorVolume"),
+                pipeLength: read.number("tailPipeLength"), pipeDiameter: read.number("tailPipeDiameter"), wallTemperature: read.number("exhaustWallTemperature"))
+        }
+        let intercooler = read.number("intercoolerEffectiveness") > 0
+            ? EngineIntercooler(effectiveness: read.number("intercoolerEffectiveness"), loss: read.number("intercoolerDrop") / 0.01) : nil
+        switch read.choice("charger") {
+        case "turbo":
+            spec.boost = .turbo(
+                EngineTurbo(
+                    boost: read.number("boostPressure"), compressorEfficiency: read.number("compressorEfficiency"),
+                    turbineEfficiency: read.number("turbineEfficiency"), turbineArea: .pi / 4 * pow(read.number("turbineThroat"), 2),
+                    mechanicalEfficiency: read.number("turboMechanicalEfficiency"), intercooler: intercooler, choke: read.number("compressorChoke")))
+        case "supercharger":
+            spec.boost = .supercharger(
+                EngineSupercharger(
+                    displacement: read.number("superchargerDisplacement"), ratio: read.number("superchargerRatio"),
+                    volumetricEfficiency: read.number("superchargerFilling"), efficiency: read.number("superchargerEfficiency"),
+                    boost: read.number("boostPressure"), intercooler: intercooler))
+        default: break
+        }
         let fuel: ChemFuel
         if let own = graph.components.values.filter({ $0.parent == id && $0.kind == Self.fuel.kind }).min(by: { $0.id.raw < $1.id.raw }) {
             fuel = try Self.ownFuel(own, graph: graph, registry: registry)

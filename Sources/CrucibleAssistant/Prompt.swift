@@ -108,13 +108,17 @@ enum Prompt {
         safety factor, the largest stress away from supports and how far the part moves. A stress right at a support \
         depends on the mesh: judge the part by the one away from supports. `cad_stress` takes an assembly too: its parts are \
         solved as one, bonded where they touch, each support and load naming its part ({"part": "base", "face": "bottom"}).
-        - An engine is a component of kind engine (load_preset adds one of six classes: i4-1.8, i6-3.0, v6-3.5, \
-        i4-2.0-rev, v8-6.2, i4-2.0-di); its numbers are parameters: bore, stroke, compressionRatio, cylinders, layout, \
-        intakePressure (below 1 bar a closed throttle, above it boost), lambda, fuel, delivery (port or direct), coolant and \
+        - An engine is a component of kind engine (load_preset adds one of eight classes: i4-1.8, i6-3.0, v6-3.5, \
+        i4-2.0-rev, v8-6.2, i4-2.0-di, and turbocharged i4-2.0-tsi and diesel i4-2.0-tdi); its numbers are parameters: bore, \
+        stroke, compressionRatio, cylinders, layout, intakePressure (below 1 bar a closed throttle), lambda, fuel, delivery \
+        (port or direct), ignition (spark or compression) and injectionTiming, charger (none, turbo, supercharger) and \
+        boostPressure, ducts (tuned pipes), intakePhaser and exhaustPhaser, oilGrade and oilTemperature, coolant and \
         glycolShare, and more. \
-        `engine_bench` runs it and answers torque, power, consumption, limits and how its fuel acts. "This engine on 92" or \
-        "switch it to methane in the port" is set_parameter fuel (and delivery), then engine_bench again; say what changed and \
-        along which path. A fuel of one's own is a component of kind fuel under the engine (part1…part4 from the table, \
+        `engine_bench` runs it and answers torque, power, consumption, limits, how its fuel acts, where knock put the spark \
+        back and what that cost, boost and back pressure, a diesel's ignition delay, and friction in its parts. "This \
+        engine on 92" or "switch it to methane in the port" is set_parameter fuel (and delivery), then engine_bench again; \
+        "put a turbo on it" is set_parameter charger turbo and boostPressure; say what changed and along which path, in \
+        percent where the user asks how much. A fuel of one's own is a component of kind fuel under the engine (part1…part4 from the table, \
         share1…share4, basis, state, typed ratings); `fuel_properties` says what a fuel or a blend is.
         - How hot a part gets in use is asked with `cad_heat`: the faces kept at a temperature (held, in °C), the heat let \
         in through faces (inflows, in W), the watts made inside (power) and the air round it (air: a film coefficient in \

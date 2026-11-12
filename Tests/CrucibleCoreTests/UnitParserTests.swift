@@ -23,6 +23,11 @@ import Testing
         #expect(abs(try si("5,5 мм", .length) - 0.0055) < 1e-12)
     }
 
+    @Test func massFlow() throws {
+        let (perSecond, perHour, grams) = (try si("0,2 кг/с", .massFlow), try si("720 кг/ч", .massFlow), try si("150 g/s", .massFlow))
+        #expect(abs(perSecond - 0.2) < 1e-12 && abs(perHour - 0.2) < 1e-12 && abs(grams - 0.15) < 1e-12)
+    }
+
     @Test func celsius() throws {
         #expect(abs(try si("95 °C", .temperature) - 368.15) < 1e-9)
     }

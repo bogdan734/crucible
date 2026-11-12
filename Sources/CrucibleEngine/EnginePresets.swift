@@ -4,12 +4,14 @@ import Foundation
 /// An engine to start from: the numbers of a well-known one of its class, what its maker says it gives, and where each number comes
 /// from. A number that could not be found is an estimate and says so.
 public struct EnginePreset: Sendable, Identifiable {
-    /// What the maker states: peak torque, N·m, at rpm, and peak power, W, at rpm.
+    /// What the maker states: peak torque, N·m, at rpm, and peak power, W, at rpm. A turbocharged engine holds its torque on a plateau
+    /// from `plateauFrom` to `torqueSpeed` and its power up to `powerSpeed`.
     public struct Passport: Sendable {
         public let torque: Double
         public let torqueSpeed: Double
         public let power: Double
         public let powerSpeed: Double
+        public var plateauFrom: Double?
     }
 
     public let id: String
@@ -94,5 +96,32 @@ public enum EnginePresets {
             passport: .init(torque: 203, torqueSpeed: 4000, power: 116e3, powerSpeed: 6000),
             source: "83.5 x 91.2 mm, 13.0 : 1, direct injection: Mazda's owner's manual; 155 hp at 6000 rpm and 150 lb-ft at 4000 rpm of the US Mazda3 "
                 + "as remembered: не проверено; \(estimate)"),
+        EnginePreset(
+            id: "i4-2.0-tsi", title: "Рядная четвёрка 2,0 л с турбонаддувом и прямым впрыском (класс VW EA888 Gen3)",
+            values: [
+                "bore": millimetres(82.5), "stroke": millimetres(92.8), "rod": millimetres(153.1), "compressionRatio": .number(9.6), "delivery": .choice("direct"),
+                "intakeValve": millimetres(33.0), "exhaustValve": millimetres(28.05), "intakeLift": millimetres(9.24), "exhaustLift": millimetres(7.85),
+                "knockK": .number(-1), "charger": .choice("turbo"), "boostPressure": .number(2.15e5), "turbineThroat": millimetres(19),
+                "compressorChoke": .number(0.16), "redline": rpm(6500),
+            ],
+            passport: .init(torque: 350, torqueSpeed: 4400, power: 162e3, powerSpeed: 6200, plateauFrom: 1500),
+            source: "82.5 x 92.8 mm, 9.6 : 1, 162 kW at 4500-6200 rpm and 350 N·m at 1500-4400 rpm (CHHB of the Golf 7 GTI): auto-data.net and "
+                + "autohints.com; the real engine injects into the port as well and has a twin-scroll turbine; boost 2.15 bar, turbine throat 19 mm, "
+                + "compressor choke 0.16 kg/s and octane index K = −1 fitted to this passport (K < 0 in boosted direct-injection engines: Kalghatgi); "
+                + "\(estimate)"),
+        EnginePreset(
+            id: "i4-2.0-tdi", title: "Рядная четвёрка 2,0 л, турбодизель (класс VW EA288 2.0 TDI)",
+            values: [
+                "bore": millimetres(81), "stroke": millimetres(95.5), "rod": millimetres(157.6), "compressionRatio": .number(16.2), "ignition": .choice("compression"),
+                "delivery": .choice("direct"), "fuel": .choice("diesel"), "lambda": .number(1.4), "injectionTiming": degrees(6),
+                "intakeValve": millimetres(32.4), "exhaustValve": millimetres(27.54), "intakeLift": millimetres(9.07), "exhaustLift": millimetres(7.71),
+                "pressureLimit": .number(180e5), "charger": .choice("turbo"), "boostPressure": .number(2.5e5), "turbineThroat": millimetres(16),
+                "compressorChoke": .number(0.13), "redline": rpm(4800),
+            ],
+            passport: .init(torque: 340, torqueSpeed: 3000, power: 110e3, powerSpeed: 4000, plateauFrom: 1750),
+            source: "81 x 95.5 mm, 16.2 : 1: fiches-auto.fr; 110 kW at 3500-4000 rpm and 340 N·m at 1750-3000 rpm (150 PS of the Golf 7): auto-data.net "
+                + "and angurten.de; the real engine has a variable turbine, here a fixed one with a wastegate; boost 2.5 bar, turbine throat 16 mm, "
+                + "compressor choke 0.13 kg/s, λ 1.4 and injection 6° before the top fitted to this passport; peak pressure limit 180 bar and "
+                + "redline 4800 rpm: не проверено; \(estimate)"),
     ]
 }

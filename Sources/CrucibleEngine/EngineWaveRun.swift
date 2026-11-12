@@ -43,8 +43,8 @@ struct EngineWaveRun {
         /// kg that left through the exhaust in the open part, and that times its temperature.
         var outflow = 0.0
         var outflowHeat = 0.0
-        /// The last whole cycle and its burn.
-        var finished: (sum: EngineCycleSum, burn: Burn)?
+        /// The last whole cycle, its burn, the charge it trapped and its closed part.
+        var finished: (sum: EngineCycleSum, burn: Burn, charge: EngineRun.Charge, closed: EngineCycleResult)?
     }
 
     private struct Burn {
@@ -139,7 +139,7 @@ struct EngineWaveRun {
                     filmIntegral: ended.filmIntegral + cylinder.film, filmTemperatureIntegral: ended.filmTemperatureIntegral + cylinder.filmTemperature,
                     pressureRise: EngineCycleSum.steepest(ended), trapped: trapped.mass * (1 - trapped.residual), residual: trapped.residual,
                     exhaustTemperature: cylinder.outflow > 0 ? cylinder.outflowHeat / cylinder.outflow : ended.temperatures[ended.temperatures.count - 1]),
-                cylinder.burn
+                cylinder.burn, trapped, ended
             )
         }
         (cylinder.work, cylinder.pumping, cylinder.film, cylinder.filmTemperature, cylinder.outflow, cylinder.outflowHeat) = (0, 0, 0, 0, 0, 0)
@@ -291,10 +291,13 @@ struct EngineWaveRun {
         }
         for warning in finished.compactMap(\.burn.warning) where !warnings.contains(warning) { warnings.append(warning) }
         if unsettled { warnings.append("the pipes had not settled after 20 cycles: these numbers are of the last of them") }
-        let duration: Double
-        if case let .spark(best, _, _) = mode { duration = best.duration } else { duration = spec.burnDuration }
+        var (duration, cost) = (spec.burnDuration, 0.0)
+        if case let .spark(best, _, _) = mode {
+            duration = best.duration
+            for cycle in finished where cycle.burn.limited { cost += try run.knockCost(cycle.charge, rpm: rpm, best: best, against: cycle.closed) / count }
+        }
         return run.point(
             rpm, sum: sum, duration: duration, delay: finished.map(\.burn.delay).reduce(0, +) / count,
-            knock: (finished.map(\.burn.retard).reduce(0, +) / count, finished.contains { $0.burn.limited }, warnings))
+            knock: (finished.map(\.burn.retard).reduce(0, +) / count, finished.contains { $0.burn.limited }, cost, warnings))
     }
 }
