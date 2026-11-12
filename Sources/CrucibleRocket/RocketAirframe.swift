@@ -143,30 +143,49 @@ public struct RocketAirframe: Equatable, Sendable {
     public func stabilityMargin(centreOfMass: Double) -> Double { (centreOfPressure - centreOfMass) / nose.diameter }
 
     /// The drag coefficient on the reference area at `speed` m/s through `air`.
-    public func drag(speed: Double, air: RocketAir) -> Double {
-        let mach = speed / air.speedOfSound, total = length
-        let reynolds = air.density * speed * total / air.viscosity
-        let smooth = reynolds < 1e4 ? 1.48e-2 : 1 / pow(1.50 * log(reynolds) - 5.6, 2)
-        let rough = 0.032 * pow(roughness / total, 0.2)
-        let friction = max(smooth, rough) * (mach < 1 ? 1 - 0.1 * mach * mach : 1 / pow(1 + 0.15 * mach * mach, 0.58))
-        // The friction acts on the wetted body, thickened by its fineness, and on both sides of every fin, thickened by its thickness.
-        let fineness = total / nose.diameter
+    public func drag(speed: Double, air: RocketAir) -> Double { dragModel().coefficient(speed: speed, air: air) }
+
+    /// What the drag needs of the airframe, worked out once: its length, diameters, roughness and wetted and frontal areas.
+    public struct Drag: Equatable, Sendable {
+        let length: Double
+        let diameter: Double
+        let aftDiameter: Double
+        let roughness: Double
+        let referenceArea: Double
+        /// m²: the body's wetted area thickened by its fineness, and the fins' both sides thickened by their thickness.
+        let wetted: Double
+        /// m² the fins show the flow edge on.
+        let finFront: Double
+        /// The pressure drag of a conical nose below Mach 1.
+        let nosePressure: Double
+
+        /// The drag coefficient at `speed` m/s through `air`.
+        public func coefficient(speed: Double, air: RocketAir) -> Double {
+            let mach = speed / air.speedOfSound
+            let reynolds = air.density * speed * length / air.viscosity
+            let smooth = reynolds < 1e4 ? 1.48e-2 : 1 / pow(1.50 * log(reynolds) - 5.6, 2)
+            let rough = 0.032 * pow(roughness / length, 0.2)
+            let friction = max(smooth, rough) * (mach < 1 ? 1 - 0.1 * mach * mach : 1 / pow(1 + 0.15 * mach * mach, 0.58))
+            let base = mach < 1 ? 0.12 + 0.13 * mach * mach : 0.25 / mach
+            let edge = mach < 0.9 ? pow(1 - mach * mach, -0.417) - 1 : mach < 1 ? 1 - 1.785 * (mach - 0.9) : 1.214 - 0.502 / (mach * mach) + 0.1095 / pow(mach, 4)
+            return friction * wetted / referenceArea + base * .pi * aftDiameter * aftDiameter / 4 / referenceArea + (edge + base) * finFront / referenceArea
+                + (mach < 1 ? nosePressure : 0)
+        }
+    }
+
+    public func dragModel() -> Drag {
+        let total = length, fineness = total / nose.diameter
         var finWetted = 0.0, finFront = 0.0
         for set in fins {
             let area = (set.rootChord + set.tipChord) / 2 * set.span, chord = (set.rootChord + set.tipChord) / 2
             finWetted += 2 * Double(set.count) * area * (1 + 2 * set.thickness / chord)
             finFront += Double(set.count) * set.span * set.thickness
         }
-        let skin = friction * ((1 + 1 / (2 * fineness)) * bodyWettedArea + finWetted) / referenceArea
-        let base = mach < 1 ? 0.12 + 0.13 * mach * mach : 0.25 / mach
-        let aft = diameter(at: total)
-        let edge = mach < 0.9 ? pow(1 - mach * mach, -0.417) - 1 : mach < 1 ? 1 - 1.785 * (mach - 0.9) : 1.214 - 0.502 / (mach * mach) + 0.1095 / pow(mach, 4)
-        var nosePressure = 0.0
-        if nose.shape == .cone, mach < 1 {
-            let half = atan(nose.diameter / 2 / nose.length)
-            nosePressure = 0.8 * sin(half) * sin(half)
-        }
-        return skin + base * .pi * aft * aft / 4 / referenceArea + (edge + base) * finFront / referenceArea + nosePressure
+        let half = atan(nose.diameter / 2 / nose.length)
+        return Drag(
+            length: total, diameter: nose.diameter, aftDiameter: diameter(at: total), roughness: roughness, referenceArea: referenceArea,
+            wetted: (1 + 1 / (2 * fineness)) * bodyWettedArea + finWetted, finFront: finFront,
+            nosePressure: nose.shape == .cone ? 0.8 * sin(half) * sin(half) : 0)
     }
 
     /// m² of the nose's and the sections' outer surface.

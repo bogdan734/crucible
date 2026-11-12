@@ -1,0 +1,60 @@
+/// A stage, with what rides on it while it is the lowest: the airframe of the whole stack then, its dry mass, kg, where that sits, m
+/// from the nose's tip, its inertia across the axis about its own centre, kg·m², its engine, where its propellant and its nozzle's exit
+/// sit, the seconds after burnout it is dropped, and the parachute the last stage comes down on.
+public struct RocketStage: Equatable, Sendable {
+    public var airframe: RocketAirframe
+    public var dryMass: Double
+    public var dryCentre: Double
+    public var dryInertia: Double
+    public var engine: RocketEngine?
+    public var propellantCentre: Double
+    public var nozzle: Double
+    public var separation: Double
+    public var parachute: RocketParachute?
+
+    public init(
+        airframe: RocketAirframe, dryMass: Double, dryCentre: Double, dryInertia: Double, engine: RocketEngine?, propellantCentre: Double,
+        nozzle: Double, separation: Double, parachute: RocketParachute?
+    ) {
+        self.airframe = airframe
+        self.dryMass = dryMass
+        self.dryCentre = dryCentre
+        self.dryInertia = dryInertia
+        self.engine = engine
+        self.propellantCentre = propellantCentre
+        self.nozzle = nozzle
+        self.separation = separation
+        self.parachute = parachute
+    }
+}
+
+/// A parachute of an area, m², and drag coefficient, opened `delay` s after apogee.
+public struct RocketParachute: Equatable, Sendable {
+    public var area: Double
+    public var dragCoefficient: Double
+    public var delay: Double
+
+    public init(area: Double, dragCoefficient: Double, delay: Double) {
+        self.area = area
+        self.dragCoefficient = dragCoefficient
+        self.delay = delay
+    }
+}
+
+/// Where and how the rocket leaves: the pad's height above sea level, m, on the equator; the rail's elevation above the horizon and its
+/// azimuth from north, rad; the rail's length, m; the wind.
+public struct RocketLaunch: Equatable, Sendable {
+    public var altitude: Double
+    public var elevation: Double
+    public var azimuth: Double
+    public var railLength: Double
+    public var wind: RocketWind?
+
+    public init(altitude: Double, elevation: Double, azimuth: Double = 0, railLength: Double, wind: RocketWind? = nil) {
+        self.altitude = altitude
+        self.elevation = elevation
+        self.azimuth = azimuth
+        self.railLength = railLength
+        self.wind = wind
+    }
+}

@@ -1,0 +1,265 @@
+import Foundation
+import simd
+
+/// A rocket's flight with six degrees of freedom round a non-spinning round Earth: its centre moves under thrust along its axis, drag
+/// against the air it moves through, Barrowman's normal force at the centre of pressure and gravity; it turns under the moment of that
+/// normal force about its centre of mass, the pitch damping of its parts and of its exhaust (jet damping), with no roll. Its mass, centre
+/// and inertia follow the propellant burnt. It is held on its rail until it is clear of it, stages drop after their burnout and the next
+/// lights, and a parachute brings the last down as a point. Runge–Kutta of fourth order with steps cut at every burnout, separation and
+/// opening.
+public enum RocketFlight {
+    public struct Event: Equatable, Sendable {
+        public var name: String
+        public var time: Double
+        public var altitude: Double
+        public var speed: Double
+    }
+
+    /// The flight at a moment: s, m above sea level, m east, north and up of the pad in its plane, m/s, Mach, kg, N, rad, Pa.
+    public struct Sample: Equatable, Sendable {
+        public var time: Double
+        public var altitude: Double
+        public var position: SIMD3<Double>
+        public var speed: Double
+        public var mach: Double
+        public var mass: Double
+        public var thrust: Double
+        public var angleOfAttack: Double
+        public var dynamicPressure: Double
+    }
+
+    /// What the flight came to: its samples every 0.05 s and its events; the highest it rose above the pad, m, when and where; the last
+    /// burnout; the speed leaving the rail; the most speed, Mach and dynamic pressure; the second it landed, or the end of the time run.
+    public struct Result: Equatable, Sendable {
+        public var samples: [Sample]
+        public var events: [Event]
+        public var apogee: Double
+        public var apogeeTime: Double
+        public var apogeePosition: SIMD3<Double>
+        public var burnout: Event
+        public var railExitSpeed: Double
+        public var maxSpeed: Double
+        public var maxMach: Double
+        public var maxDynamicPressure: Double
+        public var landing: Double
+    }
+
+    /// The moving state: position and velocity round the Earth's centre, m and m/s; attitude, the quaternion from the body (x along
+    /// the axis to the nose) to those axes; the body's rate of turn, rad/s.
+    struct State {
+        var position: SIMD3<Double>
+        var velocity: SIMD3<Double>
+        var attitude: SIMD4<Double>
+        var rate: SIMD3<Double>
+
+        static func + (a: State, b: State) -> State {
+            State(position: a.position + b.position, velocity: a.velocity + b.velocity, attitude: a.attitude + b.attitude, rate: a.rate + b.rate)
+        }
+
+        static func * (a: State, k: Double) -> State {
+            State(position: a.position * k, velocity: a.velocity * k, attitude: a.attitude * k, rate: a.rate * k)
+        }
+    }
+
+    /// A stack's aerodynamics worked out once: its parts' slopes and centres, its centre of pressure, its drag model.
+    private struct Aerodynamics {
+        let parts: [RocketAirframe.Component]
+        let slope: Double
+        let centre: Double
+        let drag: RocketAirframe.Drag
+        let area: Double
+
+        init(_ airframe: RocketAirframe) {
+            (parts, slope, centre) = (airframe.components, airframe.normalForceSlope, airframe.centreOfPressure)
+            (drag, area) = (airframe.dragModel(), airframe.referenceArea)
+        }
+    }
+
+    /// Barrowman's normal force on a body whose axis is `axis` moving through the air at `relative` m/s: `dynamic` Pa on `area` m² at
+    /// `slope` per radian times the sine of the angle of attack, across the axis against the body's sideways motion; and that angle.
+    static func normalForce(relative: SIMD3<Double>, axis: SIMD3<Double>, dynamic: Double, area: Double, slope: Double) -> (force: SIMD3<Double>, attack: Double) {
+        let speed = simd_length(relative)
+        guard speed > 0 else { return (.zero, 0) }
+        let lateral = relative - simd_dot(relative, axis) * axis, across = simd_length(lateral)
+        let attack = atan2(across, simd_dot(relative, axis))
+        guard across > 0 else { return (.zero, attack) }
+        return (-dynamic * area * slope * (across / speed) * lateral / across, attack)
+    }
+
+    /// How fast the attitude quaternion changes when the body turns at `rate` rad/s about its own axes: half the attitude times the
+    /// rate as a pure quaternion.
+    static func attitudeRate(_ attitude: SIMD4<Double>, rate: SIMD3<Double>) -> SIMD4<Double> {
+        (simd_quatd(vector: attitude) * simd_quatd(ix: rate.x, iy: rate.y, iz: rate.z, r: 0)).vector * 0.5
+    }
+
+    /// `stages` from the lowest up, launched as `launch` says, flown for at most `duration` s by steps of `step` s (fifty times longer
+    /// under the parachute).
+    public static func fly(_ stages: [RocketStage], launch: RocketLaunch, duration: Double, step: Double = 1e-3) throws -> Result {
+        let atmosphere = RocketAtmosphere.standard, radius = RocketGravity.radius
+        let pad = SIMD3(radius + launch.altitude, 0, 0)
+        let (padUp, padEast, padNorth) = (SIMD3<Double>(1, 0, 0), SIMD3<Double>(0, 1, 0), SIMD3<Double>(0, 0, 1))
+        let rail = cos(launch.elevation) * (sin(launch.azimuth) * padEast + cos(launch.azimuth) * padNorth) + sin(launch.elevation) * padUp
+        let aerodynamics = stages.indices.map { Aerodynamics(stages[$0].airframe) }
+
+        var (time, lowest, ignition) = (0.0, 0, 0.0)
+        var state = State(position: pad, velocity: .zero, attitude: simd_quatd(from: SIMD3(1, 0, 0), to: rail).vector, rate: .zero)
+        var (onRail, liftedOff, deployed, burnedOut) = (true, false, false, stages[0].engine == nil)
+        var separateAt: Double?, openAt: Double?
+        var events: [Event] = [], samples: [Sample] = []
+        var (apogee, apogeeTime, apogeePosition, railExit) = (0.0, 0.0, SIMD3<Double>.zero, 0.0)
+        var (fastest, fastestMach, hardest, landing) = (0.0, 0.0, 0.0, duration)
+        var lastBurnout = Event(name: "burnout", time: 0, altitude: launch.altitude, speed: 0)
+        var (previousRadial, sinceSample) = (0.0, 0.0)
+
+        /// The stack's mass, kg, its centre, m from the nose's tip, its inertia across the axis about that centre, kg·m², and the lowest
+        /// stage's vacuum thrust and flow at `t`.
+        func mass(_ t: Double) -> (mass: Double, centre: Double, inertia: Double, thrust: Double, flow: Double) {
+            var (total, moment, firing) = (0.0, 0.0, (thrust: 0.0, massFlow: 0.0))
+            var parts: [(mass: Double, centre: Double, inertia: Double)] = []
+            for index in lowest..<stages.count {
+                let stage = stages[index]
+                var propellant = stage.engine?.propellantMass ?? 0
+                if index == lowest, let engine = stage.engine {
+                    propellant -= engine.burnt(by: t - ignition)
+                    firing = engine.at(t - ignition)
+                }
+                parts.append((stage.dryMass, stage.dryCentre, stage.dryInertia))
+                parts.append((propellant, stage.propellantCentre, 0))
+                total += stage.dryMass + propellant
+                moment += stage.dryMass * stage.dryCentre + propellant * stage.propellantCentre
+            }
+            let centre = moment / total
+            let inertia = parts.reduce(0.0) { $0 + $1.inertia + $1.mass * ($1.centre - centre) * ($1.centre - centre) }
+            return (total, centre, inertia, firing.thrust, firing.massFlow)
+        }
+
+        /// The wind at `position`, m/s round the Earth's centre: east and north there from the axis through the poles.
+        func wind(at position: SIMD3<Double>) -> SIMD3<Double> {
+            guard let wind = launch.wind else { return .zero }
+            let up = simd_normalize(position), east = simd_normalize(simd_cross(SIMD3(0, 0, 1), up)), north = simd_cross(up, east)
+            let blowing = wind.velocity(at: simd_length(position) - radius - launch.altitude)
+            return blowing.x * east + blowing.y * north
+        }
+
+        /// The state's rate of change at `t`, and what the flight reads off it: thrust, angle of attack, dynamic pressure, Mach.
+        func slope(_ s: State, _ t: Double) -> (State, thrust: Double, attack: Double, dynamic: Double, mach: Double) {
+            let distance = simd_length(s.position), altitude = distance - radius
+            let air = atmosphere.at(altitude), loaded = mass(t)
+            let gravity = -RocketGravity.parameter * s.position / (distance * distance * distance)
+            let thrust = loaded.thrust > 0 ? max(0, loaded.thrust - air.pressure * (stages[lowest].engine?.exitArea ?? 0)) : 0
+            let relative = s.velocity - wind(at: s.position), speed = simd_length(relative)
+            let dynamic = 0.5 * air.density * speed * speed
+            if deployed, let chute = stages[lowest].parachute {
+                let drag = speed > 0 ? -0.5 * air.density * speed * chute.dragCoefficient * chute.area * relative / loaded.mass : .zero
+                return (State(position: s.velocity, velocity: gravity + drag, attitude: .zero, rate: .zero), 0, 0, dynamic, speed / air.speedOfSound)
+            }
+            let turn = simd_quatd(vector: simd_normalize(s.attitude)), axis = turn.act(SIMD3(1, 0, 0))
+            let aero = aerodynamics[lowest]
+            let lift = normalForce(relative: relative, axis: axis, dynamic: dynamic, area: aero.area, slope: aero.slope)
+            var force = thrust * axis + lift.force
+            if speed > 0 { force -= dynamic * aero.area * aero.drag.coefficient(speed: speed, air: air) * relative / speed }
+            let attack = lift.attack
+            if onRail {
+                let along = simd_dot(force / loaded.mass + gravity, rail)
+                let held = simd_length(s.velocity) == 0 && along <= 0
+                return (State(position: s.velocity, velocity: held ? .zero : along * rail, attitude: .zero, rate: .zero), thrust, attack, dynamic, speed / air.speedOfSound)
+            }
+            // The normal force acts at the centre of pressure, (centre − cp) along the axis from the centre of mass; the parts and the
+            // exhaust damp the turn across the axis.
+            var moment = simd_cross((loaded.centre - aero.centre) * axis, lift.force)
+            let spin = turn.act(s.rate), crossing = spin - simd_dot(spin, axis) * axis
+            if speed > 0 {
+                let damping = aero.parts.reduce(0.0) { $0 + $1.normalForceSlope * ($1.centre - loaded.centre) * ($1.centre - loaded.centre) }
+                moment -= dynamic * aero.area / speed * damping * crossing
+            }
+            let nozzle = stages[lowest].nozzle
+            moment -= loaded.flow * (nozzle - loaded.centre) * (nozzle - loaded.centre) * crossing
+            var turning = turn.inverse.act(moment) / loaded.inertia
+            turning.x = 0
+            return (
+                State(position: s.velocity, velocity: force / loaded.mass + gravity, attitude: attitudeRate(s.attitude, rate: s.rate), rate: turning), thrust, attack, dynamic,
+                speed / air.speedOfSound
+            )
+        }
+
+        func sample(_ s: State, _ t: Double) -> Sample {
+            let reading = slope(s, t), offset = s.position - pad
+            return Sample(
+                time: t, altitude: simd_length(s.position) - radius, position: SIMD3(simd_dot(offset, padEast), simd_dot(offset, padNorth), simd_dot(offset, padUp)),
+                speed: simd_length(s.velocity), mach: reading.mach, mass: mass(t).mass, thrust: reading.thrust, angleOfAttack: reading.attack,
+                dynamicPressure: reading.dynamic)
+        }
+        func event(_ name: String) {
+            events.append(Event(name: name, time: time, altitude: simd_length(state.position) - radius, speed: simd_length(state.velocity)))
+        }
+
+        samples.append(sample(state, 0))
+        while time < duration - 1e-12 {
+            var dt = min(deployed ? 50 * step : step, duration - time)
+            if !burnedOut, let engine = stages[lowest].engine { dt = min(dt, ignition + engine.burnTime - time) }
+            for next in [separateAt, openAt].compactMap({ $0 }) where next > time + 1e-12 { dt = min(dt, next - time) }
+            let before = state
+            let k1 = slope(state, time).0, k2 = slope(state + k1 * (dt / 2), time + dt / 2).0
+            let k3 = slope(state + k2 * (dt / 2), time + dt / 2).0, k4 = slope(state + k3 * dt, time + dt).0
+            state = state + (k1 + k2 * 2 + k3 * 2 + k4) * (dt / 6)
+            state.attitude = simd_normalize(state.attitude)
+            time += dt
+            let speed = simd_length(state.velocity), altitude = simd_length(state.position) - radius
+            if !liftedOff, speed > 0 {
+                liftedOff = true
+                events.append(Event(name: "liftoff", time: time - dt, altitude: altitude, speed: 0))
+            }
+            if onRail, liftedOff, simd_dot(state.position - pad, rail) >= launch.railLength {
+                onRail = false
+                railExit = speed
+            }
+            if !burnedOut, let engine = stages[lowest].engine, time >= ignition + engine.burnTime - 1e-9 {
+                burnedOut = true
+                event("burnout")
+                lastBurnout = events[events.count - 1]
+                if lowest < stages.count - 1 { separateAt = time + stages[lowest].separation }
+            }
+            if let at = separateAt, time >= at - 1e-9 {
+                (lowest, ignition, separateAt) = (lowest + 1, time, nil)
+                burnedOut = stages[lowest].engine == nil
+                event("separation")
+            }
+            let up = simd_normalize(state.position), radial = simd_dot(state.velocity, up)
+            if liftedOff, altitude - launch.altitude > apogee {
+                let offset = state.position - pad
+                (apogee, apogeeTime) = (altitude - launch.altitude, time)
+                apogeePosition = SIMD3(simd_dot(offset, padEast), simd_dot(offset, padNorth), simd_dot(offset, padUp))
+            }
+            if liftedOff, previousRadial > 0, radial <= 0 {
+                event("apogee")
+                if let chute = stages[lowest].parachute, openAt == nil { openAt = time + chute.delay }
+            }
+            previousRadial = radial
+            if let at = openAt, !deployed, time >= at - 1e-9 {
+                deployed = true
+                (state.rate, openAt) = (.zero, nil)
+                event("parachute")
+            }
+            let reading = slope(state, time)
+            (fastest, fastestMach, hardest) = (max(fastest, speed), max(fastestMach, reading.mach), max(hardest, reading.dynamic))
+            if liftedOff, altitude <= launch.altitude {
+                // Back on the ground: the last step cut where it crossed the pad's height.
+                let above = simd_length(before.position) - radius - launch.altitude, share = above / (above - (altitude - launch.altitude))
+                state = before + (state + before * -1) * share
+                time += dt * (share - 1)
+                landing = time
+                event("landing")
+                samples.append(sample(state, time))
+                break
+            }
+            sinceSample += dt
+            if sinceSample >= 0.05 - 1e-9 {
+                samples.append(sample(state, time))
+                sinceSample = 0
+            }
+        }
+        return Result(
+            samples: samples, events: events, apogee: apogee, apogeeTime: apogeeTime, apogeePosition: apogeePosition, burnout: lastBurnout,
+            railExitSpeed: railExit, maxSpeed: fastest, maxMach: fastestMach, maxDynamicPressure: hardest, landing: landing)
+    }
+}
