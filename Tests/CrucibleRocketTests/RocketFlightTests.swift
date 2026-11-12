@@ -119,6 +119,24 @@ import simd
         #expect(abs(found.force.y + 6125 * 4.9e-4 * 17 * sin(5 * Double.pi / 180)) < 1e-12 && found.force.x == 0 && abs(found.attack - 5 * .pi / 180) < 1e-12, "\(found)")
     }
 
+    @Test func aGravityTurnFollowsTheVelocity() throws {
+        // A launcher of 20 t, 260 kN at 300 s, straight up to 50 m/s, tipped 3° east over 5 s: from then on its axis lies along its
+        // velocity through the air, and gravity bends the path over, its angle above the pad's horizon falling all the way to burnout.
+        let launcher = RocketAirframe(nose: .init(shape: .ogive, length: 3, diameter: 1.5), sections: [.tube(length: 12)], fins: [], roughness: 20e-6)
+        let flow = 260_000 / (300 * RocketIdeal.standardGravity)
+        let engine = RocketEngine.steady(thrust: 260_000, massFlow: flow, burnTime: 18_000 / flow, exitArea: 0.5)
+        let vehicle = [stage(launcher, dry: 2000, centre: 9, engine: engine, propellant: 10)]
+        let program = RocketPitchProgram(riseSpeed: 50, kick: 3 * .pi / 180, kickTime: 5, azimuth: .pi / 2)
+        let flight = try RocketFlight.fly(vehicle, launch: RocketLaunch(altitude: 0, elevation: .pi / 2, railLength: 0), duration: 205, step: 0.01, guidance: program)
+        let kicked = try #require(flight.samples.first { $0.speed >= 50 }).time
+        // Below the rise speed it climbs straight up.
+        #expect(flight.samples.filter { $0.speed < 45 }.allSatisfy { abs($0.position.x) < 1e-6 && abs($0.position.y) < 1e-6 })
+        let turning = flight.samples.filter { $0.time > kicked + 5.1 && $0.time < flight.burnout.time }
+        #expect(turning.count > 100 && turning.allSatisfy { $0.angleOfAttack < 1e-9 }, "\(turning.map(\.angleOfAttack).max() ?? 0)")
+        let path = zip(turning, turning.dropFirst()).map { atan2($0.1.position.z - $0.0.position.z, $0.1.position.x - $0.0.position.x) }
+        #expect(zip(path, path.dropFirst()).allSatisfy { $0.1 <= $0.0 + 1e-9 } && path.last! < 60 * .pi / 180 && turning.last!.position.x > 1000, "\(path.first!), \(path.last!)")
+    }
+
     @Test func anEngineBurnsTheMassUnderItsFlow() {
         // A flow falling straight from 2 to 1 kg/s over 10 s burns 15 kg, 1.95 kg of it in the first second.
         let engine = RocketEngine(times: [0, 10], vacuumThrust: [100, 50], massFlow: [2, 1], exitArea: 0)

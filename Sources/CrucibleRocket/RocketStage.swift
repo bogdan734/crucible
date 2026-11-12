@@ -58,3 +58,20 @@ public struct RocketLaunch: Equatable, Sendable {
         self.wind = wind
     }
 }
+
+/// A launcher's pitch program, the attitude held to it as a perfect control would hold it: straight up until `riseSpeed` m/s, the axis
+/// then tipped `kick` rad toward `azimuth` (rad from north) over `kickTime` s, and from then on along the velocity through the air, a
+/// gravity turn with no angle of attack.
+public struct RocketPitchProgram: Equatable, Sendable {
+    public var riseSpeed: Double
+    public var kick: Double
+    public var kickTime: Double
+    public var azimuth: Double
+
+    public init(riseSpeed: Double, kick: Double, kickTime: Double, azimuth: Double) {
+        self.riseSpeed = riseSpeed
+        self.kick = kick
+        self.kickTime = kickTime
+        self.azimuth = azimuth
+    }
+}

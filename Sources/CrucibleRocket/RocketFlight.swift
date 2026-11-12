@@ -93,8 +93,10 @@ public enum RocketFlight {
     }
 
     /// `stages` from the lowest up, launched as `launch` says, flown for at most `duration` s by steps of `step` s (fifty times longer
-    /// under the parachute).
-    public static func fly(_ stages: [RocketStage], launch: RocketLaunch, duration: Double, step: Double = 1e-3) throws -> Result {
+    /// under the parachute), the attitude held to `guidance` once off the rail when there is one.
+    public static func fly(
+        _ stages: [RocketStage], launch: RocketLaunch, duration: Double, step: Double = 1e-3, guidance: RocketPitchProgram? = nil
+    ) throws -> Result {
         let atmosphere = RocketAtmosphere.standard, radius = RocketGravity.radius
         let pad = SIMD3(radius + launch.altitude, 0, 0)
         let (padUp, padEast, padNorth) = (SIMD3<Double>(1, 0, 0), SIMD3<Double>(0, 1, 0), SIMD3<Double>(0, 0, 1))
@@ -104,7 +106,7 @@ public enum RocketFlight {
         var (time, lowest, ignition) = (0.0, 0, 0.0)
         var state = State(position: pad, velocity: .zero, attitude: simd_quatd(from: SIMD3(1, 0, 0), to: rail).vector, rate: .zero)
         var (onRail, liftedOff, deployed, burnedOut) = (true, false, false, stages[0].engine == nil)
-        var separateAt: Double?, openAt: Double?
+        var separateAt: Double?, openAt: Double?, kickedAt: Double?
         var events: [Event] = [], samples: [Sample] = []
         var (apogee, apogeeTime, apogeePosition, railExit) = (0.0, 0.0, SIMD3<Double>.zero, 0.0)
         var (fastest, fastestMach, hardest, landing) = (0.0, 0.0, 0.0, duration)
@@ -141,6 +143,20 @@ public enum RocketFlight {
             return blowing.x * east + blowing.y * north
         }
 
+        /// The axis `guidance` holds at `s` and `t`: up, tipping toward its azimuth, then along the velocity through the air.
+        func commanded(_ s: State, _ t: Double) -> SIMD3<Double>? {
+            guard let guidance, !onRail else { return nil }
+            let up = simd_normalize(s.position), east = simd_normalize(simd_cross(SIMD3(0, 0, 1), up)), north = simd_cross(up, east)
+            guard let kicked = kickedAt else { return up }
+            if t < kicked + guidance.kickTime {
+                let toward = sin(guidance.azimuth) * east + cos(guidance.azimuth) * north
+                let tip = guidance.kick * (t - kicked) / guidance.kickTime
+                return cos(tip) * up + sin(tip) * toward
+            }
+            let relative = s.velocity - wind(at: s.position)
+            return simd_length(relative) > 0 ? simd_normalize(relative) : up
+        }
+
         /// The state's rate of change at `t`, and what the flight reads off it: thrust, angle of attack, dynamic pressure, Mach.
         func slope(_ s: State, _ t: Double) -> (State, thrust: Double, attack: Double, dynamic: Double, mach: Double) {
             let distance = simd_length(s.position), altitude = distance - radius
@@ -153,7 +169,9 @@ public enum RocketFlight {
                 let drag = speed > 0 ? -0.5 * air.density * speed * chute.dragCoefficient * chute.area * relative / loaded.mass : .zero
                 return (State(position: s.velocity, velocity: gravity + drag, attitude: .zero, rate: .zero), 0, 0, dynamic, speed / air.speedOfSound)
             }
-            let turn = simd_quatd(vector: simd_normalize(s.attitude)), axis = turn.act(SIMD3(1, 0, 0))
+            let held = commanded(s, t)
+            let turn = held.map { simd_quatd(from: SIMD3(1, 0, 0), to: $0) } ?? simd_quatd(vector: simd_normalize(s.attitude))
+            let axis = turn.act(SIMD3(1, 0, 0))
             let aero = aerodynamics[lowest]
             let lift = normalForce(relative: relative, axis: axis, dynamic: dynamic, area: aero.area, slope: aero.slope)
             var force = thrust * axis + lift.force
@@ -161,8 +179,11 @@ public enum RocketFlight {
             let attack = lift.attack
             if onRail {
                 let along = simd_dot(force / loaded.mass + gravity, rail)
-                let held = simd_length(s.velocity) == 0 && along <= 0
-                return (State(position: s.velocity, velocity: held ? .zero : along * rail, attitude: .zero, rate: .zero), thrust, attack, dynamic, speed / air.speedOfSound)
+                let resting = simd_length(s.velocity) == 0 && along <= 0
+                return (State(position: s.velocity, velocity: resting ? .zero : along * rail, attitude: .zero, rate: .zero), thrust, attack, dynamic, speed / air.speedOfSound)
+            }
+            if held != nil {
+                return (State(position: s.velocity, velocity: force / loaded.mass + gravity, attitude: .zero, rate: .zero), thrust, attack, dynamic, speed / air.speedOfSound)
             }
             // The normal force acts at the centre of pressure, (centre − cp) along the axis from the centre of mass; the parts and the
             // exhaust damp the turn across the axis.
@@ -204,6 +225,7 @@ public enum RocketFlight {
             state = state + (k1 + k2 * 2 + k3 * 2 + k4) * (dt / 6)
             state.attitude = simd_normalize(state.attitude)
             time += dt
+            if let held = commanded(state, time) { (state.attitude, state.rate) = (simd_quatd(from: SIMD3(1, 0, 0), to: held).vector, .zero) }
             let speed = simd_length(state.velocity), altitude = simd_length(state.position) - radius
             if !liftedOff, speed > 0 {
                 liftedOff = true
@@ -213,6 +235,7 @@ public enum RocketFlight {
                 onRail = false
                 railExit = speed
             }
+            if let guidance, kickedAt == nil, !onRail, speed >= guidance.riseSpeed { kickedAt = time }
             if !burnedOut, let engine = stages[lowest].engine, time >= ignition + engine.burnTime - 1e-9 {
                 burnedOut = true
                 event("burnout")

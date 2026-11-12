@@ -620,7 +620,12 @@ Fine и reference для Ахмеда не гонялись: часы счёта
   полёты (таблицы RocketPy) ждут данных. Было: `RocketFlight`: 6 степеней свободы, переменные масса и инерция, тяга, аэродинамика с демпфированием, тяжесть и ветер,
   направляющая, ступени, парашют, земля; RK4 с событиями. Тесты: `aBurnInVacuumGivesTsiolkovsky` (±0,5 %), `aStableRocketTurnsIntoTheWind`,
   `aCoastConservesEnergy`, `recordedFlightsReachTheirApogee` (±10 %, полёты из таблиц RocketPy).
-- T14.9 Навигация. `RocketIMU`, `RocketGNSS` (шумы, смещения, seed), `RocketNavigator` (фильтр Калмана по ошибке: положение, скорость,
+- T14.9 Навигация — **готово 12.11** (1665 тестов, мутанты 10/12; выжившие практически эквивалентны: шум процесса при частых
+  фиксах, середина шага ИНС, поправка наклона в малых углах). `RocketNoise` (SplitMix64, Бокс–Мюллер), `RocketTruth`, `RocketIMU` и
+  `RocketGNSS` с шумом и смещениями по seed, `RocketNavigator.track` (ИНС + фильтр Калмана по ошибке на 15 состояний, Groves гл. 14),
+  `RocketPitchProgram` в `RocketFlight.fly(guidance:)` (идеальное управление ориентацией: вертикально, отклонение, гравитационный
+  разворот без угла атаки). Минута подъёма с разворотом: ошибка в 3σ, NEES 1,9, RMS 0,23 м при σ фикса 3 м; без фиксов дрейф 190 м.
+  Было: `RocketIMU`, `RocketGNSS` (шумы, смещения, seed), `RocketNavigator` (фильтр Калмана по ошибке: положение, скорость,
   ориентация, смещения); `RocketPitchProgram` (вертикальный подъём, отклонение, гравитационный разворот). Тесты:
   `theFilterKeepsItsErrorWithinThreeSigma`, `aGravityTurnFollowsTheVelocity`.
 - T14.10 Орбита. `RocketOrbit.elements(position:velocity:)`, `state(_:)`, Δv-бюджет (гравитационные, аэродинамические потери, на
