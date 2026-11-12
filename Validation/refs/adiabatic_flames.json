@@ -1,0 +1,12 @@
+{
+  "name": "Adiabatic flame temperatures of stoichiometric methane and hydrogen with air and with oxygen, chemical equilibrium",
+  "source": "O. A. Marzouk, Adiabatic Flame Temperatures for Oxy-Methane, Oxy-Hydrogen, Air-Methane, and Air-Hydrogen Stoichiometric Combustion using the NASA CEARUN Tool, GRI-Mech 3.0 Reaction Mechanism, and Cantera Python Package, arXiv:2503.11826 (2025), abstract",
+  "urls": ["https://arxiv.org/abs/2503.11826"],
+  "kind": "NASA CEARUN results as the abstract gives them; the air of the paper is not stated in the abstract (O2 + 3.76 N2 assumed by the tests)",
+  "accessed": "2026-11-12",
+  "reactantTemperatureK": 298.15,
+  "pressureAtm": 1,
+  "equilibriumK": { "methaneAir": 2224.25, "hydrogenAir": 2378.62, "methaneOxygen": 3050.12, "hydrogenOxygen": 3074.51 },
+  "completeCombustionK": { "methaneAir": 2326.35, "hydrogenAir": 2520.33, "methaneOxygen": 5166.47, "hydrogenOxygen": 4930.56 },
+  "used": "ChemEquilibriumTests: the four equilibrium temperatures within 1 %"
+}

@@ -10,4 +10,10 @@ public enum ChemError: Error, Equatable, Sendable {
     case mixedStates
     /// Shares that are negative, not numbers, or all zero.
     case badShares
+    /// Atoms of an element that none of the species offered can hold.
+    case noCarrier(ChemElement)
+    /// The search for the least Gibbs energy did not settle.
+    case noEquilibrium
+    /// A liquid reactant away from 298.15 K: the table knows a liquid's heat only there.
+    case warmLiquid(String)
 }
