@@ -129,6 +129,9 @@ enum Prompt {
         landing). Say the specific impulse as the band the answer gives, not one number. A rocket kept in the project is a \
         component of kind rocket (load_preset model-c6 or hpr-h128; its motor is one of the catalog's, from B6 to J285, \
         changed with set_parameter motor); rocket_flight with no airframe flies it and names the best ejection delay.
+        - A place in the world is a component of kind site (latitude, longitude, height, the date and hour in UT, weather: \
+        calm, breezy, windy, storm, heat, frost, tropics); `world_conditions` says what it is like there (air, wind and gusts, \
+        the Sun, the magnetic field, gravity), and engine_cooling and rocket_flight take its air and pad unless told otherwise.
         - How hot a part gets in use is asked with `cad_heat`: the faces kept at a temperature (held, in °C), the heat let \
         in through faces (inflows, in W), the watts made inside (power) and the air round it (air: a film coefficient in \
         W/(m2 K) and its °C). Supports added to that give the stress its growth makes; that stress is judged against the \

@@ -14,9 +14,9 @@ public struct WorldAir: Equatable, Sendable {
 /// standard's molar mass and gas constant, the viscosity by Sutherland. Above its layers the air is held at their top temperature, so the
 /// pressure falls by e every scale height. The standard's own small drop of the molar mass from 80 to 86 km is left out: under 0.05 % on the
 /// temperature there.
-public struct WorldAtmosphere: Sendable {
+public struct WorldAtmosphere: Equatable, Sendable {
     /// Where a layer starts, m of geopotential height, its temperature and pressure there, K and Pa, and its lapse, K/m.
-    struct Layer: Sendable {
+    struct Layer: Equatable, Sendable {
         let base: Double
         let temperature: Double
         let pressure: Double
@@ -32,18 +32,22 @@ public struct WorldAtmosphere: Sendable {
     static let earthRadius = 6_356_766.0
 
     /// The standard's layers from the bases and lapses it sets, each base pressure carried up from the one below.
-    public static let standard: WorldAtmosphere = {
+    public static let standard = offset(temperature: 0, seaLevelPressure: 101_325)
+
+    /// The standard's layers `temperature` K warmer at every height and at `seaLevelPressure` Pa at sea level, each base pressure carried
+    /// up from the one below through the warmer air: the "ISA + ΔT" atmosphere of aircraft performance.
+    public static func offset(temperature: Double, seaLevelPressure: Double) -> WorldAtmosphere {
         let defined: [(base: Double, lapse: Double)] = [
             (0, -0.0065), (11_000, 0), (20_000, 0.001), (32_000, 0.0028), (47_000, 0), (51_000, -0.0028), (71_000, -0.002), (84_852, 0),
         ]
-        var layers = [Layer(base: 0, temperature: 288.15, pressure: 101_325, lapse: defined[0].lapse)]
+        var layers = [Layer(base: 0, temperature: 288.15 + temperature, pressure: seaLevelPressure, lapse: defined[0].lapse)]
         for next in defined.dropFirst() {
             let below = layers[layers.count - 1]
             let top = below.state(at: next.base)
             layers.append(Layer(base: next.base, temperature: top.temperature, pressure: top.pressure, lapse: next.lapse))
         }
         return WorldAtmosphere(layers: layers)
-    }()
+    }
 
     /// The air at `altitude`, m above sea level.
     public func at(_ altitude: Double) -> WorldAir {

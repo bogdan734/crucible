@@ -72,7 +72,8 @@ extension ToolBox {
                 its curve from ThrustCurve.org, dryMassG then without the motor, its case added) or {thrustN, burnTimeS, \
                 propellantG} for a steady burn (dryMassG without propellant), positionMm where the motor's middle sits; \
                 parachute (optional): {areaM2, dragCoefficient, delayS after apogee}. launch: {railM, angleDeg above the horizon, \
-                windMs at 10 m, windFromDeg}. The answer: apogee and when, top speed and Mach, speed off the rail, stability \
+                windMs at 10 m, windFromDeg}; with a place in the world in the project (world_conditions) it launches from there, on the \
+                turning Earth, in that weather's air and wind unless windMs is given. The answer: apogee and when, top speed and Mach, speed off the rail, stability \
                 margin at liftoff, landing time and distance, the events; with a catalog motor its impulse and class and the \
                 ejection delay that fires at apogee, with the offered one nearest.
                 """,
@@ -271,12 +272,20 @@ extension ToolBox {
     func rocketFlight(_ arguments: JSONValue) throws -> JSONValue {
         let launch = arguments["launch"]
         let rocket = arguments["airframe"] == nil ? try rocketComponent(arguments) : try describedRocket(arguments)
-        let wind: WorldWind? = (launch?["windMs"]?.number).map { WorldWind(speed10: $0, from: (launch?["windFromDeg"]?.number ?? 270) * .pi / 180, exponent: 1.0 / 7) }
+        // From the project's place in the world if there is one: the turning Earth there, its height, its weather's air and wind.
+        let place = try site([:])?.1
+        let given: WorldWind? = (launch?["windMs"]?.number).map { WorldWind(speed10: $0, from: (launch?["windFromDeg"]?.number ?? 270) * .pi / 180, exponent: 1.0 / 7) }
+        let wind = given ?? place.flatMap { $0.weather.wind.speed10 > 0 ? $0.weather.wind : nil }
+        let earth: RocketEarth = place.map { .wgs84(latitude: $0.latitude, longitude: $0.longitude) } ?? .sphere
+        let atmosphere = place.map { WorldAtmosphere.offset(temperature: $0.weather.temperatureOffset, seaLevelPressure: $0.weather.seaLevelPressure) } ?? .standard
         let angle = (launch?["angleDeg"]?.number ?? 90) * .pi / 180
         let flight: RocketFlight.Result
         do {
             flight = try RocketFlight.fly(
-                [rocket.stage], launch: RocketLaunch(altitude: 0, elevation: angle, azimuth: .pi / 2, railLength: launch?["railM"]?.number ?? 1, wind: wind),
+                [rocket.stage],
+                launch: RocketLaunch(
+                    altitude: place?.height ?? 0, elevation: angle, azimuth: .pi / 2, railLength: launch?["railM"]?.number ?? 1, wind: wind, earth: earth,
+                    atmosphere: atmosphere),
                 duration: rocket.stage.parachute == nil ? 300 : 1800)
         } catch {
             throw Failure("the flight could not be worked out: \(error)")
@@ -294,7 +303,8 @@ extension ToolBox {
             "landingDistanceM": Self.rounded((landed.x * landed.x + landed.y * landed.y).squareRoot()),
             "events": .array(flight.events.map { ["name": .string($0.name), "timeS": Self.rounded($0.time), "altitudeM": Self.rounded($0.altitude), "speedMs": Self.rounded($0.speed)] }),
             "warnings": .array(warnings.map { .string($0) }),
-            "note": .string("six degrees of freedom round a non-spinning Earth, the standard atmosphere, Barrowman's centre of pressure, drag by OpenRocket's build-up up to Mach 0.8"),
+            "earth": .string(earth == .sphere ? "a still sphere, the standard atmosphere" : "the turning WGS 84 Earth at the project's place, under its weather"),
+            "note": .string("six degrees of freedom, Barrowman's centre of pressure, drag by OpenRocket's build-up checked against OpenRocket 22.02"),
         ]
         if let motor = rocket.motor {
             let burnTime = motor.times[motor.times.count - 1]

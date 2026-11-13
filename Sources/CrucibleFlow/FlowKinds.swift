@@ -2,6 +2,7 @@ import CrucibleCore
 import CrucibleEngine
 import CrucibleGeometry
 import CrucibleRocket
+import CrucibleWorld
 
 /// Component kinds of the wind tunnel; the bodies in it are shape nodes (`ShapeKinds`).
 public enum FlowKinds {
@@ -62,6 +63,7 @@ public enum FlowKinds {
         try ShapeKinds.register(in: &registry)
         try EngineKinds.register(in: &registry)
         try RocketKinds.register(in: &registry)
+        try WorldKinds.register(in: &registry)
     }
 
     /// Every kind the app knows, for the app and for tests.

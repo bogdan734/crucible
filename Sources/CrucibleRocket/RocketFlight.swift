@@ -112,7 +112,7 @@ public enum RocketFlight {
     public static func fly(
         _ stages: [RocketStage], launch: RocketLaunch, duration: Double, step: Double = 1e-3, guidance: RocketPitchProgram? = nil
     ) throws -> Result {
-        let atmosphere = WorldAtmosphere.standard, ground = RocketGround(launch.earth, height: launch.altitude)
+        let atmosphere = launch.atmosphere, ground = RocketGround(launch.earth, height: launch.altitude)
         let pad = ground.pad
         let rail = cos(launch.elevation) * (sin(launch.azimuth) * ground.east + cos(launch.azimuth) * ground.north) + sin(launch.elevation) * ground.up
         let aerodynamics = stages.indices.map { Aerodynamics(stages[$0].airframe) }

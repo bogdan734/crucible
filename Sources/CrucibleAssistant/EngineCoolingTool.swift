@@ -15,8 +15,9 @@ extension ToolBox {
                 car's speed and the fan, the engine parameters pumpFlow, thermostatOpens, thermostatFull, radiatorArea, \
                 radiatorConductance, ramShare, fanSpeed, fanOn), the wall between gas and coolant and the oil (oilShare, \
                 oilCoolerConductance, sumpConductance, oilFlow) worked until they agree. engine: id, the first engine if left out. \
-                vehicleSpeedKmh: 0 in a traffic jam. ambientC: the air's temperature, 20 if left out. altitudeM: the place's \
-                height, its pressure by the standard atmosphere; the engine breathes that air. speeds: rpm, three across its range \
+                vehicleSpeedKmh: 0 in a traffic jam. ambientC: the air's temperature; altitudeM: the place's height. Left out, \
+                both come from the project's place in the world (world_conditions) under its weather, or else 20 °C at sea level \
+                in the standard atmosphere; the engine breathes that air. speeds: rpm, three across its range \
                 if left out. The answer, per speed: torque, power, coolant, oil and wall temperatures, the thermostat's opening, \
                 whether the fan runs, the air's speed through the radiator, what the radiator sheds, the coolant's boiling point, warnings.
                 """,
@@ -44,9 +45,12 @@ extension ToolBox {
         let setup: EngineKinds.Bench
         do { setup = try EngineKinds.bench(of: engine.id, in: store.graph, registry: store.registry) } catch { throw Failure("\(error)") }
         guard let speedKmh = arguments["vehicleSpeedKmh"]?.number, speedKmh >= 0 else { throw Failure("vehicleSpeedKmh must be a number of 0 or more") }
-        let air = (arguments["ambientC"]?.number ?? 20) + 273.15, altitude = arguments["altitudeM"]?.number ?? 0
+        // The air of the call, else of the project's place under its weather, else 20 °C in the standard atmosphere.
+        let place = try site([:])?.1, altitude = arguments["altitudeM"]?.number ?? place?.height ?? 0
+        let placeAir = place?.weather.air(at: altitude)
+        let air = (arguments["ambientC"]?.number).map { $0 + 273.15 } ?? placeAir?.temperature ?? 293.15
         guard air > 200, air < 340 else { throw Failure("ambientC must lie between −73 and 67 °C") }
-        let pressure = WorldAtmosphere.standard.at(altitude).pressure
+        let pressure = placeAir?.pressure ?? WorldAtmosphere.standard.at(altitude).pressure
         var speeds = [0.2, 0.5, 0.8].map { setup.speeds[0] + $0 * (setup.speeds[setup.speeds.count - 1] - setup.speeds[0]) }
         if case .array(let given)? = arguments["speeds"] {
             speeds = try given.map { value in

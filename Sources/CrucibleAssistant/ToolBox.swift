@@ -72,7 +72,7 @@ public final class ToolBox {
         self.cad = cad
         self.lang = lang
         tools = Self.modelTools + Self.buildTools + Self.editTools + Self.shapeTools + Self.sceneTools + Self.runTools + Self.engineTools
-            + Self.rocketTools + (cad == nil ? [] : Self.cadTools)
+            + Self.rocketTools + Self.worldTools + (cad == nil ? [] : Self.cadTools)
     }
 
     public var specs: [ToolSpec] {
@@ -101,7 +101,7 @@ public final class ToolBox {
     private func names(for argument: String) -> [String]? {
         let names: [String]
         switch argument {
-        case "component", "parent", "target", "engine", "rocket":
+        case "component", "parent", "target", "engine", "rocket", "site":
             names = store.graph.components.keys.map(\.raw).sorted()
         case "key":
             let specs = store.graph.components.values.flatMap { component in
