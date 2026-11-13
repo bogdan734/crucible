@@ -4,7 +4,7 @@ import Foundation
 /// airspeed, its components along, across and up with σ and scale lengths L growing with height, h in ft, L_w = h,
 /// L_u = L_v = h / (0.177 + 0.000823 h)^1.2, σ_w = 0.1 W₂₀ and σ_u = σ_v = σ_w / (0.177 + 0.000823 h)^0.4, W₂₀ the wind at 20 ft. The
 /// along gust is the first-order filter of white noise, the others the second-order one with its zero; each is stepped exactly, its
-/// state drawn first from the stationary spread, so a series has the model's spread and memory at any step.
+/// state drawn first from the stationary spread, so a series has the model's spread and memory at any step (`Gust`).
 public struct WorldGusts: Equatable, Sendable {
     public enum Problem: Error, Equatable, Sendable {
         /// m above the ground outside the model's 10 to 1000 ft.
@@ -34,56 +34,65 @@ public struct WorldGusts: Equatable, Sendable {
 
     /// m/s along, across and up, `count` of them `step` s apart, at `height` m and `airspeed` m/s; the same for the same `seed`.
     public func series(height: Double, airspeed: Double, step: Double, count: Int, seed: UInt64) throws(Problem) -> [SIMD3<Double>] {
-        let (length, sigma) = try scales(height: height)
-        var noise = WorldNoise(seed: seed)
-        let decay = exp(-airspeed * step / length.x)
-        var along = noise.gaussian(sigma.x)
-        var across = Transverse(time: length.y / airspeed, step: step, sigma: sigma.y, noise: &noise)
-        var up = Transverse(time: length.z / airspeed, step: step, sigma: sigma.z, noise: &noise)
+        var gust = try Gust(self, height: height, seed: seed)
         var gusts: [SIMD3<Double>] = []
         gusts.reserveCapacity(count)
         for _ in 0..<count {
-            gusts.append(SIMD3(along, across.output, up.output))
-            along = decay * along + (1 - decay * decay).squareRoot() * noise.gaussian(sigma.x)
-            across.advance(&noise)
-            up.advance(&noise)
+            gusts.append(gust.velocity)
+            try gust.advance(by: step, height: height, airspeed: airspeed)
         }
         return gusts
     }
 
-    /// Dryden's transverse filter, (1 + √3 T s) / (1 + T s)² of white noise, in the companion form of its double pole −1/T: stationary
-    /// spread P = diag(T³/4, T/4), output x₁ + √3 T x₂ of spread T³, scaled to σ; one step is x ← Φ x plus noise of P − Φ P Φᵀ.
-    private struct Transverse {
-        let time: Double, scale: Double
-        let transition: (Double, Double, Double, Double)
-        let draw: (Double, Double, Double)
-        var state: (Double, Double)
+    /// The gusts as they blow past a body. Each filter's state is kept normalised to a unit spread, so it may be stepped by the scales
+    /// and airspeed of each moment and the gusts keep the model's spread and memory as height and speed change. Along: the first-order
+    /// filter, x ← a x + √(1 − a²) n, a = e^(−V Δt / L). Across and up: the second-order filter with its zero, its companion form scaled by
+    /// its stationary spread diag(T³/4, T/4), whose step is e^(−r) [[1 + r, r], [−r, 1 − r]], r = Δt / T, with noise of I less that times
+    /// its transpose; the gust is σ (x₁ + √3 x₂) / 2.
+    public struct Gust: Sendable {
+        let gusts: WorldGusts
+        var noise: WorldNoise
+        var along: Double
+        var across: SIMD2<Double>
+        var up: SIMD2<Double>
+        var sigma: SIMD3<Double>
 
-        init(time: Double, step: Double, sigma: Double, noise: inout WorldNoise) {
-            self.time = time
-            scale = sigma / (time * time * time).squareRoot()
-            let decay = exp(-step / time)
-            let phi = (decay * (1 + step / time), decay * step, -decay * step / (time * time), decay * (1 - step / time))
-            transition = phi
-            let (p1, p2) = (time * time * time / 4, time / 4)
-            // P − Φ P Φᵀ, then its Cholesky factor.
-            let q11 = p1 - (phi.0 * phi.0 * p1 + phi.1 * phi.1 * p2)
-            let q12 = -(phi.0 * phi.2 * p1 + phi.1 * phi.3 * p2)
-            let q22 = p2 - (phi.2 * phi.2 * p1 + phi.3 * phi.3 * p2)
-            let l11 = q11.squareRoot(), l21 = q12 / l11
-            // Rounding can leave the last a hair below nought where it is nought.
-            draw = (l11, l21, max(q22 - l21 * l21, 0).squareRoot())
-            state = (noise.gaussian(p1.squareRoot()), noise.gaussian(p2.squareRoot()))
+        /// The gusts at `height` m, drawn from their stationary spread, the same for the same `seed`.
+        public init(_ gusts: WorldGusts, height: Double, seed: UInt64) throws(Problem) {
+            self.gusts = gusts
+            noise = WorldNoise(seed: seed)
+            sigma = try gusts.scales(height: height).sigma
+            along = noise.gaussian(1)
+            across = SIMD2(noise.gaussian(1), noise.gaussian(1))
+            up = SIMD2(noise.gaussian(1), noise.gaussian(1))
         }
 
-        var output: Double { scale * (state.0 + 3.0.squareRoot() * time * state.1) }
+        /// m/s along, across and up.
+        public var velocity: SIMD3<Double> {
+            let half = 3.0.squareRoot() / 2
+            return SIMD3(sigma.x * along, sigma.y * (across.x / 2 + half * across.y), sigma.z * (up.x / 2 + half * up.y))
+        }
 
-        mutating func advance(_ noise: inout WorldNoise) {
+        /// The gusts `step` s on, at `height` m and `airspeed` m/s; still air carried past at no speed does not change.
+        public mutating func advance(by step: Double, height: Double, airspeed: Double) throws(Problem) {
+            let (length, sigma) = try gusts.scales(height: height)
+            self.sigma = sigma
+            let decay = exp(-airspeed * step / length.x)
+            along = decay * along + (1 - decay * decay).squareRoot() * noise.gaussian(1)
+            across = Self.transverse(across, ratio: airspeed * step / length.y, noise: &noise)
+            up = Self.transverse(up, ratio: airspeed * step / length.z, noise: &noise)
+        }
+
+        /// The second-order filter's normalised state stepped `ratio` of its time constant.
+        static func transverse(_ state: SIMD2<Double>, ratio r: Double, noise: inout WorldNoise) -> SIMD2<Double> {
+            guard r > 0 else { return state }
+            let decay = exp(-r), fade = decay * decay
+            let next = decay * SIMD2((1 + r) * state.x + r * state.y, -r * state.x + (1 - r) * state.y)
+            // I − Φ Φᵀ and its Cholesky factor; rounding can leave a nought a hair below nought when r is small.
+            let q11 = 1 - fade * ((1 + r) * (1 + r) + r * r), q12 = 2 * r * r * fade, q22 = 1 - fade * (r * r + (1 - r) * (1 - r))
+            let l11 = max(q11, 0).squareRoot(), l21 = l11 > 0 ? q12 / l11 : 0, l22 = max(q22 - l21 * l21, 0).squareRoot()
             let (first, second) = (noise.gaussian(1), noise.gaussian(1))
-            state = (
-                transition.0 * state.0 + transition.1 * state.1 + draw.0 * first,
-                transition.2 * state.0 + transition.3 * state.1 + draw.1 * first + draw.2 * second
-            )
+            return next + SIMD2(l11 * first, l21 * first + l22 * second)
         }
     }
 }

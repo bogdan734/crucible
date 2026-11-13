@@ -101,6 +101,12 @@ public enum RocketFlight {
         return (-dynamic * area * slope * (across / speed) * lateral / across, attack)
     }
 
+    /// The gusts' axes at a place: along where the wind blows to (east in still air), across to the left of that, and up.
+    static func gustAxes(windFrom: Double?, up: SIMD3<Double>, east: SIMD3<Double>, north: SIMD3<Double>) -> (along: SIMD3<Double>, across: SIMD3<Double>, up: SIMD3<Double>) {
+        let toward = (windFrom ?? 1.5 * .pi) + .pi, along = sin(toward) * east + cos(toward) * north
+        return (along, simd_cross(up, along), up)
+    }
+
     /// How fast the attitude quaternion changes when the body turns at `rate` rad/s about its own axes: half the attitude times the
     /// rate as a pure quaternion.
     static func attitudeRate(_ attitude: SIMD4<Double>, rate: SIMD3<Double>) -> SIMD4<Double> {
@@ -152,11 +158,25 @@ public enum RocketFlight {
             return (total, centre, inertia, firing.thrust, firing.massFlow)
         }
 
-        /// The air's velocity at `position`, `here`: the turning Earth's carry plus the wind, east and north there.
+        // The gusts, Dryden's near the ground, held over each step: along the wind (east in still air), across it and up. Their height is
+        // kept within the model's 10 to 1000 ft, below it at 10 ft and above it at 1000 ft until the model of medium heights joins
+        // (не проверено).
+        var gust = try launch.gusts.map { try WorldGusts.Gust($0, height: 3.048, seed: launch.gustSeed) }
+        var gusting = SIMD3<Double>.zero
+        func gustHeight(_ height: Double) -> Double { min(max(height - launch.altitude, 3.048), 304.8) }
+
+        /// The air's velocity at `position`, `here`: the turning Earth's carry plus the wind, east and north there, plus the gust.
         func airVelocity(at position: SIMD3<Double>, _ here: (height: Double, up: SIMD3<Double>, east: SIMD3<Double>, north: SIMD3<Double>)) -> SIMD3<Double> {
-            guard let wind = launch.wind else { return ground.carried(position) }
+            guard let wind = launch.wind else { return ground.carried(position) + gusting }
             let blowing = wind.velocity(at: here.height - launch.altitude)
-            return ground.carried(position) + blowing.x * here.east + blowing.y * here.north
+            return ground.carried(position) + blowing.x * here.east + blowing.y * here.north + gusting
+        }
+
+        /// The gust now in the flight's axes at `here`.
+        func gustVelocity(_ here: (height: Double, up: SIMD3<Double>, east: SIMD3<Double>, north: SIMD3<Double>)) -> SIMD3<Double> {
+            guard let gust else { return .zero }
+            let axes = gustAxes(windFrom: launch.wind?.from, up: here.up, east: here.east, north: here.north), blow = gust.velocity
+            return blow.x * axes.along + blow.y * axes.across + blow.z * axes.up
         }
 
         /// The axis `guidance` holds at `s` and `t`: up, tipping toward its azimuth, then along the velocity through the air; above the
@@ -287,6 +307,7 @@ public enum RocketFlight {
             if !burnedOut, let engine = stages[lowest].engine { dt = min(dt, ignition + engine.burnTime - time) }
             for next in [separateAt, openAt].compactMap({ $0 }) where next > time + 1e-12 { dt = min(dt, next - time) }
             let before = state
+            gusting = gustVelocity(ground.place(state.position, time))
             let k1 = slope(state, time).0, k2 = slope(state + k1 * (dt / 2), time + dt / 2).0
             let k3 = slope(state + k2 * (dt / 2), time + dt / 2).0, k4 = slope(state + k3 * dt, time + dt).0
             state = state + (k1 + k2 * 2 + k3 * 2 + k4) * (dt / 6)
@@ -295,6 +316,7 @@ public enum RocketFlight {
             if let held = commanded(state, time) { (state.attitude, state.rate) = (simd_quatd(from: SIMD3(1, 0, 0), to: held).vector, .zero) }
             let here = ground.place(state.position, time)
             let moving = state.velocity - ground.carried(state.position), speed = simd_length(moving), altitude = here.height
+            try gust?.advance(by: dt, height: gustHeight(altitude), airspeed: simd_length(state.velocity - airVelocity(at: state.position, here)))
             // Off the pad once it moves over the ground: nothing on a still Earth, a hair of rounding on a turning one.
             if !liftedOff, speed > 1e-9 {
                 liftedOff = true

@@ -2,7 +2,7 @@ import Foundation
 
 /// A repeatable source of noise: SplitMix64 (Steele, Lea and Flood, 2014) for uniform numbers, Box and Muller for normal ones, so a seed
 /// gives the same readings, gusts or draws every run.
-public struct WorldNoise {
+public struct WorldNoise: Sendable {
     private var state: UInt64
 
     public init(seed: UInt64) { state = seed }

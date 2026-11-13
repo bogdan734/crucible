@@ -44,7 +44,8 @@ public struct RocketParachute: Equatable, Sendable {
 }
 
 /// Where and how the rocket leaves: the pad's height above sea level, m; the rail's elevation above the horizon and its azimuth from
-/// north, rad; the rail's length, m; the wind; the Earth, which sets where the pad is; and the air it flies through.
+/// north, rad; the rail's length, m; the wind and the gusts on it, drawn from `gustSeed`; the Earth, which sets where the pad is; and
+/// the air it flies through.
 public struct RocketLaunch: Equatable, Sendable {
     public var altitude: Double
     public var elevation: Double
@@ -53,11 +54,15 @@ public struct RocketLaunch: Equatable, Sendable {
     public var wind: WorldWind?
     public var earth: RocketEarth
     public var atmosphere: WorldAtmosphere
+    public var gusts: WorldGusts?
+    public var gustSeed: UInt64
 
     public init(
         altitude: Double, elevation: Double, azimuth: Double = 0, railLength: Double, wind: WorldWind? = nil, earth: RocketEarth = .sphere,
-        atmosphere: WorldAtmosphere = .standard
+        atmosphere: WorldAtmosphere = .standard, gusts: WorldGusts? = nil, gustSeed: UInt64 = 0
     ) {
+        self.gusts = gusts
+        self.gustSeed = gustSeed
         self.altitude = altitude
         self.elevation = elevation
         self.azimuth = azimuth
