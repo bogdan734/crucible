@@ -1,3 +1,4 @@
+import CrucibleWorld
 import Foundation
 import simd
 
@@ -45,7 +46,7 @@ public struct RocketIMU: Equatable, Sendable {
 
     /// Its readings of `truth`, the same for the same `seed`.
     public func measure(_ truth: [RocketTruth], seed: UInt64) -> [Reading] {
-        var noise = RocketNoise(seed: seed)
+        var noise = WorldNoise(seed: seed)
         let (forceBias, rateBias) = (noise.vector(accelerometerBias), noise.vector(gyroBias))
         return truth.map { moment in
             Reading(time: moment.time, specificForce: moment.specificForce + forceBias + noise.vector(accelerometerNoise), rate: moment.rate + rateBias + noise.vector(gyroNoise))
@@ -73,7 +74,7 @@ public struct RocketGNSS: Equatable, Sendable {
 
     /// Its fixes of `truth`, at the first moment of each interval, the same for the same `seed`.
     public func measure(_ truth: [RocketTruth], seed: UInt64) -> [Fix] {
-        var noise = RocketNoise(seed: seed), next = truth.first?.time ?? 0, fixes: [Fix] = []
+        var noise = WorldNoise(seed: seed), next = truth.first?.time ?? 0, fixes: [Fix] = []
         for moment in truth where moment.time >= next - 1e-9 {
             fixes.append(Fix(time: moment.time, position: moment.position + noise.vector(positionNoise), velocity: moment.velocity + noise.vector(velocityNoise)))
             next = moment.time + interval

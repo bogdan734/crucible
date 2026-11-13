@@ -1,14 +1,14 @@
 import Foundation
 
 /// A repeatable source of noise: SplitMix64 (Steele, Lea and Flood, 2014) for uniform numbers, Box and Muller for normal ones, so a seed
-/// gives the same sensors' readings every run.
-struct RocketNoise {
+/// gives the same readings, gusts or draws every run.
+public struct WorldNoise {
     private var state: UInt64
 
-    init(seed: UInt64) { state = seed }
+    public init(seed: UInt64) { state = seed }
 
     /// Uniform in (0, 1).
-    mutating func uniform() -> Double {
+    public mutating func uniform() -> Double {
         state &+= 0x9E37_79B9_7F4A_7C15
         var z = state
         z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
@@ -18,10 +18,10 @@ struct RocketNoise {
     }
 
     /// Normal with nought mean and `sigma`.
-    mutating func gaussian(_ sigma: Double) -> Double {
+    public mutating func gaussian(_ sigma: Double) -> Double {
         sigma * (-2 * log(uniform())).squareRoot() * cos(2 * .pi * uniform())
     }
 
     /// Three of them.
-    mutating func vector(_ sigma: Double) -> SIMD3<Double> { SIMD3(gaussian(sigma), gaussian(sigma), gaussian(sigma)) }
+    public mutating func vector(_ sigma: Double) -> SIMD3<Double> { SIMD3(gaussian(sigma), gaussian(sigma), gaussian(sigma)) }
 }

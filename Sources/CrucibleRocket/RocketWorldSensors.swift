@@ -30,7 +30,7 @@ public struct RocketMagnetometer: Equatable, Sendable {
 
     /// Its readings of `truth`, the same for the same `seed`.
     public func measure(_ truth: [RocketTruth], seed: UInt64) throws(WorldMagnetism.Problem) -> [Reading] {
-        var noise = RocketNoise(seed: seed)
+        var noise = WorldNoise(seed: seed)
         let offset = noise.vector(bias)
         var readings: [Reading] = []
         for moment in truth {
@@ -64,7 +64,7 @@ public struct RocketBarometer: Equatable, Sendable {
 
     /// Its readings of `truth`, the same for the same `seed`.
     public func measure(_ truth: [RocketTruth], seed: UInt64) -> [Reading] {
-        var noise = RocketNoise(seed: seed)
+        var noise = WorldNoise(seed: seed)
         let offset = noise.gaussian(bias)
         return truth.map { moment in
             Reading(time: moment.time, pressure: WorldAtmosphere.standard.at(place(moment.position).height).pressure + offset + noise.gaussian(self.noise))
