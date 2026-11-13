@@ -1,4 +1,5 @@
 {
+ "accessed": "2026-11-13",
  "cases": {
   "carbon in epoxy, 0.60": {
    "lamina": {
@@ -140,5 +141,6 @@
    "rho": 2540
   }
  },
- "source": "computed by Validation/chem/composite_proto.py, the prototype of docs/research/2026-11-13-chem-own-substance-material-note.md §8, on 13.11.2026; not measurements: the numbers the Swift port must reproduce. The constituents are typical of makers' sheets, from memory: не проверено"
+ "kind": "computed by another program, the note's prototype: not measurements, the numbers the Swift port must reproduce; the constituents are typical of makers' sheets, from memory: не проверено",
+ "source": "computed by Validation/chem/composite_proto.py, the prototype of docs/research/2026-11-13-chem-own-substance-material-note.md §8"
 }

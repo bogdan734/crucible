@@ -9,7 +9,7 @@ import math
 
 R = 8.314462618
 LARGEST = 200  # atoms that are not hydrogen
-VALENCE = {"C": 4, "N": 3, "O": 2, "Cl": 1}
+VALENCE = {"C": [4], "N": [3, 5], "O": [2], "Cl": [1]}  # the bonds an atom holds; nitrogen five where three are taken
 MASS = {"C": 12.011, "H": 1.008, "O": 15.999, "N": 14.007, "Cl": 35.45}  # g/mol, as CrucibleChem's ChemElement
 ELEMENT_ENTROPY = {"C": 5.740, "H": 65.340, "O": 102.576, "N": 95.8045, "Cl": 111.5405}  # J/(mol K) per atom at 298.15 K and 1 bar
 COLUMNS = ["tc", "pc", "vc", "tb", "tm", "hf", "gf", "a", "b", "c", "d", "hfus", "hvap", "eta_a", "eta_b"]
@@ -128,20 +128,23 @@ def parse(smiles):
     for index, atom in enumerate(atoms):
         if atom.element == "N" and atom.charge == 1:
             for k, (other, order) in enumerate(atom.bonds):
-                if atoms[other].element == "O" and atoms[other].charge == -1 and order == 1 and len(atoms[other].bonds) == 1:
-                    atom.bonds[k], atoms[other].bonds[0] = (other, 2), (index, 2)
+                if atoms[other].element == "O" and atoms[other].charge == -1 and order == 1:
+                    back = [n for n, (a, _) in enumerate(atoms[other].bonds) if a == index][0]
+                    atom.bonds[k], atoms[other].bonds[back] = (other, 2), (index, 2)
                     atom.charge = atoms[other].charge = 0
                     break
     if any(atom.charge for atom in atoms):
         raise Refused("charged atoms are not read, except a nitro group written [N+](=O)[O-]")
     for atom in atoms:
-        if atom.hydrogens is not None:
-            continue
         total = sum(2 if order == 2 else 3 if order == 3 else 1 for _, order in atom.bonds)
-        if atom.aromatic:
-            atom.hydrogens = max(0, VALENCE[atom.element] - total - 1)
+        holds = VALENCE[atom.element]
+        if atom.hydrogens is not None:  # a bracket said them: with its bonds they must fill the atom, an aromatic one but for one
+            if total + atom.hydrogens not in ([holds[0] - 1, holds[0]] if atom.aromatic else holds):
+                raise Refused("an atom in brackets has bonds missing or to spare: radicals and ions are not read")
+        elif atom.aromatic:
+            atom.hydrogens = max(0, holds[0] - total - 1)
         else:
-            fits = [v for v in ([3, 5] if atom.element == "N" else [VALENCE[atom.element]]) if v >= total]
+            fits = [v for v in holds if v >= total]
             if not fits:
                 raise Refused(f"{atom.element} has more bonds than it can hold")
             atom.hydrogens = fits[0] - total
@@ -172,7 +175,7 @@ def parse(smiles):
 
 def perceive(atoms, closing):
     """Marks as aromatic the rings written with single and double bonds: a ring of six whose every atom has a double bond in a ring (or is
-    written aromatic), and a ring of five with four such atoms and one oxygen, or nitrogen without a double bond, to give its pair."""
+    written aromatic), and a ring of five with four such atoms and one oxygen or nitrogen to give its pair."""
     def in_ring(a, b):
         return (min(a, b), max(a, b)) in closing
 
@@ -180,15 +183,13 @@ def perceive(atoms, closing):
         return atoms[i].aromatic or any(order == 2 and in_ring(i, other) for other, order in atoms[i].bonds)
 
     def gives(i):
-        return atoms[i].element in ("O", "N") and all(order != 2 for _, order in atoms[i].bonds)
+        return atoms[i].element in ("O", "N")
 
     found = set()
 
     def walk(path):
         last = path[-1]
         for other, _ in atoms[last].bonds:
-            if not in_ring(last, other):
-                continue
             if other == path[0] and len(path) in (5, 6):
                 lone = [i for i in path if not joined(i)]
                 if (len(path) == 6 and not lone) or (len(path) == 5 and len(lone) == 1 and gives(lone[0])):
@@ -291,6 +292,8 @@ def groups(atoms):
             continue
         orders = [order for _, order in atom.bonds]
         if atom.aromatic:
+            if not atom.hydrogens and heavy(i) != 2:
+                raise Refused("a nitrogen with three bonds in a ring has no group")
             take(">NH (ring)" if atom.hydrogens else "-N= (ring)", i)
         elif 3 in orders:
             raise Refused("a triple bond to nitrogen outside a nitrile has no group")
@@ -313,8 +316,6 @@ def groups(atoms):
             raise Refused("a nitrogen here fits no group (ammonia is in the table)")
     for i, atom in enumerate(atoms):  # chlorine
         if atom.element == "Cl":
-            if heavy(i) != 1:
-                raise Refused("chlorine here fits no group")
             take("-Cl", i)
     for i, atom in enumerate(atoms):  # carbons
         if atom.element != "C" or atom.group is not None:
@@ -357,8 +358,7 @@ def wide(atoms, counts):
     fused = any(a.closing >= 3 for a in atoms)
 
     def hetero_groups(a):
-        own = {a.first} if any(atoms[b].element != "C" and atoms[b].first == a.first for b, _ in a.bonds) else set()
-        return own | {atoms[b].first for b, _ in a.bonds if atoms[b].element != "C"}
+        return {atoms[b].first for b, _ in a.bonds if atoms[b].element != "C"}
 
     crowded = any(a.element == "C" and len(hetero_groups(a)) >= 2 for a in atoms)
     return saturated or fused or crowded or counts.get("C", 0) < 3
@@ -493,7 +493,7 @@ def substance(smiles, joback, boiling=None):
     e = read(smiles, joback, boiling)
     atoms, counts, found = e["atoms"], e["formula"], e["groups"]
     tb, tc, pc, vc, grams = e["boiling"], e["tc"], e["pc"], e["vc"], e["molarMass"]
-    out = {"formula": counts, "groups": found, "molarMass": grams / 1e3, "uncovered": e["uncovered"]}
+    out = {"formula": counts, "groups": found, "molarMass": grams / 1e3, "uncovered": e["uncovered"], "wide": wide(atoms, counts)}
     out["boiling"] = [tb, 0.0 if e["typedBoiling"] else 15.0, "K"]
     out["criticalTemperature"] = [tc, 13.0 if e["typedBoiling"] else 30.0, "K"]
     out["criticalPressure"] = [pc, 0.06 * pc, "Pa"]
@@ -529,4 +529,93 @@ def substance(smiles, joback, boiling=None):
         out["viscosity"] = [viscosity, 0.25 * viscosity, "Pa s at 298.15 K"]
     conductivity = 1.1053 / math.sqrt(grams) * (3 + 20 * (1 - 298.15 / tc) ** (2 / 3)) / (3 + 20 * (1 - tb / tc) ** (2 / 3))
     out["conductivity"] = [conductivity, 0.15 * conductivity, "W/(m K) at 298.15 K"]
+    return out
+
+
+# ---- A formula alone (the note, §6) ------------------------------------------------------------------------------------------------
+
+WATER_EVAPORATION = 43.99e3  # J/mol at 25 °C, as CrucibleChem's table has water
+
+
+def read_formula(text):
+    """The atoms of a formula written as text, "C19H36O2", "CH1.9O0.02" or "CH3OH": an element may come more than once."""
+    counts, i = {}, 0
+    text = text.replace(" ", "")
+    while i < len(text):
+        element = text[i:i + 2] if text[i:i + 2] == "Cl" else text[i:i + 1]
+        if element not in MASS:
+            raise Refused(f"'{text[i]}' is not read in a formula: the elements are C, H, O, N and Cl")
+        i += len(element)
+        j = i
+        while j < len(text) and (text[j].isdigit() or text[j] == "."):
+            j += 1
+        try:
+            number = float(text[i:j]) if j > i else 1.0
+        except ValueError:
+            raise Refused(f"'{text[i:j]}' is no number of atoms")
+        if number <= 0:
+            raise Refused("a number of atoms must be above 0")
+        counts[element] = counts.get(element, 0) + number
+        i = j
+    if "C" not in counts:
+        raise Refused("the estimates from a formula are for compounds of carbon")
+    return counts
+
+
+def chebyshev_fit(function, low, high):
+    """The quartic through `function` at the five Chebyshev points of low to high, as coefficients of 1, T, T2, T3, T4: Newton's divided
+    differences in x = (T - middle) / half, then the powers of x opened into those of T."""
+    middle, half = (low + high) / 2, (high - low) / 2
+    xs = [math.cos((2 * k + 1) * math.pi / 10) for k in range(5)]
+    table = [function(middle + half * x) for x in xs]
+    for level in range(1, 5):
+        for k in range(4, level - 1, -1):
+            table[k] = (table[k] - table[k - 1]) / (xs[k] - xs[k - level])
+    in_x = [0.0] * 5  # the polynomial in x, lowest power first, by Horner's rule on Newton's form
+    for k in range(4, -1, -1):
+        shifted = [0.0] + in_x[:4]
+        in_x = [shifted[n] - xs[k] * in_x[n] for n in range(5)]
+        in_x[0] += table[k]
+    out = [0.0] * 5  # x = (T - middle) / half opened by the binomial
+    for n, c in enumerate(in_x):
+        for m in range(n + 1):
+            out[m] += c * math.comb(n, m) * (-middle) ** (n - m) / half ** n
+    return out
+
+
+def formula_alone(text, liquid=None, heating=None):
+    """What a formula alone gives: {property: [value, spread, unit]}. `liquid` is (density kg/m3, heat of evaporation J/kg) for a liquid,
+    None for a gas; `heating` a typed lower heating value, J/kg, of the substance as it stands."""
+    counts = read_formula(text)
+    grams = molar_mass(counts)
+    n = sum(counts.values())
+    alpha = n / grams
+    out = {"formula": counts, "molarMass": grams / 1e3}
+    share = MASS["O"] * counts.get("O", 0) / grams
+    if heating is not None:
+        out["lowerHeatingValue"] = [heating, 0.0, "J/kg, typed"]
+    elif counts.get("N") and counts.get("O"):
+        raise Refused("a formula with both nitrogen and oxygen may be a nitro compound, which the heating-value rule misses by a third: type its heating value")
+    else:
+        higher = boie(counts) * 1e6
+        lower = higher - WATER_EVAPORATION * counts.get("H", 0) / 2 / (grams / 1e3)
+        out["lowerHeatingValue"] = [lower, (0.10 if share >= 0.45 else 0.03) * higher, "J/kg"]
+    plain = set(counts) <= {"C", "H"}
+    low = chebyshev_fit(lambda t: lastovka_shaw(t, alpha) * grams / R, 200.0, KNEE)
+    at_knee = low[0] + KNEE * (low[1] + KNEE * (low[2] + KNEE * (low[3] + KNEE * low[4])))
+    limit = 3 * n - 2
+    gap, span = max(limit - at_knee, 0.0), TOP - KNEE
+    top = limit if gap > 0 else at_knee
+    high = [top - gap * TOP ** 3 / span ** 3, 3 * gap * TOP ** 2 / span ** 3, -3 * gap * TOP / span ** 3, gap / span ** 3, 0.0]
+    def heat(t):
+        a = low if t <= KNEE else high
+        return R * (a[0] + t * (a[1] + t * (a[2] + t * (a[3] + t * a[4]))))
+    out["heatCapacityGas"] = [heat(298.15), (0.05 if plain else 0.15) * heat(298.15), "J/(mol K) at 298.15 K"]
+    out["gasHeatCapacityAt"] = {str(t): heat(t) for t in (200, 300, 700, 1200, 2000, 3500)}
+    if liquid is not None:
+        density, evaporation = liquid
+        out["density"] = [density, 0.0, "kg/m3, typed"]
+        out["evaporationHeat"] = [evaporation * grams / 1e3, 0.0, "J/mol, typed"]
+        liquid_heat = dadgostar_shaw(298.15, alpha) * grams
+        out["heatCapacityLiquid"] = [liquid_heat, (0.10 if plain else 0.25) * liquid_heat, "J/(mol K) at 298.15 K"]
     return out

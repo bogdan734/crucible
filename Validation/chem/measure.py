@@ -116,9 +116,22 @@ for smiles in [row["smiles"] for row in reference["compounds"]] + reference["str
     try:
         estimates[smiles] = ep.substance(smiles, joback)
     except ep.Refused as reason:
-        estimates[smiles] = {"refused": str(reason)}
-out = {"source": "computed by Validation/chem/estimate_proto.py, the prototype of docs/research/2026-11-13-chem-own-substance-material-note.md, on 13.11.2026; "
-                 "not measurements: the numbers the Swift port must reproduce",
+        # Which step refused: reading the structure, cutting it into groups, or estimating from them.
+        try:
+            atoms = ep.parse(smiles)
+            stage = "estimate"
+            if "C" not in ep.formula(atoms):
+                stage = "groups"
+            else:
+                try:
+                    ep.groups(atoms)
+                except ep.Refused:
+                    stage = "groups"
+            estimates[smiles] = {"refused": str(reason), "stage": stage, "formula": ep.formula(ep.parse(smiles))}
+        except ep.Refused:
+            estimates[smiles] = {"refused": str(reason), "stage": "structure"}
+out = {"source": "computed by Validation/chem/estimate_proto.py, the prototype of docs/research/2026-11-13-chem-own-substance-material-note.md",
+       "kind": "computed by another program, the note's prototype: not measurements, the numbers the Swift port must reproduce", "accessed": "2026-11-13",
        "units": "each property is [value, spread, unit]; molarMass kg/mol", "estimates": estimates}
 json.dump(out, open(os.path.join(refs, "chem_estimates.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1, sort_keys=True)
 print(f"wrote chem_estimates.json: {len(estimates)} structures, {sum('refused' in v for v in estimates.values())} of them refused")

@@ -1,5 +1,7 @@
 {
- "source": "Joback and Reid, Chem. Eng. Commun. 57 (1987) 233, as tabulated in Wikipedia's article \"Joback method\" (a copy, not the primary publication); read 13.11.2026",
+ "source": "Joback and Reid, Estimation of pure-component properties from group-contributions, Chem. Eng. Commun. 57 (1987) 233, as tabulated in Wikipedia's article \"Joback method\"",
+ "kind": "secondary: an encyclopedia's copy of the published table",
+ "accessed": "2026-11-13",
  "columns": [
   "Tc",
   "Pc",

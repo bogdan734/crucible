@@ -1,5 +1,7 @@
 {
- "source": "NIST Chemistry WebBook, webbook.nist.gov (a copy of the primary literature it cites): the gas, condensed and phase-change pages of each compound, first row or the page's average; heats of formation picked by hand for methanol, nitromethane, cyclohexane and triethylamine as the note says; densities and viscosities from the compounds' infoboxes in the English Wikipedia (a copy); all read 13.11.2026",
+ "source": "NIST Chemistry WebBook, webbook.nist.gov: the gas, condensed and phase-change pages of each compound, first row or the page's average; heats of formation picked by hand for methanol, nitromethane, cyclohexane and triethylamine as the note says; densities and viscosities from the compounds' infoboxes in the English Wikipedia",
+ "kind": "secondary: a data bank's and an encyclopedia's copies of measured values from the literature they cite",
+ "accessed": "2026-11-13",
  "units": "K, bar, l/mol, kJ/mol, J/(mol K), kg/m3, mPa s; heats of formation and of evaporation at 298.15 K; liquid heat capacity at 298.15 K; gas heat capacity at 300, 600, 1000 and, where the page has them, 1500, 2000 and 3000 K",
  "note": "docs/research/2026-11-13-chem-own-substance-material-note.md",
  "compounds": [
@@ -831,6 +833,18 @@
   "CO[N+](=O)[O-]",
   "C1CO1",
   "C1COCCO1",
-  "CC(C)(C)c1ccc(O)cc1"
+  "CC(C)(C)c1ccc(O)cc1",
+  "Cn1cccc1",
+  "C[C]C",
+  "C[Cl]",
+  "C=1CCCCC1",
+  "C[N+](=O)O",
+  "C1C=CC2=CC=CC3=CC=CC1=C23",
+  "C[N+](=O)[O-]C",
+  "[CH3][CH2][OH]",
+  "[cH]1[cH][cH][cH][cH][cH]1",
+  "C[O]",
+  "C[NH]C",
+  "[CH2]=[CH2]"
  ]
 }

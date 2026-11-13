@@ -1,16 +1,25 @@
 {
+ "accessed": "2026-11-13",
  "estimates": {
   "": {
-   "refused": "no atoms"
+   "refused": "no atoms",
+   "stage": "structure"
   },
   "(C)C": {
-   "refused": "the structure is in separate pieces"
+   "refused": "the structure is in separate pieces",
+   "stage": "structure"
   },
   "1CC1": {
-   "refused": "a ring number comes before any atom"
+   "refused": "a ring number comes before any atom",
+   "stage": "structure"
   },
   "C": {
-   "refused": "a carbon here fits no group (methane is in the table)"
+   "formula": {
+    "C": 1,
+    "H": 4
+   },
+   "refused": "a carbon here fits no group (methane is in the table)",
+   "stage": "groups"
   },
   "C#C": {
    "boiling": [
@@ -83,13 +92,16 @@
     "J/(mol K) at 298.15 K"
    ],
    "molarMass": 0.026037999999999995,
-   "uncovered": []
+   "uncovered": [],
+   "wide": true
   },
   "C$": {
-   "refused": "'$' is not read: the elements are C, H, O, N and Cl"
+   "refused": "'$' is not read: the elements are C, H, O, N and Cl",
+   "stage": "structure"
   },
   "C%1": {
-   "refused": "a ring or a branch is left open"
+   "refused": "a ring or a branch is left open",
+   "stage": "structure"
   },
   "C%12CCCCC%12": {
    "boiling": [
@@ -187,13 +199,16 @@
     0.0006276106630359773,
     0.00015690266575899432,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": true
   },
   "C(": {
-   "refused": "a ring or a branch is left open"
+   "refused": "a ring or a branch is left open",
+   "stage": "structure"
   },
   "C(C)(C)(C)(C)C": {
-   "refused": "C has more bonds than it can hold"
+   "refused": "C has more bonds than it can hold",
+   "stage": "structure"
   },
   "C(Cl)(Cl)Cl": {
    "boiling": [
@@ -293,13 +308,16 @@
     0.0005716027925391596,
     0.0001429006981347899,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": true
   },
   "C)": {
-   "refused": "a branch closes that was never opened"
+   "refused": "a branch closes that was never opened",
+   "stage": "structure"
   },
   "C11": {
-   "refused": "two atoms are bonded twice, or one to itself"
+   "refused": "two atoms are bonded twice, or one to itself",
+   "stage": "structure"
   },
   "C1=CC=C2C=CC=CC2=C1": {
    "boiling": [
@@ -398,7 +416,8 @@
     0.0010839121210714858,
     0.00027097803026787144,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": true
   },
   "C1=CC=CC1": {
    "boiling": [
@@ -497,7 +516,8 @@
     0.0003014393176668924,
     7.53598294167231e-05,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": true
   },
   "C1=CC=CC=C1": {
    "boiling": [
@@ -595,7 +615,8 @@
     0.0003953628515345469,
     9.884071288363672e-05,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": false
   },
   "C1=CC=CCC1": {
    "boiling": [
@@ -694,7 +715,8 @@
     0.00046149240017492405,
     0.00011537310004373101,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": true
   },
   "C1=CCCCC1": {
    "boiling": [
@@ -793,13 +815,121 @@
     0.0005383419946659887,
     0.00013458549866649717,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": true
   },
   "C1C1": {
-   "refused": "two atoms are bonded twice, or one to itself"
+   "refused": "two atoms are bonded twice, or one to itself",
+   "stage": "structure"
+  },
+  "C1C=CC2=CC=CC3=CC=CC1=C23": {
+   "boiling": [
+    538.07917165055,
+    15.0,
+    "K"
+   ],
+   "conductivity": [
+    0.1240419107335182,
+    0.01860628661002773,
+    "W/(m K) at 298.15 K"
+   ],
+   "criticalPressure": [
+    3376278.470046165,
+    202576.7082027699,
+    "Pa"
+   ],
+   "criticalTemperature": [
+    774.7539980215149,
+    30.0,
+    "K"
+   ],
+   "criticalVolume": [
+    0.0005214999999999999,
+    1.5644999999999997e-05,
+    "m3/mol"
+   ],
+   "density": [
+    1019.7716471905967,
+    152.9657470785895,
+    "kg/m3 at 293.15 K"
+   ],
+   "entropy": [
+    349.45216501760865,
+    15.0,
+    "J/(mol K), gas, 298.15 K"
+   ],
+   "evaporationHeat": [
+    65609.87711496328,
+    5248.790169197063,
+    "J/mol at 298.15 K"
+   ],
+   "formationEnthalpy": [
+    243930.0,
+    35000.0,
+    "J/mol, gas, 298.15 K"
+   ],
+   "formula": {
+    "C": 13,
+    "H": 10
+   },
+   "gasFit": {
+    "coefficients": [
+     [
+      -11.315223162628211,
+      0.13934755055507064,
+      -0.00011788134062664927,
+      3.993042187492098e-08,
+      0.0,
+      27480.671664087036,
+      69.83921260422711
+     ],
+     [
+      43.86030468934581,
+      0.011569847655327092,
+      -1.9283079425545152e-06,
+      1.0712821903080641e-10,
+      0.0,
+      7125.432934708457,
+      -228.57424222783573
+     ]
+    ],
+    "ranges": [
+     200.0,
+     1200.0,
+     6000.0
+    ]
+   },
+   "groups": {
+    "-CH2- (ring)": 1,
+    "=C (ring)": 4,
+    "=CH- (ring)": 8
+   },
+   "heatCapacityGas": [
+    173.02955528020053,
+    5.190886658406016,
+    "J/(mol K) at 298.15 K"
+   ],
+   "heatCapacityLiquid": [
+    268.5441310873743,
+    13.427206554368716,
+    "J/(mol K) at 298.15 K"
+   ],
+   "molarMass": 0.166223,
+   "uncovered": [],
+   "viscosity": [
+    0.0021160413427677286,
+    0.0005290103356919322,
+    "Pa s at 298.15 K"
+   ],
+   "wide": true
   },
   "C1CC#C1": {
-   "refused": "a triple bond in a ring has no group"
+   "formula": {
+    "C": 4,
+    "H": 4
+   },
+   "refused": "a triple bond in a ring has no group",
+   "stage": "groups"
   },
   "C1CCC1(C)C": {
    "boiling": [
@@ -894,7 +1024,8 @@
     "J/(mol K) at 298.15 K"
    ],
    "molarMass": 0.084162,
-   "uncovered": []
+   "uncovered": [],
+   "wide": true
   },
   "C1CCC2CCCCC2C1": {
    "boiling": [
@@ -993,7 +1124,8 @@
     0.0014255031801586283,
     0.0003563757950396571,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": true
   },
   "C1CCCC1=C": {
    "boiling": [
@@ -1093,7 +1225,8 @@
     0.0004733376483723527,
     0.00011833441209308818,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": true
   },
   "C1CCCCC1": {
    "boiling": [
@@ -1191,10 +1324,17 @@
     0.0006276106630359773,
     0.00015690266575899432,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": true
   },
   "C1CCN(C)C1": {
-   "refused": "a nitrogen with three bonds in a ring has no group"
+   "formula": {
+    "C": 5,
+    "H": 11,
+    "N": 1
+   },
+   "refused": "a nitrogen with three bonds in a ring has no group",
+   "stage": "groups"
   },
   "C1CCOC1": {
    "boiling": [
@@ -1294,7 +1434,8 @@
     0.0005690557861557082,
     0.00014226394653892705,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": true
   },
   "C1CO1": {
    "boiling": [
@@ -1369,7 +1510,8 @@
     "J/(mol K) at 298.15 K"
    ],
    "molarMass": 0.044052999999999995,
-   "uncovered": []
+   "uncovered": [],
+   "wide": true
   },
   "C1COCCO1": {
    "boiling": [
@@ -1469,10 +1611,112 @@
     0.0011737278686215508,
     0.0002934319671553877,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": true
   },
   "C=": {
-   "refused": "a bond at the end leads nowhere"
+   "refused": "a bond at the end leads nowhere",
+   "stage": "structure"
+  },
+  "C=1CCCCC1": {
+   "boiling": [
+    366.33591231419996,
+    15.0,
+    "K"
+   ],
+   "conductivity": [
+    0.14135404988218986,
+    0.021203107482328478,
+    "W/(m K) at 298.15 K"
+   ],
+   "criticalPressure": [
+    4328254.847645428,
+    259695.29085872567,
+    "Pa"
+   ],
+   "criticalTemperature": [
+    576.6844119148101,
+    30.0,
+    "K"
+   ],
+   "criticalVolume": [
+    0.0002915,
+    8.744999999999998e-06,
+    "m3/mol"
+   ],
+   "density": [
+    823.2024727944963,
+    41.160123639724816,
+    "kg/m3 at 293.15 K"
+   ],
+   "entropy": [
+    364.21095421767575,
+    15.0,
+    "J/(mol K), gas, 298.15 K"
+   ],
+   "evaporationHeat": [
+    33355.58913052763,
+    2668.4471304422104,
+    "J/mol at 298.15 K"
+   ],
+   "formationEnthalpy": [
+    -34730.00000000001,
+    35000.0,
+    "J/mol, gas, 298.15 K"
+   ],
+   "formula": {
+    "C": 6,
+    "H": 10
+   },
+   "gasFit": {
+    "coefficients": [
+     [
+      -7.977665310131051,
+      0.08014949740194983,
+      -5.126969950855819e-05,
+      1.2291834685593146e-08,
+      0.0,
+      -4932.238766858553,
+      67.53163322898382
+     ],
+     [
+      25.714169173027198,
+      0.0101429154134864,
+      -1.6904859022477333e-06,
+      9.391588345820741e-11,
+      0.0,
+      -17191.927045162847,
+      -116.00919617521632
+     ]
+    ],
+    "ranges": [
+     200.0,
+     1200.0,
+     6000.0
+    ]
+   },
+   "groups": {
+    "-CH2- (ring)": 4,
+    "=CH- (ring)": 2
+   },
+   "heatCapacityGas": [
+    97.17233711115793,
+    2.915170113334738,
+    "J/(mol K) at 298.15 K"
+   ],
+   "heatCapacityLiquid": [
+    144.05228352686424,
+    7.2026141763432125,
+    "J/(mol K) at 298.15 K"
+   ],
+   "molarMass": 0.082146,
+   "uncovered": [],
+   "viscosity": [
+    0.0005383419946659887,
+    0.00013458549866649717,
+    "Pa s at 298.15 K"
+   ],
+   "wide": true
   },
   "C=C=C": {
    "boiling": [
@@ -1546,7 +1790,8 @@
     "J/(mol K) at 298.15 K"
    ],
    "molarMass": 0.040064999999999996,
-   "uncovered": []
+   "uncovered": [],
+   "wide": false
   },
   "C=CCCCC": {
    "boiling": [
@@ -1647,10 +1892,17 @@
     0.00028911147690315796,
     7.227786922578949e-05,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": false
   },
   "C=O": {
-   "refused": "formaldehyde has no group"
+   "formula": {
+    "C": 1,
+    "H": 2,
+    "O": 1
+   },
+   "refused": "formaldehyde has no group",
+   "stage": "groups"
   },
   "CC#C": {
    "boiling": [
@@ -1725,7 +1977,8 @@
     "J/(mol K) at 298.15 K"
    ],
    "molarMass": 0.040064999999999996,
-   "uncovered": []
+   "uncovered": [],
+   "wide": false
   },
   "CC#N": {
    "boiling": [
@@ -1820,10 +2073,17 @@
     "J/(mol K) at 298.15 K"
    ],
    "molarMass": 0.041053,
-   "uncovered": []
+   "uncovered": [],
+   "wide": true
   },
   "CC(=N)C": {
-   "refused": "the table has no critical constants for =NH"
+   "formula": {
+    "C": 3,
+    "H": 7,
+    "N": 1
+   },
+   "refused": "the table has no critical constants for =NH",
+   "stage": "estimate"
   },
   "CC(=O)C(C)=O": {
    "boiling": [
@@ -1923,7 +2183,8 @@
     0.0009792941359257614,
     0.00024482353398144036,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": false
   },
   "CC(=O)Cl": {
    "boiling": [
@@ -2025,7 +2286,8 @@
     0.00047662505094337744,
     0.00011915626273584436,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": true
   },
   "CC(=O)NC": {
    "boiling": [
@@ -2087,7 +2349,8 @@
    "molarMass": 0.073095,
    "uncovered": [
     "N-C=O"
-   ]
+   ],
+   "wide": true
   },
   "CC(=O)OC(C)=O": {
    "boiling": [
@@ -2188,7 +2451,8 @@
     0.0010150424799184785,
     0.00025376061997961963,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": true
   },
   "CC(C)(C)C": {
    "boiling": [
@@ -2287,7 +2551,8 @@
     0.0003142970682001145,
     7.857426705002863e-05,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": false
   },
   "CC(C)(C)OOC(C)(C)C": {
    "boiling": [
@@ -2353,7 +2618,8 @@
     0.0012450856527262213,
     0.00031127141318155533,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": false
   },
   "CC(C)(C)c1ccc(O)cc1": {
    "boiling": [
@@ -2456,7 +2722,8 @@
     0.022555914563337838,
     0.0056389786408344595,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": false
   },
   "CC(C)=C": {
    "boiling": [
@@ -2531,7 +2798,8 @@
     "J/(mol K) at 298.15 K"
    ],
    "molarMass": 0.056108,
-   "uncovered": []
+   "uncovered": [],
+   "wide": false
   },
   "CC(C)=O": {
    "boiling": [
@@ -2631,7 +2899,8 @@
     0.00029938209252337503,
     7.484552313084376e-05,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": false
   },
   "CC(C)C(=O)OCC": {
    "boiling": [
@@ -2733,7 +3002,8 @@
     0.0007377177378801107,
     0.00018442943447002767,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": false
   },
   "CC(C)CC(C)(C)C": {
    "boiling": [
@@ -2834,7 +3104,8 @@
     0.0007014154765913685,
     0.00017535386914784213,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": false
   },
   "CC(C)O": {
    "boiling": [
@@ -2935,7 +3206,8 @@
     0.001457531147469438,
     0.0003643827868673595,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": false
   },
   "CC(C)c1ccccc1": {
    "boiling": [
@@ -3036,7 +3308,8 @@
     0.0007932311459357238,
     0.00019830778648393096,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": false
   },
   "CC(Cl)Cl": {
    "boiling": [
@@ -3137,7 +3410,8 @@
     0.00040225410195721307,
     0.00010056352548930327,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": true
   },
   "CC(N)=O": {
    "boiling": [
@@ -3199,7 +3473,8 @@
    "molarMass": 0.059067999999999996,
    "uncovered": [
     "N-C=O"
-   ]
+   ],
+   "wide": true
   },
   "CC(O)=O": {
    "boiling": [
@@ -3299,7 +3574,8 @@
     0.0007833722873447145,
     0.00019584307183617862,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": true
   },
   "CC(O)CO": {
    "boiling": [
@@ -3396,10 +3672,12 @@
     "J/(mol K) at 298.15 K"
    ],
    "molarMass": 0.076095,
-   "uncovered": []
+   "uncovered": [],
+   "wide": false
   },
   "CC.CC": {
-   "refused": "a dot joins separate molecules: make a mixture of them instead"
+   "refused": "a dot joins separate molecules: make a mixture of them instead",
+   "stage": "structure"
   },
   "CC1=C(C)C=CC=C1": {
    "boiling": [
@@ -3499,7 +3777,8 @@
     0.0005808148386377226,
     0.00014520370965943064,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": false
   },
   "CC1=CCCCC1": {
    "boiling": [
@@ -3600,7 +3879,8 @@
     0.0006552598288130839,
     0.00016381495720327097,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": true
   },
   "CC1CCCCC1": {
    "boiling": [
@@ -3700,10 +3980,17 @@
     0.0006085801052160462,
     0.00015214502630401156,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": true
   },
   "CC=NC": {
-   "refused": "the table has no critical constants for -N= (non-ring)"
+   "formula": {
+    "C": 3,
+    "H": 7,
+    "N": 1
+   },
+   "refused": "the table has no critical constants for -N= (non-ring)",
+   "stage": "estimate"
   },
   "CC=O": {
    "boiling": [
@@ -3778,7 +4065,8 @@
     "J/(mol K) at 298.15 K"
    ],
    "molarMass": 0.044052999999999995,
-   "uncovered": []
+   "uncovered": [],
+   "wide": true
   },
   "CCC": {
    "boiling": [
@@ -3852,7 +4140,8 @@
     "J/(mol K) at 298.15 K"
    ],
    "molarMass": 0.044097000000000004,
-   "uncovered": []
+   "uncovered": [],
+   "wide": false
   },
   "CCC(=O)O": {
    "boiling": [
@@ -3953,7 +4242,8 @@
     0.0010860944541041273,
     0.0002715236135260318,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": false
   },
   "CCCC": {
    "boiling": [
@@ -4027,7 +4317,8 @@
     "J/(mol K) at 298.15 K"
    ],
    "molarMass": 0.058123999999999995,
-   "uncovered": []
+   "uncovered": [],
+   "wide": false
   },
   "CCCCCCC": {
    "boiling": [
@@ -4126,7 +4417,8 @@
     0.0004197456027307929,
     0.00010493640068269823,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": false
   },
   "CCCCCCCC": {
    "boiling": [
@@ -4225,7 +4517,8 @@
     0.0005377944306558681,
     0.00013444860766396703,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": false
   },
   "CCCCCCCC/C=C\\CCCCCCCC(=O)OC": {
    "boiling": [
@@ -4327,7 +4620,8 @@
     0.007336867002366248,
     0.001834216750591562,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": false
   },
   "CCCCCCCCCC(=O)OC": {
    "boiling": [
@@ -4428,7 +4722,8 @@
     0.0021369742509089493,
     0.0005342435627272373,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": false
   },
   "CCCCCCCCCCCC": {
    "boiling": [
@@ -4527,7 +4822,8 @@
     0.0012795939877601548,
     0.0003198984969400387,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": false
   },
   "CCCCCCCCCCCCCCCC": {
    "boiling": [
@@ -4626,13 +4922,20 @@
     0.0027142576179830266,
     0.0006785644044957566,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": false
   },
   "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC": {
-   "refused": "the group sums leave no critical point above the boiling point: the molecule is past what the method holds for"
+   "formula": {
+    "C": 200,
+    "H": 402
+   },
+   "refused": "the group sums leave no critical point above the boiling point: the molecule is past what the method holds for",
+   "stage": "estimate"
   },
   "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC": {
-   "refused": "more than 200 atoms: a group method has nothing to say of a molecule that large"
+   "refused": "more than 200 atoms: a group method has nothing to say of a molecule that large",
+   "stage": "structure"
   },
   "CCCCCCCCCCCCO": {
    "boiling": [
@@ -4733,7 +5036,8 @@
     0.01302469417118553,
     0.0032561735427963823,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": false
   },
   "CCCCO": {
    "boiling": [
@@ -4834,7 +5138,8 @@
     0.00203499199929886,
     0.000508747999824715,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": false
   },
   "CCN(CC)CC": {
    "boiling": [
@@ -4930,7 +5235,8 @@
     "J/(mol K) at 298.15 K"
    ],
    "molarMass": 0.10119299999999999,
-   "uncovered": []
+   "uncovered": [],
+   "wide": false
   },
   "CCO": {
    "boiling": [
@@ -5031,7 +5337,8 @@
     0.0010012787263427526,
     0.00025031968158568816,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": true
   },
   "CCOC(=O)CCC(=O)OCC": {
    "boiling": [
@@ -5132,7 +5439,8 @@
     0.002415545913675397,
     0.0006038864784188492,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": false
   },
   "CCOC(=O)OCC": {
    "boiling": [
@@ -5234,7 +5542,8 @@
     0.0006882995613747825,
     0.0001720748903436956,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": true
   },
   "CCOC(C)=O": {
    "boiling": [
@@ -5335,7 +5644,8 @@
     0.00044615038883418406,
     0.00011153759720854602,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": false
   },
   "CCOCC": {
    "boiling": [
@@ -5436,7 +5746,8 @@
     0.00022390143034799282,
     5.5975357586998205e-05,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": false
   },
   "CCc1ccccc1": {
    "boiling": [
@@ -5537,7 +5848,8 @@
     0.0006278861713608888,
     0.0001569715428402222,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": false
   },
   "CN(=O)=O": {
    "boiling": [
@@ -5633,10 +5945,17 @@
     "J/(mol K) at 298.15 K"
    ],
    "molarMass": 0.06104,
-   "uncovered": []
+   "uncovered": [],
+   "wide": true
   },
   "CN(C)(C)(C)C": {
-   "refused": "a nitrogen here fits no group (ammonia is in the table)"
+   "formula": {
+    "C": 5,
+    "H": 15,
+    "N": 1
+   },
+   "refused": "a nitrogen here fits no group (ammonia is in the table)",
+   "stage": "groups"
   },
   "CN(C)C=O": {
    "boiling": [
@@ -5698,10 +6017,18 @@
    "molarMass": 0.073095,
    "uncovered": [
     "N-C=O"
-   ]
+   ],
+   "wide": true
   },
   "CN=C=O": {
-   "refused": "the table has no critical constants for -N= (non-ring)"
+   "formula": {
+    "C": 2,
+    "H": 3,
+    "N": 1,
+    "O": 1
+   },
+   "refused": "the table has no critical constants for -N= (non-ring)",
+   "stage": "estimate"
   },
   "CNC": {
    "boiling": [
@@ -5796,7 +6123,8 @@
     "J/(mol K) at 298.15 K"
    ],
    "molarMass": 0.045085,
-   "uncovered": []
+   "uncovered": [],
+   "wide": true
   },
   "CNN": {
    "boiling": [
@@ -5857,7 +6185,8 @@
    "molarMass": 0.046073,
    "uncovered": [
     "N-N"
-   ]
+   ],
+   "wide": true
   },
   "CO": {
    "boiling": [
@@ -5957,7 +6286,8 @@
     0.000619632320436802,
     0.0001549080801092005,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": true
   },
   "COC": {
    "boiling": [
@@ -6032,7 +6362,8 @@
     "J/(mol K) at 298.15 K"
    ],
    "molarMass": 0.046069000000000006,
-   "uncovered": []
+   "uncovered": [],
+   "wide": true
   },
   "COC(=O)OC": {
    "boiling": [
@@ -6133,7 +6464,8 @@
     0.00041549438298139397,
     0.00010387359574534849,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": true
   },
   "COC(C)(C)C": {
    "boiling": [
@@ -6234,7 +6566,8 @@
     0.0003931177738358718,
     9.827944345896795e-05,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": false
   },
   "COC(C)=O": {
    "boiling": [
@@ -6334,10 +6667,17 @@
     0.00033376373374496463,
     8.344093343624116e-05,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": false
   },
   "COC=O": {
-   "refused": "formic acid, formates and ring esters have no group"
+   "formula": {
+    "C": 2,
+    "H": 4,
+    "O": 2
+   },
+   "refused": "formic acid, formates and ring esters have no group",
+   "stage": "groups"
   },
   "COCOC": {
    "boiling": [
@@ -6438,10 +6778,18 @@
     0.0002093777998948645,
     5.2344449973716124e-05,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": true
   },
   "CON=O": {
-   "refused": "the table has no critical constants for -N= (non-ring)"
+   "formula": {
+    "C": 1,
+    "H": 3,
+    "N": 1,
+    "O": 2
+   },
+   "refused": "the table has no critical constants for -N= (non-ring)",
+   "stage": "estimate"
   },
   "CO[N+](=O)[O-]": {
    "boiling": [
@@ -6503,10 +6851,12 @@
    "molarMass": 0.077039,
    "uncovered": [
     "O-N"
-   ]
+   ],
+   "wide": true
   },
   "CS": {
-   "refused": "'S' is not read: the elements are C, H, O, N and Cl"
+   "refused": "'S' is not read: the elements are C, H, O, N and Cl",
+   "stage": "structure"
   },
   "C[C@H](O)CC": {
    "boiling": [
@@ -6608,7 +6958,92 @@
     0.0020204914803000455,
     0.0005051228700750114,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": false
+  },
+  "C[C]C": {
+   "refused": "an atom in brackets has bonds missing or to spare: radicals and ions are not read",
+   "stage": "structure"
+  },
+  "C[Cl]": {
+   "boiling": [
+    257.97206015895,
+    15.0,
+    "K"
+   ],
+   "criticalPressure": [
+    5478848.63091791,
+    328730.9178550746,
+    "Pa"
+   ],
+   "criticalTemperature": [
+    424.9014684454914,
+    30.0,
+    "K"
+   ],
+   "criticalVolume": [
+    0.0001405,
+    4.2149999999999995e-06,
+    "m3/mol"
+   ],
+   "entropy": [
+    228.376803873889,
+    15.0,
+    "J/(mol K), gas, 298.15 K"
+   ],
+   "formationEnthalpy": [
+    -79710.0,
+    35000.0,
+    "J/mol, gas, 298.15 K"
+   ],
+   "formula": {
+    "C": 1,
+    "Cl": 1,
+    "H": 3
+   },
+   "gasFit": {
+    "coefficients": [
+     [
+      1.788449919518298,
+      0.01270316613984685,
+      -6.133890107292078e-06,
+      1.1666418439359428e-09,
+      0.0,
+      -10632.864431020254,
+      13.752425183869356
+     ],
+     [
+      7.561337185850069,
+      0.002719331407074966,
+      -4.53221901179161e-07,
+      2.517899450995339e-11,
+      0.0,
+      -13052.29868860123,
+      -18.629785926501967
+     ]
+    ],
+    "ranges": [
+     200.0,
+     1200.0,
+     6000.0
+    ]
+   },
+   "groups": {
+    "-CH3 (chain)": 1,
+    "-Cl": 1
+   },
+   "heatCapacityGas": [
+    42.084123119508234,
+    1.262523693585247,
+    "J/(mol K) at 298.15 K"
+   ],
+   "molarMass": 0.050485,
+   "uncovered": [],
+   "wide": true
+  },
+  "C[N+](=O)O": {
+   "refused": "charged atoms are not read, except a nitro group written [N+](=O)[O-]",
+   "stage": "structure"
   },
   "C[N+](=O)[O-]": {
    "boiling": [
@@ -6704,10 +7139,116 @@
     "J/(mol K) at 298.15 K"
    ],
    "molarMass": 0.06104,
-   "uncovered": []
+   "uncovered": [],
+   "wide": true
+  },
+  "C[N+](=O)[O-]C": {
+   "refused": "an atom in brackets has bonds missing or to spare: radicals and ions are not read",
+   "stage": "structure"
+  },
+  "C[NH]C": {
+   "boiling": [
+    298.21316671654995,
+    15.0,
+    "K"
+   ],
+   "conductivity": [
+    0.16464442412905747,
+    0.02469666361935862,
+    "W/(m K) at 298.15 K"
+   ],
+   "criticalPressure": [
+    5123977.190103139,
+    307438.6314061883,
+    "Pa"
+   ],
+   "criticalTemperature": [
+    468.6298415564417,
+    30.0,
+    "K"
+   ],
+   "criticalVolume": [
+    0.0001825,
+    5.474999999999999e-06,
+    "m3/mol"
+   ],
+   "density": [
+    681.2135530731949,
+    34.060677653659745,
+    "kg/m3 at 293.15 K"
+   ],
+   "entropy": [
+    274.5756185644809,
+    15.0,
+    "J/(mol K), gas, 298.15 K"
+   ],
+   "evaporationHeat": [
+    26485.72958661797,
+    2118.8583669294376,
+    "J/mol at 298.15 K"
+   ],
+   "formationEnthalpy": [
+    -31140.0,
+    35000.0,
+    "J/mol, gas, 298.15 K"
+   ],
+   "formula": {
+    "C": 2,
+    "H": 7,
+    "N": 1
+   },
+   "gasFit": {
+    "coefficients": [
+     [
+      -0.01683812970629205,
+      0.03247834675633633,
+      -1.6068386634004346e-05,
+      2.7782914015381754e-09,
+      0.0,
+      -5047.348533087614,
+      24.126016126913697
+     ],
+     [
+      13.585134310134801,
+      0.007207432844932599,
+      -1.2012388074887665e-06,
+      6.673548930493148e-11,
+      0.0,
+      -10332.4640078575,
+      -51.130407125628835
+     ]
+    ],
+    "ranges": [
+     200.0,
+     1200.0,
+     6000.0
+    ]
+   },
+   "groups": {
+    "-CH3 (chain)": 2,
+    ">NH (non-ring)": 1
+   },
+   "heatCapacityGas": [
+    69.10849731151445,
+    2.0732549193454335,
+    "J/(mol K) at 298.15 K"
+   ],
+   "heatCapacityLiquid": [
+    108.31329298343613,
+    12.630535633688645,
+    "J/(mol K) at 298.15 K"
+   ],
+   "molarMass": 0.045085,
+   "uncovered": [],
+   "wide": true
   },
   "C[O-]": {
-   "refused": "charged atoms are not read, except a nitro group written [N+](=O)[O-]"
+   "refused": "charged atoms are not read, except a nitro group written [N+](=O)[O-]",
+   "stage": "structure"
+  },
+  "C[O]": {
+   "refused": "an atom in brackets has bonds missing or to spare: radicals and ions are not read",
+   "stage": "structure"
   },
   "Cc1ccc(C)o1": {
    "boiling": [
@@ -6809,7 +7350,8 @@
     0.0006332920985320646,
     0.00015832302463301615,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": false
   },
   "Cc1ccccc1": {
    "boiling": [
@@ -6909,7 +7451,8 @@
     0.0004848511681835698,
     0.00012121279204589245,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": false
   },
   "Cc1ccccc1C": {
    "boiling": [
@@ -7009,10 +7552,16 @@
     0.0005808148386377226,
     0.00014520370965943064,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": false
   },
   "Cl": {
-   "refused": "the group method is for compounds of carbon"
+   "formula": {
+    "Cl": 1,
+    "H": 1
+   },
+   "refused": "the group method is for compounds of carbon",
+   "stage": "groups"
   },
   "ClCCCl": {
    "boiling": [
@@ -7112,10 +7661,15 @@
     0.00040514097047640975,
     0.00010128524261910244,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": true
   },
   "ClCl": {
-   "refused": "the group method is for compounds of carbon"
+   "formula": {
+    "Cl": 2
+   },
+   "refused": "the group method is for compounds of carbon",
+   "stage": "groups"
   },
   "Clc1ccccc1": {
    "boiling": [
@@ -7216,10 +7770,25 @@
     0.0006976857212599469,
     0.00017442143031498673,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": false
+  },
+  "Cn1cccc1": {
+   "formula": {
+    "C": 5,
+    "H": 7,
+    "N": 1
+   },
+   "refused": "a nitrogen with three bonds in a ring has no group",
+   "stage": "groups"
   },
   "N": {
-   "refused": "the group method is for compounds of carbon"
+   "formula": {
+    "H": 3,
+    "N": 1
+   },
+   "refused": "the group method is for compounds of carbon",
+   "stage": "groups"
   },
   "N#CC#N": {
    "boiling": [
@@ -7312,10 +7881,15 @@
     "J/(mol K) at 298.15 K"
    ],
    "molarMass": 0.052036,
-   "uncovered": []
+   "uncovered": [],
+   "wide": true
   },
   "N#N": {
-   "refused": "the group method is for compounds of carbon"
+   "formula": {
+    "N": 2
+   },
+   "refused": "the group method is for compounds of carbon",
+   "stage": "groups"
   },
   "N1=CC=CC=C1": {
    "boiling": [
@@ -7410,7 +7984,8 @@
     "J/(mol K) at 298.15 K"
    ],
    "molarMass": 0.07910199999999999,
-   "uncovered": []
+   "uncovered": [],
+   "wide": false
   },
   "N1C=CC=C1": {
    "boiling": [
@@ -7505,7 +8080,8 @@
     "J/(mol K) at 298.15 K"
    ],
    "molarMass": 0.067091,
-   "uncovered": []
+   "uncovered": [],
+   "wide": false
   },
   "NC(N)=O": {
    "boiling": [
@@ -7566,7 +8142,8 @@
    "molarMass": 0.060056,
    "uncovered": [
     "N-C=O"
-   ]
+   ],
+   "wide": true
   },
   "NCCO": {
    "boiling": [
@@ -7663,7 +8240,8 @@
     "J/(mol K) at 298.15 K"
    ],
    "molarMass": 0.061084,
-   "uncovered": []
+   "uncovered": [],
+   "wide": true
   },
   "Nc1ccccc1": {
    "boiling": [
@@ -7759,10 +8337,16 @@
     "J/(mol K) at 298.15 K"
    ],
    "molarMass": 0.093129,
-   "uncovered": []
+   "uncovered": [],
+   "wide": false
   },
   "O": {
-   "refused": "the group method is for compounds of carbon"
+   "formula": {
+    "H": 2,
+    "O": 1
+   },
+   "refused": "the group method is for compounds of carbon",
+   "stage": "groups"
   },
   "O1C=CC=C1": {
    "boiling": [
@@ -7862,7 +8446,8 @@
     0.0004149160272607247,
     0.00010372900681518117,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": false
   },
   "O=C1C=CC(=O)C=C1": {
    "boiling": [
@@ -7957,7 +8542,8 @@
     "J/(mol K) at 298.15 K"
    ],
    "molarMass": 0.108096,
-   "uncovered": []
+   "uncovered": [],
+   "wide": true
   },
   "O=C1CCCCC1": {
    "boiling": [
@@ -8052,13 +8638,25 @@
     "J/(mol K) at 298.15 K"
    ],
    "molarMass": 0.09814500000000001,
-   "uncovered": []
+   "uncovered": [],
+   "wide": true
   },
   "O=C1CCCO1": {
-   "refused": "formic acid, formates and ring esters have no group"
+   "formula": {
+    "C": 4,
+    "H": 6,
+    "O": 2
+   },
+   "refused": "formic acid, formates and ring esters have no group",
+   "stage": "groups"
   },
   "O=C=O": {
-   "refused": "carbon dioxide and its like have no group"
+   "formula": {
+    "C": 1,
+    "O": 2
+   },
+   "refused": "carbon dioxide and its like have no group",
+   "stage": "groups"
   },
   "OC1=CC=CC=C1": {
    "boiling": [
@@ -8159,10 +8757,17 @@
     0.00728837769086746,
     0.001822094422716865,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": false
   },
   "OC=O": {
-   "refused": "formic acid, formates and ring esters have no group"
+   "formula": {
+    "C": 1,
+    "H": 2,
+    "O": 2
+   },
+   "refused": "formic acid, formates and ring esters have no group",
+   "stage": "groups"
   },
   "OCC(O)CO": {
    "boiling": [
@@ -8258,7 +8863,8 @@
     "J/(mol K) at 298.15 K"
    ],
    "molarMass": 0.092094,
-   "uncovered": []
+   "uncovered": [],
+   "wide": false
   },
   "OCCO": {
    "boiling": [
@@ -8353,7 +8959,8 @@
     "J/(mol K) at 298.15 K"
    ],
    "molarMass": 0.062068,
-   "uncovered": []
+   "uncovered": [],
+   "wide": true
   },
   "OCCOCCO": {
    "boiling": [
@@ -8449,10 +9056,16 @@
     "J/(mol K) at 298.15 K"
    ],
    "molarMass": 0.106121,
-   "uncovered": []
+   "uncovered": [],
+   "wide": false
   },
   "OO": {
-   "refused": "the group method is for compounds of carbon"
+   "formula": {
+    "H": 2,
+    "O": 2
+   },
+   "refused": "the group method is for compounds of carbon",
+   "stage": "groups"
   },
   "Oc1ccccc1": {
    "boiling": [
@@ -8553,28 +9166,311 @@
     0.00728837769086746,
     0.001822094422716865,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": false
   },
   "[": {
-   "refused": "a bracket is left open"
+   "refused": "a bracket is left open",
+   "stage": "structure"
   },
   "[+]": {
-   "refused": "[+] is not read: the elements are C, H, O, N and Cl, and a hydrogen is written on its atom, as [nH]"
+   "refused": "[+] is not read: the elements are C, H, O, N and Cl, and a hydrogen is written on its atom, as [nH]",
+   "stage": "structure"
   },
   "[13CH4]": {
-   "refused": "isotopes are not read"
+   "refused": "isotopes are not read",
+   "stage": "structure"
+  },
+  "[CH2]=[CH2]": {
+   "boiling": [
+    228.1424397312,
+    15.0,
+    "K"
+   ],
+   "criticalPressure": [
+    5266251.124344614,
+    315975.06746067683,
+    "Pa"
+   ],
+   "criticalTemperature": [
+    376.90914107267196,
+    30.0,
+    "K"
+   ],
+   "criticalVolume": [
+    0.0001295,
+    3.885e-06,
+    "m3/mol"
+   ],
+   "entropy": [
+    231.28373637430826,
+    15.0,
+    "J/(mol K), gas, 298.15 K"
+   ],
+   "formationEnthalpy": [
+    49030.0,
+    35000.0,
+    "J/mol, gas, 298.15 K"
+   ],
+   "formula": {
+    "C": 2,
+    "H": 4
+   },
+   "gasFit": {
+    "coefficients": [
+     [
+      1.1149247312666195,
+      0.016092441105013334,
+      -5.652800687112308e-06,
+      0.0,
+      0.0,
+      4899.222483076481,
+      16.917935254794426
+     ],
+     [
+      8.745744273126753,
+      0.003627127863436623,
+      -6.045213105727706e-07,
+      3.358451725404281e-11,
+      0.0,
+      1792.045432148283,
+      -25.880891560090383
+     ]
+    ],
+    "ranges": [
+     200.0,
+     1200.0,
+     6000.0
+    ]
+   },
+   "groups": {
+    "=CH2 (chain)": 2
+   },
+   "heatCapacityGas": [
+    44.9844791425,
+    1.349534374275,
+    "J/(mol K) at 298.15 K"
+   ],
+   "molarMass": 0.028054,
+   "uncovered": [],
+   "wide": true
   },
   "[CH3:1]": {
-   "refused": "[CH3:1] is not read"
+   "refused": "[CH3:1] is not read",
+   "stage": "structure"
+  },
+  "[CH3][CH2][OH]": {
+   "boiling": [
+    343.16048764219994,
+    15.0,
+    "K"
+   ],
+   "conductivity": [
+    0.18445760531937902,
+    0.027668640797906853,
+    "W/(m K) at 298.15 K"
+   ],
+   "criticalPressure": [
+    5756641.437226128,
+    345398.48623356764,
+    "Pa"
+   ],
+   "criticalTemperature": [
+    507.72316716569173,
+    30.0,
+    "K"
+   ],
+   "criticalVolume": [
+    0.00016649999999999998,
+    4.995e-06,
+    "m3/mol"
+   ],
+   "density": [
+    826.5681304621771,
+    41.32840652310886,
+    "kg/m3 at 293.15 K"
+   ],
+   "entropy": [
+    284.7979956397786,
+    15.0,
+    "J/(mol K), gas, 298.15 K"
+   ],
+   "evaporationHeat": [
+    40259.04313767359,
+    3220.723451013887,
+    "J/mol at 298.15 K"
+   ],
+   "formationEnthalpy": [
+    -236839.99999999997,
+    35000.0,
+    "J/mol, gas, 298.15 K"
+   ],
+   "formula": {
+    "C": 2,
+    "H": 6,
+    "O": 1
+   },
+   "gasFit": {
+    "coefficients": [
+     [
+      0.7650524504408803,
+      0.02740044792633885,
+      -1.3879429772186394e-05,
+      2.6941007530067158e-09,
+      0.0,
+      -29813.96881310009,
+      22.318015677482915
+     ],
+     [
+      11.942611701747458,
+      0.006528694149126272,
+      -1.0881156915210454e-06,
+      6.045087175116919e-11,
+      0.0,
+      -34201.890007095295,
+      -39.57839752454137
+     ]
+    ],
+    "ranges": [
+     200.0,
+     1200.0,
+     6000.0
+    ]
+   },
+   "groups": {
+    "-CH2- (chain)": 1,
+    "-CH3 (chain)": 1,
+    "-OH (alcohol)": 1
+   },
+   "heatCapacityGas": [
+    64.62091209927159,
+    1.9386273629781476,
+    "J/(mol K) at 298.15 K"
+   ],
+   "heatCapacityLiquid": [
+    120.40120651250952,
+    28.864167231967812,
+    "J/(mol K) at 298.15 K"
+   ],
+   "molarMass": 0.046069000000000006,
+   "uncovered": [],
+   "viscosity": [
+    0.0010012787263427526,
+    0.00025031968158568816,
+    "Pa s at 298.15 K"
+   ],
+   "wide": true
   },
   "[H]C([H])([H])C": {
-   "refused": "[H] is not read: the elements are C, H, O, N and Cl, and a hydrogen is written on its atom, as [nH]"
+   "refused": "[H] is not read: the elements are C, H, O, N and Cl, and a hydrogen is written on its atom, as [nH]",
+   "stage": "structure"
   },
   "[N+](C)(C)(C)C": {
-   "refused": "charged atoms are not read, except a nitro group written [N+](=O)[O-]"
+   "refused": "charged atoms are not read, except a nitro group written [N+](=O)[O-]",
+   "stage": "structure"
   },
   "[Na+]": {
-   "refused": "[Na+] is not read"
+   "refused": "[Na+] is not read",
+   "stage": "structure"
+  },
+  "[cH]1[cH][cH][cH][cH][cH]1": {
+   "boiling": [
+    364.6494715638,
+    15.0,
+    "K"
+   ],
+   "conductivity": [
+    0.14412885060083286,
+    0.02161932759012493,
+    "W/(m K) at 298.15 K"
+   ],
+   "criticalPressure": [
+    4769390.433747442,
+    286163.42602484656,
+    "Pa"
+   ],
+   "criticalTemperature": [
+    579.6760275784707,
+    30.0,
+    "K"
+   ],
+   "criticalVolume": [
+    0.0002635,
+    7.905e-06,
+    "m3/mol"
+   ],
+   "density": [
+    867.946770926692,
+    43.3973385463346,
+    "kg/m3 at 293.15 K"
+   ],
+   "entropy": [
+    289.4684286433004,
+    15.0,
+    "J/(mol K), gas, 298.15 K"
+   ],
+   "evaporationHeat": [
+    33859.47681468894,
+    2708.7581451751153,
+    "J/mol at 298.15 K"
+   ],
+   "formationEnthalpy": [
+    80830.00000000001,
+    10000.0,
+    "J/mol, gas, 298.15 K"
+   ],
+   "formula": {
+    "C": 6,
+    "H": 6
+   },
+   "gasFit": {
+    "coefficients": [
+     [
+      -6.106227465631742,
+      0.06667899363691625,
+      -4.8209970796214845e-05,
+      1.3302122467970665e-08,
+      0.0,
+      8978.157897575435,
+      51.75078594659336
+     ],
+     [
+      21.250536282757217,
+      0.006374731858621392,
+      -1.0624553097702318e-06,
+      5.90252949872351e-11,
+      0.0,
+      -722.637465836513,
+      -96.16384405230619
+     ]
+    ],
+    "ranges": [
+     200.0,
+     1200.0,
+     6000.0
+    ]
+   },
+   "groups": {
+    "=CH- (ring)": 6
+   },
+   "heatCapacityGas": [
+    81.8236158004723,
+    2.454708474014169,
+    "J/(mol K) at 298.15 K"
+   ],
+   "heatCapacityLiquid": [
+    128.45437027764365,
+    6.422718513882183,
+    "J/(mol K) at 298.15 K"
+   ],
+   "molarMass": 0.078114,
+   "uncovered": [],
+   "viscosity": [
+    0.0003953628515345469,
+    9.884071288363672e-05,
+    "Pa s at 298.15 K"
+   ],
+   "wide": false
   },
   "c1cc[nH]c1": {
    "boiling": [
@@ -8669,7 +9565,8 @@
     "J/(mol K) at 298.15 K"
    ],
    "molarMass": 0.067091,
-   "uncovered": []
+   "uncovered": [],
+   "wide": false
   },
   "c1ccc2ccccc2c1": {
    "boiling": [
@@ -8768,7 +9665,8 @@
     0.0010839121210714858,
     0.00027097803026787144,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": true
   },
   "c1ccccc1": {
    "boiling": [
@@ -8866,7 +9764,8 @@
     0.0003953628515345469,
     9.884071288363672e-05,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": false
   },
   "c1ccccc1-c1ccccc1": {
    "boiling": [
@@ -8965,7 +9864,8 @@
     0.001828063351193927,
     0.00045701583779848175,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": false
   },
   "c1ccncc1": {
    "boiling": [
@@ -9060,7 +9960,8 @@
     "J/(mol K) at 298.15 K"
    ],
    "molarMass": 0.07910199999999999,
-   "uncovered": []
+   "uncovered": [],
+   "wide": false
   },
   "c1ccoc1": {
    "boiling": [
@@ -9160,9 +10061,11 @@
     0.0004149160272607247,
     0.00010372900681518117,
     "Pa s at 298.15 K"
-   ]
+   ],
+   "wide": false
   }
  },
- "source": "computed by Validation/chem/estimate_proto.py, the prototype of docs/research/2026-11-13-chem-own-substance-material-note.md, on 13.11.2026; not measurements: the numbers the Swift port must reproduce",
+ "kind": "computed by another program, the note's prototype: not measurements, the numbers the Swift port must reproduce",
+ "source": "computed by Validation/chem/estimate_proto.py, the prototype of docs/research/2026-11-13-chem-own-substance-material-note.md",
  "units": "each property is [value, spread, unit]; molarMass kg/mol"
 }

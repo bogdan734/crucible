@@ -86,8 +86,9 @@ if __name__ == "__main__":
     shear = epoxy["E"] / (2 * (1 + epoxy["nu"]))
     lower, upper = hashin_shtrikman(epoxy, {"E": 2 * shear * 1.2, "nu": 0.2}, 0.4)
     cases["equal shear moduli, 0.40"] = {"lower": lower, "upper": upper}
-    out = {"source": "computed by Validation/chem/composite_proto.py, the prototype of docs/research/2026-11-13-chem-own-substance-material-note.md §8, on 13.11.2026; "
-                     "not measurements: the numbers the Swift port must reproduce. The constituents are typical of makers' sheets, from memory: не проверено",
+    out = {"source": "computed by Validation/chem/composite_proto.py, the prototype of docs/research/2026-11-13-chem-own-substance-material-note.md §8",
+           "kind": "computed by another program, the note's prototype: not measurements, the numbers the Swift port must reproduce; "
+                   "the constituents are typical of makers' sheets, from memory: не проверено", "accessed": "2026-11-13",
            "constituents": {"glass": glass, "epoxy": epoxy, "carbon": carbon}, "cases": cases}
     json.dump(out, open(sys.argv[1], "w", encoding="utf-8"), ensure_ascii=False, indent=1, sort_keys=True)
     for name, case in cases.items():
