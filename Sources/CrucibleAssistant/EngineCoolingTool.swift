@@ -58,10 +58,13 @@ extension ToolBox {
                 return rpm
             }
         }
-        // The engine breathes the place's air: its pressures scaled to it, its intake at its temperature.
-        var spec = setup.spec
+        // The engine breathes the place's air: its pressures scaled to it, its intake at its temperature, and the place's humidity, as its
+        // weather has it, in the air it takes in.
+        var breathing = setup.spec
         let thinning = pressure / 101_325
-        (spec.intakePressure, spec.exhaustPressure, spec.intakeTemperature) = (spec.intakePressure * thinning, spec.exhaustPressure * thinning, air)
+        (breathing.intakePressure, breathing.exhaustPressure, breathing.intakeTemperature) = (breathing.intakePressure * thinning, breathing.exhaustPressure * thinning, air)
+        if let place { breathing.intakeVapour = WorldHumidity.vapourFraction(pressure: pressure, temperature: air, relativeHumidity: place.weather.relativeHumidity) }
+        let spec = breathing
         report("Считаю охлаждение «\(engine.name)»: \(speeds.count) точек")
         let (fuel, cooling, oilCooling, vehicle) = (setup.fuel, setup.cooling, setup.oilCooling, speedKmh / 3.6)
         let (gallery, wall) = ((Self.gallerySpeed, Self.galleryDiameter), (Self.wallThickness, Self.wallConductivity))
@@ -96,7 +99,11 @@ extension ToolBox {
             ]
         }
         return [
-            "engine": .string(engine.id.raw), "air": ["celsius": rounded(air - 273.15), "pressureKPa": rounded(pressure / 1000), "altitudeM": rounded(altitude)],
+            "engine": .string(engine.id.raw),
+            "air": [
+                "celsius": rounded(air - 273.15), "pressureKPa": rounded(pressure / 1000), "altitudeM": rounded(altitude),
+                "vapourPercent": rounded(spec.intakeVapour * 100),
+            ],
             "vehicleSpeedKmh": rounded(speedKmh), "points": .array(rows),
             "note": .string(
                 "full throttle at each speed; the radiator a crossflow exchanger, its conductance growing as the air's flow to the 0.6 "

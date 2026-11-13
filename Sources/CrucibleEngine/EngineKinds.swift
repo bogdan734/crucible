@@ -63,6 +63,7 @@ public enum EngineKinds {
     private static let breathing: [ParameterSpec] = [
             number("intakePressure", .pressure, "bar", hard: 0.1e5...6e5, typical: 0.3e5...2.5e5, 1e5, ru: ["давление во впуске"], en: ["intake pressure", "manifold pressure"], doc: "Давление во впускном коллекторе: меньше атмосферного — дроссель прикрыт. С наддувом это давление воздуха снаружи, а во впуске его держит наддув.", group: "Впуск и выпуск"),
             number("intakeTemperature", .temperature, "degC", hard: 230...450, typical: 260...340, 300, ru: ["температура во впуске"], en: ["intake temperature"], doc: "Температура воздуха во впускном коллекторе; с наддувом — воздуха снаружи.", group: "Впуск и выпуск"),
+            number("intakeHumidity", .dimensionless, "%", hard: 0...1, typical: 0...1, 0, ru: ["влажность воздуха", "относительная влажность"], en: ["air humidity", "relative humidity"], doc: "Относительная влажность воздуха при давлении и температуре впуска (с наддувом — снаружи). Пар занимает место воздуха: в сырой жаркий день мотор слабее.", group: "Впуск и выпуск"),
             number("exhaustPressure", .pressure, "bar", hard: 0.5e5...6e5, typical: 0.95e5...1.5e5, 1.05e5, ru: ["давление в выпуске"], en: ["exhaust pressure", "back pressure"], doc: "Давление в выпускном коллекторе.", group: "Впуск и выпуск", level: .engineer),
     ]
 

@@ -15,6 +15,9 @@ public struct EngineSpec: Equatable, Sendable {
     public var intakePressure: Double
     public var intakeTemperature: Double
     public var exhaustPressure: Double
+    /// The share of the intake air's molecules that are water: its humidity, which no compressor or cooler that does not wring it out
+    /// changes.
+    public var intakeVapour: Double
     public var lambda: Double
     public var delivery: EngineDelivery
     /// The share of a liquid fuel's heat of evaporation the charge gives up when the fuel goes in at the port; the rest comes from
@@ -51,8 +54,9 @@ public struct EngineSpec: Equatable, Sendable {
         lambda: Double, delivery: EngineDelivery = .port, portCooling: Double = 0.3, burnDuration: Double, combustionEfficiency: Double,
         wallTemperature: Double, frictionScale: Double, pressureLimit: Double, knockK: Double = 0, ignition: EngineIgnition = .spark,
         injectionTiming: Double = 0, oil: EngineOil = EngineOil.reference.oil, oilTemperature: Double = EngineOil.reference.temperature,
-        intakeDucts: EngineDucts? = nil, exhaustDucts: EngineDucts? = nil, boost: EngineBoost? = nil
+        intakeDucts: EngineDucts? = nil, exhaustDucts: EngineDucts? = nil, boost: EngineBoost? = nil, intakeVapour: Double = 0
     ) {
+        self.intakeVapour = intakeVapour
         self.geometry = geometry
         self.cylinders = cylinders
         self.valves = valves
@@ -214,7 +218,7 @@ public enum EngineBench {
             try stand.condition(intake: charge.manifold, temperature: charge.temperature, exhaust: charge.back)
             let found = try stand.point(rpm)
             point = found
-            let flow = found.volumetricEfficiency * charge.manifold / (ChemAirConstant.value * charge.temperature) * swept
+            let flow = found.volumetricEfficiency * charge.manifold / (air.gasConstant * charge.temperature) * swept
             var next = charge
             switch boost {
             case .turbo(var turbo):
@@ -231,7 +235,7 @@ public enum EngineBench {
             case .supercharger(let charger):
                 // It moves its own volume of the room's air each turn; the manifold rises until the engine takes that, no higher than the
                 // bypass lets it.
-                let moved = charger.displacement * charger.ratio * rpm / 60 * charger.volumetricEfficiency * room.pressure / (ChemAirConstant.value * room.temperature)
+                let moved = charger.displacement * charger.ratio * rpm / 60 * charger.volumetricEfficiency * room.pressure / (air.gasConstant * room.temperature)
                 let loss = (charger.intercooler?.loss ?? 0) * flow * flow
                 next.manifold = min(charger.boost, charge.manifold * moved / flow)
                 let pressed = EngineCharging.compress(
@@ -306,9 +310,4 @@ public enum EngineBench {
             from: (exchange.temperature, exchange.pressure))
         return (mass, state.temperature, residual)
     }
-}
-
-/// The gas constant of dry air, J/(kg·K).
-enum ChemAirConstant {
-    static let value = NASA7.gasConstant / ChemAir.molarMass
 }

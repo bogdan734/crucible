@@ -17,7 +17,7 @@ struct EngineRun {
 
     init(_ spec: EngineSpec, fuel: ChemFuel) throws {
         self.spec = spec
-        fresh = try EngineMixture(fuel: fuel, lambda: spec.lambda, residual: 0)
+        fresh = try EngineMixture(fuel: fuel, lambda: spec.lambda, residual: 0, vapour: spec.intakeVapour)
         breathing = spec.delivery == .port ? fresh : fresh.withoutFuel()
         // A diesel's fuel arrives near the top: it does not cool the charge where the intake shuts, and its heat of evaporation, under
         // 1 % of its heat, is left out.
@@ -185,7 +185,8 @@ struct EngineRun {
         let torque = bmep * swept * Double(spec.cylinders) / (4 * .pi)
         let power = torque * rpm * .pi / 30
         let fuelFlow = sum.trapped * fuelShare * Double(spec.cylinders) * rpm / 120
-        let air = sum.trapped * (1 - fuelShare), airDensity = spec.intakePressure / (ChemAirConstant.value * spec.intakeTemperature)
+        let air = sum.trapped * (1 - fuelShare)
+        let airDensity = spec.intakePressure * ChemAir.molarMass(vapour: spec.intakeVapour) / (NASA7.gasConstant * spec.intakeTemperature)
         var warnings = knock.warnings
         if speed > EngineBench.pistonSpeedLimit {
             warnings.append(String(format: "mean piston speed %.1f m/s is above the %.0f m/s production engines keep under", speed, EngineBench.pistonSpeedLimit))

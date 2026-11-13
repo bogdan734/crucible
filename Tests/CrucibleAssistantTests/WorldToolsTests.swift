@@ -44,6 +44,9 @@ import Testing
         let hot = await call("engine_cooling", ["vehicleSpeedKmh": 90, "speeds": [3000]])
         let air = WorldWeather.presets.first { $0.name == "heat" }!.air(at: 179)
         #expect(abs(number(hot["air"]?["celsius"]) - (air.temperature - 273.15)) < 0.05 && abs(number(hot["air"]?["pressureKPa"]) - air.pressure / 1000) < 0.05, "\(hot["air"] ?? "none")")
+        // and its 30 % humidity: water as Magnus has it at that heat and pressure.
+        let vapour = WorldHumidity.vapourFraction(pressure: air.pressure, temperature: air.temperature, relativeHumidity: 0.3)
+        #expect(abs(number(hot["air"]?["vapourPercent"]) - vapour * 100) < 0.01, "\(hot["air"] ?? "none")")
         let given = await call("engine_cooling", ["vehicleSpeedKmh": 90, "ambientC": 10, "speeds": [3000]])
         #expect(abs(number(given["air"]?["celsius"]) - 10) < 1e-9)
         // A rocket flown in the project leaves from the place, on the turning Earth: a little higher than from the still sphere at sea

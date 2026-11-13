@@ -2,8 +2,9 @@ import CrucibleChem
 import Foundation
 
 /// Air and a fuel's vapour at `lambda`, with a share `residual` by mass of burnt gas left from the cycle before; it burns to the
-/// equilibrium of the same atoms, which a table over temperature and pressure holds. Without its fuel (`withoutFuel`) the fresh part
-/// is air alone: what an engine that injects into the cylinder breathes.
+/// equilibrium of the same atoms, which a table over temperature and pressure holds. The air may be moist, `vapour` of its molecules
+/// water; λ is the dry air's, as the oxygen in it sets it. Without its fuel (`withoutFuel`) the fresh part is air alone: what an
+/// engine that injects into the cylinder breathes.
 public struct EngineMixture: EngineFluid {
     public let fuel: ChemFuel
     public let lambda: Double
@@ -17,18 +18,21 @@ public struct EngineMixture: EngineFluid {
     private let table: EngineBurntTable
     private let carriesFuel: Bool
 
-    public init(fuel: ChemFuel, lambda: Double, residual: Double) throws {
+    public init(fuel: ChemFuel, lambda: Double, residual: Double, vapour: Double = 0) throws {
         self.fuel = fuel
         self.lambda = lambda
         self.residual = residual
-        fuelShare = 1 / (1 + lambda * (try fuel.stoichiometricAirFuel()))
+        // Moist air per dry air by mass: the fuel goes by the dry part.
+        let moist = ChemAir.molarMass(vapour: vapour) / ((1 - vapour) * ChemAir.molarMass)
+        fuelShare = 1 / (1 + lambda * (try fuel.stoichiometricAirFuel()) * moist)
         var species: [(ChemSubstance, Double)] = []
         for (part, fraction) in zip(fuel.mixture.parts, try fuel.mixture.massFractions()) {
             species.append((part.substance, fuelShare * fraction / part.substance.molarMass))
         }
-        let airMoles = (1 - fuelShare) / ChemAir.molarMass
-        species += ChemAir.parts.map { ($0.substance, airMoles * $0.share) }
-        air = ChemAir.parts.compactMap { part in part.substance.gas.map { (fit: $0, moles: part.share / ChemAir.molarMass) } }
+        let (parts, molar) = (ChemAir.parts(vapour: vapour), ChemAir.molarMass(vapour: vapour))
+        let airMoles = (1 - fuelShare) / molar
+        species += parts.map { ($0.substance, airMoles * $0.share) }
+        air = parts.compactMap { part in part.substance.gas.map { (fit: $0, moles: part.share / molar) } }
         carriesFuel = true
         var atoms: [ChemElement: Double] = [:]
         for (substance, moles) in species {

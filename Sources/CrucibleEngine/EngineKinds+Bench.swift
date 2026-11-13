@@ -1,5 +1,6 @@
 import CrucibleChem
 import CrucibleCore
+import CrucibleWorld
 import Foundation
 
 extension EngineKinds {
@@ -57,7 +58,9 @@ extension EngineKinds {
             burnDuration: read.number("burnDuration"), combustionEfficiency: read.number("combustionEfficiency"),
             wallTemperature: read.number("wallTemperature"), frictionScale: read.number("frictionScale"), pressureLimit: read.number("pressureLimit"),
             knockK: read.number("knockK"), ignition: EngineIgnition(rawValue: read.choice("ignition")) ?? .spark, injectionTiming: read.number("injectionTiming"),
-            oil: EngineOil.named(read.choice("oilGrade")) ?? EngineOil.reference.oil, oilTemperature: read.number("oilTemperature"))
+            oil: EngineOil.named(read.choice("oilGrade")) ?? EngineOil.reference.oil, oilTemperature: read.number("oilTemperature"),
+            intakeVapour: WorldHumidity.vapourFraction(
+                pressure: read.number("intakePressure"), temperature: read.number("intakeTemperature"), relativeHumidity: read.number("intakeHumidity")))
         if read.choice("ducts") == "tuned" {
             spec.intakeDucts = EngineDucts(
                 runnerLength: read.number("intakeRunnerLength"), runnerDiameter: read.number("intakeRunnerDiameter"), volume: read.number("plenumVolume"),
