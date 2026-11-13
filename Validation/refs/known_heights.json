@@ -1,0 +1,71 @@
+{
+ "name": "Heights above mean sea level of flat places: two airports' elevations and two lakes' surfaces, for checking the terrain read from Copernicus DEM GLO-30",
+ "source": "English Wikipedia infoboxes read through its API on 2026-11-13 (airports' elevations as their AIPs give them, coordinates of the airport reference point); Copernicus DEM GLO-30 tiles from the AWS open data bucket copernicus-dem-30m",
+ "urls": [
+  "https://en.wikipedia.org/wiki/Boryspil_International_Airport",
+  "https://en.wikipedia.org/wiki/Kyiv_International_Airport_(Zhuliany)",
+  "https://en.wikipedia.org/wiki/Lake_Geneva",
+  "https://en.wikipedia.org/wiki/Lake_Titicaca",
+  "https://en.wikipedia.org/wiki/Geneva_Airport",
+  "https://en.wikipedia.org/wiki/El_Alto_International_Airport",
+  "https://copernicus-dem-30m.s3.amazonaws.com/readme.html"
+ ],
+ "kind": "secondary: an encyclopedia quoting the aeronautical publications and lake surveys; an airport's elevation is the highest point of its landing area, a lake's its mean surface",
+ "accessed": "2026-11-13",
+ "tiles": {
+  "Copernicus_DSM_COG_10_N50_00_E030_00_DEM.tif": "708af136b20beb2eb7916a5a635fda6a3f87cbf74fdf315a4efec875642b411b",
+  "Copernicus_DSM_COG_10_N46_00_E006_00_DEM.tif": "43372378d9fdbcba2d8acd6a2b58c8a0d19ba7d2d49e16297bc48d9365f26493",
+  "Copernicus_DSM_COG_10_S17_00_W069_00_DEM.tif": "6575c9ba0f97d6b11fd762533ed9e560a5fd5ac552c92555165f3a6217fc837d"
+ },
+ "licence": "Copernicus DEM: produced using Copernicus WorldDEM-30 (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. Free to use with this attribution; the tiles stay in vendor/dem, outside git",
+ "points": [
+  {
+   "name": "Boryspil airport (UKBB)",
+   "latitude": 50.344722,
+   "longitude": 30.893333,
+   "heightM": 130,
+   "given": "130 m, 427 ft"
+  },
+  {
+   "name": "Kyiv Zhuliany airport (UKKK)",
+   "latitude": 50.401667,
+   "longitude": 30.451667,
+   "heightM": 179,
+   "given": "179 m, 587 ft"
+  },
+  {
+   "name": "Lake Geneva, its surface",
+   "latitude": 46.45,
+   "longitude": 6.55,
+   "heightM": 372,
+   "given": "372 m"
+  },
+  {
+   "name": "Lake Titicaca, its surface in Lago Menor",
+   "latitude": -16.3,
+   "longitude": -68.8,
+   "heightM": 3812,
+   "given": "3812 m"
+  }
+ ],
+ "used": "WorldTerrainTests.knownPlacesHaveTheirHeights: the ground read from the tiles within 5 m of each point (the plan's gate); the tried ones are not checked",
+ "tried": [
+  {
+   "name": "Geneva airport (LSGG)",
+   "latitude": 46.23756,
+   "longitude": 6.10921,
+   "heightM": 430.1,
+   "given": "1411 ft",
+   "found": "417.9 m at the reference point; the runway rises south-west, past 427.7 m 1.5 km along it: the published height is its highest end, not this point"
+  },
+  {
+   "name": "El Alto airport, La Paz (SLLP)",
+   "latitude": -16.513333,
+   "longitude": -68.192222,
+   "heightM": 4061.5,
+   "given": "4061.5 m, 13325 ft",
+   "found": "4028.0 m at the reference point; the ground rises east about 1.6 m in 100, to 4059.7 m 2 km east: the published height is the runway's high end"
+  }
+ ],
+ "found": "when this was written: Boryspil 127.8 m, Zhuliany 175.0 m, Lake Geneva 368.0 m, Lake Titicaca 3808.5 m, each 2 to 4 m below the published height (the lakes are flattened in the DEM; why lower is не проверено)"
+}
