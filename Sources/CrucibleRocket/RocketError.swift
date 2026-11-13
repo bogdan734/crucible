@@ -6,4 +6,6 @@ public enum RocketError: Error, Equatable, Sendable {
     case areaRatio(Double)
     /// A grain that makes too little gas to hold even 1 kPa behind its throat.
     case noPressure
+    /// A motor's RASP file that cannot be read at this line, counted from 1; 0 when it ends before its header or its first point.
+    case motorFile(line: Int)
 }

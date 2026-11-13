@@ -1,0 +1,270 @@
+{
+ "name": "Total impulse, propellant and loaded mass of eleven commercial solid motors, classes B to J, with the RASP thrust curve kept for each",
+ "source": "ThrustCurve.org API v1 (search.json for the motor data, download.json for the RASP files); the motor data are the certifying body's (NAR, TRA, CAR) as ThrustCurve.org lists them",
+ "urls": [
+  "https://www.thrustcurve.org/info/api.html",
+  "https://www.thrustcurve.org/motors/search.html"
+ ],
+ "kind": "secondary: ThrustCurve.org's copy of certification data; the curves are the certification body's files where there is one (cert), else the maker's (mfr), else a user's",
+ "accessed": "2026-11-13",
+ "rule": "per motor, among its RASP files: certification first, then the maker's, then a user's; then the propellant mass nearest the certified; then the most points. The curve's own impulse (curveImpulseNs, trapezoids from 0 s and 0 N) is not part of the rule",
+ "motors": [
+  {
+   "manufacturer": "Estes Industries",
+   "designation": "B6",
+   "commonName": "B6",
+   "certOrg": "National Association of Rocketry",
+   "totImpulseNs": 4.33,
+   "avgThrustN": 5.03,
+   "maxThrustN": 12.14,
+   "burnTimeS": 0.86,
+   "propWeightG": 5.6,
+   "totalWeightG": 19.099999999999998,
+   "diameterMm": 18,
+   "lengthMm": 70,
+   "file": {
+    "simfileId": "5f4294d20002e90000000414",
+    "source": "cert",
+    "license": null,
+    "url": "https://www.thrustcurve.org/simfiles/5f4294d20002e90000000414/",
+    "header": "B6-0 18 70 0 0.0056 0.0156 E",
+    "curveImpulseNs": 4.328
+   }
+  },
+  {
+   "manufacturer": "Estes Industries",
+   "designation": "C6",
+   "commonName": "C6",
+   "certOrg": "National Association of Rocketry",
+   "totImpulseNs": 8.82,
+   "avgThrustN": 4.74,
+   "maxThrustN": 14.09,
+   "burnTimeS": 1.86,
+   "propWeightG": 10.8,
+   "totalWeightG": 24.1,
+   "diameterMm": 18,
+   "lengthMm": 70,
+   "file": {
+    "simfileId": "69eb2379c7d63000021d8c29",
+    "source": "cert",
+    "license": null,
+    "url": "https://www.thrustcurve.org/simfiles/69eb2379c7d63000021d8c29/",
+    "header": "C6 18 70 0-3-5-7 .0108 .0231 E",
+    "curveImpulseNs": 8.817
+   }
+  },
+  {
+   "manufacturer": "Estes Industries",
+   "designation": "D12",
+   "commonName": "D12",
+   "certOrg": "National Association of Rocketry",
+   "totImpulseNs": 16.84,
+   "avgThrustN": 10.21,
+   "maxThrustN": 29.73,
+   "burnTimeS": 1.65,
+   "propWeightG": 21.1,
+   "totalWeightG": 44,
+   "diameterMm": 24,
+   "lengthMm": 70,
+   "file": {
+    "simfileId": "5f4294d20002e900000004ea",
+    "source": "user",
+    "license": null,
+    "url": "https://www.thrustcurve.org/simfiles/5f4294d20002e900000004ea/",
+    "header": "D12 24 70 0-3-5-7 0.0211 0.0426 Estes",
+    "curveImpulseNs": 16.839
+   }
+  },
+  {
+   "manufacturer": "Estes Industries",
+   "designation": "E12",
+   "commonName": "E12",
+   "certOrg": "National Association of Rocketry",
+   "totImpulseNs": 27.24,
+   "avgThrustN": 11.17,
+   "maxThrustN": 33.29,
+   "burnTimeS": 2.44,
+   "propWeightG": 35.9,
+   "totalWeightG": 58.7,
+   "diameterMm": 24,
+   "lengthMm": 95,
+   "file": {
+    "simfileId": "5f4294d20002e900000007ad",
+    "source": "cert",
+    "license": null,
+    "url": "https://www.thrustcurve.org/simfiles/5f4294d20002e900000007ad/",
+    "header": "E12 24 95 0-4-6-8 0.0359 0.0599 Estes",
+    "curveImpulseNs": 27.136
+   }
+  },
+  {
+   "manufacturer": "Estes Industries",
+   "designation": "F15",
+   "commonName": "F15",
+   "certOrg": "National Association of Rocketry",
+   "totImpulseNs": 49.61,
+   "avgThrustN": 14.38,
+   "maxThrustN": 25.26,
+   "burnTimeS": 3.45,
+   "propWeightG": 60,
+   "totalWeightG": 102,
+   "diameterMm": 29,
+   "lengthMm": 114,
+   "file": {
+    "simfileId": "5f4294d20002e900000007e5",
+    "source": "cert",
+    "license": null,
+    "url": "https://www.thrustcurve.org/simfiles/5f4294d20002e900000007e5/",
+    "header": "F15 29 114 0-4-6-8 .0600 .10300 E",
+    "curveImpulseNs": 49.609
+   }
+  },
+  {
+   "manufacturer": "AeroTech",
+   "designation": "G80T",
+   "commonName": "G80",
+   "certOrg": "National Association of Rocketry",
+   "totImpulseNs": 136.6,
+   "avgThrustN": 77.6,
+   "maxThrustN": 108.5,
+   "burnTimeS": 1.7,
+   "propWeightG": 62.5,
+   "totalWeightG": 127.90000000000002,
+   "diameterMm": 29,
+   "lengthMm": 124,
+   "file": {
+    "simfileId": "5f4294d20002e9000000044a",
+    "source": "cert",
+    "license": null,
+    "url": "https://www.thrustcurve.org/simfiles/5f4294d20002e9000000044a/",
+    "header": "G78 29 128 7,10,13 0.0625 0.1282 RCS/Aerotech",
+    "curveImpulseNs": 133.244
+   }
+  },
+  {
+   "manufacturer": "AeroTech",
+   "designation": "H128W",
+   "commonName": "H128",
+   "certOrg": "Tripoli Rocketry Association, Inc.",
+   "totImpulseNs": 172.9,
+   "avgThrustN": 128,
+   "maxThrustN": 168.7,
+   "burnTimeS": 1.27,
+   "propWeightG": 94.2,
+   "totalWeightG": 206,
+   "diameterMm": 29,
+   "lengthMm": 194,
+   "file": {
+    "simfileId": "5f4294d20002e9000000000d",
+    "source": "cert",
+    "license": "PD",
+    "url": "https://www.thrustcurve.org/simfiles/5f4294d20002e9000000000d/",
+    "header": "H128W 29 194 14 0.09408 0.2016 AT",
+    "curveImpulseNs": 177.772
+   }
+  },
+  {
+   "manufacturer": "AeroTech",
+   "designation": "I284W",
+   "commonName": "I284",
+   "certOrg": "Tripoli Rocketry Association, Inc.",
+   "totImpulseNs": 607.3,
+   "avgThrustN": 284,
+   "maxThrustN": 570.6,
+   "burnTimeS": 1.94,
+   "propWeightG": 315.9,
+   "totalWeightG": 555.52,
+   "diameterMm": 38,
+   "lengthMm": 299,
+   "file": {
+    "simfileId": "5f4294d20002e90000000039",
+    "source": "cert",
+    "license": "PD",
+    "url": "https://www.thrustcurve.org/simfiles/5f4294d20002e90000000039/",
+    "header": "I284W 38 298 10 0.3136 0.55552 AT",
+    "curveImpulseNs": 590.828
+   }
+  },
+  {
+   "manufacturer": "Cesaroni Technology",
+   "designation": "247H143-13A",
+   "commonName": "H143",
+   "certOrg": "Canadian Association of Rocketry",
+   "totImpulseNs": 247,
+   "avgThrustN": 142.4,
+   "maxThrustN": 167,
+   "burnTimeS": 1.73,
+   "propWeightG": 165.4,
+   "totalWeightG": 347,
+   "diameterMm": 38,
+   "lengthMm": 185,
+   "file": {
+    "simfileId": "5f4294d20002e9000000013a",
+    "source": "mfr",
+    "license": null,
+    "url": "https://www.thrustcurve.org/simfiles/5f4294d20002e9000000013a/",
+    "header": "H143SS 38.0 186.00 4-6-8-10-13 0.16540 0.34700 CTI",
+    "curveImpulseNs": 247.065
+   }
+  },
+  {
+   "manufacturer": "Cesaroni Technology",
+   "designation": "636I216-14A",
+   "commonName": "I216",
+   "certOrg": "Canadian Association of Rocketry",
+   "totImpulseNs": 636.1,
+   "avgThrustN": 216.1,
+   "maxThrustN": 379.5,
+   "burnTimeS": 2.94,
+   "propWeightG": 312.5,
+   "totalWeightG": 601,
+   "diameterMm": 38,
+   "lengthMm": 367,
+   "file": {
+    "simfileId": "5f4294d20002e90000000654",
+    "source": "cert",
+    "license": null,
+    "url": "https://www.thrustcurve.org/simfiles/5f4294d20002e90000000654/",
+    "header": "I216-CL(I) 38 367 5-7-9-11-14 0.3125 0.601 CTI",
+    "curveImpulseNs": 636.114
+   }
+  },
+  {
+   "manufacturer": "Cesaroni Technology",
+   "designation": "648J285-15A",
+   "commonName": "J285",
+   "certOrg": "Canadian Association of Rocketry",
+   "totImpulseNs": 648,
+   "avgThrustN": 287.51,
+   "maxThrustN": 369.26,
+   "burnTimeS": 2.26,
+   "propWeightG": 312.5,
+   "totalWeightG": 595,
+   "diameterMm": 38,
+   "lengthMm": 360,
+   "file": {
+    "simfileId": "5f4294d20002e90000000137",
+    "source": "mfr",
+    "license": null,
+    "url": "https://www.thrustcurve.org/simfiles/5f4294d20002e90000000137/",
+    "header": "J285 38.0 367.00 6-8-10-12-15 0.31250 0.59500 CTI",
+    "curveImpulseNs": 648.456
+   }
+  }
+ ],
+ "excluded": [
+  {
+   "designation": "A8",
+   "reason": "both certification files fall short of the stated 2.50 N*s: 2.15 (-14 %) and 2.32 (-7 %)"
+  },
+  {
+   "designation": "J350W",
+   "reason": "a user's file only, 669 N*s against the stated 700 (-4.4 %)"
+  },
+  {
+   "designation": "J570W",
+   "reason": "its certification file gives 1034 N*s against the stated 973 (+6.2 %)"
+  }
+ ],
+ "used": "RocketCatalogMotorTests.theMotorsKeepThrustCurvesImpulse: every catalog motor within 3 % of its stated total impulse, in its letter's class, its propellant within 5 % of the stated; the RASP texts live in Sources/CrucibleRocket/RocketMotorCatalog.swift"
+}
