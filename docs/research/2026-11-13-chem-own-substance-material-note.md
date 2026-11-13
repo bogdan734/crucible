@@ -47,6 +47,16 @@ The SMILES subset, enough for fuels, solvents, coolants and propellants of C, H,
 
 A bond is a ring bond when cutting it leaves the molecule in one piece; an atom with a ring bond is a ring atom.
 
+**A ring written with single and double bonds is the same ring.** `C1=CC=CC=C1` and `c1ccccc1` must give one answer (the phenol's `−OH`
+and the wide class of §3 ask whether an atom is aromatic). An atom is marked aromatic when it sits in a ring of six whose every atom has a
+double bond that is a ring bond (or is written aromatic), or in a ring of five with four such atoms and one oxygen, or nitrogen without a
+double bond, giving its pair. Cyclohexadiene, cyclopentadiene and quinone stay as they are; furan, pyrrole, pyridine and naphthalene come
+out the same in both spellings [P].
+
+**Refused as written wrong:** an open bracket, branch or ring; a bond that leads nowhere; two atoms bonded twice; pieces not joined; an
+atom with more bonds than it can hold; more than 200 atoms. Refused as past the method: group sums that put the critical temperature
+below the boiling point (a chain of some seventy carbons does).
+
 ## 3. Groups
 
 Each atom that is not hydrogen goes into exactly one group, in this order; an atom that fits none stops the estimate with its reason.
@@ -115,7 +125,7 @@ dimethyl ether −33); a carbon carrying two groups with atoms that are not carb
   `C_p = C_∞ − (C_∞ − C_p(1200)) ((6000 − T)/4800)³`. Against NIST's tables this misses by 3.3 % rms at 1500 K (24 compounds, worst
   −7.9 %), 2.0 % at 2000 K and 4.2 % at 3000 K (7 compounds, worst +7.6 %); against NASA's fits of nine of the table's own substances it
   stays within 8.3 % to 3500 K, and the enthalpy from 298 to 3000 K within 1.2 % but for isooctane's −6.3 % [P]. The knee and the power
-  were chosen among ten pairs by these errors. A cubic already above the limit at 1200 K (none of the 90 structures) stays level.
+  were chosen among ten pairs by these errors. A cubic already above the limit at 1200 K (none of the structures tried) stays level.
 - **Withheld.** Freezing point: Joback's misses by 25 K on average and 111 K at worst (cyclohexane) [P]; it must be typed, and a check
   that needs it says it was not made. Viscosity with two or more `−OH` or `−COOH`: −22 % for ethylene glycol, −59 % for propylene
   glycol, −79 % for glycerol [P]. Any property whose column has no number for a group of the molecule (the table has gaps: `−NH2` has no
@@ -251,7 +261,7 @@ No tolerance below rests on an [M] value alone.
 1. **The table and the formulas.** Wikipedia's worked acetone, to its digits [V]: `T_b'` 322.11 K, `T_c` 500.559 K (from 322.11), `P_c`
    48.025 bar, `V_c` 209.5 cm³/mol, heat of formation −217.83, Gibbs −154.54 kJ/mol, heat of evaporation 29.018, of fusion 5.125 kJ/mol,
    `C_p` 75.3264 J/(mol K) at 300 K, viscosity 0.0002942 Pa·s at 300 K.
-2. **Reading and groups.** For each of the 90 structures of `Validation/refs/chem_estimates.json`: the formula, the groups, the atoms of
+2. **Reading and groups.** For each of the 138 structures of `Validation/refs/chem_estimates.json` (42 of them refused): the formula, the groups, the atoms of
    the groups summing to the formula, or the refusal with its reason; the two spellings of a nitro group give the same answer.
 3. **The port against the prototype.** Every number of that file to 1e-9 of its value.
 4. **Against the table's own substances** (NASA's fits, in the repo): heats of formation of n-heptane, isooctane, toluene, ethanol,

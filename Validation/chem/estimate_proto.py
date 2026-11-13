@@ -8,6 +8,7 @@ import json
 import math
 
 R = 8.314462618
+LARGEST = 200  # atoms that are not hydrogen
 VALENCE = {"C": 4, "N": 3, "O": 2, "Cl": 1}
 MASS = {"C": 12.011, "H": 1.008, "O": 15.999, "N": 14.007, "Cl": 35.45}  # g/mol, as CrucibleChem's ChemElement
 ELEMENT_ENTROPY = {"C": 5.740, "H": 65.340, "O": 102.576, "N": 95.8045, "Cl": 111.5405}  # J/(mol K) per atom at 298.15 K and 1 bar
@@ -26,6 +27,7 @@ class Atom:
         self.element, self.aromatic, self.hydrogens, self.charge = element, aromatic, hydrogens, charge
         self.bonds = []  # (index of the other atom, order); an aromatic bond has order 1.5
         self.ring = False
+        self.closing = 0  # how many of its bonds close a ring
         self.group = None  # the group's name
         self.first = None  # the index of the group's first atom, which tells two groups of one name apart
 
@@ -36,6 +38,8 @@ def parse(smiles):
     i = 0
 
     def bond(a, b, order):
+        if a == b or any(other == b for other, _ in atoms[a].bonds):
+            raise Refused("two atoms are bonded twice, or one to itself")
         if order is None:
             order = 1.5 if atoms[a].aromatic and atoms[b].aromatic else 1
         atoms[a].bonds.append((b, order))
@@ -43,6 +47,8 @@ def parse(smiles):
 
     def add(atom):
         nonlocal previous, pending
+        if len(atoms) == LARGEST:
+            raise Refused(f"more than {LARGEST} atoms: a group method has nothing to say of a molecule that large")
         atoms.append(atom)
         if previous is not None:
             bond(previous, len(atoms) - 1, pending)
@@ -114,6 +120,8 @@ def parse(smiles):
             raise Refused(f"'{ch}' is not read: the elements are C, H, O, N and Cl")
     if rings or stack:
         raise Refused("a ring or a branch is left open")
+    if pending is not None:
+        raise Refused("a bond at the end leads nowhere")
     if not atoms:
         raise Refused("no atoms")
     # A nitro group written with charges, [N+](=O)[O-], becomes N(=O)=O.
@@ -150,11 +158,49 @@ def parse(smiles):
 
     if len(reached(0, set())) != len(atoms):
         raise Refused("the structure is in separate pieces")
+    closing = set()
     for a, atom in enumerate(atoms):
         for b, _ in atom.bonds:
             if a < b and b in reached(a, {a, b}):  # still joined without the bond: it closes a ring
                 atoms[a].ring = atoms[b].ring = True
+                atoms[a].closing += 1
+                atoms[b].closing += 1
+                closing.add((a, b))
+    perceive(atoms, closing)
     return atoms
+
+
+def perceive(atoms, closing):
+    """Marks as aromatic the rings written with single and double bonds: a ring of six whose every atom has a double bond in a ring (or is
+    written aromatic), and a ring of five with four such atoms and one oxygen, or nitrogen without a double bond, to give its pair."""
+    def in_ring(a, b):
+        return (min(a, b), max(a, b)) in closing
+
+    def joined(i):
+        return atoms[i].aromatic or any(order == 2 and in_ring(i, other) for other, order in atoms[i].bonds)
+
+    def gives(i):
+        return atoms[i].element in ("O", "N") and all(order != 2 for _, order in atoms[i].bonds)
+
+    found = set()
+
+    def walk(path):
+        last = path[-1]
+        for other, _ in atoms[last].bonds:
+            if not in_ring(last, other):
+                continue
+            if other == path[0] and len(path) in (5, 6):
+                lone = [i for i in path if not joined(i)]
+                if (len(path) == 6 and not lone) or (len(path) == 5 and len(lone) == 1 and gives(lone[0])):
+                    found.update(path)
+            elif other not in path and len(path) < 6:
+                walk(path + [other])
+
+    for start, atom in enumerate(atoms):
+        if atom.ring:
+            walk([start])
+    for index in found:
+        atoms[index].aromatic = True
 
 
 def formula(atoms):
@@ -308,7 +354,7 @@ def wide(atoms, counts):
     """Whether the heat of formation is of the wide class: a ring atom that is not aromatic, two rings sharing an atom, fewer than three
     carbons, or a carbon carrying two groups with atoms that are not carbon."""
     saturated = any(a.ring and not a.aromatic for a in atoms)
-    fused = any(a.ring and sum(1 for b, _ in a.bonds if atoms[b].ring) >= 3 for a in atoms)
+    fused = any(a.closing >= 3 for a in atoms)
 
     def hetero_groups(a):
         own = {a.first} if any(atoms[b].element != "C" and atoms[b].first == a.first for b, _ in a.bonds) else set()
@@ -385,7 +431,10 @@ def read(smiles, joback, boiling=None):
     if missing:
         lacking = sorted(g for g in found if any(joback[g][COLUMNS.index(name)] is None for name in missing))
         raise Refused(f"the table has no critical constants for {', '.join(lacking)}")
-    e["tc"] = e["boiling"] / (0.584 + 0.965 * s["tc"] - s["tc"] ** 2)
+    ratio = 0.584 + 0.965 * s["tc"] - s["tc"] ** 2  # the boiling point over the critical temperature
+    if not 0 < ratio < 1:
+        raise Refused("the group sums leave no critical point above the boiling point: the molecule is past what the method holds for")
+    e["tc"] = e["boiling"] / ratio
     e["pc"] = (0.113 + 0.0032 * n - s["pc"]) ** -2 * 1e5
     e["vc"] = (17.5 + s["vc"]) * 1e-6
     if not uncovered and s["hf"] is not None and s["gf"] is not None:
