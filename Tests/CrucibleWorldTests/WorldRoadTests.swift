@@ -1,0 +1,88 @@
+import Foundation
+import Testing
+
+@testable import CrucibleWorld
+
+/// Roads and tracks over the ellipsoid: their length and the place a distance along them, the surfaces they are made of, and the Chayka
+/// ring near Kyiv as OpenStreetMap maps it (`Validation/refs/osm_chayka.json`).
+@Suite struct WorldRoadTests {
+    private let degree = Double.pi / 180
+
+    @Test func aRoadsLengthIsItsMeridianArc() throws {
+        // Ten legs north along the Greenwich meridian from the equator to 1°: the arc a(1 − e²) ∫ (1 − e² sin²φ)^(−3/2) dφ, 110 574 m,
+        // summed here by Simpson's rule; each leg's chord, 11 km long, falls short of its arc by L³/(24 R²), 1.4 mm.
+        let road = WorldRoad(name: "meridian", surface: .asphalt, points: (0...10).map { WorldRoad.Point(latitude: Double($0) * 0.1 * degree, longitude: 0) })
+        let e2 = WorldEllipsoid.eccentricitySquared, steps = 1000
+        let arc = (0...steps).reduce(0.0) { total, index in
+            let phi = Double(index) / Double(steps) * degree, weight: Double = index == 0 || index == steps ? 1 : index % 2 == 1 ? 4 : 2
+            return total + weight * WorldEllipsoid.semiMajorAxis * (1 - e2) / pow(1 - e2 * sin(phi) * sin(phi), 1.5)
+        } * degree / Double(steps) / 3
+        let short = 10 * pow(arc / 10, 3) / (24 * pow(WorldEllipsoid.semiMajorAxis, 2))
+        #expect(abs(arc - road.length - short) < 2e-3 && abs(arc - 110_574) < 1, "\(road.length) m against \(arc), \(short) m short")
+    }
+
+    @Test func aPlaceAlongTheRoadHasItsHeading() throws {
+        // East along the equator from 0° to 1°: halfway is at 0.5° heading east; north from there, heading north; beyond the end of an
+        // open road there is no place, and round a closed one the distance goes on round.
+        let east = WorldRoad(name: nil, surface: .asphalt, points: [.init(latitude: 0, longitude: 0), .init(latitude: 0, longitude: 1 * degree)])
+        let middle = try east.place(at: east.length / 2)
+        #expect(abs(middle.latitude) < 1e-12 && abs(middle.longitude - 0.5 * degree) < 1e-9 && abs(middle.heading - .pi / 2) < 1e-9, "\(middle)")
+        #expect(throws: WorldRoad.Problem.beyondEnd(east.length + 1)) { try east.place(at: east.length + 1) }
+        let north = WorldRoad(name: nil, surface: .asphalt, points: [.init(latitude: 0, longitude: 0), .init(latitude: 0.01 * degree, longitude: 0)])
+        #expect(abs(try north.place(at: 10).heading) < 1e-9)
+        let square = WorldRoad(name: nil, surface: .asphalt, points: [
+            .init(latitude: 0, longitude: 0), .init(latitude: 0, longitude: 0.01 * degree), .init(latitude: 0.01 * degree, longitude: 0.01 * degree),
+            .init(latitude: 0.01 * degree, longitude: 0), .init(latitude: 0, longitude: 0),
+        ])
+        let once = try square.place(at: 100), again = try square.place(at: square.length + 100), back = try square.place(at: 100 - square.length)
+        #expect(square.isClosed && abs(once.latitude - again.latitude) < 1e-12 && abs(once.longitude - again.longitude) < 1e-12)
+        #expect(abs(once.latitude - back.latitude) < 1e-12 && abs(once.longitude - back.longitude) < 1e-12)
+        // Two points on one spot are no loop.
+        #expect(!WorldRoad(name: nil, surface: .asphalt, points: [.init(latitude: 0, longitude: 0), .init(latitude: 0, longitude: 0)]).isClosed)
+    }
+
+    @Test func surfacesHaveTheirGripAndRolling() {
+        // A tyre grips dry asphalt at 0.7 (the stopping-distance charts' baseline) and rolls on it at 0.01 to 0.015 of its load (car tyres
+        // on concrete), on sand at 0.3; grip falls from the paved surfaces through the loose ones to snow and ice.
+        #expect(WorldSurface.asphalt.friction == 0.7 && (0.010...0.015).contains(WorldSurface.asphalt.rollingResistance))
+        #expect(WorldSurface.sand.rollingResistance == 0.3)
+        let order: [WorldSurface] = [.asphalt, .gravel, .grass, .snow, .ice]
+        #expect(zip(order, order.dropFirst()).allSatisfy { $0.0.friction > $0.1.friction })
+        // OpenStreetMap's words for them, and none for what is not known here.
+        #expect(WorldSurface(openStreetMap: "paved") == .asphalt && WorldSurface(openStreetMap: "paving_stones") == .concrete)
+        #expect(WorldSurface(openStreetMap: "fine_gravel") == .gravel && WorldSurface(openStreetMap: "ground") == .dirt)
+        #expect(WorldSurface(openStreetMap: "woodchips") == nil)
+    }
+
+    private struct Reference: Decodable {
+        var ringLengthM: Double
+    }
+
+    @Test func theChaykaRingIsReadFromOpenStreetMap() throws {
+        // The Overpass answer's 22 raceways: the closed way named Автодром Чайка, 76 legs and paved though OpenStreetMap does not say so,
+        // runs 4377 m, within 3 % of the 4460 m published for the ring of 1975 (1.9 % short: its corners cut by legs some 57 m long); the
+        // autocross loop is dirt as tagged.
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Validation/refs/osm_chayka.json")
+        let data = try Data(contentsOf: url)
+        let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let overpass = try JSONSerialization.data(withJSONObject: try #require(object["overpass"]))
+        let roads = try WorldRoad.read(overpass: overpass)
+        #expect(roads.count == 22)
+        let ring = try #require(roads.first { $0.name == "Автодром Чайка" })
+        let published = try JSONDecoder().decode(Reference.self, from: data).ringLengthM
+        #expect(ring.isClosed && ring.points.count == 77 && ring.surface == .asphalt, "\(ring.points.count) points, \(ring.surface)")
+        #expect(abs(ring.length / published - 1) < 0.03 && abs(ring.length - 4377.1) < 0.1, "\(ring.length) m against \(published)")
+        #expect(roads.first { $0.name == "Автокрос" }?.surface == .dirt)
+        // An answer that is not Overpass's is refused, and so is a surface not known here; with no surface given a track and a motocross
+        // course are dirt.
+        #expect(throws: WorldRoad.Problem.self) { try WorldRoad.read(overpass: Data("{\"elements\": [{\"type\": \"way\"}]}".utf8)) }
+        func way(_ tags: String) -> Data {
+            Data("{\"elements\": [{\"type\": \"way\", \"id\": 1, \"geometry\": [{\"lat\": 50.0, \"lon\": 30.0}, {\"lat\": 50.001, \"lon\": 30.0}], \"tags\": {\(tags)}}]}".utf8)
+        }
+        #expect(throws: WorldRoad.Problem.overpass("way 1: surface woodchips is not known")) { try WorldRoad.read(overpass: way("\"surface\": \"woodchips\"")) }
+        #expect(try WorldRoad.read(overpass: way("\"highway\": \"track\""))[0].surface == .dirt)
+        #expect(try WorldRoad.read(overpass: way("\"highway\": \"raceway\", \"sport\": \"motocross\""))[0].surface == .dirt)
+        #expect(try WorldRoad.read(overpass: way("\"highway\": \"primary\""))[0].surface == .asphalt)
+    }
+}
