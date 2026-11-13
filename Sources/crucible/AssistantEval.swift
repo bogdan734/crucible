@@ -4,6 +4,7 @@ import CrucibleCore
 import CrucibleEngine
 import CrucibleFlow
 import CrucibleGeometry
+import CrucibleRocket
 import Foundation
 
 /// The S3 gate: commands to the chat in three languages, each judged only by the project it leaves behind.
@@ -374,6 +375,10 @@ enum AssistantEval {
         case "engine":
             guard let engine = EnginePresets.all.first(where: { $0.id == "i4-1.8" }) else { throw EvalError.unknownStart(name) }
             try add(engine.component(id: "engine1", parent: nil))
+            return (graph, [])
+        case "rocket":
+            guard let rocket = RocketPresets.all.first(where: { $0.id == "model-c6" }) else { throw EvalError.unknownStart(name) }
+            try add(rocket.component(id: "rocket1", parent: nil))
             return (graph, [])
         case "sketch":
             try add(Component(id: "plate", kind: "extrude", name: "Пластина", parent: "tunnel", values: ["z": .number(0.75)]))

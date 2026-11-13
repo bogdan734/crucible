@@ -29,7 +29,7 @@ extension EngineKinds {
     public static func bench(of id: ComponentID, in graph: ModelGraph, registry: ComponentRegistry) throws -> Bench {
         guard let component = graph.components[id] else { throw Problem("there is no component \(id.raw)") }
         guard component.kind == engine.kind else { throw Problem("\(id.raw) is a \(component.kind); the bench runs an engine") }
-        let read = Values(graph: graph, registry: registry, id: id)
+        let read = ComponentValues(graph: graph, registry: registry, id: id)
         let geometry = EngineGeometry(bore: read.number("bore"), stroke: read.number("stroke"), rod: read.number("rod"), compressionRatio: read.number("compressionRatio"))
         if let problem = geometry.problem() { throw Problem(problem) }
         guard let kind = EngineLayout.Kind(rawValue: read.choice("layout")) else { throw Problem("layout is inline, vee or boxer") }
@@ -110,7 +110,7 @@ extension EngineKinds {
 
     /// The fuel a `fuel` component makes: up to four substances with their shares, as a liquid or a gas, with what is typed of its ratings.
     static func ownFuel(_ component: Component, graph: ModelGraph, registry: ComponentRegistry) throws -> ChemFuel {
-        let read = Values(graph: graph, registry: registry, id: component.id)
+        let read = ComponentValues(graph: graph, registry: registry, id: component.id)
         var parts: [(ChemSubstance, Double)] = []
         for index in 1...4 where read.choice("part\(index)") != "none" && read.number("share\(index)") > 0 {
             guard let substance = ChemSubstances.named(read.choice("part\(index)")) else { throw Problem("no substance \(read.choice("part\(index)")) in the table") }
@@ -123,30 +123,5 @@ extension EngineKinds {
             state: ChemFuel.State(rawValue: read.choice("state")) ?? .liquid,
             ratings: .init(ron: rating("ron"), mon: rating("mon"), cetane: rating("cetane"), methane: rating("methaneNumber")),
             source: "the fuel of one's own \(component.id.raw): its ratings as typed, not estimated")
-    }
-
-    /// A component's values as the bench reads them: the formula's result, else the stored value, else the kind's default.
-    private struct Values {
-        let graph: ModelGraph
-        let registry: ComponentRegistry
-        let id: ComponentID
-
-        func number(_ key: String) -> Double {
-            switch graph.value(of: id, key: ParamKey(key), registry: registry) {
-            case .number(let value): value
-            case .integer(let value): Double(value)
-            default: .nan
-            }
-        }
-
-        func integer(_ key: String) -> Int {
-            if case .integer(let value) = graph.value(of: id, key: ParamKey(key), registry: registry) { return value }
-            return 0
-        }
-
-        func choice(_ key: String) -> String {
-            if case .choice(let value) = graph.value(of: id, key: ParamKey(key), registry: registry) { return value }
-            return ""
-        }
     }
 }

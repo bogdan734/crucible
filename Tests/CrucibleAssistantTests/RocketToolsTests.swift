@@ -78,4 +78,47 @@ import Testing
         }
         #expect(events.compactMap { $0["name"]?.string } == ["liftoff", "burnout", "apogee", "landing"], "\(events)")
     }
+
+    @Test func aCatalogMotorFliesItsCurveAndNamesTheDelay() async throws {
+        // The same airframe on a C6 of the catalog, 38 g without it: the motor's impulse and class come back, and the delay from burnout
+        // to apogee with the offered one nearest it.
+        let airframe: JSONValue = [
+            "noseShape": "ogive", "noseLengthMm": 70, "diameterMm": 25, "bodyLengthMm": 300,
+            "fins": ["count": 3, "rootMm": 50, "tipMm": 25, "spanMm": 40, "sweepMm": 25, "thicknessMm": 2],
+        ]
+        let result = await call("rocket_flight", ["airframe": airframe, "dryMassG": 38, "centreOfMassMm": 200, "motor": ["name": "C6-5"], "launch": ["railM": 1]])
+        #expect(result["error"] == nil, "\(result)")
+        let motor = result["motor"]
+        #expect(motor?["name"]?.string == "C6" && motor?["class"]?.string == "C" && abs(number(motor?["totalImpulseNs"]) - 8.82) < 0.01, "\(motor ?? "none")")
+        let best = number(result["apogeeTimeS"]) - 1.86
+        #expect(abs(number(result["bestDelayS"]) - best) < 0.01 && number(result["apogeeM"]) > 100, "\(result)")
+        let nearest = [0.0, 3, 5, 7].min { abs($0 - best) < abs($1 - best) }
+        #expect(number(result["nearestDelayS"]) == nearest, "\(result)")
+        let unknown = await call("rocket_flight", ["airframe": airframe, "dryMassG": 38, "centreOfMassMm": 200, "motor": ["name": "Z9"]])
+        #expect(unknown["error"]?.string?.contains("J285") == true, "\(unknown)")
+        // Described in the call or kept in the project, the kind's own rocket on its C6, 40 g at 200 mm without it, flies the same.
+        let chute: JSONValue = ["areaM2": 0.1, "dragCoefficient": 0.8, "delayS": 1]
+        let described = await call(
+            "rocket_flight", ["airframe": airframe, "dryMassG": 40, "centreOfMassMm": 200, "motor": ["name": "C6"], "parachute": chute, "launch": ["railM": 1]])
+        let added = await call("add_component", ["kind": "rocket"])
+        let kept = await call("rocket_flight", ["rocket": added["id"] ?? "none", "launch": ["railM": 1]])
+        for key in ["apogeeM", "stabilityMarginCal", "landingTimeS", "bestDelayS"] {
+            #expect(described[key] != nil && described[key] == kept[key], "\(key): \(described[key] ?? "none") against \(kept[key] ?? "none")")
+        }
+    }
+
+    @Test func aRocketOfTheProjectIsFlown() async throws {
+        // With no rocket in the project the call says how to add one; load_preset adds the model on a C6, and the flight without an
+        // airframe flies it as RocketKinds makes it.
+        let none = await call("rocket_flight", ["launch": ["railM": 1]])
+        #expect(none["error"]?.string?.contains("model-c6") == true, "\(none)")
+        let added = await call("load_preset", ["preset": "model-c6"])
+        #expect(added["root"]?.string == "rocket1", "\(added)")
+        let result = await call("rocket_flight", ["launch": ["railM": 1]])
+        #expect(result["error"] == nil && result["motor"]?["name"]?.string == "C6", "\(result)")
+        let vehicle = try RocketKinds.vehicle(of: "rocket1", in: store.graph, registry: store.registry)
+        let flight = try RocketFlight.fly([vehicle.stage], launch: RocketLaunch(altitude: 0, elevation: .pi / 2, azimuth: .pi / 2, railLength: 1), duration: 1800)
+        #expect(abs(number(result["apogeeM"]) / flight.apogee - 1) < 1e-3, "\(result["apogeeM"] ?? "none") against \(flight.apogee)")
+        #expect(abs(number(result["stabilityMarginCal"]) - vehicle.stage.airframe.stabilityMargin(centreOfMass: vehicle.wetCentre)) < 0.01)
+    }
 }

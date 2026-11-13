@@ -289,8 +289,9 @@ public enum RocketFlight {
             let firing = reading.thrust > 0
             if wasFiring, firing { budget += (budgetRates + rates) * (dt / 2) }
             (budgetRates, wasFiring) = (rates, firing)
-            if liftedOff, altitude <= launch.altitude {
-                // Back on the ground: the last step cut where it crossed the pad's height.
+            // Back on the ground: the last step cut where it crossed the pad's height. Only coming down: in the step a slow thrust first
+            // lifts it the rocket may rise less than a position at the Earth's radius resolves.
+            if liftedOff, radial < 0, altitude <= launch.altitude {
                 let above = simd_length(before.position) - radius - launch.altitude, share = above / (above - (altitude - launch.altitude))
                 state = before + (state + before * -1) * share
                 time += dt * (share - 1)

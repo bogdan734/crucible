@@ -2,6 +2,7 @@ import CrucibleCAD
 import CrucibleCore
 import CrucibleEngine
 import CrucibleGeometry
+import CrucibleRocket
 import Foundation
 
 /// A change one tool call made to the model, with the command that undoes it.
@@ -100,7 +101,7 @@ public final class ToolBox {
     private func names(for argument: String) -> [String]? {
         let names: [String]
         switch argument {
-        case "component", "parent", "target", "engine":
+        case "component", "parent", "target", "engine", "rocket":
             names = store.graph.components.keys.map(\.raw).sorted()
         case "key":
             let specs = store.graph.components.values.flatMap { component in
@@ -110,7 +111,7 @@ public final class ToolBox {
         case "kind":
             names = store.registry.all.map(\.kind)
         case "preset":
-            names = presets.map(\.id) + EnginePresets.all.map(\.id)
+            names = presets.map(\.id) + EnginePresets.all.map(\.id) + RocketPresets.all.map(\.id)
         case "fidelity":
             names = ["look", "work", "fine", "reference"]
         default:

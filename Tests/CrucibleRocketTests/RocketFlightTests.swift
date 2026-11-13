@@ -170,4 +170,12 @@ import CrucibleWorld
         let flight = try RocketFlight.fly([stage(model, dry: 0.06, centre: 0.2, engine: engine, propellant: 0.33)], launch: RocketLaunch(altitude: 0, elevation: .pi / 2, railLength: 1), duration: 5)
         #expect(flight.apogee == 0 && !flight.events.map(\.name).contains("liftoff"), "\(flight.events)")
     }
+
+    @Test func aThrustRisingFromNothingLiftsOffWithoutLanding() throws {
+        // A curve from 0 N at ignition, as a RASP file has it: in the step its thrust first beats the weight the rocket moves less than a
+        // nanometre, below what a position at the Earth's radius resolves, and that is no landing.
+        let engine = RocketEngine(times: [0, 0.5, 1], vacuumThrust: [0, 20, 0], massFlow: [0, 0.024, 0], exitArea: 0)
+        let flight = try RocketFlight.fly([stage(model, dry: 0.06, centre: 0.2, engine: engine, propellant: 0.33)], launch: RocketLaunch(altitude: 0, elevation: .pi / 2, railLength: 1), duration: 60)
+        #expect(flight.apogee > 50 && flight.landing > flight.apogeeTime && flight.samples.allSatisfy { $0.altitude.isFinite }, "\(flight.events)")
+    }
 }

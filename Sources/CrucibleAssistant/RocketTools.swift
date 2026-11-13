@@ -1,4 +1,5 @@
 import CrucibleChem
+import CrucibleCore
 import CrucibleRocket
 import Foundation
 import CrucibleWorld
@@ -64,20 +65,24 @@ extension ToolBox {
             name: "rocket_flight",
             description: """
                 Fly a single-stage rocket with six degrees of freedom: Barrowman's aerodynamics, drag by OpenRocket's build-up, \
-                the standard atmosphere, gravity, wind, a rail and a parachute. airframe: {noseShape: cone, ogive or parabola, \
-                noseLengthMm, diameterMm, bodyLengthMm, fins: {count, rootMm, tipMm, spanMm, sweepMm, thicknessMm}}. dryMassG and \
-                centreOfMassMm (from the nose's tip, without propellant). motor: {thrustN, burnTimeS, propellantG, positionMm} for a \
-                steady burn. parachute (optional): {areaM2, dragCoefficient, delayS after apogee}. launch: {railM, angleDeg above \
-                the horizon, windMs at 10 m, windFromDeg}. The answer: apogee and when, top speed and Mach, speed off the rail, \
-                stability margin at liftoff, landing time and distance, the events.
+                the standard atmosphere, gravity, wind, a rail and a parachute. Either a rocket component of the project (rocket: \
+                its id; the first rocket when airframe is left out too), or one described here: airframe: {noseShape: cone, ogive \
+                or parabola, noseLengthMm, diameterMm, bodyLengthMm, fins: {count, rootMm, tipMm, spanMm, sweepMm, thicknessMm}}, \
+                dryMassG and centreOfMassMm (from the nose's tip), motor: {name} of the catalog (\(RocketMotorCatalog.motors.map(\.commonName).joined(separator: ", ")); \
+                its curve from ThrustCurve.org, dryMassG then without the motor, its case added) or {thrustN, burnTimeS, \
+                propellantG} for a steady burn (dryMassG without propellant), positionMm where the motor's middle sits; \
+                parachute (optional): {areaM2, dragCoefficient, delayS after apogee}. launch: {railM, angleDeg above the horizon, \
+                windMs at 10 m, windFromDeg}. The answer: apogee and when, top speed and Mach, speed off the rail, stability \
+                margin at liftoff, landing time and distance, the events; with a catalog motor its impulse and class and the \
+                ejection delay that fires at apogee, with the offered one nearest.
                 """,
             parameters: schema(
-                [:], required: ["airframe", "dryMassG", "centreOfMassMm", "motor", "launch"],
+                ["rocket": "id of a rocket component"], required: [],
                 extra: [
                     "airframe": ["type": "object", "description": "{noseShape, noseLengthMm, diameterMm, bodyLengthMm, fins}"],
-                    "dryMassG": ["type": "number", "description": "mass without propellant, g"],
+                    "dryMassG": ["type": "number", "description": "mass without propellant (or without a catalog motor), g"],
                     "centreOfMassMm": ["type": "number", "description": "dry centre of mass from the nose tip, mm"],
-                    "motor": ["type": "object", "description": "{thrustN, burnTimeS, propellantG, positionMm}"],
+                    "motor": ["type": "object", "description": "{name} of the catalog, or {thrustN, burnTimeS, propellantG}; positionMm"],
                     "parachute": ["type": "object", "description": "{areaM2, dragCoefficient, delayS}"],
                     "launch": ["type": "object", "description": "{railM, angleDeg, windMs, windFromDeg}"],
                 ]))
@@ -193,8 +198,33 @@ extension ToolBox {
         ]
     }
 
-    func rocketFlight(_ arguments: JSONValue) throws -> JSONValue {
-        let frame = arguments["airframe"], fins = frame?["fins"], motor = arguments["motor"], launch = arguments["launch"]
+    /// A rocket made for a flight: its stage, where its mass is centred at liftoff, m from the nose's tip, and the catalog's motor in it.
+    private struct Launched {
+        var stage: RocketStage
+        var wetCentre: Double
+        var motor: RocketCatalogMotor?
+    }
+
+    /// The rocket component `rocket` names, or the first one of the project.
+    private func rocketComponent(_ arguments: JSONValue) throws -> Launched {
+        let rocket: Component
+        if arguments["rocket"]?.string != nil {
+            rocket = try component(arguments, "rocket")
+        } else if let first = store.graph.components.values.filter({ $0.kind == RocketKinds.rocket.kind }).min(by: { $0.id.raw < $1.id.raw }) {
+            rocket = first
+        } else {
+            throw Failure(
+                "there is no rocket: add one with load_preset (\(RocketPresets.all.map(\.id).joined(separator: ", "))), or give airframe, dryMassG, "
+                    + "centreOfMassMm and motor")
+        }
+        let vehicle: RocketKinds.Vehicle
+        do { vehicle = try RocketKinds.vehicle(of: rocket.id, in: store.graph, registry: store.registry) } catch { throw Failure("\(error)") }
+        return Launched(stage: vehicle.stage, wetCentre: vehicle.wetCentre, motor: vehicle.motor)
+    }
+
+    /// The rocket the call describes: its airframe, its mass and a steady motor or one of the catalog's, whose case joins the mass.
+    private func describedRocket(_ arguments: JSONValue) throws -> Launched {
+        let frame = arguments["airframe"], fins = frame?["fins"], motor = arguments["motor"]
         guard let shape = RocketAirframe.NoseShape(rawValue: frame?["noseShape"]?.string ?? "ogive") else { throw Failure("airframe.noseShape is cone, ogive or parabola") }
         let diameter = try Self.positive(frame, "diameterMm", "airframe") / 1000, nose = try Self.positive(frame, "noseLengthMm", "airframe") / 1000
         let body = try Self.positive(frame, "bodyLengthMm", "airframe") / 1000
@@ -209,37 +239,55 @@ extension ToolBox {
             ]
         }
         let airframe = RocketAirframe(nose: .init(shape: shape, length: nose, diameter: diameter), sections: [.tube(length: body)], fins: finSets, roughness: 20e-6)
-        let dry = try Self.positive(arguments, "dryMassG", "rocket_flight") / 1000, centre = try Self.positive(arguments, "centreOfMassMm", "rocket_flight") / 1000
-        let thrust = try Self.positive(motor, "thrustN", "motor"), burn = try Self.positive(motor, "burnTimeS", "motor")
-        let propellant = try Self.positive(motor, "propellantG", "motor") / 1000, position = (motor?["positionMm"]?.number ?? (nose + body) * 1000 - 30) / 1000
+        let length = airframe.length
+        var dry = try Self.positive(arguments, "dryMassG", "rocket_flight") / 1000, centre = try Self.positive(arguments, "centreOfMassMm", "rocket_flight") / 1000
+        let engine: RocketEngine, position: Double, catalog: RocketCatalogMotor?
+        if let name = motor?["name"]?.string {
+            guard let found = RocketMotorCatalog.named(name) else {
+                throw Failure("no motor \(name) in the catalog; it has \(RocketMotorCatalog.motors.map(\.commonName).joined(separator: ", "))")
+            }
+            position = (motor?["positionMm"]?.number).map { $0 / 1000 } ?? length - found.length / 2
+            let casing = found.totalMass - found.propellantMass
+            (centre, dry) = ((dry * centre + casing * position) / (dry + casing), dry + casing)
+            (engine, catalog) = (found.engine, found)
+        } else {
+            let thrust = try Self.positive(motor, "thrustN", "motor"), burn = try Self.positive(motor, "burnTimeS", "motor")
+            let propellant = try Self.positive(motor, "propellantG", "motor") / 1000
+            position = (motor?["positionMm"]?.number ?? length * 1000 - 30) / 1000
+            (engine, catalog) = (.steady(thrust: thrust, massFlow: propellant / burn, burnTime: burn, exitArea: 0), nil)
+        }
         var parachute: RocketParachute?
         if let chute = arguments["parachute"] {
             parachute = RocketParachute(
                 area: try Self.positive(chute, "areaM2", "parachute"), dragCoefficient: try Self.positive(chute, "dragCoefficient", "parachute"), delay: chute["delayS"]?.number ?? 1)
         }
-        let length = airframe.length
         let stage = RocketStage(
-            airframe: airframe, dryMass: dry, dryCentre: centre, dryInertia: dry * length * length / 12,
-            engine: .steady(thrust: thrust, massFlow: propellant / burn, burnTime: burn, exitArea: 0), propellantCentre: position, nozzle: length,
+            airframe: airframe, dryMass: dry, dryCentre: centre, dryInertia: dry * length * length / 12, engine: engine, propellantCentre: position, nozzle: length,
             separation: 0, parachute: parachute)
+        let propellant = engine.propellantMass
+        return Launched(stage: stage, wetCentre: (dry * centre + propellant * position) / (dry + propellant), motor: catalog)
+    }
+
+    func rocketFlight(_ arguments: JSONValue) throws -> JSONValue {
+        let launch = arguments["launch"]
+        let rocket = arguments["airframe"] == nil ? try rocketComponent(arguments) : try describedRocket(arguments)
         let wind: WorldWind? = (launch?["windMs"]?.number).map { WorldWind(speed10: $0, from: (launch?["windFromDeg"]?.number ?? 270) * .pi / 180, exponent: 1.0 / 7) }
         let angle = (launch?["angleDeg"]?.number ?? 90) * .pi / 180
         let flight: RocketFlight.Result
         do {
             flight = try RocketFlight.fly(
-                [stage], launch: RocketLaunch(altitude: 0, elevation: angle, azimuth: .pi / 2, railLength: launch?["railM"]?.number ?? 1, wind: wind),
-                duration: parachute == nil ? 300 : 1800)
+                [rocket.stage], launch: RocketLaunch(altitude: 0, elevation: angle, azimuth: .pi / 2, railLength: launch?["railM"]?.number ?? 1, wind: wind),
+                duration: rocket.stage.parachute == nil ? 300 : 1800)
         } catch {
             throw Failure("the flight could not be worked out: \(error)")
         }
-        let wet = (dry * centre + propellant * position) / (dry + propellant)
-        let margin = airframe.stabilityMargin(centreOfMass: wet)
+        let airframe = rocket.stage.airframe, margin = airframe.stabilityMargin(centreOfMass: rocket.wetCentre)
         let landed = flight.samples.last?.position ?? .zero
         var warnings: [String] = []
         if margin < 1 { warnings.append(String(format: "the margin is %.2f calibers at liftoff, under one: it may not fly straight", margin)) }
         if flight.railExitSpeed < 15, flight.apogee > 0 { warnings.append(String(format: "it leaves the rail at %.1f m/s, under 15: wind may turn it off course", flight.railExitSpeed)) }
         if flight.apogee == 0 { warnings.append("its thrust does not lift its weight: it stays on the pad") }
-        return [
+        var answer: [String: JSONValue] = [
             "apogeeM": Self.rounded(flight.apogee), "apogeeTimeS": Self.rounded(flight.apogeeTime), "maxSpeedMs": Self.rounded(flight.maxSpeed),
             "maxMach": Self.rounded(flight.maxMach), "railExitSpeedMs": Self.rounded(flight.railExitSpeed), "stabilityMarginCal": Self.rounded(margin),
             "centreOfPressureMm": Self.rounded(airframe.centreOfPressure * 1000), "landingTimeS": Self.rounded(flight.landing),
@@ -248,5 +296,18 @@ extension ToolBox {
             "warnings": .array(warnings.map { .string($0) }),
             "note": .string("six degrees of freedom round a non-spinning Earth, the standard atmosphere, Barrowman's centre of pressure, drag by OpenRocket's build-up up to Mach 0.8"),
         ]
+        if let motor = rocket.motor {
+            let burnTime = motor.times[motor.times.count - 1]
+            answer["motor"] = [
+                "name": .string(motor.commonName), "designation": .string(motor.designation), "totalImpulseNs": Self.rounded(motor.totalImpulse),
+                "class": .string(RocketSolidMotor.impulseClass(motor.totalImpulse)), "burnTimeS": Self.rounded(burnTime),
+                "averageThrustN": Self.rounded(motor.totalImpulse / burnTime), "delaysS": .array(motor.delays.map { Self.rounded($0) }),
+            ]
+            // The ejection charge is best fired at apogee: the delay from burnout to it, and the offered one nearest.
+            let best = flight.apogeeTime - flight.burnout.time
+            answer["bestDelayS"] = Self.rounded(best)
+            if let nearest = motor.delays.min(by: { abs($0 - best) < abs($1 - best) }) { answer["nearestDelayS"] = Self.rounded(nearest) }
+        }
+        return .object(answer)
     }
 }

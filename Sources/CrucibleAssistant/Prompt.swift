@@ -126,7 +126,9 @@ enum Prompt {
         (oxidizer, fuel, mixtureRatio, chamberPressureBar, areaRatio: the chamber's temperature and the specific impulse, \
         shifting and frozen, and what a built one delivers), `rocket_motor` for a solid motor from its grains and propellant \
         (impulse, class, thrust curve), `rocket_flight` for a model rocket's flight (apogee, speeds, stability margin, \
-        landing). Say the specific impulse as the band the answer gives, not one number.
+        landing). Say the specific impulse as the band the answer gives, not one number. A rocket kept in the project is a \
+        component of kind rocket (load_preset model-c6 or hpr-h128; its motor is one of the catalog's, from B6 to J285, \
+        changed with set_parameter motor); rocket_flight with no airframe flies it and names the best ejection delay.
         - How hot a part gets in use is asked with `cad_heat`: the faces kept at a temperature (held, in °C), the heat let \
         in through faces (inflows, in W), the watts made inside (power) and the air round it (air: a film coefficient in \
         W/(m2 K) and its °C). Supports added to that give the stress its growth makes; that stress is judged against the \
