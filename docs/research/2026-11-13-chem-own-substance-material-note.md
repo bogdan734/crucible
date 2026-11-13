@@ -54,17 +54,18 @@ its pair. Cyclohexadiene, cyclopentadiene and quinone stay as they are; furan, p
 out the same in both spellings [P].
 
 **Refused as written wrong:** an open bracket, branch or ring; a bond that leads nowhere; two atoms bonded twice; pieces not joined; an
-atom with more bonds than it can hold; an atom in brackets whose bonds and hydrogens do not fill it (a radical); more than 200 atoms. Refused as past the method: group sums that put the critical temperature
+atom, aromatic ones too, with more bonds than it can hold; an atom in brackets whose bonds and hydrogens do not fill it (a radical);
+more than 200 atoms. Refused as past the method: group sums that put the critical temperature
 below the boiling point (a chain of some seventy carbons does).
 
 ## 3. Groups
 
 Each atom that is not hydrogen goes into exactly one group, in this order; an atom that fits none stops the estimate with its reason.
 
-1. `−NO2`: N with two terminal `=O` and one other neighbour.
+1. `−NO2`: N with two `=O`.
 2. `−CN`: C triple-bonded to a terminal N, with one other neighbour.
-3. `−COOH`: C with a terminal `=O`, an `−OH` and no hydrogen. `−COO−`: C with a terminal `=O`, no hydrogen and an `−O−` that is not in
-   a ring (the first by atom order if there are two: a carbonate is an ester and an ether).
+3. `−COOH`: C with a `=O`, an `−OH` and no hydrogen. `−COO−`: C with a `=O`, no hydrogen and an `−O−` that is not in a ring (the first
+   by atom order if there are two: a carbonate is an ester and an ether).
 4. A carbon still holding a terminal `=O`: with an unassigned single-bonded O beside it, refused (formic acid, formates, lactones have no
    group: taken as aldehyde and ether, methyl formate misses by 53 kJ/mol [M for its measured value]); with one hydrogen and outside a ring, `O=CH−`; with none,
    `>C=O`, ring or non-ring; with two hydrogens or two `=O`, refused (formaldehyde, CO₂).
@@ -225,7 +226,8 @@ conductivity (along and across) and specific heat. `V_f` is the fibre's share by
     1 the softer: `K⁻ = K₁ + v₂/(1/(K₂ − K₁) + 3v₁/(3K₁ + 4G₁))`, `G⁻ = G₁ + v₂/(1/(G₂ − G₁) + 6v₁(K₁ + 2G₁)/(5G₁(3K₁ + 4G₁)))`, the upper
     pair with the phases exchanged; `E = 9KG/(3K + G)`, `ν = (3K − 2G)/(2(3K + G))`. Stiff particles in a soft matrix sit at the lower
     bound (for the bulk modulus it is the exact answer for spheres each coated by matrix), so the card takes `E⁻, ν⁻` and prints `E⁺`; the conductivity the same way
-    (Maxwell's formula is that bound: `k⁻ = k₁ + v₂/(1/(k₂ − k₁) + v₁/(3k₁))`).
+    (Maxwell's formula is that bound: `k⁻ = k₁ + v₂/(1/(k₂ − k₁) + v₁/(3k₁))`). The expansion follows from the bulk modulus by
+    Levin's relation, exact for two phases: `α = α_m + (α_p − α_m)(1/K − 1/K_m)/(1/K_p − 1/K_m)` [M].
 - **Strength is typed.** The rule of mixtures does not hold for strength: the stiffer phase breaks first, and across the fibres the
   matrix and the bond decide [V]. A composite card without a typed strength gives stress, deflection, frequency and buckling but no
   safety factor, and says why. The typed number is the first-failure or design stress of that lay-up from a coupon or the supplier.
@@ -261,7 +263,7 @@ No tolerance below rests on an [M] value alone.
 1. **The table and the formulas.** Wikipedia's worked acetone, to its digits [V]: `T_b'` 322.11 K, `T_c` 500.559 K (from 322.11), `P_c`
    48.025 bar, `V_c` 209.5 cm³/mol, heat of formation −217.83, Gibbs −154.54 kJ/mol, heat of evaporation 29.018, of fusion 5.125 kJ/mol,
    `C_p` 75.3264 J/(mol K) at 300 K, viscosity 0.0002942 Pa·s at 300 K.
-2. **Reading and groups.** For each of the 150 structures of `Validation/refs/chem_estimates.json` (47 of them refused): the formula, the groups, the atoms of
+2. **Reading and groups.** For each of the 161 structures of `Validation/refs/chem_estimates.json` (55 of them refused): the formula, the groups, the atoms of
    the groups summing to the formula, or the refusal with its reason; the two spellings of a nitro group give the same answer.
 3. **The port against the prototype.** Every number of that file to 1e-9 of its value.
 4. **Against the table's own substances** (NASA's fits, in the repo): heats of formation of n-heptane, isooctane, toluene, ethanol,
@@ -310,5 +312,6 @@ pages of each compound; where a page lists several heats of formation the calori
 compounds' Wikipedia infoboxes), all read 13.11.2026. From memory [M]: Stein and Brown's correction (J. Chem. Inf. Comput. Sci. 34 (1994)
 581), Tyn and Calus's volume at the boiling point (in Poling, Prausnitz and O'Connell, The Properties of Gases and Liquids), whose effect
 is nonetheless measured above; the elements' entropies; Halpin and Tsai (Halpin and Kardos, Polym. Eng. Sci. 16 (1976) 344); Hashin and
-Shtrikman (J. Mech. Phys. Solids 11 (1963) 127); Schapery (J. Compos. Mater. 2 (1968) 380); Tsai and Pagano's invariants; constituent
+Shtrikman (J. Mech. Phys. Solids 11 (1963) 127); Schapery (J. Compos. Mater. 2 (1968) 380); Levin's relation (1967); Tsai and Pagano's
+invariants; constituent
 properties; the remembered conductivities; the alloy densities.

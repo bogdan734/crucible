@@ -64,7 +64,7 @@ extension ChemStructure {
                 guard let back = branches.popLast() else { throw Problem("a branch closes that was never opened") }
                 previous = back
                 index += 1
-            case "%", _ where character.isNumber:
+            case _ where character == "%" || character.isNumber:
                 let label: String
                 if character == "%" {
                     label = String(text[min(index + 1, text.count)..<min(index + 3, text.count)])
@@ -114,7 +114,9 @@ extension ChemStructure {
                 }
                 hydrogens = said
             } else if draft.aromatic {
-                hydrogens = max(0, (holds.first ?? 0) - taken - 1)
+                let most = holds.first ?? 0
+                guard taken <= most, draft.links.count <= (draft.element == .C ? 3 : most) else { throw Problem("\(draft.element.rawValue) has more bonds than it can hold") }
+                hydrogens = max(0, most - taken - 1)
             } else {
                 guard let fits = holds.first(where: { $0 >= taken }) else { throw Problem("\(draft.element.rawValue) has more bonds than it can hold") }
                 hydrogens = fits - taken

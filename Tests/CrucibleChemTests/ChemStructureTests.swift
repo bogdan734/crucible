@@ -16,9 +16,9 @@ import Testing
     private func hydrogens(_ smiles: String) throws -> [Int] { try ChemStructure(smiles: smiles).atoms.map(\.hydrogens) }
 
     @Test func everyStructureOfTheFileReadsToItsFormulaOrItsRefusal() throws {
-        // 150 structures: those the prototype's reader refused are refused here in the same words, the others have its atoms.
+        // 161 structures: those the prototype's reader refused are refused here in the same words, the others have its atoms.
         let reference = try Self.reference()
-        #expect(reference.count == 150)
+        #expect(reference.count == 161)
         for (smiles, expected) in reference {
             if expected["stage"] as? String == "structure" {
                 let reason = try #require(expected["refused"] as? String)
@@ -121,6 +121,8 @@ import Testing
             ("C1C1", "two atoms are bonded twice, or one to itself"), ("(C)C", "the structure is in separate pieces"), ("[", "a bracket is left open"),
             ("[13CH4]", "isotopes are not read"), ("[CH3:1]", "[CH3:1] is not read"), ("CC.CC", "a dot joins separate molecules: make a mixture of them instead"),
             ("CS", "'S' is not read: the elements are C, H, O, N and Cl"), ("C(C)(C)(C)(C)C", "C has more bonds than it can hold"),
+            ("c1ccccc1(C)C", "C has more bonds than it can hold"), ("c1ccn(=O)(=O)c1", "N has more bonds than it can hold"), ("c1cco(C)c1", "O has more bonds than it can hold"),
+            ("c1ccn(=O)cc1", "N has more bonds than it can hold"), ("c1ccc(#C)cc1", "C has more bonds than it can hold"),
             ("[H]C", "[H] is not read: the elements are C, H, O, N and Cl, and a hydrogen is written on its atom, as [nH]"),
             ("[Si]", "[Si] is not read: the elements are C, H, O, N and Cl, and a hydrogen is written on its atom, as [nH]"),
             (String(repeating: "C", count: 201), "more than 200 atoms: a group method has nothing to say of a molecule that large"),

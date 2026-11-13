@@ -2076,6 +2076,15 @@
    "uncovered": [],
    "wide": true
   },
+  "CC#NC": {
+   "formula": {
+    "C": 3,
+    "H": 7,
+    "N": 1
+   },
+   "refused": "a triple bond to nitrogen outside a nitrile has no group",
+   "stage": "groups"
+  },
   "CC(=N)C": {
    "formula": {
     "C": 3,
@@ -5948,6 +5957,16 @@
    "uncovered": [],
    "wide": true
   },
+  "CN(=O)C": {
+   "formula": {
+    "C": 2,
+    "H": 7,
+    "N": 1,
+    "O": 1
+   },
+   "refused": "a nitrogen with a double bond here fits no group",
+   "stage": "groups"
+  },
   "CN(C)(C)(C)C": {
    "formula": {
     "C": 5,
@@ -6124,6 +6143,132 @@
    ],
    "molarMass": 0.045085,
    "uncovered": [],
+   "wide": true
+  },
+  "CNC(=O)OC": {
+   "boiling": [
+    382.54100510855,
+    15.0,
+    "K"
+   ],
+   "conductivity": [
+    0.1425048749481791,
+    0.021375731242226862,
+    "W/(m K) at 298.15 K"
+   ],
+   "criticalPressure": [
+    4516418.083015377,
+    270985.0849809226,
+    "Pa"
+   ],
+   "criticalTemperature": [
+    566.8085651678339,
+    30.0,
+    "K"
+   ],
+   "criticalVolume": [
+    0.0002645,
+    7.935e-06,
+    "m3/mol"
+   ],
+   "density": [
+    1018.6524071613965,
+    50.932620358069826,
+    "kg/m3 at 293.15 K"
+   ],
+   "evaporationHeat": [
+    41678.61755710131,
+    3334.2894045681046,
+    "J/mol at 298.15 K"
+   ],
+   "formula": {
+    "C": 3,
+    "H": 7,
+    "N": 1,
+    "O": 2
+   },
+   "groups": {
+    "-CH3 (chain)": 2,
+    "-COO- (ester)": 1,
+    ">NH (non-ring)": 1
+   },
+   "heatCapacityGas": [
+    107.96968135490388,
+    3.2390904406471166,
+    "J/(mol K) at 298.15 K"
+   ],
+   "heatCapacityLiquid": [
+    165.94355279032277,
+    19.077841593259095,
+    "J/(mol K) at 298.15 K"
+   ],
+   "molarMass": 0.089094,
+   "uncovered": [
+    "N-C=O"
+   ],
+   "wide": true
+  },
+  "CNC(O)=O": {
+   "boiling": [
+    442.2932130271999,
+    15.0,
+    "K"
+   ],
+   "conductivity": [
+    0.16929902046924625,
+    0.025394853070386938,
+    "W/(m K) at 298.15 K"
+   ],
+   "criticalPressure": [
+    5844999.953239998,
+    350699.9971943999,
+    "Pa"
+   ],
+   "criticalTemperature": [
+    643.4757807482156,
+    30.0,
+    "K"
+   ],
+   "criticalVolume": [
+    0.00020649999999999998,
+    6.194999999999999e-06,
+    "m3/mol"
+   ],
+   "density": [
+    1186.3840538421357,
+    59.319202692106785,
+    "kg/m3 at 293.15 K"
+   ],
+   "evaporationHeat": [
+    53592.88511486887,
+    4287.43080918951,
+    "J/mol at 298.15 K"
+   ],
+   "formula": {
+    "C": 2,
+    "H": 5,
+    "N": 1,
+    "O": 2
+   },
+   "groups": {
+    "-CH3 (chain)": 1,
+    "-COOH (acid)": 1,
+    ">NH (non-ring)": 1
+   },
+   "heatCapacityGas": [
+    83.13699190772894,
+    2.4941097572318682,
+    "J/(mol K) at 298.15 K"
+   ],
+   "heatCapacityLiquid": [
+    153.6391485894821,
+    37.77217318357106,
+    "J/(mol K) at 298.15 K"
+   ],
+   "molarMass": 0.075067,
+   "uncovered": [
+    "N-C=O"
+   ],
    "wide": true
   },
   "CNN": {
@@ -8641,6 +8786,69 @@
    "uncovered": [],
    "wide": true
   },
+  "O=C1CCCN1": {
+   "boiling": [
+    430.2091212511999,
+    15.0,
+    "K"
+   ],
+   "conductivity": [
+    0.15184098846025768,
+    0.022776148269038652,
+    "W/(m K) at 298.15 K"
+   ],
+   "criticalPressure": [
+    5661741.5177204,
+    339704.49106322404,
+    "Pa"
+   ],
+   "criticalTemperature": [
+    664.1048199637963,
+    30.0,
+    "K"
+   ],
+   "criticalVolume": [
+    0.0002455,
+    7.365e-06,
+    "m3/mol"
+   ],
+   "density": [
+    1078.8608789672896,
+    53.94304394836448,
+    "kg/m3 at 293.15 K"
+   ],
+   "evaporationHeat": [
+    42757.085242069836,
+    3420.566819365587,
+    "J/mol at 298.15 K"
+   ],
+   "formula": {
+    "C": 4,
+    "H": 7,
+    "N": 1,
+    "O": 1
+   },
+   "groups": {
+    "-CH2- (ring)": 3,
+    ">C=O (ring)": 1,
+    ">NH (ring)": 1
+   },
+   "heatCapacityGas": [
+    86.09526919021191,
+    2.582858075706357,
+    "J/(mol K) at 298.15 K"
+   ],
+   "heatCapacityLiquid": [
+    150.5891366863428,
+    15.058913668634283,
+    "J/(mol K) at 298.15 K"
+   ],
+   "molarMass": 0.085106,
+   "uncovered": [
+    "N-C=O"
+   ],
+   "wide": true
+  },
   "O=C1CCCO1": {
    "formula": {
     "C": 4,
@@ -9169,6 +9377,16 @@
    ],
    "wide": false
   },
+  "On1cccc1": {
+   "formula": {
+    "C": 4,
+    "H": 5,
+    "N": 1,
+    "O": 1
+   },
+   "refused": "a nitrogen with three bonds in a ring has no group",
+   "stage": "groups"
+  },
   "[": {
    "refused": "a bracket is left open",
    "stage": "structure"
@@ -9568,6 +9786,10 @@
    "uncovered": [],
    "wide": false
   },
+  "c1ccc(#C)cc1": {
+   "refused": "C has more bonds than it can hold",
+   "stage": "structure"
+  },
   "c1ccc2ccccc2c1": {
    "boiling": [
     470.4465751862001,
@@ -9767,6 +9989,10 @@
    ],
    "wide": false
   },
+  "c1ccccc1(C)C": {
+   "refused": "C has more bonds than it can hold",
+   "stage": "structure"
+  },
   "c1ccccc1-c1ccccc1": {
    "boiling": [
     512.4652055168,
@@ -9867,6 +10093,14 @@
    ],
    "wide": false
   },
+  "c1ccn(=O)(=O)c1": {
+   "refused": "N has more bonds than it can hold",
+   "stage": "structure"
+  },
+  "c1ccn(=O)cc1": {
+   "refused": "N has more bonds than it can hold",
+   "stage": "structure"
+  },
   "c1ccncc1": {
    "boiling": [
     394.8956466199999,
@@ -9962,6 +10196,10 @@
    "molarMass": 0.07910199999999999,
    "uncovered": [],
    "wide": false
+  },
+  "c1cco(C)c1": {
+   "refused": "O has more bonds than it can hold",
+   "stage": "structure"
   },
   "c1ccoc1": {
    "boiling": [

@@ -142,6 +142,8 @@ def parse(smiles):
             if total + atom.hydrogens not in ([holds[0] - 1, holds[0]] if atom.aromatic else holds):
                 raise Refused("an atom in brackets has bonds missing or to spare: radicals and ions are not read")
         elif atom.aromatic:
+            if total > holds[0] or len(atom.bonds) > (3 if atom.element == "C" else holds[0]):
+                raise Refused(f"{atom.element} has more bonds than it can hold")
             atom.hydrogens = max(0, holds[0] - total - 1)
         else:
             fits = [v for v in holds if v >= total]
@@ -237,9 +239,9 @@ def groups(atoms):
         return "ring" if atom.ring else "non-ring"
 
     for i, atom in enumerate(atoms):  # nitro
-        if atom.element == "N" and not atom.aromatic:
-            oxygens = [o for o in free(i, "O", 2) if heavy(o) == 1]
-            if len(oxygens) == 2 and heavy(i) == 3:
+        if atom.element == "N":
+            oxygens = free(i, "O", 2)
+            if len(oxygens) == 2:
                 take("-NO2", i, *oxygens)
     for i, atom in enumerate(atoms):  # nitrile
         if atom.element == "C" and atom.group is None:
@@ -249,13 +251,13 @@ def groups(atoms):
                     raise Refused("hydrogen cyanide has no group")
                 take("-CN", i, nitrogens[0])
     for i, atom in enumerate(atoms):  # acid, ester
-        if atom.element != "C" or atom.group is not None or atom.aromatic or atom.hydrogens:
+        if atom.element != "C" or atom.group is not None or atom.hydrogens:
             continue
-        doubled = [o for o in free(i, "O", 2) if heavy(o) == 1]
-        if len(doubled) != 1:
+        doubled = free(i, "O", 2)
+        if not doubled:
             continue
-        hydroxyls = [o for o in free(i, "O", 1) if heavy(o) == 1 and atoms[o].hydrogens == 1]
-        bridges = [o for o in free(i, "O", 1) if heavy(o) == 2 and atoms[o].hydrogens == 0 and not atoms[o].ring]
+        hydroxyls = [o for o in free(i, "O", 1) if heavy(o) == 1]
+        bridges = [o for o in free(i, "O", 1) if not atoms[o].ring]  # reached only when none of them is a hydroxyl
         if hydroxyls:
             take("-COOH (acid)", i, doubled[0], hydroxyls[0])
         elif bridges:
@@ -263,13 +265,13 @@ def groups(atoms):
     for i, atom in enumerate(atoms):  # aldehyde, ketone
         if atom.element != "C" or atom.group is not None:
             continue
-        doubled = [o for o in free(i, "O", 2) if heavy(o) == 1]
+        doubled = free(i, "O", 2)
         if len(doubled) > 1:
             raise Refused("carbon dioxide and its like have no group")
         if len(doubled) == 1:
             if free(i, "O", 1):
                 raise Refused("formic acid, formates and ring esters have no group")
-            if atom.hydrogens == 1 and not atom.ring:
+            if atom.hydrogens == 1:
                 take("O=CH- (aldehyde)", i, doubled[0])
             elif atom.hydrogens == 0:
                 take(f">C=O ({side(atom)})", i, doubled[0])
@@ -282,7 +284,7 @@ def groups(atoms):
             take("=O (other than above)", i)
         elif atom.hydrogens == 1 and heavy(i) == 1:
             other = atoms[atom.bonds[0][0]]
-            take("-OH (phenol)" if other.aromatic and other.element == "C" else "-OH (alcohol)", i)
+            take("-OH (phenol)" if other.aromatic else "-OH (alcohol)", i)
         elif atom.hydrogens == 0 and heavy(i) == 2:
             take(f"-O- ({side(atom)})", i)
         else:
@@ -535,6 +537,7 @@ def substance(smiles, joback, boiling=None):
 # ---- A formula alone (the note, §6) ------------------------------------------------------------------------------------------------
 
 WATER_EVAPORATION = 43.99e3  # J/mol at 25 °C, as CrucibleChem's table has water
+MIDDLE = 500.0  # where the two quartics of a formula's heat capacity meet, K
 
 
 def read_formula(text):
@@ -601,14 +604,16 @@ def formula_alone(text, liquid=None, heating=None):
         lower = higher - WATER_EVAPORATION * counts.get("H", 0) / 2 / (grams / 1e3)
         out["lowerHeatingValue"] = [lower, (0.10 if share >= 0.45 else 0.03) * higher, "J/kg"]
     plain = set(counts) <= {"C", "H"}
-    low = chebyshev_fit(lambda t: lastovka_shaw(t, alpha) * grams / R, 200.0, KNEE)
-    at_knee = low[0] + KNEE * (low[1] + KNEE * (low[2] + KNEE * (low[3] + KNEE * low[4])))
+    # Two quartics follow the correlation within a thousandth; one misses by up to 5 %.
+    cold = chebyshev_fit(lambda t: lastovka_shaw(t, alpha) * grams / R, 200.0, MIDDLE)
+    warm = chebyshev_fit(lambda t: lastovka_shaw(t, alpha) * grams / R, MIDDLE, KNEE)
+    at_knee = warm[0] + KNEE * (warm[1] + KNEE * (warm[2] + KNEE * (warm[3] + KNEE * warm[4])))
     limit = 3 * n - 2
     gap, span = max(limit - at_knee, 0.0), TOP - KNEE
     top = limit if gap > 0 else at_knee
     high = [top - gap * TOP ** 3 / span ** 3, 3 * gap * TOP ** 2 / span ** 3, -3 * gap * TOP / span ** 3, gap / span ** 3, 0.0]
     def heat(t):
-        a = low if t <= KNEE else high
+        a = cold if t <= MIDDLE else warm if t <= KNEE else high
         return R * (a[0] + t * (a[1] + t * (a[2] + t * (a[3] + t * a[4]))))
     out["heatCapacityGas"] = [heat(298.15), (0.05 if plain else 0.15) * heat(298.15), "J/(mol K) at 298.15 K"]
     out["gasHeatCapacityAt"] = {str(t): heat(t) for t in (200, 300, 700, 1200, 2000, 3500)}

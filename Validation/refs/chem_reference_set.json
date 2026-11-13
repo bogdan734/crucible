@@ -845,6 +845,17 @@
   "[cH]1[cH][cH][cH][cH][cH]1",
   "C[O]",
   "C[NH]C",
-  "[CH2]=[CH2]"
+  "[CH2]=[CH2]",
+  "c1ccccc1(C)C",
+  "c1ccn(=O)(=O)c1",
+  "c1cco(C)c1",
+  "CC#NC",
+  "CN(=O)C",
+  "CNC(=O)OC",
+  "CNC(O)=O",
+  "O=C1CCCN1",
+  "On1cccc1",
+  "c1ccn(=O)cc1",
+  "c1ccc(#C)cc1"
  ]
 }
