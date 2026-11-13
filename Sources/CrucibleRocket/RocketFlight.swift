@@ -120,7 +120,7 @@ public enum RocketFlight {
         var (time, lowest, ignition) = (0.0, 0, 0.0)
         var state = State(position: pad, velocity: ground.carried(pad), attitude: simd_quatd(from: SIMD3(1, 0, 0), to: rail).vector, rate: .zero)
         var (onRail, liftedOff, deployed, burnedOut) = (true, false, false, stages[0].engine == nil)
-        var separateAt: Double?, openAt: Double?, kickedAt: Double?
+        var separateAt: Double?, openAt: Double?, kickedAt: Double?, cutoffAt: Double?
         var events: [Event] = [], samples: [Sample] = []
         var (apogee, apogeeTime, apogeePosition, railExit) = (0.0, 0.0, SIMD3<Double>.zero, 0.0)
         var (fastest, fastestMach, hardest, landing) = (0.0, 0.0, 0.0, duration)
@@ -138,7 +138,7 @@ public enum RocketFlight {
                 let stage = stages[index]
                 var propellant = stage.engine?.propellantMass ?? 0
                 if index == lowest, let engine = stage.engine {
-                    propellant -= engine.burnt(by: t - ignition)
+                    propellant -= engine.burnt(by: min(t, cutoffAt ?? t) - ignition)
                     // Once burnt out it pushes no more, though its curve still holds its last thrust at the moment of burnout.
                     if !burnedOut { firing = engine.at(t - ignition) }
                 }
@@ -159,10 +159,12 @@ public enum RocketFlight {
             return ground.carried(position) + blowing.x * here.east + blowing.y * here.north
         }
 
-        /// The axis `guidance` holds at `s` and `t`: up, tipping toward its azimuth, then along the velocity through the air.
+        /// The axis `guidance` holds at `s` and `t`: up, tipping toward its azimuth, then along the velocity through the air; above the
+        /// first stage, toward its orbit.
         func commanded(_ s: State, _ t: Double) -> SIMD3<Double>? {
             guard let guidance, !onRail else { return nil }
             let here = ground.place(s.position, t)
+            if let target = guidance.orbitAltitude, lowest > 0 { return toward(orbit: target, s, t, height: here.height) }
             guard let kicked = kickedAt else { return here.up }
             if t < kicked + guidance.kickTime {
                 let toward = sin(guidance.azimuth) * here.east + cos(guidance.azimuth) * here.north
@@ -171,6 +173,42 @@ public enum RocketFlight {
             }
             let relative = s.velocity - airVelocity(at: s.position, here)
             return simd_length(relative) > 0 ? simd_normalize(relative) : here.up
+        }
+
+        /// s the stages left need to add `needed` m/s, by Tsiolkovsky stage by stage at each one's thrust and flow, with the stages above
+        /// it riding along and each dropped at its burnout.
+        func timeToGo(_ needed: Double, _ t: Double) -> Double {
+            var (left, total) = (needed, 0.0)
+            for index in lowest..<stages.count {
+                guard let engine = stages[index].engine else { continue }
+                let propellant = engine.propellantMass - (index == lowest ? engine.burnt(by: min(t, cutoffAt ?? t) - ignition) : 0)
+                let firing = engine.at(index == lowest ? max(t - ignition, 0) : 0)
+                guard firing.massFlow > 0, propellant > 0 else { continue }
+                let above = stages[(index + 1)...].reduce(0.0) { $0 + $1.dryMass + ($1.engine?.propellantMass ?? 0) }
+                let full = stages[index].dryMass + propellant + above, exhaust = firing.thrust / firing.massFlow
+                let capacity = exhaust * log(full / (full - propellant))
+                if capacity >= left { return total + full / firing.massFlow * (1 - exp(-left / exhaust)) }
+                (left, total) = (left - capacity, total + propellant / firing.massFlow)
+            }
+            return total
+        }
+
+        /// An upper stage's axis toward a circle at `target` m: explicit guidance. The stages left reach the circle's speed in a time to
+        /// go T; the radial acceleration that brings the height to the target and the climb to rest just then, its own growing linearly,
+        /// is 6 (H − h) / T² − 4 ḣ / T. The thrust's share along the radius gives it against gravity less the outward pull of the speed
+        /// across; the rest pushes on across.
+        func toward(orbit target: Double, _ s: State, _ t: Double, height: Double) -> SIMD3<Double> {
+            let distance = simd_length(s.position), radial = s.position / distance
+            let climb = simd_dot(s.velocity, radial), across = s.velocity - climb * radial, sideways = simd_length(across)
+            let ahead = sideways > 0 ? across / sideways : simd_normalize(simd_cross(SIMD3(0, 0, 1), radial))
+            let goal = distance - height + target, circle = (-simd_dot(ground.gravity(radial * goal), radial) * goal).squareRoot()
+            let remaining = max(timeToGo(circle - sideways, t), 20)
+            let wanted = 6 * (target - height) / (remaining * remaining) - 4 * climb / remaining
+            let free = simd_dot(ground.gravity(s.position), radial) + sideways * sideways / distance
+            let loaded = mass(t), push = loaded.thrust / loaded.mass
+            // Past what the thrust can give, straight along the radius.
+            let share = push > 0 ? min(max((wanted - free) / push, -1), 1) : 0
+            return share * radial + (1 - share * share).squareRoot() * ahead
         }
 
         /// The state's rate of change at `t`, and what the flight reads off it: thrust, angle of attack, dynamic pressure, Mach.
@@ -278,6 +316,17 @@ public enum RocketFlight {
                 (lowest, ignition, separateAt) = (lowest + 1, time, nil)
                 burnedOut = stages[lowest].engine == nil
                 event("separation")
+            }
+            // The last stage, steered to its orbit, is cut off once it moves across the radius at the circle's speed there.
+            if guidance?.orbitAltitude != nil, lowest > 0, lowest == stages.count - 1, !burnedOut {
+                let distance = simd_length(state.position), radial = state.position / distance
+                let across = simd_length(state.velocity - simd_dot(state.velocity, radial) * radial)
+                if across * across >= -simd_dot(ground.gravity(state.position), radial) * distance {
+                    (burnedOut, cutoffAt) = (true, time)
+                    event("cutoff")
+                    lastBurnout = events[events.count - 1]
+                    (burnoutPosition, burnoutVelocity) = (state.position, state.velocity)
+                }
             }
             let radial = simd_dot(moving, here.up)
             if liftedOff, altitude - launch.altitude > apogee {

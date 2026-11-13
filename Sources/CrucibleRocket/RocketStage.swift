@@ -65,17 +65,20 @@ public struct RocketLaunch: Equatable, Sendable {
 
 /// A launcher's pitch program, the attitude held to it as a perfect control would hold it: straight up until `riseSpeed` m/s, the axis
 /// then tipped `kick` rad toward `azimuth` (rad from north) over `kickTime` s, and from then on along the velocity through the air, a
-/// gravity turn with no angle of attack.
+/// gravity turn with no angle of attack. With an `orbitAltitude`, m, the stages above the first are steered to a circle at that height
+/// and the last is cut off once it moves across the radius at the circle's speed.
 public struct RocketPitchProgram: Equatable, Sendable {
     public var riseSpeed: Double
     public var kick: Double
     public var kickTime: Double
     public var azimuth: Double
+    public var orbitAltitude: Double?
 
-    public init(riseSpeed: Double, kick: Double, kickTime: Double, azimuth: Double) {
+    public init(riseSpeed: Double, kick: Double, kickTime: Double, azimuth: Double, orbitAltitude: Double? = nil) {
         self.riseSpeed = riseSpeed
         self.kick = kick
         self.kickTime = kickTime
         self.azimuth = azimuth
+        self.orbitAltitude = orbitAltitude
     }
 }
