@@ -4,8 +4,10 @@ import CrucibleWorld
 /// A rocket's airframe from its nose back: the nose, tubes and conical transitions one after another, and sets of trapezoidal fins.
 /// Its normal force and centre of pressure are Barrowman's (J. S. and J. A. Barrowman, "The Theoretical Prediction of the Center of
 /// Pressure", NARAM-8, 1966, as Nakka's Appendix B and rocketmime.com set the equations out): subsonic, small angles of attack, thin flat
-/// fins, the body tube lifting nothing. Its drag is OpenRocket's build-up (Niskanen, 2013, as remembered: не проверено): skin friction
-/// with its compressibility, base drag, the fins' edges; above Mach 1 the pressure drag of nose and fins is left out until S15.
+/// fins, the body tube lifting nothing. Its drag is OpenRocket's build-up (Niskanen, 2013), checked against OpenRocket 22.02 within 3 %
+/// from 20 to 240 m/s (`Validation/refs/openrocket.json`): skin friction with its compressibility, base drag, a conical nose's pressure
+/// drag, and the fins' square edges, the leading one stopping the flow as a blunt face does (less by the square of its sweep's cosine)
+/// and the trailing one a base; above Mach 1 the nose's pressure drag is left out until S15.
 public struct RocketAirframe: Equatable, Sendable {
     public enum NoseShape: String, CaseIterable, Sendable {
         case cone, ogive, parabola
@@ -155,8 +157,10 @@ public struct RocketAirframe: Equatable, Sendable {
         let referenceArea: Double
         /// m²: the body's wetted area thickened by its fineness, and the fins' both sides thickened by their thickness.
         let wetted: Double
-        /// m² the fins show the flow edge on.
-        let finFront: Double
+        /// m² of the fins' leading edges, each less by the square of its sweep's cosine.
+        let finLeading: Double
+        /// m² of the fins' trailing edges.
+        let finTrailing: Double
         /// The pressure drag of a conical nose below Mach 1.
         let nosePressure: Double
 
@@ -168,24 +172,28 @@ public struct RocketAirframe: Equatable, Sendable {
             let rough = 0.032 * pow(roughness / length, 0.2)
             let friction = max(smooth, rough) * (mach < 1 ? 1 - 0.1 * mach * mach : 1 / pow(1 + 0.15 * mach * mach, 0.58))
             let base = mach < 1 ? 0.12 + 0.13 * mach * mach : 0.25 / mach
-            let edge = mach < 0.9 ? pow(1 - mach * mach, -0.417) - 1 : mach < 1 ? 1 - 1.785 * (mach - 0.9) : 1.214 - 0.502 / (mach * mach) + 0.1095 / pow(mach, 4)
-            return friction * wetted / referenceArea + base * .pi * aftDiameter * aftDiameter / 4 / referenceArea + (edge + base) * finFront / referenceArea
-                + (mach < 1 ? nosePressure : 0)
+            // The pressure where a blunt face stops the flow, over the dynamic pressure.
+            let squared = mach * mach
+            let stagnation = 0.85 * (mach <= 1 ? 1 + squared / 4 + squared * squared / 40 : 1.84 - 0.76 / squared + 0.166 / (squared * squared) + 0.035 / (squared * squared * squared))
+            return friction * wetted / referenceArea + base * .pi * aftDiameter * aftDiameter / 4 / referenceArea
+                + (stagnation * finLeading + base * finTrailing) / referenceArea + (mach < 1 ? nosePressure : 0)
         }
     }
 
     public func dragModel() -> Drag {
         let total = length, fineness = total / nose.diameter
-        var finWetted = 0.0, finFront = 0.0
+        var finWetted = 0.0, finLeading = 0.0, finTrailing = 0.0
         for set in fins {
             let area = (set.rootChord + set.tipChord) / 2 * set.span, chord = (set.rootChord + set.tipChord) / 2
             finWetted += 2 * Double(set.count) * area * (1 + 2 * set.thickness / chord)
-            finFront += Double(set.count) * set.span * set.thickness
+            let edges = Double(set.count) * set.span * set.thickness
+            finLeading += edges * set.span * set.span / (set.span * set.span + set.sweep * set.sweep)
+            finTrailing += edges
         }
         let half = atan(nose.diameter / 2 / nose.length)
         return Drag(
             length: total, diameter: nose.diameter, aftDiameter: diameter(at: total), roughness: roughness, referenceArea: referenceArea,
-            wetted: (1 + 1 / (2 * fineness)) * bodyWettedArea + finWetted, finFront: finFront,
+            wetted: (1 + 1 / (2 * fineness)) * bodyWettedArea + finWetted, finLeading: finLeading, finTrailing: finTrailing,
             nosePressure: nose.shape == .cone ? 0.8 * sin(half) * sin(half) : 0)
     }
 

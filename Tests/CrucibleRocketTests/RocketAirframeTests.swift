@@ -64,14 +64,18 @@ import CrucibleWorld
         #expect(abs(frame.stabilityMargin(centreOfMass: 0.2) - (frame.centreOfPressure - 0.2) / 0.025) < 1e-12 && frame.stabilityMargin(centreOfMass: 0.2) > 1)
     }
 
-    @Test func aModelRocketsDragIsThatOfModelRocketsAndRisesTowardSound() {
-        // At 50 m/s near the ground the drag coefficient of such a rocket is a few tenths (model rockets fly at 0.3 to 0.75, as
-        // remembered of Apogee's notes: не проверено), and it grows as the speed nears that of sound.
+    @Test func aModelRocketsDragRisesTowardSound() {
+        // At 50 m/s near the ground the drag coefficient of this rocket, its fins 2 mm thick with square edges, is 0.83, as OpenRocket
+        // has it (RocketOpenRocketTests), and it grows as the speed nears that of sound.
         let frame = model(), air = WorldAtmosphere.standard.at(0)
         let slow = frame.drag(speed: 50, air: air), fast = frame.drag(speed: 0.9 * air.speedOfSound, air: air)
-        #expect((0.3...0.75).contains(slow) && fast > slow, "\(slow), \(fast)")
-        // The build-up as written, held until S15's tables replace it: 0.5354 at 50 m/s, 1.0763 at Mach 0.88.
+        #expect(fast > slow, "\(slow), \(fast)")
+        // The build-up as written, held until S15's tables replace it: 0.8314 at 50 m/s, 1.0122 at Mach 0.88.
         let nearSound = frame.drag(speed: 300, air: air)
-        #expect(abs(slow - 0.535360828) < 1e-6 && abs(nearSound - 1.076322089) < 1e-6, "\(slow), \(nearSound)")
+        #expect(abs(slow - 0.831355083) < 1e-6 && abs(nearSound - 1.012218976) < 1e-6, "\(slow), \(nearSound)")
+        // Through the speed of sound it does not jump: each part's fits below and above meet within a few percent (the friction's
+        // within 2.4 %, the stopped flow's on the fins' edges within 0.5 %).
+        let below = frame.drag(speed: 0.999 * air.speedOfSound, air: air), above = frame.drag(speed: 1.001 * air.speedOfSound, air: air)
+        #expect(abs(above / below - 1) < 0.03, "\(below), \(above)")
     }
 }

@@ -92,7 +92,7 @@ import CrucibleWorld
         let vehicle = [stage(model, dry: 0.06, centre: 0.2, engine: engine, propellant: 0.33)]
         let flight = try RocketFlight.fly(vehicle, launch: RocketLaunch(altitude: 0, elevation: 80 * .pi / 180, azimuth: .pi / 2, railLength: 1), duration: 30)
         let climbing = flight.samples.filter { $0.speed > 30 && $0.time < flight.apogeeTime - 0.5 }
-        #expect(climbing.count > 100 && climbing.allSatisfy { $0.angleOfAttack < 2 * .pi / 180 }, "\(climbing.map(\.angleOfAttack).max() ?? 0)")
+        #expect(climbing.count > 50 && climbing.allSatisfy { $0.angleOfAttack < 2 * .pi / 180 }, "\(climbing.count) samples, \(climbing.map(\.angleOfAttack).max() ?? 0)")
         let path = zip(flight.samples, flight.samples.dropFirst()).filter { $0.1.time < flight.apogeeTime }.map { pair in
             atan2(pair.1.position.z - pair.0.position.z, pair.1.position.x - pair.0.position.x)
         }

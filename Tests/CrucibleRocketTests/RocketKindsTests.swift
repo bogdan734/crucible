@@ -50,11 +50,11 @@ import Testing
         #expect(throws: RocketKinds.Problem.self) { try RocketKinds.vehicle(of: "nothing", in: ModelGraph(), registry: registry) }
     }
 
-    @Test(arguments: [("model-c6", 352.4), ("hpr-h128", 925.1)])
+    @Test(arguments: [("model-c6", 272.3), ("hpr-h128", 848.7)])
     func aPresetIsStableAndComesDownSlowly(_ id: String, _ apogee: Double) throws {
         // At liftoff the centre of pressure lies one to three calibers behind the centre of mass (2.1 and 2.6 when this was written);
-        // straight up from a 1.5 m rail it climbs to its apogee as computed, held until OpenRocket's numbers check it, and comes down
-        // under its parachute slower than 7 m/s (3.8 and 4.9).
+        // straight up from a 1.5 m rail it climbs to its apogee as computed (OpenRocket's are 273.1 and 852.0: RocketOpenRocketTests),
+        // and comes down under its parachute slower than 7 m/s (3.8 and 4.9).
         #expect(RocketPresets.all.map(\.id) == ["model-c6", "hpr-h128"])
         let preset = try #require(RocketPresets.all.first { $0.id == id })
         let registry = try registry()

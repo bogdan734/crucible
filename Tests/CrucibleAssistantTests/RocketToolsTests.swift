@@ -58,7 +58,7 @@ import Testing
     }
 
     @Test func aModelRocketIsFlown() async throws {
-        // The model of the flight tests: 25 mm, 60 g dry, 15 N for 1.2 s on 12 g, a metre of rail, straight up, still air: 587 m.
+        // The model of the flight tests: 25 mm, 60 g dry, 15 N for 1.2 s on 12 g, a metre of rail, straight up, still air: 462 m.
         let result = await call("rocket_flight", [
             "airframe": [
                 "noseShape": "ogive", "noseLengthMm": 70, "diameterMm": 25, "bodyLengthMm": 300,
@@ -68,7 +68,7 @@ import Testing
             "launch": ["railM": 1, "angleDeg": 90],
         ])
         #expect(result["error"] == nil, "\(result)")
-        #expect(abs(number(result["apogeeM"]) / 587.08 - 1) < 0.01 && number(result["railExitSpeedMs"]) > 15, "\(result)")
+        #expect(abs(number(result["apogeeM"]) / 462.2 - 1) < 0.01 && number(result["railExitSpeedMs"]) > 15, "\(result)")
         // The fins' root ends at the tube's end: the centre of pressure of the airframe tests, 305.0 mm; the margin is taken with the
         // propellant aboard, its centre (60·200 + 12·330)/72 = 221.7 mm.
         #expect(abs(number(result["centreOfPressureMm"]) - 305.03) < 0.05 && abs(number(result["stabilityMarginCal"]) - (305.03 - 221.67) / 25) < 0.01, "\(result)")
