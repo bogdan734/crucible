@@ -29,6 +29,41 @@ import CrucibleWorld
         #expect(abs(faster.perigeeAltitude - 400_000) < 1e-6 && faster.apogeeAltitude > 3_000_000, "\(faster)")
     }
 
+    /// The ascending node's longitude, rad, at each of the first `count` times the orbit from `inclination` and `altitude` above the
+    /// equator's radius crosses the equator northward, coasting under J2 by `step` s, and those times.
+    private func nodes(altitude: Double, inclination: Double, count: Int, step: Double) -> [(time: Double, longitude: Double)] {
+        let radius = WorldEllipsoid.semiMajorAxis + altitude, speed = (WorldEllipsoid.gravitationalParameter / radius).squareRoot()
+        var state = (position: SIMD3(radius, 0, 0), velocity: SIMD3(0, speed * cos(inclination), speed * sin(inclination)))
+        var (time, found) = (0.0, [(time: Double, longitude: Double)]())
+        while found.count < count {
+            let next = RocketOrbit.coast(position: state.position, velocity: state.velocity, duration: step, step: step)
+            if state.position.z < 0, next.position.z >= 0 {
+                // Where the straight piece between the two crosses the equator.
+                let share = -state.position.z / (next.position.z - state.position.z), point = state.position + (next.position - state.position) * share
+                found.append((time + share * step, atan2(point.y, point.x)))
+            }
+            (state, time) = (next, time + step)
+        }
+        return found
+    }
+
+    @Test func theNodeRegressesAsJ2Says() {
+        // J2 turns the orbit's plane about the pole: dΩ/dt = −(3/2) n J2 (R/a)² cos i for a circle. Coasted ten nodal periods by 5 s steps,
+        // the node of a station's orbit, 400 km up at 51.6°, drifts west at about 5° a day within 1 % of it (0.4 % when this was
+        // written); at 98.19° and 700 km it drifts east by the year's turn of the Sun, 360° in 365.2422 days: sun-synchronous.
+        for (altitude, inclination, expected) in [(400_000.0, 51.6, -5.0), (700_000.0, 98.19, 360 / 365.2422)] {
+            let radius = WorldEllipsoid.semiMajorAxis + altitude, angle = inclination * .pi / 180
+            let motion = (WorldEllipsoid.gravitationalParameter / (radius * radius * radius)).squareRoot()
+            let analytic = -1.5 * motion * WorldEllipsoid.j2 * pow(WorldEllipsoid.semiMajorAxis / radius, 2) * cos(angle) * 86_400 * 180 / .pi
+            let crossings = nodes(altitude: altitude, inclination: angle, count: 11, step: 5)
+            var turned = crossings[10].longitude - crossings[0].longitude
+            if turned > .pi { turned -= 2 * .pi }
+            if turned < -.pi { turned += 2 * .pi }
+            let rate = turned / (crossings[10].time - crossings[0].time) * 86_400 * 180 / .pi
+            #expect(abs(rate / analytic - 1) < 0.01 && abs(analytic - expected) < 0.01 * abs(expected), "\(inclination)°: \(rate)°/day against \(analytic)")
+        }
+    }
+
     @Test func heatingGrowsAsTheCubeOfSpeed() {
         // Sutton and Graves at the stagnation point: k √(ρ/r_n) v³, k = 1.7415e-4 for air; 597 kW/m² at 1e-4 kg/m³, 1 m and 7 km/s.
         let slow = RocketEntry.suttonGraves(density: 1e-4, noseRadius: 1, speed: 7000)

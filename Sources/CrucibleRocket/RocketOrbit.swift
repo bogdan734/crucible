@@ -51,6 +51,26 @@ public struct RocketOrbit: Equatable, Sendable {
 
     public var isBound: Bool { eccentricity < 1 }
 
+    /// Where a body coasting from `position`, m, at `velocity`, m/s, is after `duration` s under the Earth's gravitation with J2, in
+    /// axes through the Earth's centre that do not turn, z along the pole: no air, and no spin's pull since the axes stand still. Fourth-
+    /// order Runge–Kutta steps of at most `step` s.
+    public static func coast(position: SIMD3<Double>, velocity: SIMD3<Double>, duration: Double, step: Double) -> (position: SIMD3<Double>, velocity: SIMD3<Double>) {
+        var (point, speed, left) = (position, velocity, duration)
+        let pull = WorldEllipsoid.gravitation
+        while left > 1e-12 {
+            let h = min(step, left)
+            let (k1v, k1p) = (pull(point), speed)
+            let (k2v, k2p) = (pull(point + k1p * (h / 2)), speed + k1v * (h / 2))
+            let (k3v, k3p) = (pull(point + k2p * (h / 2)), speed + k2v * (h / 2))
+            let (k4v, k4p) = (pull(point + k3p * h), speed + k3v * h)
+            let (pathMiddle, pushMiddle) = (k2p + k3p, k2v + k3v)
+            point += (k1p + 2 * pathMiddle + k4p) * (h / 6)
+            speed += (k1v + 2 * pushMiddle + k4v) * (h / 6)
+            left -= h
+        }
+        return (point, speed)
+    }
+
     /// s round, or infinite for an orbit that does not close.
     public var period: Double { isBound ? 2 * .pi * (semiMajorAxis * semiMajorAxis * semiMajorAxis / parameter).squareRoot() : .infinity }
 
