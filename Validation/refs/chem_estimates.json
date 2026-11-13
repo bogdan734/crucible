@@ -4934,6 +4934,106 @@
    ],
    "wide": false
   },
+  "CCCCCCCCCCCCCCCCCCCCCCCC": {
+   "boiling": [
+    641.411752,
+    15.0,
+    "K"
+   ],
+   "conductivity": [
+    0.11116985150249109,
+    0.01667547772537366,
+    "W/(m K) at 298.15 K"
+   ],
+   "criticalPressure": [
+    806160.095010804,
+    48369.60570064824,
+    "Pa"
+   ],
+   "criticalTemperature": [
+    786.6955369889762,
+    30.0,
+    "K"
+   ],
+   "criticalVolume": [
+    0.0013794999999999999,
+    4.1385e-05,
+    "m3/mol"
+   ],
+   "density": [
+    961.8682308680393,
+    144.28023463020588,
+    "kg/m3 at 293.15 K"
+   ],
+   "entropy": [
+    1090.8576018782492,
+    15.0,
+    "J/(mol K), gas, 298.15 K"
+   ],
+   "evaporationHeat": [
+    109421.77964067661,
+    8753.74237125413,
+    "J/mol at 298.15 K"
+   ],
+   "formationEnthalpy": [
+    -538690.0,
+    10000.0,
+    "J/mol, gas, 298.15 K"
+   ],
+   "formula": {
+    "C": 24,
+    "H": 50
+   },
+   "gasFit": {
+    "coefficients": [
+     [
+      -2.276515136290676,
+      0.27468281534584194,
+      -0.00015416510469660758,
+      3.3002734224332284e-08,
+      0.0,
+      -75022.74155044093,
+      68.83456498928768
+     ],
+     [
+      107.44890088916196,
+      0.056275549555419024,
+      -9.379258259236504e-06,
+      5.210699032909169e-10,
+      0.0,
+      -115998.16217577744,
+      -532.5747173061487
+     ]
+    ],
+    "ranges": [
+     200.0,
+     1200.0,
+     6000.0
+    ]
+   },
+   "groups": {
+    "-CH2- (chain)": 22,
+    "-CH3 (chain)": 2
+   },
+   "heatCapacityGas": [
+    555.3278877227019,
+    16.659836631681056,
+    "J/(mol K) at 298.15 K"
+   ],
+   "heatCapacityLiquid": [
+    695.0984476753675,
+    34.75492238376838,
+    "J/(mol K) at 298.15 K"
+   ],
+   "molarMass": 0.33866399999999997,
+   "uncovered": [],
+   "viscosity": [
+    0.010334885416517541,
+    0.0025837213541293853,
+    "Pa s at 298.15 K"
+   ],
+   "wide": false
+  },
   "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC": {
    "formula": {
     "C": 200,

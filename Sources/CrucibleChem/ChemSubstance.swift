@@ -11,14 +11,19 @@ public struct ChemSubstance: Equatable, Sendable {
     public var gas: NASA7?
     public var liquid: ChemLiquid?
     public var source: String
+    /// For a substance of one's own, how each of its numbers was got: typed, or estimated with its spread. Empty for the table's.
+    public var estimated: [ChemProperty: ChemEstimate]
 
-    public init(name: String, aliases: [String], formula: [ChemElement: Double], gas: NASA7?, liquid: ChemLiquid?, source: String) {
+    public init(
+        name: String, aliases: [String], formula: [ChemElement: Double], gas: NASA7?, liquid: ChemLiquid?, source: String, estimated: [ChemProperty: ChemEstimate] = [:]
+    ) {
         self.name = name
         self.aliases = aliases
         self.formula = formula
         self.gas = gas
         self.liquid = liquid
         self.source = source
+        self.estimated = estimated
     }
 
     /// kg/mol.

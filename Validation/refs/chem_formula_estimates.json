@@ -1,0 +1,572 @@
+{
+ "accessed": "2026-11-13",
+ "cases": [
+  {
+   "atoms": {
+    "C": 19.0,
+    "H": 36.0,
+    "O": 2.0
+   },
+   "density": [
+    874.0,
+    0.0,
+    "kg/m3, typed"
+   ],
+   "evaporationHeat": [
+    74123.74999999999,
+    0.0,
+    "J/mol, typed"
+   ],
+   "formula": "C19H36O2",
+   "gasHeatCapacityAt": {
+    "1200": 1073.3687242922035,
+    "200": 349.5788158790089,
+    "2000": 1213.1444960127194,
+    "300": 444.56416781346945,
+    "3500": 1358.2692589973515,
+    "700": 849.7737182257207
+   },
+   "heatCapacityGas": [
+    442.3115854154287,
+    66.3467378123143,
+    "J/(mol K) at 298.15 K"
+   ],
+   "heatCapacityLiquid": [
+    583.7774992734575,
+    145.94437481836437,
+    "J/(mol K) at 298.15 K"
+   ],
+   "heating": null,
+   "liquid": [
+    874.0,
+    250000.0
+   ],
+   "lowerHeatingValue": [
+    36982239.059680596,
+    1189585.2176259293,
+    "J/kg"
+   ],
+   "molarMass": 0.29649499999999995
+  },
+  {
+   "atoms": {
+    "C": 12.0,
+    "H": 23.0
+   },
+   "density": [
+    820.0,
+    0.0,
+    "kg/m3, typed"
+   ],
+   "evaporationHeat": [
+    50194.8,
+    0.0,
+    "J/mol, typed"
+   ],
+   "formula": "C12H23",
+   "gasHeatCapacityAt": {
+    "1200": 643.221254702775,
+    "200": 211.7718539008305,
+    "2000": 733.0283099831522,
+    "300": 265.6733566765722,
+    "3500": 826.272135085922,
+    "700": 507.04993711199194
+   },
+   "heatCapacityGas": [
+    264.3696597214982,
+    13.21848298607491,
+    "J/(mol K) at 298.15 K"
+   ],
+   "heatCapacityLiquid": [
+    344.9520020045385,
+    34.49520020045385,
+    "J/(mol K) at 298.15 K"
+   ],
+   "heating": null,
+   "liquid": [
+    820.0,
+    300000.0
+   ],
+   "lowerHeatingValue": [
+    42842870.73561404,
+    1375992.0318439358,
+    "J/kg"
+   ],
+   "molarMass": 0.167316
+  },
+  {
+   "atoms": {
+    "C": 2.0,
+    "H": 6.0,
+    "O": 1.0
+   },
+   "density": [
+    789.0,
+    0.0,
+    "kg/m3, typed"
+   ],
+   "evaporationHeat": [
+    42291.342,
+    0.0,
+    "J/mol, typed"
+   ],
+   "formula": "C2H6O",
+   "gasHeatCapacityAt": {
+    "1200": 168.9778521059298,
+    "200": 55.33981942458535,
+    "2000": 185.35941652403346,
+    "300": 70.11900425062706,
+    "3500": 202.36787674737144,
+    "700": 133.73059260978684
+   },
+   "heatCapacityGas": [
+    69.76724018770472,
+    10.465086028155707,
+    "J/(mol K) at 298.15 K"
+   ],
+   "heatCapacityLiquid": [
+    91.5370392805417,
+    22.884259820135426,
+    "J/(mol K) at 298.15 K"
+   ],
+   "heating": null,
+   "liquid": [
+    789.0,
+    918000.0
+   ],
+   "lowerHeatingValue": [
+    26604650.84981223,
+    884078.0090733462,
+    "J/kg"
+   ],
+   "molarMass": 0.046069000000000006
+  },
+  {
+   "atoms": {
+    "C": 1.0,
+    "H": 4.0,
+    "O": 1.0
+   },
+   "density": [
+    792.0,
+    0.0,
+    "kg/m3, typed"
+   ],
+   "evaporationHeat": [
+    37425.056,
+    0.0,
+    "J/mol, typed"
+   ],
+   "formula": "CH3OH",
+   "gasHeatCapacityAt": {
+    "1200": 113.32537948892465,
+    "200": 36.426184389162344,
+    "2000": 121.62745374038694,
+    "300": 46.66474136722699,
+    "3500": 130.24723485977415,
+    "700": 89.72496249725937
+   },
+   "heatCapacityGas": [
+    46.423345784823304,
+    6.963501867723496,
+    "J/(mol K) at 298.15 K"
+   ],
+   "heatCapacityLiquid": [
+    62.13267233260434,
+    15.533168083151086,
+    "J/(mol K) at 298.15 K"
+   ],
+   "heating": null,
+   "liquid": [
+    792.0,
+    1168000.0
+   ],
+   "lowerHeatingValue": [
+    19363835.90287747,
+    2210960.7078209845,
+    "J/kg"
+   ],
+   "molarMass": 0.032042
+  },
+  {
+   "atoms": {
+    "C": 7.0,
+    "H": 16.0
+   },
+   "density": [
+    680.0,
+    0.0,
+    "kg/m3, typed"
+   ],
+   "evaporationHeat": [
+    36574.825,
+    0.0,
+    "J/mol, typed"
+   ],
+   "formula": "C7H16",
+   "gasHeatCapacityAt": {
+    "1200": 404.5210721973723,
+    "200": 130.05284471112665,
+    "2000": 468.788947252859,
+    "300": 162.35811080166368,
+    "3500": 535.516249274862,
+    "700": 315.771880132929
+   },
+   "heatCapacityGas": [
+    161.55823415375608,
+    8.077911707687804,
+    "J/(mol K) at 298.15 K"
+   ],
+   "heatCapacityLiquid": [
+    216.02154049530608,
+    21.60215404953061,
+    "J/(mol K) at 298.15 K"
+   ],
+   "heating": null,
+   "liquid": [
+    680.0,
+    365000.0
+   ],
+   "lowerHeatingValue": [
+    44153555.31161119,
+    1429966.671323786,
+    "J/kg"
+   ],
+   "molarMass": 0.100205
+  },
+  {
+   "atoms": {
+    "C": 3.0,
+    "H": 8.0
+   },
+   "formula": "C3H8",
+   "gasHeatCapacityAt": {
+    "1200": 184.9455082742316,
+    "200": 57.452446968071385,
+    "2000": 215.61707212804143,
+    "300": 71.59865584788878,
+    "3500": 247.46238680498277,
+    "700": 142.78830988405014
+   },
+   "heatCapacityGas": [
+    71.24035920052,
+    3.5620179600260005,
+    "J/(mol K) at 298.15 K"
+   ],
+   "heating": null,
+   "liquid": null,
+   "lowerHeatingValue": [
+    45436934.258566335,
+    1482816.8514864955,
+    "J/kg"
+   ],
+   "molarMass": 0.044097000000000004
+  },
+  {
+   "formula": "CH3NO2",
+   "heating": null,
+   "liquid": [
+    1137.0,
+    600000.0
+   ],
+   "refused": "a formula with both nitrogen and oxygen may be a nitro compound, which the heating-value rule misses by a third: type its heating value"
+  },
+  {
+   "atoms": {
+    "C": 19.0,
+    "H": 36.0,
+    "O": 2.0
+   },
+   "density": [
+    874.0,
+    0.0,
+    "kg/m3, typed"
+   ],
+   "evaporationHeat": [
+    74123.74999999999,
+    0.0,
+    "J/mol, typed"
+   ],
+   "formula": "C19H36O2",
+   "gasHeatCapacityAt": {
+    "1200": 1073.3687242922035,
+    "200": 349.5788158790089,
+    "2000": 1213.1444960127194,
+    "300": 444.56416781346945,
+    "3500": 1358.2692589973515,
+    "700": 849.7737182257207
+   },
+   "heatCapacityGas": [
+    442.3115854154287,
+    66.3467378123143,
+    "J/(mol K) at 298.15 K"
+   ],
+   "heatCapacityLiquid": [
+    583.7774992734575,
+    145.94437481836437,
+    "J/(mol K) at 298.15 K"
+   ],
+   "heating": 37500000.0,
+   "liquid": [
+    874.0,
+    250000.0
+   ],
+   "lowerHeatingValue": [
+    37500000.0,
+    0.0,
+    "J/kg, typed"
+   ],
+   "molarMass": 0.29649499999999995
+  },
+  {
+   "atoms": {
+    "C": 1.0,
+    "H": 1.9,
+    "O": 0.02
+   },
+   "density": [
+    750.0,
+    0.0,
+    "kg/m3, typed"
+   ],
+   "evaporationHeat": [
+    4986.163,
+    0.0,
+    "J/mol, typed"
+   ],
+   "formula": "CH1.9O0.02",
+   "gasHeatCapacityAt": {
+    "1200": 54.07784477606636,
+    "200": 17.824899738664683,
+    "2000": 54.97433065322765,
+    "300": 22.410014012518438,
+    "3500": 55.9051235856555,
+    "700": 42.69548584587151
+   },
+   "heatCapacityGas": [
+    22.299656160228974,
+    3.344948424034346,
+    "J/(mol K) at 298.15 K"
+   ],
+   "heatCapacityLiquid": [
+    29.05946080578519,
+    7.264865201446297,
+    "J/(mol K) at 298.15 K"
+   ],
+   "heating": null,
+   "liquid": [
+    750.0,
+    350000.0
+   ],
+   "lowerHeatingValue": [
+    41578533.052369125,
+    1335359.5827091893,
+    "J/kg"
+   ],
+   "molarMass": 0.014246179999999999
+  },
+  {
+   "atoms": {
+    "C": 2.0,
+    "H": 4.0,
+    "O": 2.0
+   },
+   "density": [
+    1049.0,
+    0.0,
+    "kg/m3, typed"
+   ],
+   "evaporationHeat": [
+    23720.54,
+    0.0,
+    "J/mol, typed"
+   ],
+   "formula": "C2H4O2",
+   "gasHeatCapacityAt": {
+    "1200": 157.7842033673098,
+    "200": 41.641563462420514,
+    "2000": 168.37305362106355,
+    "300": 59.711395287244386,
+    "3500": 179.36712193805653,
+    "700": 124.90528306891754
+   },
+   "heatCapacityGas": [
+    59.31175495001439,
+    8.896763242502159,
+    "J/(mol K) at 298.15 K"
+   ],
+   "heatCapacityLiquid": [
+    92.69293338190884,
+    23.17323334547721,
+    "J/(mol K) at 298.15 K"
+   ],
+   "heating": null,
+   "liquid": [
+    1049.0,
+    395000.0
+   ],
+   "lowerHeatingValue": [
+    14401000.133217875,
+    1586606.3744754544,
+    "J/kg"
+   ],
+   "molarMass": 0.060052
+  },
+  {
+   "atoms": {
+    "C": 6.0,
+    "H": 7.0,
+    "N": 1.0
+   },
+   "density": [
+    1022.0,
+    0.0,
+    "kg/m3, typed"
+   ],
+   "evaporationHeat": [
+    55877.4,
+    0.0,
+    "J/mol, typed"
+   ],
+   "formula": "C6H7N",
+   "gasHeatCapacityAt": {
+    "1200": 265.28598194741926,
+    "200": 71.06634245300548,
+    "2000": 293.63607255994174,
+    "300": 99.82813060835679,
+    "3500": 323.07107499342334,
+    "700": 208.75376314355861
+   },
+   "heatCapacityGas": [
+    99.17891032612096,
+    14.876836548918142,
+    "J/(mol K) at 298.15 K"
+   ],
+   "heatCapacityLiquid": [
+    156.7545286377096,
+    39.1886321594274,
+    "J/(mol K) at 298.15 K"
+   ],
+   "heating": null,
+   "liquid": [
+    1022.0,
+    600000.0
+   ],
+   "lowerHeatingValue": [
+    34378690.63342246,
+    1080958.0517346906,
+    "J/kg"
+   ],
+   "molarMass": 0.093129
+  },
+  {
+   "atoms": {
+    "C": 1.0,
+    "H": 3.0,
+    "N": 1.0,
+    "O": 2.0
+   },
+   "density": [
+    1137.0,
+    0.0,
+    "kg/m3, typed"
+   ],
+   "evaporationHeat": [
+    36624.0,
+    0.0,
+    "J/mol, typed"
+   ],
+   "formula": "CH3NO2",
+   "gasHeatCapacityAt": {
+    "1200": 148.66993346242586,
+    "200": 40.87805557643964,
+    "2000": 152.59003495057976,
+    "300": 58.578385062662946,
+    "3500": 156.66015234175094,
+    "700": 119.15364732846156
+   },
+   "heatCapacityGas": [
+    58.19553192710605,
+    8.729329789065908,
+    "J/(mol K) at 298.15 K"
+   ],
+   "heatCapacityLiquid": [
+    84.06307831578307,
+    21.01576957894577,
+    "J/(mol K) at 298.15 K"
+   ],
+   "heating": 10500000.0,
+   "liquid": [
+    1137.0,
+    600000.0
+   ],
+   "lowerHeatingValue": [
+    10500000.0,
+    0.0,
+    "J/kg, typed"
+   ],
+   "molarMass": 0.06104
+  },
+  {
+   "formula": "C2H6S",
+   "heating": null,
+   "liquid": null,
+   "refused": "'S' is not read in a formula: the elements are C, H, O, N and Cl"
+  },
+  {
+   "formula": "H2O",
+   "heating": null,
+   "liquid": null,
+   "refused": "the estimates from a formula are for compounds of carbon"
+  },
+  {
+   "formula": "C2H-1",
+   "heating": null,
+   "liquid": null,
+   "refused": "'-' is not read in a formula: the elements are C, H, O, N and Cl"
+  },
+  {
+   "formula": "C0H4",
+   "heating": null,
+   "liquid": null,
+   "refused": "a number of atoms must be above 0"
+  },
+  {
+   "atoms": {
+    "C": 2.0,
+    "H": 6.0
+   },
+   "formula": "C 2 H 6",
+   "gasHeatCapacityAt": {
+    "1200": 129.77703023324344,
+    "200": 39.13864591385953,
+    "2000": 152.16519879810846,
+    "300": 48.70797725758977,
+    "3500": 175.41012613167103,
+    "700": 99.26881287713216
+   },
+   "heatCapacityGas": [
+    48.46102879670102,
+    2.423051439835051,
+    "J/(mol K) at 298.15 K"
+   ],
+   "heating": null,
+   "liquid": null,
+   "lowerHeatingValue": [
+    46506114.39973394,
+    1526846.2188227465,
+    "J/kg"
+   ],
+   "molarMass": 0.03007
+  },
+  {
+   "formula": "C2H5Cl",
+   "heating": null,
+   "liquid": null,
+   "refused": "the heating-value rule has no term for chlorine: type the heating value"
+  }
+ ],
+ "kind": "computed by another program, the note's prototype: not measurements, the numbers the Swift port must reproduce",
+ "source": "computed by Validation/chem/estimate_proto.py, the prototype of docs/research/2026-11-13-chem-own-substance-material-note.md §6",
+ "units": "each property is [value, spread, unit]; gasHeatCapacityAt J/(mol K) by temperature in K; molarMass kg/mol"
+}

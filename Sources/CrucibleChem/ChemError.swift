@@ -16,6 +16,8 @@ public enum ChemError: Error, Equatable, Sendable {
     case noEquilibrium
     /// A liquid reactant away from 298.15 K: the table knows a liquid's heat only there.
     case warmLiquid(String)
+    /// The entropy asked of a fit that has none: an estimated substance's whose groups give no entropy.
+    case noEntropy
 }
 
 extension ChemError: CustomStringConvertible {
@@ -30,6 +32,7 @@ extension ChemError: CustomStringConvertible {
         case .noCarrier(let element): "no species offered can hold the \(element.rawValue)"
         case .noEquilibrium: "the search for chemical equilibrium did not settle"
         case .warmLiquid(let name): "\(name) as a liquid is known only at 25 °C"
+        case .noEntropy: "this substance's entropy is not known: it can be burnt, but cannot stand among the products of a flame"
         }
     }
 }

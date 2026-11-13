@@ -135,3 +135,21 @@ out = {"source": "computed by Validation/chem/estimate_proto.py, the prototype o
        "units": "each property is [value, spread, unit]; molarMass kg/mol", "estimates": estimates}
 json.dump(out, open(os.path.join(refs, "chem_estimates.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1, sort_keys=True)
 print(f"wrote chem_estimates.json: {len(estimates)} structures, {sum('refused' in v for v in estimates.values())} of them refused")
+
+# A formula alone (the note, §6): the cases the Swift port must reproduce.
+formulas = []
+for text, liquid, heating in (("C19H36O2", (874.0, 250e3), None), ("C12H23", (820.0, 300e3), None), ("C2H6O", (789.0, 918e3), None), ("CH3OH", (792.0, 1168e3), None),
+                              ("C7H16", (680.0, 365e3), None), ("C3H8", None, None), ("CH3NO2", (1137.0, 600e3), None), ("C19H36O2", (874.0, 250e3), 37.5e6),
+                              ("CH1.9O0.02", (750.0, 350e3), None), ("C2H4O2", (1049.0, 395e3), None), ("C6H7N", (1022.0, 600e3), None), ("CH3NO2", (1137.0, 600e3), 10.5e6),
+                              ("C2H6S", None, None), ("H2O", None, None), ("C2H-1", None, None), ("C0H4", None, None), ("C 2 H 6", None, None), ("C2H5Cl", None, None)):
+    case = {"formula": text, "liquid": list(liquid) if liquid else None, "heating": heating}
+    try:
+        case.update(ep.formula_alone(text, liquid, heating))
+    except ep.Refused as reason:
+        case["refused"] = str(reason)
+    formulas.append(case)
+out = {"source": "computed by Validation/chem/estimate_proto.py, the prototype of docs/research/2026-11-13-chem-own-substance-material-note.md §6",
+       "kind": "computed by another program, the note's prototype: not measurements, the numbers the Swift port must reproduce", "accessed": "2026-11-13",
+       "units": "each property is [value, spread, unit]; gasHeatCapacityAt J/(mol K) by temperature in K; molarMass kg/mol", "cases": formulas}
+json.dump(out, open(os.path.join(refs, "chem_formula_estimates.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1, sort_keys=True)
+print(f"wrote chem_formula_estimates.json: {len(formulas)} cases, {sum('refused' in c for c in formulas)} of them refused")

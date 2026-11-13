@@ -55,8 +55,8 @@ out the same in both spellings [P].
 
 **Refused as written wrong:** an open bracket, branch or ring; a bond that leads nowhere; two atoms bonded twice; pieces not joined; an
 atom, aromatic ones too, with more bonds than it can hold; an atom in brackets whose bonds and hydrogens do not fill it (a radical);
-more than 200 atoms. Refused as past the method: group sums that put the critical temperature
-below the boiling point (a chain of some seventy carbons does).
+more than 200 atoms. Refused as past the method: group sums that leave no critical temperature
+(a chain of some seventy carbons does).
 
 ## 3. Groups
 
@@ -263,7 +263,7 @@ No tolerance below rests on an [M] value alone.
 1. **The table and the formulas.** Wikipedia's worked acetone, to its digits [V]: `T_b'` 322.11 K, `T_c` 500.559 K (from 322.11), `P_c`
    48.025 bar, `V_c` 209.5 cm³/mol, heat of formation −217.83, Gibbs −154.54 kJ/mol, heat of evaporation 29.018, of fusion 5.125 kJ/mol,
    `C_p` 75.3264 J/(mol K) at 300 K, viscosity 0.0002942 Pa·s at 300 K.
-2. **Reading and groups.** For each of the 161 structures of `Validation/refs/chem_estimates.json` (55 of them refused): the formula, the groups, the atoms of
+2. **Reading and groups.** For each of the 162 structures of `Validation/refs/chem_estimates.json` (55 of them refused): the formula, the groups, the atoms of
    the groups summing to the formula, or the refusal with its reason; the two spellings of a nitro group give the same answer.
 3. **The port against the prototype.** Every number of that file to 1e-9 of its value.
 4. **Against the table's own substances** (NASA's fits, in the repo): heats of formation of n-heptane, isooctane, toluene, ethanol,

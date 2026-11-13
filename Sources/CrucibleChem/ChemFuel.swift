@@ -57,10 +57,12 @@ public struct ChemFuel: Equatable, Sendable {
             formed += fraction / part.substance.molarMass * (try part.substance.formationEnthalpy(asLiquid: state == .liquid))
         }
         let atoms = try mixture.atomsPerKilogram()
-        let burnt =
-            atoms[.C, default: 0] * (try Self.carbonDioxide.formationEnthalpy(asLiquid: false))
-            + atoms[.H, default: 0] / 2 * (try Self.water.formationEnthalpy(asLiquid: false))
-        return formed - burnt
+        return formed - (try Self.productsEnthalpy(carbon: atoms[.C, default: 0], hydrogen: atoms[.H, default: 0]))
+    }
+
+    /// J: the heats of formation of the CO₂ and the water vapour that `carbon` and `hydrogen` moles of atoms burn to.
+    static func productsEnthalpy(carbon: Double, hydrogen: Double) throws(ChemError) -> Double {
+        carbon * (try carbonDioxide.formationEnthalpy(asLiquid: false)) + hydrogen / 2 * (try water.formationEnthalpy(asLiquid: false))
     }
 
     /// J per kilogram of air and fuel at λ = 1: nearly the same for every hydrocarbon, which is why engines make nearly the same power on them.

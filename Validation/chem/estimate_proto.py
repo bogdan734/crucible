@@ -433,8 +433,8 @@ def read(smiles, joback, boiling=None):
     if missing:
         lacking = sorted(g for g in found if any(joback[g][COLUMNS.index(name)] is None for name in missing))
         raise Refused(f"the table has no critical constants for {', '.join(lacking)}")
-    ratio = 0.584 + 0.965 * s["tc"] - s["tc"] ** 2  # the boiling point over the critical temperature
-    if not 0 < ratio < 1:
+    ratio = 0.584 + 0.965 * s["tc"] - s["tc"] ** 2  # the boiling point over the critical temperature: 0.82 at most, and under 0 for a huge sum
+    if ratio <= 0:
         raise Refused("the group sums leave no critical point above the boiling point: the molecule is past what the method holds for")
     e["tc"] = e["boiling"] / ratio
     e["pc"] = (0.113 + 0.0032 * n - s["pc"]) ** -2 * 1e5
@@ -593,12 +593,14 @@ def formula_alone(text, liquid=None, heating=None):
     grams = molar_mass(counts)
     n = sum(counts.values())
     alpha = n / grams
-    out = {"formula": counts, "molarMass": grams / 1e3}
+    out = {"atoms": counts, "molarMass": grams / 1e3}
     share = MASS["O"] * counts.get("O", 0) / grams
     if heating is not None:
         out["lowerHeatingValue"] = [heating, 0.0, "J/kg, typed"]
     elif counts.get("N") and counts.get("O"):
         raise Refused("a formula with both nitrogen and oxygen may be a nitro compound, which the heating-value rule misses by a third: type its heating value")
+    elif counts.get("Cl"):
+        raise Refused("the heating-value rule has no term for chlorine: type the heating value")
     else:
         higher = boie(counts) * 1e6
         lower = higher - WATER_EVAPORATION * counts.get("H", 0) / 2 / (grams / 1e3)

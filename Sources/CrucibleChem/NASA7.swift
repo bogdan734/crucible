@@ -38,9 +38,10 @@ public struct NASA7: Equatable, Sendable {
         return Self.gasConstant * (t * (a[0] + t * (a[1] / 2 + t * (a[2] / 3 + t * (a[3] / 4 + t * a[4] / 5)))) + a[5])
     }
 
-    /// J/(mol K) at 1 bar.
+    /// J/(mol K) at 1 bar. A fit of six coefficients, as an estimated substance's whose entropy is not known, has none to give.
     public func entropy(_ temperature: Double) throws(ChemError) -> Double {
         let a = try fit(temperature), t = temperature
+        guard a.count > 6 else { throw ChemError.noEntropy }
         return Self.gasConstant * (a[0] * log(t) + t * (a[1] + t * (a[2] / 2 + t * (a[3] / 3 + t * a[4] / 4))) + a[6])
     }
 

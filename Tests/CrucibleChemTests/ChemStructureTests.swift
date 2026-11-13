@@ -16,9 +16,9 @@ import Testing
     private func hydrogens(_ smiles: String) throws -> [Int] { try ChemStructure(smiles: smiles).atoms.map(\.hydrogens) }
 
     @Test func everyStructureOfTheFileReadsToItsFormulaOrItsRefusal() throws {
-        // 161 structures: those the prototype's reader refused are refused here in the same words, the others have its atoms.
+        // 162 structures: those the prototype's reader refused are refused here in the same words, the others have its atoms.
         let reference = try Self.reference()
-        #expect(reference.count == 161)
+        #expect(reference.count == 162)
         for (smiles, expected) in reference {
             if expected["stage"] as? String == "structure" {
                 let reason = try #require(expected["refused"] as? String)
