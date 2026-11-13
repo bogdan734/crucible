@@ -71,4 +71,12 @@ import Testing
         let (placed, still) = (number(fromPlace["apogeeM"]), number(fromSphere["apogeeM"]))
         #expect(placed > still && placed < still * 1.05 && fromSphere["earth"]?.string?.contains("sphere") == true, "\(placed) m against \(still)")
     }
+
+    @Test func aGustyPlaceGustsTheFlight() async throws {
+        // On a windy day at the place the flight goes through its moderate gusts, one draw a seed: two seeds, two apogees.
+        _ = await call("load_preset", ["preset": "model-c6"])
+        _ = await call("add_component", ["kind": "site", "values": ["weather": "windy"]])
+        let first = await call("rocket_flight", ["launch": ["railM": 1, "gustSeed": 1]]), second = await call("rocket_flight", ["launch": ["railM": 1, "gustSeed": 2]])
+        #expect(first["gusts"]?.string?.contains("seed 1") == true && number(first["apogeeM"]) != number(second["apogeeM"]), "\(first["apogeeM"] ?? "none"), \(second["apogeeM"] ?? "none")")
+    }
 }

@@ -73,7 +73,8 @@ extension ToolBox {
                 propellantG} for a steady burn (dryMassG without propellant), positionMm where the motor's middle sits; \
                 parachute (optional): {areaM2, dragCoefficient, delayS after apogee}. launch: {railM, angleDeg above the horizon, \
                 windMs at 10 m, windFromDeg}; with a place in the world in the project (world_conditions) it launches from there, on the \
-                turning Earth, in that weather's air and wind unless windMs is given. The answer: apogee and when, top speed and Mach, speed off the rail, stability \
+                turning Earth, in that weather's air, wind and gusts (launch.gustSeed picks the draw, 1 if left out) unless windMs is given. \
+                The answer: apogee and when, top speed and Mach, speed off the rail, stability \
                 margin at liftoff, landing time and distance, the events; with a catalog motor its impulse and class and the \
                 ejection delay that fires at apogee, with the offered one nearest.
                 """,
@@ -279,13 +280,15 @@ extension ToolBox {
         let earth: RocketEarth = place.map { .wgs84(latitude: $0.latitude, longitude: $0.longitude) } ?? .sphere
         let atmosphere = place.map { WorldAtmosphere.offset(temperature: $0.weather.temperatureOffset, seaLevelPressure: $0.weather.seaLevelPressure) } ?? .standard
         let angle = (launch?["angleDeg"]?.number ?? 90) * .pi / 180
+        // The place's gusts are one draw of turbulence; another seed flies another.
+        let seed = UInt64(max(launch?["gustSeed"]?.number ?? 1, 0))
         let flight: RocketFlight.Result
         do {
             flight = try RocketFlight.fly(
                 [rocket.stage],
                 launch: RocketLaunch(
                     altitude: place?.height ?? 0, elevation: angle, azimuth: .pi / 2, railLength: launch?["railM"]?.number ?? 1, wind: wind, earth: earth,
-                    atmosphere: atmosphere),
+                    atmosphere: atmosphere, gusts: place?.weather.gusts, gustSeed: seed),
                 duration: rocket.stage.parachute == nil ? 300 : 1800)
         } catch {
             throw Failure("the flight could not be worked out: \(error)")
@@ -304,6 +307,7 @@ extension ToolBox {
             "events": .array(flight.events.map { ["name": .string($0.name), "timeS": Self.rounded($0.time), "altitudeM": Self.rounded($0.altitude), "speedMs": Self.rounded($0.speed)] }),
             "warnings": .array(warnings.map { .string($0) }),
             "earth": .string(earth == .sphere ? "a still sphere, the standard atmosphere" : "the turning WGS 84 Earth at the project's place, under its weather"),
+            "gusts": .string(place?.weather.gusts.map { _ in "Dryden's gusts of the place's weather, seed \(seed): another gustSeed flies another draw" } ?? "none"),
             "note": .string("six degrees of freedom, Barrowman's centre of pressure, drag by OpenRocket's build-up checked against OpenRocket 22.02"),
         ]
         if let motor = rocket.motor {
