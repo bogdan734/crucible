@@ -171,6 +171,26 @@ import CrucibleWorld
         #expect(flight.apogee == 0 && !flight.events.map(\.name).contains("liftoff"), "\(flight.events)")
     }
 
+    @Test func aBurntOutEnginePushesNoMore() throws {
+        // A kick of 10 kN for 10 ms on a kilogram 200 km up, where there is no air to speak of: off at (10 000 − g) × 0.01 m/s and up to
+        // v² / 2g, within 0.2 %. The step after burnout starts where the curve still holds its last thrust, and must not take it.
+        let kick = RocketEngine.steady(thrust: 10_000, massFlow: 0, burnTime: 0.01, exitArea: 0)
+        let flight = try RocketFlight.fly([stage(model, dry: 1, centre: 0.2, engine: kick, propellant: 0.33)], launch: RocketLaunch(altitude: 200_000, elevation: .pi / 2, railLength: 0), duration: 30)
+        let g = WorldGravity.at(altitude: 200_000), speed = flight.burnout.speed
+        #expect(abs(speed - (10_000 - g) * 0.01) < 0.01 && abs(flight.apogee / (speed * speed / (2 * g)) - 1) < 2e-3, "\(speed) m/s, \(flight.apogee) m")
+    }
+
+    @Test func aRocketBurntOutOnItsRailSlowsAsInTheOpen() throws {
+        // Burnt out 11 m up a 50 m rail standing straight, with no air to speak of 200 km up, it slows on the rail as it would in the open:
+        // the same apogee as off no rail, within 1e-6.
+        let kick = RocketEngine.steady(thrust: 100, massFlow: 0, burnTime: 0.5, exitArea: 0)
+        func apogee(_ rail: Double) throws -> Double {
+            try RocketFlight.fly([stage(model, dry: 1, centre: 0.2, engine: kick, propellant: 0.33)], launch: RocketLaunch(altitude: 200_000, elevation: .pi / 2, railLength: rail), duration: 30).apogee
+        }
+        let (long, none) = (try apogee(50), try apogee(0))
+        #expect(abs(long / none - 1) < 1e-6 && none > 100, "\(long) m against \(none)")
+    }
+
     @Test func aThrustRisingFromNothingLiftsOffWithoutLanding() throws {
         // A curve from 0 N at ignition, as a RASP file has it: in the step its thrust first beats the weight the rocket moves less than a
         // nanometre, below what a position at the Earth's radius resolves, and that is no landing.

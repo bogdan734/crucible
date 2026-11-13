@@ -43,21 +43,23 @@ public struct RocketParachute: Equatable, Sendable {
     }
 }
 
-/// Where and how the rocket leaves: the pad's height above sea level, m, on the equator; the rail's elevation above the horizon and its
-/// azimuth from north, rad; the rail's length, m; the wind.
+/// Where and how the rocket leaves: the pad's height above sea level, m; the rail's elevation above the horizon and its azimuth from
+/// north, rad; the rail's length, m; the wind; and the Earth, which sets where the pad is.
 public struct RocketLaunch: Equatable, Sendable {
     public var altitude: Double
     public var elevation: Double
     public var azimuth: Double
     public var railLength: Double
     public var wind: WorldWind?
+    public var earth: RocketEarth
 
-    public init(altitude: Double, elevation: Double, azimuth: Double = 0, railLength: Double, wind: WorldWind? = nil) {
+    public init(altitude: Double, elevation: Double, azimuth: Double = 0, railLength: Double, wind: WorldWind? = nil, earth: RocketEarth = .sphere) {
         self.altitude = altitude
         self.elevation = elevation
         self.azimuth = azimuth
         self.railLength = railLength
         self.wind = wind
+        self.earth = earth
     }
 }
 
