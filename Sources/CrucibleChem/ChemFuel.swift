@@ -60,6 +60,12 @@ public struct ChemFuel: Equatable, Sendable {
         return formed - (try Self.productsEnthalpy(carbon: atoms[.C, default: 0], hydrogen: atoms[.H, default: 0]))
     }
 
+    /// J/mol: what it takes to boil water at 25 °C, as the table has it: the step from the higher heating value to the lower.
+    static func waterEvaporation() throws(ChemError) -> Double {
+        guard let liquid = water.liquid else { throw ChemError.noLiquid(water.name) }
+        return liquid.evaporationHeat * water.molarMass
+    }
+
     /// J: the heats of formation of the CO₂ and the water vapour that `carbon` and `hydrogen` moles of atoms burn to.
     static func productsEnthalpy(carbon: Double, hydrogen: Double) throws(ChemError) -> Double {
         carbon * (try carbonDioxide.formationEnthalpy(asLiquid: false)) + hydrogen / 2 * (try water.formationEnthalpy(asLiquid: false))

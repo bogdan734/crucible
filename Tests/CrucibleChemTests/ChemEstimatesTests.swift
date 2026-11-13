@@ -144,10 +144,10 @@ import Testing
         // Above the knee the heat capacity is led to its classical limit, 3N − 2 over R, reached at the top; a cubic already over the
         // limit at the knee is not led down to it.
         let rising = ChemEstimates.heatCapacityFit(cubic: [2 * NASA7.gasConstant, 0, 0, 0], atoms: 2)
-        #expect(abs(ChemEstimates.polynomial(rising.high, ChemEstimates.knee) - 2) < 1e-9 && abs(ChemEstimates.polynomial(rising.high, ChemEstimates.top) - 4) < 1e-9)
-        #expect(ChemEstimates.polynomial(rising.high, 3000) > 2 && ChemEstimates.polynomial(rising.high, 3000) < 4)
+        #expect(abs(ChemEstimates.polynomial(rising[1], ChemEstimates.knee) - 2) < 1e-9 && abs(ChemEstimates.polynomial(rising[1], ChemEstimates.top) - 4) < 1e-9)
+        #expect(ChemEstimates.polynomial(rising[1], 3000) > 2 && ChemEstimates.polynomial(rising[1], 3000) < 4)
         let over = ChemEstimates.heatCapacityFit(cubic: [100 * NASA7.gasConstant, 0, 0, 0], atoms: 2)
-        for temperature in [ChemEstimates.knee, 3000, ChemEstimates.top] { #expect(abs(ChemEstimates.polynomial(over.high, temperature) - 100) < 1e-9) }
+        for temperature in [ChemEstimates.knee, 3000, ChemEstimates.top] { #expect(abs(ChemEstimates.polynomial(over[1], temperature) - 100) < 1e-9) }
     }
 
     @Test func aTypedValueReplacesItsEstimateAndReanchorsWhatHangsOnIt() throws {

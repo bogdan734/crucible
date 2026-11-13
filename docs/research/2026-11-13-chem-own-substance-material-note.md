@@ -164,7 +164,8 @@ For a fuel known by its analysis (`C₁₉H₃₆O₂`, "86 % carbon, 13 % hydro
 - **Heating value.** Boie: `HHV = 34.73 w_C + 115.1 w_H + 2.9 w_N − 10.8 w_O` MJ/kg, `w` the mass shares [V; Perry's example reproduced].
   On the set: 29 compounds with oxygen under 45 % by mass miss by 1.6 % on average, 2.1 % rms, 7.0 % at worst (dimethyl ether), low
   by 1.5 % on the whole; at 45 % oxygen and above 3.8 %, worst +8.9 % (acetic acid); nitromethane −35 % [P]. Spread 3 %, 10 % from 45 %
-  oxygen; refused for a formula with both nitrogen and oxygen unless the heating value is typed. On all 33, nitromethane among them, Boie
+  oxygen; refused for a formula with both nitrogen and oxygen, and for one with chlorine, for which the rule has no term, unless the
+  heating value is typed. On all 33, nitromethane among them, Boie
   misses by 2.8 % on average, Channiwala and Parikh (coefficients [M]) by 3.0 %, 418 kJ per mole of oxygen by 3.1 %, Dulong by 5.9 %:
   Boie is kept.
   `LHV = HHV − 2.442 · 8.936 w_H` MJ/kg (water's heat of evaporation at 25 °C, 44.0 kJ/mol).
@@ -173,8 +174,9 @@ For a fuel known by its analysis (`C₁₉H₃₆O₂`, "86 % carbon, 13 % hydro
   `A = 1.25 − 0.67/(1 + exp((α − 0.17338003)/0.014))`, `B₁₁ = 0.73917383`, `B₁₂ = 8.88308889`, `C₁₁ = 1188.28051`, `C₁₂ = 1813.04613`,
   `B₂₁ = 0.0483019`, `B₂₂ = 4.35656721`, `C₂₁ = 2897.01927`, `C₂₂ = 5987.80407`. Hydrocarbons without a saturated ring: 2.0 % on average,
   worst −5.8 %; with oxygen or nitrogen +6.6 % high on average, worst +29 %; saturated rings +27 % at 300 K (the paper has another `A`
-  for them, which a formula cannot choose) [P]. Spread 5 % for a formula of carbon and hydrogen, 15 % otherwise. It becomes a NASA fit of the same two ranges: a quartic through
-  five Chebyshev points of 200 to 1200 K, then the same lead to the classical limit; the fit carries no entropy and `entropy` of it throws.
+  for them, which a formula cannot choose) [P]. Spread 5 % for a formula of carbon and hydrogen, 15 % otherwise. It becomes a NASA fit of three ranges: a quartic through five
+  Chebyshev points of 200 to 500 K, another of 500 to 1200 K (together within 0.2 % of the rule; one quartic over the whole span
+  misses by up to 5 %), then the same lead to the classical limit; the fit carries no entropy and `entropy` of it throws.
 - **Liquid heat capacity.** Dadgostar and Shaw [V; their example reproduced]:
   `C_p = 24.5 (a₁₁α + a₁₂α²) + (a₂₁α + a₂₂α²) T + (a₃₁α + a₃₂α²) T²` J/(g K), `a₁₁ = −0.3416`, `a₁₂ = 2.2671`, `a₂₁ = 0.1064`,
   `a₂₂ = −0.3874`, `a₃₁ = −9.8231e-5`, `a₃₂ = 4.182e-4`. Hydrocarbons 6 % on average, worst +22 % (decalin); with oxygen or nitrogen

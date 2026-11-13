@@ -41,7 +41,7 @@ public struct ChemEstimates: Sendable {
     public internal(set) var values: [ChemProperty: ChemEstimate] = [:]
     /// The gas's heat capacity over R in NASA's form, cp/R = a1 + a2 T + a3 T² + a4 T³ + a5 T⁴, below and above `Self.knee`; nil when a
     /// group has no heat capacity in the table.
-    private(set) var heatCapacityFit: (low: [Double], high: [Double])?
+    private(set) var heatCapacityFit: [[Double]]?
 
     /// kg/mol.
     public var molarMass: Double { structure.formula.reduce(0) { $0 + $1.key.atomicMass * $1.value } }
@@ -84,7 +84,7 @@ public struct ChemEstimates: Sendable {
         var gasHeat: Double?
         if let a = groups.sum(.heatA), let b = groups.sum(.heatB), let c = groups.sum(.heatC), let d = groups.sum(.heatD) {
             let fit = Self.heatCapacityFit(cubic: [a - 37.93, b + 0.210, c - 3.91e-4, d + 2.06e-7], atoms: count)
-            let heat = NASA7.gasConstant * Self.polynomial(fit.low, 298.15)
+            let heat = NASA7.gasConstant * Self.polynomial(fit[0], 298.15)
             (heatCapacityFit, gasHeat) = (fit, heat)
             values[.heatCapacityGas] = ChemEstimate(heat, spread: 0.03 * heat)
         }

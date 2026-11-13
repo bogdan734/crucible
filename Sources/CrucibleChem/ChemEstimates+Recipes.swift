@@ -37,32 +37,42 @@ extension ChemEstimates {
     /// a1 + a2 T + a3 T² + a4 T³ + a5 T⁴.
     static func polynomial(_ a: [Double], _ t: Double) -> Double { a[0] + t * (a[1] + t * (a[2] + t * (a[3] + t * a[4]))) }
 
-    /// The gas's heat capacity over R in NASA's five coefficients, in two ranges: Joback's `cubic` (J/(mol·K) and its powers of K)
-    /// up to the knee, then a cubic that leads it from its value there to the classical limit, 3N − 2 for `atoms` atoms (three
-    /// translations, three rotations and every vibration awake), reached at the top. A cubic already over the limit at the knee stays
-    /// level.
-    static func heatCapacityFit(cubic: [Double], atoms: Double) -> (low: [Double], high: [Double]) {
-        let low = cubic.map { $0 / NASA7.gasConstant } + [0]
-        let atKnee = polynomial(low, knee), limit = 3 * atoms - 2
+    /// The heat capacity over R above the knee, in NASA's five coefficients: a cubic that leads it from `atKnee` there to the classical
+    /// limit, 3N − 2 for `atoms` atoms (three translations, three rotations and every vibration awake), reached at the top. A value
+    /// already over the limit at the knee stays level.
+    static func lead(from atKnee: Double, atoms: Double) -> [Double] {
+        let limit = 3 * atoms - 2
         let gap = max(limit - atKnee, 0), span = top - knee
         let level = gap > 0 ? limit : atKnee, cube = span * span * span
-        return (low, [level - gap * top * top * top / cube, 3 * gap * top * top / cube, -3 * gap * top / cube, gap / cube, 0])
+        return [level - gap * top * top * top / cube, 3 * gap * top * top / cube, -3 * gap * top / cube, gap / cube, 0]
     }
 
-    /// NASA's fit of the gas from the heat capacity's coefficients, the heat of formation, J/mol, and, when it is known, the entropy,
-    /// J/(mol·K), both at 298.15 K: the upper range keeps the enthalpy and the entropy whole at the knee. Without an entropy the rows
-    /// have six coefficients and the fit has none to give.
-    static func gas(_ fit: (low: [Double], high: [Double]), formation: Double, entropy: Double?) -> NASA7 {
-        /// h/(R) less a6, and s/R less a7.
+    /// The gas's heat capacity over R in two ranges: Joback's `cubic` (J/(mol·K) and its powers of K) up to the knee, then the lead to
+    /// the classical limit.
+    static func heatCapacityFit(cubic: [Double], atoms: Double) -> [[Double]] {
+        let low = cubic.map { $0 / NASA7.gasConstant } + [0]
+        return [low, lead(from: polynomial(low, knee), atoms: atoms)]
+    }
+
+    /// NASA's fit of the gas from its heat capacity's five coefficients in each range (`ranges` holds the ranges' ends, the first
+    /// range holding 298.15 K), the heat of formation, J/mol, and, when it is known, the entropy, J/(mol·K), both at 298.15 K: each
+    /// range takes the enthalpy and the entropy up whole from the one below. Without an entropy the rows have six coefficients and
+    /// the fit has none to give.
+    static func gas(_ fit: [[Double]], ranges: [Double], formation: Double, entropy: Double?) -> NASA7 {
+        /// h/R less a6, and s/R less a7.
         func enthalpy(_ a: [Double], _ t: Double) -> Double { t * (a[0] + t * (a[1] / 2 + t * (a[2] / 3 + t * (a[3] / 4 + t * a[4] / 5)))) }
         func entropyRise(_ a: [Double], _ t: Double) -> Double { a[0] * log(t) + t * (a[1] + t * (a[2] / 2 + t * (a[3] / 3 + t * a[4] / 4))) }
-        var (low, high) = fit
-        low.append(formation / NASA7.gasConstant - enthalpy(low, 298.15))
-        high.append(low[5] + enthalpy(low, knee) - enthalpy(high, knee))
-        if let entropy {
-            low.append(entropy / NASA7.gasConstant - entropyRise(low, 298.15))
-            high.append(low[6] + entropyRise(low, knee) - entropyRise(high, knee))
+        var rows: [[Double]] = []
+        for (index, five) in fit.enumerated() {
+            guard let below = rows.last else {
+                rows.append(five + [formation / NASA7.gasConstant - enthalpy(five, 298.15)] + (entropy.map { [$0 / NASA7.gasConstant - entropyRise(five, 298.15)] } ?? []))
+                continue
+            }
+            let joint = ranges[index]
+            var row = five + [below[5] + enthalpy(below, joint) - enthalpy(five, joint)]
+            if entropy != nil { row.append(below[6] + entropyRise(below, joint) - entropyRise(five, joint)) }
+            rows.append(row)
         }
-        return NASA7(ranges: [200, knee, top], coefficients: [low, high])
+        return NASA7(ranges: ranges, coefficients: rows)
     }
 }

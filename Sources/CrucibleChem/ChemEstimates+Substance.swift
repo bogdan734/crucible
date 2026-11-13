@@ -6,7 +6,7 @@ extension ChemEstimates {
         let molar = molarMass
         var gas: NASA7?
         if let fit = heatCapacityFit, let formation = values[.formationEnthalpy] {
-            gas = Self.gas(fit, formation: formation.value, entropy: values[.entropy]?.value)
+            gas = Self.gas(fit, ranges: [200, Self.knee, Self.top], formation: formation.value, entropy: values[.entropy]?.value)
         }
         var liquid: ChemLiquid?
         if let density = values[.density], let evaporation = values[.evaporationHeat], let heat = values[.heatCapacityLiquid] {
