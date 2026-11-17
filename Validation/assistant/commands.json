@@ -235,6 +235,12 @@
      "expect": [{"called": "engine_cooling"}, {"unchanged": true}]},
     {"id": "ru-engine-09", "lang": "ru", "split": "tune", "start": "engine", "say": ["Поставь радиатор вдвое меньше и проверь охлаждение на трассе 120 км/ч в горах на 2000 метров"],
      "solution": [[{"name": "set_parameter", "arguments": {"component": "engine1", "key": "radiatorConductance", "value": "500 W/K"}}, {"name": "engine_cooling", "arguments": {"vehicleSpeedKmh": 120, "altitudeM": 2000}}]],
-     "expect": [{"value": ["engine1", "radiatorConductance", 500]}, {"called": "engine_cooling"}]}
+     "expect": [{"value": ["engine1", "radiatorConductance", 500]}, {"called": "engine_cooling"}]},
+    {"id": "ru-chem-01", "lang": "ru", "split": "tune", "start": "tunnel", "say": ["Что за вещество изобутанол: какая у него плотность и теплота сгорания?"],
+     "solution": [[{"name": "substance", "arguments": {"smiles": "CC(C)CO"}}, {"name": "fuel_properties", "arguments": {"parts": [{"smiles": "CC(C)CO", "share": 1}]}}]],
+     "expect": [{"called": "substance"}, {"unchanged": true}]},
+    {"id": "ru-chem-02", "lang": "ru", "split": "hidden", "start": "engine", "say": ["Залей в этот мотор топливо: 80 процентов изооктана и 20 процентов изобутанола"],
+     "solution": [[{"name": "add_component", "arguments": {"kind": "fuel", "parent": "engine1", "values": {"part1": "isooctane", "share1": "80 %"}}}, {"name": "substance", "arguments": {"smiles": "CC(C)CO", "name": "Изобутанол", "fuel": "fuel1", "share": 0.2}}]],
+     "expect": [{"added": {"kind": "substance", "parentKind": "fuel", "values": {"structure": "CC(C)CO", "share": 0.2}}}, {"called": "substance"}]}
   ]
 }

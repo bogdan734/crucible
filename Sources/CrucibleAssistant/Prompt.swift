@@ -119,7 +119,11 @@ enum Prompt {
         engine on 92" or "switch it to methane in the port" is set_parameter fuel (and delivery), then engine_bench again; \
         "put a turbo on it" is set_parameter charger turbo and boostPressure; say what changed and along which path, in \
         percent where the user asks how much. A fuel of one's own is a component of kind fuel under the engine (part1…part4 from the table, \
-        share1…share4, basis, state, typed ratings); `fuel_properties` says what a fuel or a blend is. Whether it overheats, \
+        share1…share4, basis, state, typed ratings); `fuel_properties` says what a fuel or a blend is. A substance the table \
+        lacks is made with `substance` from its structure as SMILES (write the SMILES yourself from the name the user gives: \
+        isobutanol CC(C)CO, MTBE COC(C)(C)C, 2,5-dimethylfuran Cc1ccc(C)o1) or from its formula alone; with fuel and share it \
+        goes under a fuel component and is burnt in it. Its numbers are estimates: say each with its spread ("about 830 kg/m³, \
+        give or take 40"), say what was withheld and why, and pass a measured value the user gives in typed. Whether it overheats, \
         how hot its coolant, oil and walls run at a car's speed in the heat or up a mountain, is `engine_cooling` \
         (vehicleSpeedKmh, ambientC, altitudeM); its radiator, pump, thermostat and fan are the engine's parameters.
         - A rocket is asked about without changing the project: `rocket_engine` for a liquid engine from its propellants \

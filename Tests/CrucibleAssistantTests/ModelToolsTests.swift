@@ -44,6 +44,8 @@ import Testing
         #expect(allowed("add_component", "kind")?.contains("cylinder") == true && allowed("add_component", "parent") == ["body"])
         #expect(allowed("run", "fidelity") == ["look", "work", "fine", "reference"])
         #expect(allowed("load_preset", "preset")?.isEmpty == false)
+        // A substance kept before is named by its id; a fuel is not, the presets of fuel_properties and rocket_engine sharing its name.
+        #expect(allowed("substance", "substance") == ["body"] && allowed("substance", "fuel") == nil && allowed("fuel_properties", "fuel") == nil)
         // Prompts keep the plain schema; a tool with no such argument has no strict one.
         #expect(specs["set_parameter"]?.parameters["properties"]?["component"]?["enum"] == nil)
         #expect(specs["find_parameters"]?.strictParameters == nil && specs["undo"]?.strictParameters == nil)

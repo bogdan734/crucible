@@ -55,14 +55,16 @@ extension ToolBox {
                 evaporation cools the charge. fuel: a preset (92, 95, 98, 100, E10, E85, diesel, winter diesel, CNG, LPG, hydrogen, \
                 methanol, ethanol); or parts: [{substance, share}] of the table (isooctane, n-heptane, toluene, ethanol, methanol, \
                 methane, ethane, propane, butane, hydrogen, kerosene, ammonia …) with basis mass, volume or mole and state liquid \
-                or gas. lambda: the air over what burning needs, 1 if left out. Octane and cetane numbers are measured, never \
-                computed: a preset's are typed with their source, a blend of one's own has none until they are typed on its fuel \
-                component.
+                or gas. A part may be a substance of one's own: {substance: the id of a substance component} or {smiles: its \
+                structure} (see the substance tool); its numbers are estimates, and the answer then says which (estimated) and \
+                how far the heating value may be off for them (heatSpreadMJkg). lambda: the air over what burning needs, 1 if \
+                left out. Octane and cetane numbers are measured, never computed: a preset's are typed with their source, a blend \
+                of one's own has none until they are typed on its fuel component.
                 """,
             parameters: schema(
                 ["fuel": "a fuel preset", "basis": "mass, volume or mole", "state": "liquid or gas"], required: [],
                 extra: [
-                    "parts": ["type": "array", "description": "[{substance, share}] for a fuel of one's own", "items": ["type": "object"]],
+                    "parts": ["type": "array", "description": "[{substance, share}] or [{smiles, share}] for a fuel of one's own", "items": ["type": "object"]],
                     "lambda": ["type": "number", "description": "excess air ratio, 1 if left out"],
                 ]))
     ) { box, arguments, _ in
@@ -285,16 +287,29 @@ extension ToolBox {
         guard case .array(let given)? = arguments["parts"], !given.isEmpty else { throw Failure("give fuel, a preset, or parts: [{substance, share}]") }
         var parts: [(ChemSubstance, Double)] = []
         for (index, part) in given.enumerated() {
-            guard let name = part["substance"]?.string, let substance = ChemSubstances.named(name) else {
-                throw Failure("parts[\(index)].substance must be one of the table: \(ChemSubstances.all.map { $0.aliases.first ?? $0.name }.joined(separator: ", "))")
-            }
             guard let share = part["share"]?.number, share > 0 else { throw Failure("parts[\(index)].share must be a number above 0") }
-            parts.append((substance, share))
+            parts.append((try ownOrTabled(part, path: "parts[\(index)]"), share))
         }
         guard let basis = ChemMixture.Basis(rawValue: arguments["basis"]?.string ?? "mass") else { throw Failure("basis is mass, volume or mole") }
         guard let state = ChemFuel.State(rawValue: arguments["state"]?.string ?? "liquid") else { throw Failure("state is liquid or gas") }
         let fuel = ChemFuel(name: "a fuel of one's own", mixture: ChemMixture(parts, basis: basis), state: state, source: "its make-up as given; no rating is typed")
         return try Self.fuelAnswer(fuel, lambda: lambda)
+    }
+
+    /// The substance a part names: one of the table by its name, a substance component of the project by its id, or one made on
+    /// the spot from its structure.
+    private func ownOrTabled(_ part: JSONValue, path: String) throws -> ChemSubstance {
+        if let smiles = part["smiles"]?.string {
+            do { return try ChemEstimates(try ChemStructure(smiles: smiles)).substance(name: smiles) } catch { throw Failure("\(path).smiles \(smiles): \(error)") }
+        }
+        guard let name = part["substance"]?.string else { throw Failure("\(path) needs substance, a name of the table or the id of a substance component, or smiles") }
+        if let tabled = ChemSubstances.named(name) { return tabled }
+        if let own = store.graph.components[ComponentID(name)], own.kind == ChemKinds.substance.kind {
+            do { return try ChemKinds.substance(of: own.id, in: store.graph, registry: store.registry) } catch { throw Failure("\(path): \(error)") }
+        }
+        throw Failure(
+            "\(path).substance \(name) is neither in the table (\(ChemSubstances.all.map { $0.aliases.first ?? $0.name }.joined(separator: ", "))) "
+                + "nor a substance component of the project; give smiles for one of your own")
     }
 
     /// What a fuel is and how it reaches the engine, in the units the chat speaks.
@@ -313,6 +328,14 @@ extension ToolBox {
             let ratings = fuel.ratings
             let typed: [(String, Double?)] = [("ron", ratings.ron), ("mon", ratings.mon), ("cetane", ratings.cetane), ("methaneNumber", ratings.methane)]
             answer["ratings"] = .object(Dictionary(uniqueKeysWithValues: typed.compactMap { key, value in value.map { (key, rounded($0)) } }))
+            let own = fuel.estimatedParts
+            if !own.isEmpty {
+                // What rests on estimates is said, with how far it moves the heat.
+                answer["heatSpreadMJkg"] = rounded(try fuel.lowerHeatingValueSpread() / 1e6)
+                answer["estimated"] = .array(own.map { substance in
+                    ["substance": .string(substance.name), "numbers": .array(substance.estimated.filter { !$0.value.typed }.keys.map(\.rawValue).sorted().map { .string($0) })]
+                })
+            }
             return .object(answer)
         } catch {
             throw Failure("\(fuel.name): \(error)")

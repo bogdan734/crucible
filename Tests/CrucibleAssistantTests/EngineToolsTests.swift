@@ -114,7 +114,8 @@ import Testing
         let preset = await call("fuel_properties", ["fuel": "kerosene 2"]).result["error"]?.string
         #expect(preset?.contains("the presets are 92, 95") == true, "\(preset ?? "none")")
         let substance = await call("fuel_properties", ["parts": [["substance": "unobtainium", "share": 1]]]).result["error"]?.string
-        #expect(substance?.hasPrefix("parts[0].substance must be one of the table") == true, "\(substance ?? "none")")
+        #expect(substance?.hasPrefix("parts[0].substance unobtainium is neither in the table (nitrogen, oxygen") == true, "\(substance ?? "none")")
+        #expect(substance?.hasSuffix("nor a substance component of the project; give smiles for one of your own") == true)
         let liquidGas = await call("fuel_properties", ["parts": [["substance": "methane", "share": 1]]]).result["error"]?.string
         #expect(liquidGas == "a fuel of one's own: CH4 is known here only as a gas: give its state as gas", "\(liquidGas ?? "none")")
         _ = await call("load_preset", ["preset": "i4-1.8"])

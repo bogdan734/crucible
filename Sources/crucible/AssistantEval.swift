@@ -189,6 +189,7 @@ enum AssistantEval {
             case let (.number(v)?, .number(w)): abs(v - w) <= 1e-3 * abs(w) + 1e-6
             case let (.integer(v)?, .number(w)): Double(v) == w
             case let (.choice(v)?, .string(w)): v == w
+            case let (.text(v)?, .string(w)): v == w
             case let (.flag(v)?, .bool(w)): v == w
             default: false
             }
