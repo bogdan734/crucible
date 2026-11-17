@@ -25,6 +25,11 @@ extension ShapeKinds {
                 doc: [.ru: "Из чего деталь: по плотности считаются масса и моменты инерции, по пределу текучести — запас прочности."],
                 group: "CAD", level: .engineer),
             ParameterSpec(
+                key: "materialCard", domain: .words, defaultValue: .text(""),
+                names: [.ru: ["карточка материала", "свой материал"], .uk: ["картка матеріалу", "свій матеріал"], .en: ["material card", "own material"]],
+                doc: [.ru: "Id своего материала (компонент «Материал»): если задан, деталь сделана из него, а не из материала списка."],
+                group: "CAD", level: .engineer),
+            ParameterSpec(
                 key: "section",
                 domain: .choice([
                     ChoiceOption(id: "cut", names: [.ru: ["разрезать", "штриховать"], .uk: ["розрізати", "штрихувати"], .en: ["cut", "hatched"]]),

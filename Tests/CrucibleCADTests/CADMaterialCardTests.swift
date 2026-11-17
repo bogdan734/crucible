@@ -161,4 +161,34 @@ import Testing
             try CADMaterialCard.read("material1", in: graph, registry: registry)
         }
     }
+
+    @Test func aPartIsMadeOfTheCardItNames() throws {
+        // The card it names wins over the table's material it chose; without a card the choice holds; with neither, nothing. A card
+        // that is not there, or a component that is no card, is said.
+        var registry = ShapeKinds.registry
+        try MaterialKinds.register(in: &registry)
+        var graph = ModelGraph()
+        for component in [
+            Component(id: "material1", kind: "material", name: "42CrMo4", values: steel),
+            Component(id: "part1", kind: "cad_part", name: "Вал", values: ["materialCard": .text(" material1 "), "material": .choice("aluminium")]),
+            Component(id: "part2", kind: "cad_part", name: "Ось", values: ["material": .choice("steel")]),
+            Component(id: "part3", kind: "cad_part", name: "Пустая"),
+            Component(id: "part4", kind: "cad_part", name: "Чужая", values: ["materialCard": .text("nope")]),
+            Component(id: "part5", kind: "cad_part", name: "Не та", values: ["materialCard": .text("part2")]),
+        ] {
+            graph = try graph.applying(.add(component), registry: registry).graph
+        }
+        func material(_ id: ComponentID) throws -> CADMaterial? {
+            guard let component = graph.components[id] else { throw CADMaterialCard.Problem("missing \(id.raw)") }
+            return try CADPart.material(of: component, in: graph, registry: registry)
+        }
+        #expect(try material("part1")?.name == "42CrMo4" && material("part1")?.yieldStrength == 750e6)
+        #expect(try material("part2") == CADMaterials.named("steel") && material("part3") == nil)
+        #expect(throws: CADMaterialCard.Problem("there is no component nope")) { try material("part4") }
+        #expect(throws: CADMaterialCard.Problem("part2 is a cad_part, not a material")) { try material("part5") }
+        // A component that is no part is made of nothing, whatever it holds.
+        #expect(try material("material1") == nil)
+        let stray = Component(id: "box1", kind: "box", name: "Брусок", values: ["material": .choice("steel"), "materialCard": .text("material1")])
+        #expect(try CADPart.material(of: stray, in: graph, registry: registry) == nil)
+    }
 }

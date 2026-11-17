@@ -25,6 +25,13 @@ import simd
     private let air = #""air": [{"coefficient": 10, "celsius": 20}]"#
     private let copper = #""material": "copper", "youngsGPa": 117, "poisson": 0.34, "densityKgM3": 8940, "yieldMPa": 70"#
 
+    @Test func aMaterialCardOfTheProjectIsHeatedByItsName() throws {
+        // A card with its heat numbers, named in any case; the table's material when the name is the table's.
+        let card = CADMaterial(name: "Мой сплав", youngs: 200e9, poisson: 0.3, density: 7800, yieldStrength: 600e6, conductivity: 40, expansion: 12e-6)
+        let object = try #require(JSONSerialization.jsonObject(with: Data(#"{"material": "МОЙ сплав", \#(held)}"#.utf8)) as? [String: Any])
+        #expect(try CADStudyReader.heatStudy(from: object, known: [card]).material == card)
+    }
+
     @Test func aHeatStudyIsReadInCelsiusWattsAndFilmCoefficients() throws {
         let study = try read(
             #"{"material": "Aluminium", \#(held), "inflows": [{"region": {"axis": "z", "radius": 4}, "watts": 5}], "air": [{"coefficient": 10, "celsius": 20}, {"region": {"face": "top"}, "coefficient": 50, "celsius": 30}], "power": 3, "supports": [{"face": "left"}], "gravity": true, "probes": [[50, 5, 5]], "meshSize": 2}"#)

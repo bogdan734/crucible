@@ -8,7 +8,7 @@ extension CADStudyReader {
     /// Reads a heat study the way a model writes it, temperatures in °C and heat in watts, `{"material": "aluminium", "held":
     /// [{"region": {"face": "left"}, "celsius": 80}], "air": [{"coefficient": 10, "celsius": 20}]}`, and names what is wrong with it
     /// before any solver sees it. The part is free of stress at 20 °C.
-    public static func heatStudy(from object: [String: Any]) throws(Failure) -> CADHeatStudy {
+    public static func heatStudy(from object: [String: Any], known: [CADMaterial] = []) throws(Failure) -> CADHeatStudy {
         for member in object.keys.sorted() where !heatMembers.contains(member) {
             throw Failure(description: "\(member) is no member of a heat study; the members are \(heatMembers.joined(separator: ", "))")
         }
@@ -55,7 +55,7 @@ extension CADStudyReader {
         var size: Double?
         if let given = object["meshSize"] { size = try number(given, at: "meshSize", meaning: "the element size in mm") }
         let study = CADHeatStudy(
-            material: try heatMaterial(object, supported: !supports.isEmpty), held: held, inflows: inflows, convection: air, power: power,
+            material: try heatMaterial(object, supported: !supports.isEmpty, known: known), held: held, inflows: inflows, convection: air, power: power,
             supports: supports, gravity: try gravity(object["gravity"]), probes: probes, meshSize: size)
         if let problem = study.problem() { throw Failure(description: placed(problem)) }
         return study
@@ -63,12 +63,12 @@ extension CADStudyReader {
 
     /// A material as a strength study reads it; one of their own needs its conductivity besides, and its expansion when supports ask
     /// for the stress of the growth they stop. A material of the table has both.
-    private static func heatMaterial(_ object: [String: Any], supported: Bool) throws(Failure) -> CADMaterial {
+    private static func heatMaterial(_ object: [String: Any], supported: Bool, known: [CADMaterial]) throws(Failure) -> CADMaterial {
         let own = numbers.contains { object[$0] != nil }
         if !own, let extra = thermalNumbers.first(where: { object[$0] != nil }) {
             throw Failure(description: "\(extra) is for a material of your own, given with \(numbers.joined(separator: ", ")); a material of the table has its own")
         }
-        var found = try material(object)
+        var found = try material(object, known: known)
         if own {
             let conductivity = "its thermal conductivity in W/(m K)"
             guard let given = object["conductivityWmK"] else {

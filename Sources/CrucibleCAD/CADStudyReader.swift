@@ -12,8 +12,8 @@ public enum CADStudyReader {
     private static let regionMembers = ["face", "axis", "near", "radius"]
     private static let loadMembers = ["region", "force", "pressure", "steady"]
 
-    /// The study `object` says; the part it is about is the caller's.
-    public static func study(from object: [String: Any]) throws(Failure) -> CADStudy {
+    /// The study `object` says; the part it is about is the caller's. `known` are the project's material cards, found by name.
+    public static func study(from object: [String: Any], known: [CADMaterial] = []) throws(Failure) -> CADStudy {
         for member in object.keys.sorted() where !members.contains(member) {
             throw Failure(description: "\(member) is no member of a study; the members are \(members.joined(separator: ", "))")
         }
@@ -34,7 +34,8 @@ public enum CADStudyReader {
             guard let number = given as? Double else { throw Failure(description: "meshSize must be a number, the element size in mm") }
             size = number
         }
-        let study = CADStudy(material: try material(object), supports: supports, loads: loads, gravity: weight, hardening: try hardening(object), meshSize: size)
+        let study = CADStudy(
+            material: try material(object, known: known), supports: supports, loads: loads, gravity: weight, hardening: try hardening(object), meshSize: size)
         if let problem = study.problem() { throw Failure(description: placed(problem)) }
         return study
     }
@@ -75,18 +76,19 @@ public enum CADStudyReader {
         throw Failure(description: "gravity must be true, for the part's own weight at 9.81 m/s2 down its -z, false, or a vector [gx, gy, gz] in m/s2")
     }
 
-    /// A material of the table by its name, or one of their own when all four numbers come with it.
-    static func material(_ object: [String: Any]) throws(Failure) -> CADMaterial {
+    /// A material card of the project or of the table by its name, the card first, or one of their own when all four numbers come with it.
+    static func material(_ object: [String: Any], known: [CADMaterial] = []) throws(Failure) -> CADMaterial {
         var name: String?
         if let given = object["material"] {
             guard let text = given as? String else { throw Failure(description: "material must be text, like steel") }
             name = text
         }
-        let known = CADMaterials.all.map(\.name).joined(separator: ", ")
+        let names = (known.map(\.name) + CADMaterials.all.map(\.name)).joined(separator: ", ")
         guard numbers.contains(where: { object[$0] != nil }) else {
-            guard let name else { throw Failure(description: "material is required: one of \(known)") }
-            guard let found = CADMaterials.named(name) else {
-                throw Failure(description: "material \(name) is none of \(known); for another one give \(numbers.joined(separator: ", ")) with it")
+            guard let name else { throw Failure(description: "material is required: one of \(names)") }
+            let wanted = name.trimmingCharacters(in: .whitespaces).lowercased()
+            guard let found = known.first(where: { $0.name.lowercased() == wanted }) ?? CADMaterials.named(name) else {
+                throw Failure(description: "material \(name) is none of \(names); for another one give \(numbers.joined(separator: ", ")) with it")
             }
             return found
         }

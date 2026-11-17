@@ -64,7 +64,7 @@ extension ToolBox {
         try apply(plan.command, turn: turn, component: plan.top, note: "Импорт STEP: \(shown)")
 
         let standing = await Standing(self, after: "imported")
-        let (rows, leftOut) = standing.rows([plan.top] + plan.parts.filter { $0 != plan.top }) { id in built[id].map { ["solid": Self.solidRow($0, material: store.graph.components[id].flatMap(CADPart.material(of:)))] } ?? [:] }
+        let (rows, leftOut) = standing.rows([plan.top] + plan.parts.filter { $0 != plan.top }) { id in built[id].map { ["solid": Self.solidRow($0, material: store.graph.components[id].flatMap { try? material(of: $0) })] } ?? [:] }
         var answer: [String: JSONValue] = ["imported": .string(plan.top.raw), "file": .string(file.path), "parts": .array(rows)]
         if leftOut > 0 { answer["more"] = .string("\(leftOut) more parts were imported and are not listed here; scene lists them all") }
         standing.add(to: &answer)

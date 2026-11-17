@@ -95,9 +95,15 @@ public enum CADPart {
         }
     }
 
-    /// What the part is made of; nil when none is given, and for a name that is no material the study knows.
-    public static func material(of component: Component) -> CADMaterial? {
-        guard component.kind == kind, case .choice(let name)? = component.values["material"] else { return nil }
+    /// What the part is made of: the material card it names, else the table's material it chose; nil when it has none. A card that
+    /// does not read says why.
+    public static func material(of component: Component, in graph: ModelGraph, registry: ComponentRegistry) throws(CADMaterialCard.Problem) -> CADMaterial? {
+        guard component.kind == kind else { return nil }
+        if case .text(let given)? = component.values["materialCard"] {
+            let card = given.trimmingCharacters(in: .whitespaces)
+            if !card.isEmpty { return try CADMaterialCard.read(ComponentID(card), in: graph, registry: registry).material }
+        }
+        guard case .choice(let name)? = component.values["material"] else { return nil }
         return CADMaterials.named(name)
     }
 

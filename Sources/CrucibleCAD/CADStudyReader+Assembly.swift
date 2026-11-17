@@ -7,11 +7,13 @@ extension CADStudyReader {
     /// `{"supports": [{"part": "base", "face": "bottom"}], "loads": [{"region": {"part": "lid", "face": "top"}, "force": [0, 0, -500]}]}`,
     /// regions and directions in the assembly's frame. `own` is the material of each part that has one; `material` (or the four numbers
     /// of one) is for the parts that have none.
-    public static func assemblyStudy(from object: [String: Any], parts: [String], own: [String: CADMaterial]) throws(Failure) -> CADAssemblyStudy {
+    public static func assemblyStudy(
+        from object: [String: Any], parts: [String], own: [String: CADMaterial], known: [CADMaterial] = []
+    ) throws(Failure) -> CADAssemblyStudy {
         for member in object.keys.sorted() where !assemblyMembers.contains(member) {
             throw Failure(description: "\(member) is no member of a study of an assembly; the members are \(assemblyMembers.joined(separator: ", "))")
         }
-        let given = object["material"] != nil || numbers.contains { object[$0] != nil } ? try material(object) : nil
+        let given = object["material"] != nil || numbers.contains { object[$0] != nil } ? try material(object, known: known) : nil
         var materials: [String: CADMaterial] = [:]
         for part in parts {
             guard let found = own[part] ?? given else {

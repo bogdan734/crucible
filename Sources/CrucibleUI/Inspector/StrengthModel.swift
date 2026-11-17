@@ -125,7 +125,9 @@ public final class StrengthModel {
     public func draft(of part: ComponentID) -> Draft {
         if let draft = drafts[part] { return draft }
         var example = Draft()
-        if let material = store.graph.components[part].flatMap(CADPart.material(of:)) { example.material = material.name }
+        if let material = store.graph.components[part].flatMap({ (try? CADPart.material(of: $0, in: store.graph, registry: store.registry)) ?? nil }) {
+            example.material = material.name
+        }
         return example
     }
 

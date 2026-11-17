@@ -101,7 +101,7 @@ struct EditPlan {
     func answer(solids: [ComponentID: CADResult] = [:]) async -> JSONValue {
         let standing = await Standing(box, after: "edited")
         let (rows, leftOut) = standing.rows(touched) { id in
-            solids[id].map { ["solid": ToolBox.solidRow($0, material: working.components[id].flatMap(CADPart.material(of:)))] } ?? [:]
+            solids[id].map { ["solid": ToolBox.solidRow($0, material: working.components[id].flatMap { try? box.material(of: $0, in: working) })] } ?? [:]
         }
         var answer: [String: JSONValue] = ["edited": .number(Double(steps.count)), "ops": .array(steps), "parts": .array(rows)]
         if leftOut > 0 { answer["more"] = .string("\(leftOut) more parts were changed and are not listed here; scene lists them all") }

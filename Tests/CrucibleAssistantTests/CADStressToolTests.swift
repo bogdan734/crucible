@@ -67,6 +67,36 @@ private let engineIsThere = CADEngine.isAvailable()
         await builder.stop()
     }
 
+    @Test func aPartMadeOfACardIsCheckedAgainstIt() async throws {
+        // A card of one's own, 42CrMo4 at 750 MPa, named by the part: the study takes its yield and its density; named in the call by
+        // its name it is the same; a card that does not read is said.
+        _ = await call("add_component", ["kind": "material", "name": "42CrMo4", "values": ["youngs": "210 GPa", "poisson": "0.3", "density": "7850 kg/m3", "yieldStrength": "750 MPa"]])
+        let card = try #require(store.graph.components.values.first { $0.kind == "material" })
+        await make("beam", Self.box([100, 10, 10]))
+        let made = await call("set_parameter", ["component": "beam", "key": "materialCard", "value": .string(card.id.raw)]).result
+        #expect(made["error"] == nil, "\(made)")
+        let result = await call("cad_stress", ["part": "beam", "supports": held, "loads": pushed([0, 0, -100])]).result
+        #expect(result["material"]?["name"]?.string == "42CrMo4" && number(result["material"]?["yieldMPa"]) == 750, "\(result)")
+        #expect(abs(number(result["massKg"]) - 0.0785) < 1e-4, "\(number(result["massKg"]))")
+        let named = await call("cad_stress", ["part": "beam", "material": "42crmo4", "supports": held, "loads": pushed([0, 0, -100])]).result
+        #expect(named["material"]?["name"]?.string == "42CrMo4", "\(named)")
+        _ = await call("set_parameter", ["component": .string(card.id.raw), "key": "yieldStrength", "value": "0"])
+        let broken = await call("cad_stress", ["part": "beam", "supports": held, "loads": pushed([0, 0, -100])]).result
+        #expect(broken["error"]?.string == "material 42CrMo4 needs its yield strength: a card of one's own is filled from measured numbers", "\(broken)")
+        // A part of the table's steel stays of it beside a card of the same name.
+        _ = await call("add_component", ["kind": "material", "name": "Steel", "values": ["youngs": "200 GPa", "poisson": "0.3", "density": "7800 kg/m3", "yieldStrength": "999 MPa"]])
+        let cleared = await call("set_parameter", ["component": "beam", "key": "materialCard", "value": ""]).result
+        #expect(cleared["error"] == nil, "\(cleared)")
+        _ = await call("set_parameter", ["component": "beam", "key": "material", "value": "steel"])
+        let table = await call("cad_stress", ["part": "beam", "supports": held, "loads": pushed([0, 0, -100])]).result
+        #expect(number(table["material"]?["yieldMPa"]) == 235, "\(table)")
+        let modes = await call("cad_modes", ["part": "beam", "supports": held, "count": 1]).result
+        #expect(modes["material"]?["name"]?.string == "steel", "\(modes)")
+        let heat = await call("cad_heat", ["part": "beam", "held": [["region": ["face": "left"], "celsius": 100], ["region": ["face": "right"], "celsius": 20]]]).result
+        #expect(heat["material"]?["name"]?.string == "steel", "\(heat)")
+        await builder.stop()
+    }
+
     @Test func aPartThatYieldsOnlyAtTheSupportIsToldSoAndJudgedAwayFromIt() async throws {
         await make("bar", Self.box([100, 10, 5]))
         // 5 kN on 50 mm2 is 100 MPa. The clamp's edges show 139 MPa and more on finer meshes: a figure of the mesh.

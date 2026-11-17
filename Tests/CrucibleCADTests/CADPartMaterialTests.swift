@@ -17,14 +17,15 @@ import Testing
         #expect(spec.defaultValue == .choice("none"))
     }
 
-    @Test func aPartNamesItsMaterialOrHasNone() {
+    @Test func aPartNamesItsMaterialOrHasNone() throws {
         var part = Component(id: "p", kind: CADPart.kind, name: "P")
-        #expect(CADPart.material(of: part) == nil, "nothing set is no material")
+        func material() throws -> CADMaterial? { try CADPart.material(of: part, in: ModelGraph(), registry: ShapeKinds.registry) }
+        #expect(try material() == nil, "nothing set is no material")
         part.values["material"] = .choice("none")
-        #expect(CADPart.material(of: part) == nil)
+        #expect(try material() == nil)
         part.values["material"] = .choice("aluminium")
-        #expect(CADPart.material(of: part)?.density == 2700)
+        #expect(try material()?.density == 2700)
         part.values["material"] = .choice("no such metal")
-        #expect(CADPart.material(of: part) == nil, "a name that is no material is none, not a guess")
+        #expect(try material() == nil, "a name that is no material is none, not a guess")
     }
 }

@@ -172,6 +172,11 @@ import Testing
         let set = await call("set_parameter", ["component": .string(id), "key": "structure", "value": " CCO "])
         #expect(set["error"] == nil, "\(set)")
         #expect(store.graph.components[ComponentID(id)]?.values["structure"] == .text("CCO"))
+        // Words may be cleared; a number may not be left empty.
+        let cleared = await call("set_parameter", ["component": .string(id), "key": "formula", "value": ""])
+        #expect(cleared["error"] == nil && store.graph.components[ComponentID(id)]?.values["formula"] == .text(""), "\(cleared)")
+        let empty = await call("set_parameter", ["component": .string(id), "key": "density", "value": ""])
+        #expect(empty["error"]?.string == "value is required", "\(empty)")
         _ = try store.apply(.add(Component(id: "part1", kind: "cad_part", name: "Деталь")), origin: .user)
         let recipe = await call("set_parameter", ["component": "part1", "key": "recipe", "value": "{}"])
         #expect(recipe["error"]?.string == "recipe is not set by text", "\(recipe)")

@@ -628,9 +628,18 @@ Fine и reference для Ахмеда не гонялись: часы счёта
       и текстом не вводится — иначе чат или опечатка сломают рецепт. Тесты: `SchemaTests`,
       `InspectorModelTests.wordsAreTypedAndTheAppsWordsAreNot`, `ChemToolsTests.aStructureIsTypedLikeAnyValueAndTheAppsWordsAreNot`,
       строки в `ChemKindsTests` и `CADMaterialCardTests`; мутанты 11/11.
-    - T9.6b Детали из карточки: у детали CAD параметр `materialCard` (id карточки), `CADPart.material(of:in:registry:)` (карточка
-      важнее выбора из списка, сломанная карточка говорит почему), исследования находят карточку проекта по имени
-      (`known:` у `study`, `modeStudy`, `heatStudy`, `assemblyStudy`), сборка `materials()`, строка в промпте.
+    - T9.6b Детали из карточки — **готово 17.11**: у детали CAD параметр `materialCard` (слова: id карточки),
+      `CADPart.material(of:in:registry:)` — карточка важнее выбора из списка, сломанная карточка говорит почему; исследования
+      находят карточку проекта по имени в любом регистре раньше таблицы (`known:` у `study`, `modeStudy`, `heatStudy`,
+      `assemblyStudy`); свой материал детали идёт в исследование первым, так что одноимённая карточка («Steel») не подменяет
+      сталь таблицы; сборка `materials()` бросает проблему карточки; строки ответов о форме (постройка, правка, импорт, сборка)
+      берут `try?` — деталь со сломанной карточкой там без массы (в сборке — в «unweighed»), а исследование скажет почему;
+      `set_parameter` стирает слова пустой строкой; строка в промпте. Тесты: `CADMaterialCardTests.aPartIsMadeOfTheCardItNames`,
+      `CADStudyReaderTests.aMaterialCardOfTheProjectIsFoundByItsName`, `CADHeatStudyReaderTests.aMaterialCardOfTheProjectIsHeatedByItsName`,
+      `CADStressToolTests.aPartMadeOfACardIsCheckedAgainstIt`; мутанты 20/20.
+    - T9.6c Заметки карточки: `CADMaterial.notes` — что странно в числах карточки (и позже — чего не видят правила смеси
+      композита); `CADMaterialCard.read` отдаёт `CADMaterial` с заметками; `cad_stress`, `cad_modes`, `cad_heat` детали и
+      сборки, `cad_wear` говорят их в `materialNotes`.
   - T9.7 `CADComposite` (§8: слой, квазиизотропная укладка, частицы; однонаправленный — отказ в изотропном расчёте) и инструмент чата.
   - T9.8 Окно: вещество и материал в инспекторе, пометка «оценка ± разброс».
 

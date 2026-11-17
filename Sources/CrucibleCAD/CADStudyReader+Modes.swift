@@ -5,7 +5,7 @@ extension CADStudyReader {
 
     /// Reads a vibration study the way a model writes it, `{"material": "steel", "supports": [{"face": "left"}], "count": 4}`, and
     /// names what is wrong with it before any solver sees it. Without supports the part is free; without a count six modes are found.
-    public static func modeStudy(from object: [String: Any]) throws(Failure) -> CADModeStudy {
+    public static func modeStudy(from object: [String: Any], known: [CADMaterial] = []) throws(Failure) -> CADModeStudy {
         for member in object.keys.sorted() where !modeMembers.contains(member) {
             throw Failure(description: "\(member) is no member of a vibration study; the members are \(modeMembers.joined(separator: ", "))")
         }
@@ -28,7 +28,7 @@ extension CADStudyReader {
             guard let number = given as? Double else { throw Failure(description: "meshSize must be a number, the element size in mm") }
             size = number
         }
-        let study = CADModeStudy(material: try material(object), supports: supports, count: count, meshSize: size)
+        let study = CADModeStudy(material: try material(object, known: known), supports: supports, count: count, meshSize: size)
         if let problem = study.problem() { throw Failure(description: placed(problem)) }
         return study
     }

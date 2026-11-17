@@ -253,6 +253,19 @@ extension ToolBox {
         return nil
     }
 
+    /// What `part` is made of, its card's problem said as the tool's.
+    func material(of part: Component, in graph: ModelGraph? = nil) throws -> CADMaterial? {
+        do { return try CADPart.material(of: part, in: graph ?? store.graph, registry: store.registry) } catch { throw Failure(error.description) }
+    }
+
+    /// The material of each part of `assembly`, a card's problem said as the tool's.
+    func materials(of assembly: CADAssembly) throws -> [String: CADMaterial] {
+        do { return try assembly.materials() } catch { throw Failure(error.description) }
+    }
+
+    /// The project's material cards, for the studies to find by name.
+    var cards: [CADMaterial] { CADMaterialCard.all(in: store.graph, registry: store.registry) }
+
     /// What FreeCAD says of a solid, in the units of the other rows: metres and cubic metres. The centre of mass is always there, in
     /// the part's own axes; given the material the part is made of, so are its mass in kg and its moments of inertia about the centre
     /// of mass in kg·m², smallest first.

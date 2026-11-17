@@ -79,10 +79,11 @@ extension ToolBox {
         let names = assembly.parts.map(\.id.raw)
         let wear: CADWear
         var study: CADAssemblyStudy
+        let own = try materials(of: assembly)
         do {
             wear = try CADStudyReader.wear(from: object)
             study = try CADStudyReader.assemblyStudy(
-                from: object.filter { !CADStudyReader.wearMembers.contains($0.key) }, parts: names, own: assembly.materials)
+                from: object.filter { !CADStudyReader.wearMembers.contains($0.key) }, parts: names, own: own, known: cards)
         } catch {
             throw Failure(error.description)
         }

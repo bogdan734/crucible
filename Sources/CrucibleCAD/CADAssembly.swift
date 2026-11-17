@@ -160,9 +160,14 @@ public struct CADAssembly: Sendable {
         return try CADPart.recipe(of: component).isFastener
     }
 
-    /// The material of each part that has one, by its component id.
-    public var materials: [String: CADMaterial] {
-        Dictionary(uniqueKeysWithValues: parts.compactMap { part in graph.components[part.id].flatMap(CADPart.material(of:)).map { (part.id.raw, $0) } })
+    /// The material of each part that has one, by its component id; a part's card that does not read says why.
+    public func materials() throws(CADMaterialCard.Problem) -> [String: CADMaterial] {
+        var found: [String: CADMaterial] = [:]
+        for part in parts {
+            guard let component = graph.components[part.id], let material = try CADPart.material(of: component, in: graph, registry: registry) else { continue }
+            found[part.id.raw] = material
+        }
+        return found
     }
 
     /// The parts, where they stand now, held and pushed as one and bonded where they touch; each is named by its component id.
@@ -202,7 +207,7 @@ public struct CADAssembly: Sendable {
         var lineOf: [String: Int] = [:]
         var itemOf: [Int] = []
         for part in parts {
-            let material = graph.components[part.id].flatMap(CADPart.material(of:))
+            let material = try graph.components[part.id].flatMap { try CADPart.material(of: $0, in: graph, registry: registry) }
             let kind = part.key + "/" + (material?.name ?? "")
             if let line = lineOf[kind] {
                 lines[line].count += 1

@@ -140,7 +140,7 @@ struct BuildPlan {
         let paths = Dictionary(uniqueKeysWithValues: created.map { ($0.id, $0.path) })
         let (rows, leftOut) = standing.rows(created.map(\.id)) { id in
             var extra: [String: JSONValue] = ["path": .string(paths[id] ?? "")]
-            if let solid = solids[id] { extra["solid"] = ToolBox.solidRow(solid, material: working.components[id].flatMap(CADPart.material(of:))) }
+            if let solid = solids[id] { extra["solid"] = ToolBox.solidRow(solid, material: working.components[id].flatMap { try? box.material(of: $0, in: working) }) }
             return extra
         }
         var answer: [String: JSONValue] = ["built": .number(Double(created.count)), "parts": .array(rows)]

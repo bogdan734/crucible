@@ -181,7 +181,7 @@ extension ToolBox {
     ) async -> JSONValue {
         let standing = await Standing(self, after: "assembled")
         let (rows, leftOut) = standing.rows([group] + assembly.parts.map(\.id)) { id in
-            solids[id].map { ["solid": Self.solidRow($0, material: store.graph.components[id].flatMap(CADPart.material(of:)))] } ?? [:]
+            solids[id].map { ["solid": Self.solidRow($0, material: store.graph.components[id].flatMap { try? material(of: $0) })] } ?? [:]
         }
         var lines: [JSONValue] = []
         for line in bill {
@@ -197,7 +197,7 @@ extension ToolBox {
             guard let solid = solids[part.id], let pose = solution.poses[part.id.raw] else { return nil }
             return CADAssemblyMass.Part(
                 id: part.id, volume: solid.volume, centerOfMass: solid.massProperties.centerOfMass,
-                material: store.graph.components[part.id].flatMap(CADPart.material(of:)), pose: pose)
+                material: store.graph.components[part.id].flatMap { try? material(of: $0) }, pose: pose)
         }
         if let whole = CADAssemblyMass(weighed) {
             answer["mass"] = .number(Digits.significant(whole.mass))

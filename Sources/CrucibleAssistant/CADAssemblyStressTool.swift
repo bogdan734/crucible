@@ -19,9 +19,10 @@ extension ToolBox {
         }
         let object = try Self.foundation(.object(members)) as? [String: Any] ?? [:]
         let names = assembly.parts.map(\.id.raw)
+        let own = try materials(of: assembly)
         let study: CADAssemblyStudy
         do {
-            study = try CADStudyReader.assemblyStudy(from: object, parts: names, own: assembly.materials)
+            study = try CADStudyReader.assemblyStudy(from: object, parts: names, own: own, known: cards)
         } catch {
             throw Failure(error.description)
         }

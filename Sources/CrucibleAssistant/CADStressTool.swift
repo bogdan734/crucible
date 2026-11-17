@@ -118,15 +118,15 @@ extension ToolBox {
         guard buckling == nil || buckling == .bool(true) || buckling == .bool(false) else { throw Failure("buckling must be true or false") }
         // A call that names no material at all is about the one the part is made of.
         let ownNumbers = ["youngsGPa", "poisson", "densityKgM3", "yieldMPa"]
-        if members["material"] == nil, !ownNumbers.contains(where: { members[$0] != nil }), let own = CADPart.material(of: target) {
-            members["material"] = .string(own.name)
-        }
+        var own: CADMaterial?
+        if members["material"] == nil, !ownNumbers.contains(where: { members[$0] != nil }) { own = try material(of: target) }
+        if let own { members["material"] = .string(own.name) }
         var object = try Self.foundation(.object(members)) as? [String: Any] ?? [:]
         let cycled = object.removeValue(forKey: "cycle")
         let study: CADStudy
         var cycle: CADCycle?
         do {
-            study = try CADStudyReader.study(from: object)
+            study = try CADStudyReader.study(from: object, known: [own].compactMap { $0 } + cards)
             if let cycled { cycle = try CADStudyReader.cycle(from: cycled) } else { try CADStudyReader.steadyNeedsCycle(study.loads) }
         } catch {
             throw Failure(error.description)

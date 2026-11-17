@@ -46,13 +46,13 @@ extension ToolBox {
         members["part"] = nil
         // A call that names no material at all is about the one the part is made of.
         let ownNumbers = ["youngsGPa", "poisson", "densityKgM3", "yieldMPa"]
-        if members["material"] == nil, !ownNumbers.contains(where: { members[$0] != nil }), let own = CADPart.material(of: target) {
-            members["material"] = .string(own.name)
-        }
+        var own: CADMaterial?
+        if members["material"] == nil, !ownNumbers.contains(where: { members[$0] != nil }) { own = try material(of: target) }
+        if let own { members["material"] = .string(own.name) }
         let object = try Self.foundation(.object(members)) as? [String: Any] ?? [:]
         let study: CADModeStudy
         do {
-            study = try CADStudyReader.modeStudy(from: object)
+            study = try CADStudyReader.modeStudy(from: object, known: [own].compactMap { $0 } + cards)
         } catch {
             throw Failure(error.description)
         }

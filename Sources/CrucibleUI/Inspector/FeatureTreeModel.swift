@@ -224,7 +224,7 @@ public final class FeatureTreeModel {
     /// evaluate.
     public func massKey(of part: ComponentID) -> String? {
         guard let key = ShapeKinds.cadPartKey(of: part, in: store.graph, registry: store.registry) else { return nil }
-        return "\(key)|\(store.graph.components[part].flatMap(CADPart.material(of:))?.name ?? "none")"
+        return "\(key)|\(store.graph.components[part].flatMap { (try? CADPart.material(of: $0, in: store.graph, registry: store.registry)) ?? nil }?.name ?? "none")"
     }
 
     /// Where the mass of the part is and, with its material, how much there is and how it resists turning. The part is built
@@ -232,7 +232,7 @@ public final class FeatureTreeModel {
     public func massLines(of part: ComponentID) async -> [String] {
         guard let builder, let component = store.graph.components[part] else { return [] }
         guard let solid = try? await builder.build(part, in: store.graph, registry: store.registry) else { return [] }
-        return MassSummary.lines(of: solid, material: CADPart.material(of: component))
+        return MassSummary.lines(of: solid, material: (try? CADPart.material(of: component, in: store.graph, registry: store.registry)) ?? nil)
     }
 
     /// One edit at a time: two that started from the same recipe would let the second undo the first. `edit` is worked out

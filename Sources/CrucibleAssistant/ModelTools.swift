@@ -81,14 +81,16 @@ extension ToolBox {
         spec: ToolSpec(
             name: "set_parameter",
             description: "Set one parameter. The value is text with or without a unit ('450 cm', '30 deg', '120 km/h'), "
-                + "an option by name, a whole number, or on/off. Formulas go through set_formula.",
+                + "an option by name, a whole number, on/off, or words as they are written ('' clears them). Formulas go through set_formula.",
             parameters: schema(
                 ["component": "component id", "key": "parameter key", "value": "the new value as text"],
                 required: ["component", "key", "value"]))
     ) { box, arguments, turn in
         let component = try box.component(arguments)
         let parameter = try box.parameter(try box.string(arguments, "key"), of: component)
-        let text = try box.string(arguments, "value")
+        // Words may be cleared; every other value must be given.
+        let text: String
+        if case .words = parameter.domain, let given = arguments["value"]?.string { text = given } else { text = try box.string(arguments, "value") }
         guard !text.hasPrefix("=") else { throw Failure("a formula goes through set_formula") }
         let value = try box.value(text, for: parameter)
         let warnings = try box.apply(

@@ -96,4 +96,27 @@ import simd
         let size = try #require(try complaint(#"{"material": "steel", \#(held), \#(pushed), "meshSize": -1}"#))
         #expect(size.contains("mesh size"), "\(size)")
     }
+
+    @Test func aMaterialCardOfTheProjectIsFoundByItsName() throws {
+        // The project's card by its name in any case, before the table's; a card named as one of the table stands for it here. A name
+        // that is neither lists the cards with the table.
+        let card = CADMaterial(name: "Мой сплав", youngs: 200e9, poisson: 0.3, density: 7800, yieldStrength: 600e6)
+        func object(_ material: String) throws -> [String: Any] {
+            try #require(JSONSerialization.jsonObject(with: Data(#"{"material": "\#(material)", \#(held), \#(pushed)}"#.utf8)) as? [String: Any])
+        }
+        #expect(try CADStudyReader.study(from: object("мой СПЛАВ"), known: [card]).material == card)
+        let shadow = CADMaterial(name: "steel", youngs: 1e9, poisson: 0.3, density: 1000, yieldStrength: 1e6)
+        #expect(try CADStudyReader.study(from: object("steel"), known: [shadow]).material == shadow)
+        #expect(try CADStudyReader.study(from: object("steel")).material.yieldStrength == 235e6)
+        #expect(throws: CADStudyReader.Failure(
+            description: "material brass is none of Мой сплав, steel, stainless steel, aluminium, titanium, ABS; for another one give youngsGPa, poisson, densityKgM3, yieldMPa with it")) {
+            try CADStudyReader.study(from: object("brass"), known: [card])
+        }
+        // The vibration and assembly studies find it the same way.
+        #expect(try CADStudyReader.modeStudy(from: ["material": "мой сплав"], known: [card]).material == card)
+        let assembled = try CADStudyReader.assemblyStudy(
+            from: ["material": "Мой сплав", "supports": [["part": "a", "face": "left"]], "loads": [["region": ["part": "b", "face": "right"], "force": [0.0, 0.0, -1.0]]]],
+            parts: ["a", "b"], own: ["a": CADMaterials.all[0]], known: [card])
+        #expect(assembled.materials["a"] == CADMaterials.all[0] && assembled.materials["b"] == card)
+    }
 }

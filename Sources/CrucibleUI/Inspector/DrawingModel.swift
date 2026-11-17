@@ -176,7 +176,7 @@ public final class DrawingModel {
         let title = graph.components[id]?.name
         if graph.components[id]?.kind == ShapeKinds.group.kind {
             let parts = try CADAssembly.read(id, in: graph, registry: store.registry).parts
-            return .assembly(parts, materials: parts.map { graph.components[$0.id].flatMap(CADPart.material(of:))?.name }, title: title ?? id.raw)
+            return .assembly(parts, materials: parts.map { part in graph.components[part.id].flatMap { (try? CADPart.material(of: $0, in: graph, registry: store.registry)) ?? nil }?.name }, title: title ?? id.raw)
         }
         return .part(try CADPart.engineRecipe(of: id, in: graph, registry: store.registry), title: title ?? id.raw)
     }

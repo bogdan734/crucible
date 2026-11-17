@@ -16,7 +16,7 @@ extension CADPartBuilder {
             return try await assembly.drawing(builder: self, sides: sides, section: section, exploded: exploded)
         }
         var drawing = try await engine.drawing(try CADPart.engineRecipe(of: id, in: graph, registry: registry), sides: sides, section: section)
-        drawing.material = graph.components[id].flatMap(CADPart.material(of:))
+        drawing.material = try graph.components[id].flatMap { try CADPart.material(of: $0, in: graph, registry: registry) }
         return drawing
     }
 }
