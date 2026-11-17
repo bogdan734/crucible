@@ -2,8 +2,9 @@
 // output. A test drives a vehicle on flat rigid ground and says what it measured: acceleration at full throttle from rest;
 // braking as a magazine does it, full throttle to `from` and then the brake held down to a stop.
 //
-// Request: {"model": "bmw_e90" | "sedan", "test": "acceleration" | "braking", "speeds": [m/s, ...], "friction": μ,
-//           "step": s, "duration": s, "from": m/s (braking)}
+// Request: {"model": "bmw_e90" | "sedan", or "definition": the folder of a vehicle's JSON files (vehicle, engine, transmission,
+//           tire .json, as Crucible's ChronoVehicleFiles writes them), "test": "acceleration" | "braking", "speeds": [m/s, ...],
+//           "friction": μ, "step": s, "duration": s, "from": m/s (braking), "aero": {"cd", "area": m²} for the drag of the body}
 // Answer:  {"ok": true, "model", "mass": kg, "reached": [{"speed", "time", "distance"}], "stop": {"time", "distance"},
 //           "top": m/s, "samples": [[t, v, x, gear], ...] every 0.05 s} or {"ok": false, "error": "..."}; a stop's time and
 //           distance count from the moment the brake went on.
@@ -22,7 +23,10 @@
 #include "chrono_thirdparty/rapidjson/document.h"
 #include "chrono_thirdparty/rapidjson/stringbuffer.h"
 #include "chrono_thirdparty/rapidjson/writer.h"
+#include "chrono_vehicle/ChPowertrainAssembly.h"
 #include "chrono_vehicle/ChVehicleDataPath.h"
+#include "chrono_vehicle/utils/ChUtilsJSON.h"
+#include "chrono_vehicle/wheeled_vehicle/vehicle/WheeledVehicle.h"
 #include "chrono_vehicle/driver/ChPathFollowerDriver.h"
 #include "chrono_vehicle/terrain/RigidTerrain.h"
 #include "chrono_vehicle/utils/ChVehiclePath.h"
@@ -57,6 +61,25 @@ struct Built : Model {
     void Advance(double step) override { car.Advance(step); }
 };
 
+// A vehicle built from the JSON files in Chrono's vehicle data path: vehicle.json and its parts, engine.json, transmission.json and
+// tire.json on every wheel.
+struct Defined : Model {
+    std::unique_ptr<WheeledVehicle> vehicle;
+    Defined(const ChCoordsys<>& at) {
+        vehicle = std::make_unique<WheeledVehicle>(GetVehicleDataFile("vehicle.json"), ChContactMethod::SMC);
+        vehicle->Initialize(at);
+        vehicle->GetSystem()->SetCollisionSystemType(ChCollisionSystem::Type::BULLET);
+        auto engine = ReadEngineJSON(GetVehicleDataFile("engine.json"));
+        auto transmission = ReadTransmissionJSON(GetVehicleDataFile("transmission.json"));
+        vehicle->InitializePowertrain(chrono_types::make_shared<ChPowertrainAssembly>(engine, transmission));
+        for (auto& axle : vehicle->GetAxles())
+            for (auto& wheel : axle->GetWheels()) vehicle->InitializeTire(ReadTireJSON(GetVehicleDataFile("tire.json")), wheel, VisualizationType::NONE);
+    }
+    ChWheeledVehicle& Vehicle() override { return *vehicle; }
+    void Synchronize(double time, const DriverInputs& inputs, const ChTerrain& terrain) override { vehicle->Synchronize(time, inputs, terrain); }
+    void Advance(double step) override { vehicle->Advance(step); }
+};
+
 std::unique_ptr<Model> Make(const std::string& name, const ChCoordsys<>& at, double step) {
     if (name == "bmw_e90") return std::make_unique<Built<bmw::BMW_E90>>(at, step);
     if (name == "sedan") return std::make_unique<Built<sedan::Sedan>>(at, step);
@@ -78,24 +101,27 @@ std::string Failure(const std::string& message) {
 }  // namespace
 
 int main() {
+    // Chrono talks on standard output ("Loaded JSON ..."): send that to standard error and keep standard output for the answer.
+    std::ostream answer(std::cout.rdbuf());
+    std::cout.rdbuf(std::cerr.rdbuf());
     SetChronoDataPath(CHRONO_DATA_DIR);
     SetVehicleDataPath(std::string(CHRONO_DATA_DIR) + "vehicle/");
     std::string text((std::istreambuf_iterator<char>(std::cin)), std::istreambuf_iterator<char>());
     rapidjson::Document request;
     if (request.Parse(text.c_str()).HasParseError() || !request.IsObject()) {
-        std::cout << Failure("the request is not a JSON object") << std::endl;
+        answer << Failure("the request is not a JSON object") << std::endl;
         return 1;
     }
     auto number = [&](const char* key, double fallback) { return request.HasMember(key) && request[key].IsNumber() ? request[key].GetDouble() : fallback; };
     std::string name = request.HasMember("model") && request["model"].IsString() ? request["model"].GetString() : "";
     std::string test = request.HasMember("test") && request["test"].IsString() ? request["test"].GetString() : "acceleration";
     if (test != "acceleration" && test != "braking") {
-        std::cout << Failure("test is acceleration or braking") << std::endl;
+        answer << Failure("test is acceleration or braking") << std::endl;
         return 1;
     }
     double step = number("step", 1e-3), duration = number("duration", 30), friction = number("friction", 0.9);
     if (test == "braking" && !(request.HasMember("from") && request["from"].IsNumber())) {
-        std::cout << Failure("braking needs from, the speed it starts at") << std::endl;
+        answer << Failure("braking needs from, the speed it starts at") << std::endl;
         return 1;
     }
     double from = test == "braking" ? request["from"].GetDouble() : 0;
@@ -106,12 +132,34 @@ int main() {
 
     // A straight 2 km road; the car starts 5 m from its west end, its wheels on the ground.
     const double length = 2000;
-    auto model = Make(name, ChCoordsys<>(ChVector3d(-length / 2 + 5, 0, 0.5), QUNIT), step);
+    const ChCoordsys<> at(ChVector3d(-length / 2 + 5, 0, 0.5), QUNIT);
+    std::unique_ptr<Model> model;
+    if (request.HasMember("definition") && request["definition"].IsString()) {
+        std::string folder = request["definition"].GetString();
+        SetVehicleDataPath(folder + "/");
+        try {
+            model = std::make_unique<Defined>(at);
+        } catch (const std::exception& error) {
+            answer << Failure("the vehicle in " + folder + " cannot be built: " + error.what()) << std::endl;
+            return 1;
+        }
+        name = folder;
+    } else {
+        model = Make(name, at, step);
+    }
     if (!model) {
-        std::cout << Failure("model " + name + " is none of bmw_e90, sedan") << std::endl;
+        answer << Failure("model " + name + " is none of bmw_e90, sedan") << std::endl;
         return 1;
     }
     auto& vehicle = model->Vehicle();
+    if (request.HasMember("aero") && request["aero"].IsObject()) {
+        auto& aero = request["aero"];
+        if (!aero.HasMember("cd") || !aero["cd"].IsNumber() || !aero.HasMember("area") || !aero["area"].IsNumber()) {
+            answer << Failure("aero needs cd and area") << std::endl;
+            return 1;
+        }
+        vehicle.GetChassis()->SetAerodynamicDrag(aero["cd"].GetDouble(), aero["area"].GetDouble(), 1.2);
+    }
     RigidTerrain terrain(vehicle.GetSystem());
     auto ground = chrono_types::make_shared<ChContactMaterialSMC>();
     ground->SetFriction(static_cast<float>(friction));
@@ -211,6 +259,6 @@ int main() {
     }
     json.EndArray();
     json.EndObject();
-    std::cout << out.GetString() << std::endl;
+    answer << out.GetString() << std::endl;
     return 0;
 }

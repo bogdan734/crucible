@@ -16,8 +16,16 @@ public struct ChronoVehicle: Sendable {
     }
 
     public struct Request: Codable, Sendable {
-        /// One of Chrono's models: `bmw_e90`, `sedan`.
-        public var model: String
+        /// The body's drag: its coefficient and frontal area, m².
+        public struct Aero: Codable, Sendable {
+            public var cd: Double
+            public var area: Double
+        }
+
+        /// One of Chrono's models, `bmw_e90` or `sedan`, or the folder of a vehicle's JSON files (`ChronoVehicleFiles`).
+        public var model: String?
+        public var definition: String?
+        public var aero: Aero?
         public var test: Test
         /// m/s: the speeds an acceleration times.
         public var speeds: [Double]
@@ -31,6 +39,11 @@ public struct ChronoVehicle: Sendable {
 
         public init(model: String, test: Test, speeds: [Double] = [], from: Double? = nil, friction: Double = 0.9, step: Double = 1e-3, duration: Double = 40) {
             (self.model, self.test, self.speeds, self.from, self.friction, self.step, self.duration) = (model, test, speeds, from, friction, step, duration)
+        }
+
+        public init(definition: URL, aero: Aero, test: Test, speeds: [Double] = [], from: Double? = nil, friction: Double = 0.9, step: Double = 1e-3, duration: Double = 40) {
+            (self.definition, self.aero, self.test, self.speeds, self.from, self.friction, self.step, self.duration) =
+                (definition.path, aero, test, speeds, from, friction, step, duration)
         }
     }
 
@@ -69,6 +82,18 @@ public struct ChronoVehicle: Sendable {
     public init(bridge: URL = ChronoVehicle.defaultBridge) { self.bridge = bridge }
 
     public static func isAvailable(at bridge: URL = ChronoVehicle.defaultBridge) -> Bool { FileManager.default.isExecutableFile(atPath: bridge.path) }
+
+    /// Drives the car `spec` describes, its files written into a fresh folder of the temporary directory, the body's drag from its Cd
+    /// and frontal area.
+    public func run(_ spec: VehicleSpec, _ test: Test, speeds: [Double] = [], from: Double? = nil, friction: Double = 0.9, timeout: TimeInterval) async throws(Failure)
+        -> Answer
+    {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("crucible-vehicle-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        do { try ChronoVehicleFiles(spec).write(to: folder) } catch { throw Failure("the vehicle's files cannot be written: \(error)") }
+        let aero = Request.Aero(cd: spec.dragCoefficient, area: spec.frontalArea)
+        return try await run(Request(definition: folder, aero: aero, test: test, speeds: speeds, from: from, friction: friction), timeout: timeout)
+    }
 
     /// Runs `request`; a refusal says the bridge's reason, a run past `timeout` s is stopped and said.
     public func run(_ request: Request, timeout: TimeInterval) async throws(Failure) -> Answer {
