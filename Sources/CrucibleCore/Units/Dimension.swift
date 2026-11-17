@@ -57,4 +57,5 @@ public struct Dimension: Hashable, Codable, Sendable {
     public static let molarEnergy = energy / Dimension(mol: 1)
     public static let viscosity = pressure * time
     public static let conductivity = power / (length * temperature)
+    public static let expansion = dimensionless / temperature
 }
