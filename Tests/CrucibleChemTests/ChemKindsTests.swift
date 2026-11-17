@@ -75,6 +75,11 @@ import Testing
             guard case .number(let value) = try parameter.domain.value(from: text) else { Issue.record("\(key) \(text)"); continue }
             #expect(abs(value - si) <= 1e-9 * abs(si), "\(key) \(text): \(value)")
         }
+        // The structure and the formula are words, typed as written.
+        for (key, text) in [("structure", "CC(C)CO"), ("formula", "C4H10O")] {
+            let parameter = try #require(ChemKinds.substance.parameters.first { $0.key.raw == key })
+            #expect(try parameter.domain.value(from: " \(text) ") == .text(text), "\(key)")
+        }
     }
 
     @Test func theSameMoleculeGivesTheSameNumbersEveryTime() throws {

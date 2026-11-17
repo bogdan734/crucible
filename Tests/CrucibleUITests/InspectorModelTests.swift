@@ -145,4 +145,26 @@ import Testing
         #expect(model.set(.flag(true), row: boost) == .applied(warnings: []))
         #expect(try row(model, "t", "boost").control == .flag(true))
     }
+
+    @Test func wordsAreTypedAndTheAppsWordsAreNot() throws {
+        var registry = ComponentRegistry()
+        try registry.register(
+            ComponentSpec(
+                kind: "thing", names: [.ru: "Штука"],
+                parameters: [
+                    ParameterSpec(key: "source", domain: .words, defaultValue: .text(""), names: [.ru: ["источник"]]),
+                    ParameterSpec(key: "file", domain: .text, defaultValue: .text(""), names: [.ru: ["файл"]]),
+                ]))
+        var graph = ModelGraph()
+        graph = try graph.applying(.add(Component(id: "t", kind: "thing", name: "T")), registry: registry).graph
+        let model = InspectorModel(store: ProjectStore(registry: registry, graph: graph))
+
+        let source = try row(model, "t", "source")
+        #expect(source.control == .text(unit: ""))
+        #expect(model.commit("  паспорт поставщика ", row: source) == .applied(warnings: []))
+        #expect(stored(model, "t", "source") == .text("паспорт поставщика"))
+        #expect(try row(model, "t", "source").valueText == "паспорт поставщика")
+        let file = try row(model, "t", "file")
+        #expect(file.control == .label && model.commit("x.stl", row: file) == .rejected("Это меняется импортом"))
+    }
 }

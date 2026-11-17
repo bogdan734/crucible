@@ -66,7 +66,7 @@ public enum MaterialKinds {
             "specificHeat", .specificHeat, "J/(kg*K)", hard: 0...20_000, typical: 100...5000, ru: ["теплоёмкость"], uk: ["теплоємність"], en: ["specific heat"],
             doc: "Удельная теплоёмкость; 0 — не задана.", group: "Тепло", level: .engineer),
         ParameterSpec(
-            key: "hotStrength", domain: .text, defaultValue: .text(""), names: [.ru: ["прочность при нагреве"], .uk: ["міцність при нагріванні"], .en: ["hot strength"]],
+            key: "hotStrength", domain: .words, defaultValue: .text(""), names: [.ru: ["прочность при нагреве"], .uk: ["міцність при нагріванні"], .en: ["hot strength"]],
             doc: [.ru: "Какую долю предела текучести материал сохраняет при нагреве: пары «°C доля» через точку с запятой, от 20 °C, например «20 1; 200 0,89; 400 0,65»."],
             group: "Тепло", level: .expert),
     ]
@@ -78,7 +78,7 @@ public enum MaterialKinds {
             defaultValue: .choice("none"), names: [.ru: ["семейство"], .uk: ["родина"], .en: ["family"]],
             doc: [.ru: "К какому семейству относится материал: от этого зависят коррозия, ползучесть и старение."], group: "Среда", level: .engineer),
         ParameterSpec(
-            key: "source", domain: .text, defaultValue: .text(""), names: [.ru: ["источник"], .uk: ["джерело"], .en: ["source"]],
+            key: "source", domain: .words, defaultValue: .text(""), names: [.ru: ["источник"], .uk: ["джерело"], .en: ["source"]],
             doc: [.ru: "Откуда числа: паспорт поставщика, справочник, испытание."], group: "Карточка"),
     ]
 

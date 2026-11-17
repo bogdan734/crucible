@@ -20,10 +20,10 @@ public enum ChemKinds {
         kind: "substance", names: [.ru: "Вещество", .uk: "Речовина", .en: "Substance"],
         parameters: [
             ParameterSpec(
-                key: "structure", domain: .text, defaultValue: .text(""), names: [.ru: ["структура", "SMILES"], .en: ["structure", "SMILES"]],
+                key: "structure", domain: .words, defaultValue: .text(""), names: [.ru: ["структура", "SMILES"], .en: ["structure", "SMILES"]],
                 doc: [.ru: "Строение молекулы в записи SMILES, например CCO для этанола: по нему оцениваются свойства."], group: "Вещество"),
             ParameterSpec(
-                key: "formula", domain: .text, defaultValue: .text(""), names: [.ru: ["формула"], .en: ["formula"]],
+                key: "formula", domain: .words, defaultValue: .text(""), names: [.ru: ["формула"], .en: ["formula"]],
                 doc: [.ru: "Формула, например C19H36O2, когда строение неизвестно: тогда плотность и теплота испарения жидкости вводятся."], group: "Вещество"),
             ParameterSpec(
                 key: "share", domain: .number(dimension: .dimensionless, display: "%", hard: 0...1, typical: 0...1), defaultValue: .number(1),

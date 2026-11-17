@@ -164,4 +164,16 @@ import Testing
         let other = await call("substance", ["substance": .string(engine.id.raw)])
         #expect(other["error"]?.string?.contains("not a substance") == true)
     }
+
+    @Test func aStructureIsTypedLikeAnyValueAndTheAppsWordsAreNot() async throws {
+        // set_parameter takes the person's words as typed; a CAD part's recipe, which the app writes, stays out of its reach.
+        let kept = await call("substance", ["smiles": "CC(C)CO", "name": "Изобутанол"])
+        let id = try #require(kept["id"]?.string)
+        let set = await call("set_parameter", ["component": .string(id), "key": "structure", "value": " CCO "])
+        #expect(set["error"] == nil, "\(set)")
+        #expect(store.graph.components[ComponentID(id)]?.values["structure"] == .text("CCO"))
+        _ = try store.apply(.add(Component(id: "part1", kind: "cad_part", name: "Деталь")), origin: .user)
+        let recipe = await call("set_parameter", ["component": "part1", "key": "recipe", "value": "{}"])
+        #expect(recipe["error"]?.string == "recipe is not set by text", "\(recipe)")
+    }
 }

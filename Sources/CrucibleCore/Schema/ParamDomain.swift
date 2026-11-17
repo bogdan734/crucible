@@ -20,6 +20,8 @@ public enum ParamDomain: Sendable {
     case profile(minPoints: Int, maxPoints: Int)
     /// Words set by the app, such as which imported file a mesh came from.
     case text
+    /// Words a person types: a structure, a source, a table of numbers, the id of a card.
+    case words
 }
 
 public enum ValueCheck: Equatable, Sendable {
@@ -44,7 +46,7 @@ public enum InputError: Error, Equatable, Sendable {
 
 extension ParamDomain {
     /// The value typed text stands for: a number with or without its unit (the display unit when none), an
-    /// integer, an option by id or name, or a flag as yes/no, on/off, true/false, 1/0 in any of the three languages.
+    /// integer, an option by id or name, a flag as yes/no, on/off, true/false, 1/0 in any of the three languages, or words.
     public func value(from text: String) throws(InputError) -> ParamValue {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
         switch self {
@@ -66,6 +68,8 @@ extension ParamDomain {
             if ["true", "yes", "on", "1", "да", "вкл", "так", "увимк"].contains(word) { return .flag(true) }
             if ["false", "no", "off", "0", "нет", "выкл", "ни", "вимк"].contains(word) { return .flag(false) }
             throw .notAFlag(trimmed)
+        case .words:
+            return .text(trimmed)
         case .profile, .text:
             throw .notTyped
         }
@@ -93,7 +97,7 @@ extension ParamDomain {
             return options.contains { $0.id == id } ? .ok : .unknownChoice(options: options.map(\.id))
         case (.flag, .flag):
             return .ok
-        case (.text, .text):
+        case (.text, .text), (.words, .text):
             return .ok
         case let (.profile(minPoints, maxPoints), .points(points)):
             guard points.allSatisfy({ $0.x.isFinite && $0.y.isFinite }) else { return .typeMismatch }

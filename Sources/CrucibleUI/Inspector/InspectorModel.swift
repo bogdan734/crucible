@@ -85,7 +85,7 @@ public final class InspectorModel {
             return run(.setFormula(row.component, row.key, formula), parameter: parameter)
         }
         switch parameter.domain {
-        case .number, .integer, .choice:
+        case .number, .integer, .choice, .words:
             do {
                 return apply(try parameter.domain.value(from: text), to: parameter, of: row)
             } catch {
@@ -163,7 +163,7 @@ public final class InspectorModel {
     private func control(for domain: ParamDomain, value: ParamValue) -> Control {
         switch domain {
         case let .number(_, display, _, _): return .text(unit: presenter.formatter.label(for: display))
-        case .integer: return .text(unit: "")
+        case .integer, .words: return .text(unit: "")
         case let .choice(options):
             let selected: String
             if case .choice(let id) = value { selected = id } else { selected = "" }
@@ -184,7 +184,7 @@ public final class InspectorModel {
         case let .number(_, _, hard, typical):
             return typical == hard ? nil : "обычно \(presenter.rangeText(typical, in: domain))"
         case let .integer(range): return "от \(range.lowerBound) до \(range.upperBound)"
-        case .choice, .flag, .profile, .text: return nil
+        case .choice, .flag, .profile, .text, .words: return nil
         }
     }
 

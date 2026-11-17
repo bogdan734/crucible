@@ -137,6 +137,11 @@ import Testing
             guard case .number(let value) = try parameter.domain.value(from: text) else { Issue.record("\(key) \(text)"); continue }
             #expect(abs(value - si) <= 1e-9 * abs(si), "\(key) \(text): \(value)")
         }
+        // The hot table and the source are words, typed as written.
+        for (key, text) in [("hotStrength", "20 1; 200 0,89"), ("source", "паспорт поставщика")] {
+            let parameter = try #require(MaterialKinds.material.parameters.first { $0.key.raw == key })
+            #expect(try parameter.domain.value(from: text) == .text(text), "\(key)")
+        }
     }
 
     @Test func everyNameOfACardParameterFindsIt() throws {

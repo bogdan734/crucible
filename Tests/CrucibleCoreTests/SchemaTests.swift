@@ -118,6 +118,9 @@ import Testing
         #expect(try ParamDomain.flag.value(from: "off") == .flag(false))
         #expect(throws: InputError.notAFlag("maybe")) { try ParamDomain.flag.value(from: "maybe") }
         #expect(throws: InputError.notTyped) { try ParamDomain.text.value(from: "x") }
+        // Words a person types are kept as typed, less the spaces round them; they hold words and nothing else.
+        #expect(try ParamDomain.words.value(from: " CC(C)CO ") == .text("CC(C)CO"))
+        #expect(ParamDomain.words.check(.text("")) == .ok && ParamDomain.words.check(.number(1)) == .typeMismatch)
     }
 }
 

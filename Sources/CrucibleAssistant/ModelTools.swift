@@ -201,7 +201,7 @@ extension ToolBox {
             result["allowed"] = .string("\(range.lowerBound)…\(range.upperBound)")
         case let .choice(options):
             result["options"] = .array(options.map { .string($0.id) })
-        case .flag, .profile, .text:
+        case .flag, .profile, .text, .words:
             break
         }
         return .object(result)
