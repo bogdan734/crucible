@@ -64,4 +64,60 @@ public enum RocketLaunchers {
             guidance: RocketPitchProgram(riseSpeed: 40, kick: 2 * degree, kickTime: 10, azimuth: 72 * degree, orbitAltitude: 185_000),
             source: "S-IC, S-II, S-IVB, F-1 and J-2 articles of Wikipedia from NASA's Saturn V news reference; 140 000 kg to 185 km: Wikipedia's Saturn V")
     }()
+
+    /// A launcher of the Falcon 9's class flown without recovery, with `payload` kg. Published: 549 054 kg at lift-off; nine Merlin 1D
+    /// of 7 607 kN at sea level and 8 227 kN in vacuum, 312 s in vacuum, burning 162 s; one Merlin 1D Vacuum of 981 kN at 348 s,
+    /// burning 397 s; 22 800 kg to low orbit (Wikipedia's Falcon 9 and Falcon 9 Full Thrust from SpaceX's pages; the lift-off mass
+    /// also in AIAA's vehicle guide). The stages' masses are not published: 22 200 kg dry with 411 000 kg of propellant and 4 000 kg
+    /// with 107 500 kg are the estimates that hold the published numbers together (не проверено по первичному источнику): with the
+    /// 1 900 kg fairing they make 546 600 kg, 0.4 % under the lift-off mass; at full thrust they burn 152.8 and 374 s, 94 % of the
+    /// published times on both stages, as an engine throttled through the thickest air and at the end would; the table of Wikipedia's
+    /// article, 25 600 with 395 700 kg and 3 900 with 92 670 kg, is the older v1.1's and leaves the second stage short of orbit. The
+    /// fairing rides on the first stage and leaves with it (it went 30 s later); the first stage's exit, 6.12 m², is what the two
+    /// thrusts imply (nine nozzles of 0.92 m are 5.98 m²), the second's is left out, as it burns above the air. From SLC-40,
+    /// 28.5619° N 80.5774° W, due east, to a circle at 200 km. The kick is 5°, not the Saturn V's 2°: with a first stage of 1.37
+    /// times its weight in thrust, 2° lofts it to 123 km at staging and leaves the second stage climbing to 290 km and falling back;
+    /// 5° stages it at 70 km and 2.8 km/s, the height flights show (не проверено по телеметрии), with 22.8 t reaching 199 × 212 km.
+    public static func falcon9(payload: Double = 22_800) -> RocketLauncher {
+        let fairing = RocketAirframe.Nose(shape: .ogive, length: 6.7, diameter: 5.2)
+        let full = RocketAirframe(nose: fairing, sections: [.tube(length: 4.5), .transition(length: 1.9, aftDiameter: 3.66), .tube(length: 56.9)], fins: [], roughness: 50e-6)
+        let upper = RocketAirframe(nose: fairing, sections: [.tube(length: 4.5), .transition(length: 1.9, aftDiameter: 3.66), .tube(length: 9.2)], fins: [], roughness: 50e-6)
+        let first = engine(vacuumThrust: 8_227_000, impulse: 312, propellant: 411_000, exitArea: (8_227_000 - 7_607_000) / 101_325)
+        let second = engine(vacuumThrust: 981_000, impulse: 348, propellant: 107_500, exitArea: 0)
+        return RocketLauncher(
+            id: "falcon-9", title: "Ракета класса «Фалкон 9»",
+            stages: [
+                stage(full, dry: 22_200 + 1_900, centre: full.length - 20, engine: first, separation: 1),
+                stage(upper, dry: 4_000 + payload, centre: upper.length - 5, engine: second, separation: 0),
+            ],
+            launch: RocketLaunch(
+                altitude: 0, elevation: .pi / 2, azimuth: 90 * degree, railLength: 10, earth: .wgs84(latitude: 28.5619 * degree, longitude: -80.5774 * degree)),
+            guidance: RocketPitchProgram(riseSpeed: 40, kick: 5 * degree, kickTime: 10, azimuth: 90 * degree, orbitAltitude: 200_000),
+            source: "Wikipedia's Falcon 9 and Falcon 9 Full Thrust from SpaceX's pages; the stages' masses estimated to fit the lift-off mass, the burn times and the payload")
+    }
+
+    /// A launcher of the Electron's class with `payload` kg, its kick stage left out. Published (Wikipedia's Electron, from Rocket Lab's
+    /// payload user's guide): 13 000 kg at lift-off; nine Rutherford of 224.3 kN at sea level and 234 kN in vacuum, 311 s; one Rutherford
+    /// Vacuum of 25.8 kN at 343 s; 300 kg to low orbit. The stages, 950 kg dry with 9 250 kg of propellant and 250 kg with 2 050 kg, are
+    /// a secondary estimate (the r/RocketLab wiki: не проверено по первичному источнику), and the fairing's 50 kg is a guess (не
+    /// проверено); at full thrust they burn 121.6 and 267 s, some 80 % of the published times, as engines throttled through the thick
+    /// air would. From LC-1 at Mahia, 39.2622° S 177.8649° E, due east, to a circle at 200 km. What it carries there turns on the
+    /// steering, which is not published: a kick of 14° stages it at 76 km and carries 329 kg; 13° carries 297 kg and 17° 378 kg.
+    public static func electron(payload: Double = 300) -> RocketLauncher {
+        let fairing = RocketAirframe.Nose(shape: .ogive, length: 2.5, diameter: 1.2)
+        let full = RocketAirframe(nose: fairing, sections: [.tube(length: 15.5)], fins: [], roughness: 50e-6)
+        let upper = RocketAirframe(nose: fairing, sections: [.tube(length: 3.0)], fins: [], roughness: 50e-6)
+        let first = engine(vacuumThrust: 234_000, impulse: 311, propellant: 9_250, exitArea: (234_000 - 224_300) / 101_325)
+        let second = engine(vacuumThrust: 25_800, impulse: 343, propellant: 2_050, exitArea: 0)
+        return RocketLauncher(
+            id: "electron", title: "Ракета класса Electron",
+            stages: [
+                stage(full, dry: 950 + 50, centre: full.length - 6, engine: first, separation: 1),
+                stage(upper, dry: 250 + payload, centre: upper.length - 1.5, engine: second, separation: 0),
+            ],
+            launch: RocketLaunch(
+                altitude: 0, elevation: .pi / 2, azimuth: 90 * degree, railLength: 10, earth: .wgs84(latitude: -39.2622 * degree, longitude: 177.8649 * degree)),
+            guidance: RocketPitchProgram(riseSpeed: 40, kick: 14 * degree, kickTime: 10, azimuth: 90 * degree, orbitAltitude: 200_000),
+            source: "Wikipedia's Electron from Rocket Lab's payload user's guide; the stages' masses a secondary estimate, the steering chosen to stage at 76 km")
+    }
 }

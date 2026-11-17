@@ -39,4 +39,42 @@ import CrucibleWorld
         let across = simd_length(flight.burnoutVelocity - simd_dot(flight.burnoutVelocity, up) * up)
         #expect(abs(across / (WorldEllipsoid.gravitationalParameter / radius).squareRoot() - 1) < 0.005, "\(across) m/s")
     }
+
+    @Test func aFalcon9ClassCarriesAboutItsPublishedPayload() throws {
+        // Expendable, from SLC-40 due east to a circle at 200 km: with 85 % of SpaceX's 22.8 t it reaches the orbit and is cut off at
+        // the circle's speed; with 115 % the second stage burns out first. The stages' masses are estimates, so the published payload
+        // is matched within that band, not to the tonne.
+        func flown(_ share: Double) throws -> RocketFlight.Result {
+            let launcher = RocketLaunchers.falcon9(payload: share * 22_800)
+            return try RocketFlight.fly(launcher.stages, launch: launcher.launch, duration: 900, step: 0.01, guidance: launcher.guidance)
+        }
+        let (light, heavy) = (try flown(0.85), try flown(1.15))
+        #expect(light.events.contains { $0.name == "cutoff" } && !heavy.events.contains { $0.name == "cutoff" }, "\(light.events.map(\.name)), \(heavy.events.map(\.name))")
+        let orbit = RocketOrbit(position: light.burnoutPosition, velocity: light.burnoutVelocity)
+        #expect(abs(orbit.perigeeAltitude - 200_000) < 15_000 && abs(orbit.apogeeAltitude - 200_000) < 15_000, "\(orbit.perigeeAltitude) to \(orbit.apogeeAltitude) m")
+        // As computed with the published 22.8 t, held so a change to the masses, the engines or the steering shows: 30.52 t in orbit,
+        // 3.72 t of it propellant the second stage did not need; its burn 361.0 s of the 374 s it has; the orbit 199.9 by 213.0 km.
+        let full = try flown(1)
+        let ignition = try #require(full.events.first { $0.name == "separation" }).time, cutoff = try #require(full.events.first { $0.name == "cutoff" }).time
+        let inOrbit = try #require(full.samples.last).mass, circle = RocketOrbit(position: full.burnoutPosition, velocity: full.burnoutVelocity)
+        #expect(abs(inOrbit - 30_520) < 150 && abs(cutoff - ignition - 361.0) < 1, "\(inOrbit) kg, \(cutoff - ignition) s")
+        #expect(abs(circle.perigeeAltitude - 199_920) < 1000 && abs(circle.apogeeAltitude - 212_960) < 1000, "\(circle.perigeeAltitude) to \(circle.apogeeAltitude) m")
+    }
+
+    @Test func anElectronClassCarriesAboutItsPublishedPayload() throws {
+        // From Mahia due east to a circle at 200 km: with 85 % of Rocket Lab's 300 kg it reaches the orbit, with 115 % it does not.
+        func flown(_ share: Double) throws -> RocketFlight.Result {
+            let launcher = RocketLaunchers.electron(payload: share * 300)
+            return try RocketFlight.fly(launcher.stages, launch: launcher.launch, duration: 900, step: 0.01, guidance: launcher.guidance)
+        }
+        let (light, heavy) = (try flown(0.85), try flown(1.15))
+        #expect(light.events.contains { $0.name == "cutoff" } && !heavy.events.contains { $0.name == "cutoff" }, "\(light.events.map(\.name)), \(heavy.events.map(\.name))")
+        // As computed with the published 300 kg, held so a change shows: staged at 121.6 s and 75.7 km, cut off at 385.9 s with 572.6 kg in
+        // orbit (22.6 kg of it propellant left), the orbit 195.5 by 200.6 km.
+        let full = try flown(1)
+        let staging = try #require(full.events.first { $0.name == "separation" }), cutoff = try #require(full.events.first { $0.name == "cutoff" })
+        let inOrbit = try #require(full.samples.last).mass, orbit = RocketOrbit(position: full.burnoutPosition, velocity: full.burnoutVelocity)
+        #expect(abs(staging.time - 121.56) < 0.1 && abs(staging.altitude - 75_713) < 300 && abs(cutoff.time - 385.88) < 1, "\(staging) \(cutoff)")
+        #expect(abs(inOrbit - 572.6) < 3 && abs(orbit.perigeeAltitude - 195_490) < 1000 && abs(orbit.apogeeAltitude - 200_600) < 1000, "\(inOrbit) kg, \(orbit.perigeeAltitude) to \(orbit.apogeeAltitude) m")
+    }
 }
