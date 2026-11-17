@@ -9,7 +9,7 @@ extension ChemEstimates {
         boiling: Double, critical: (temperature: Double, pressure: Double, volume: Double), evaporationAtBoiling: Double, gasHeat: Double?
     ) -> ChemEstimate {
         let (tc, pc, vc) = critical
-        let molar = molarMass, grams = molar * 1000, count = structure.formula.values.reduce(0, +)
+        let molar = molarMass, grams = molar * 1000, count = ChemElement.sum(over: structure.formula) { _ in 1 }
         let evaporation: ChemEstimate
         if let heat = typed.evaporationHeat {
             evaporation = .typed(heat * molar)

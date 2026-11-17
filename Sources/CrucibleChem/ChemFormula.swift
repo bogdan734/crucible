@@ -25,7 +25,7 @@ public struct ChemFormula: Sendable {
     static var ranges: [Double] { [200, middle, ChemEstimates.knee, ChemEstimates.top] }
 
     /// kg/mol.
-    public var molarMass: Double { atoms.reduce(0) { $0 + $1.key.atomicMass * $1.value } }
+    public var molarMass: Double { ChemElement.molarMass(of: atoms) }
 
     /// The atoms of a formula written as text; an element may come more than once, as in CH3OH, and its number may be a fraction.
     public static func read(_ text: String) throws(ChemStructure.Problem) -> [ChemElement: Double] {
@@ -102,8 +102,8 @@ public struct ChemFormula: Sendable {
         typealias Problem = ChemStructure.Problem
         let atoms = try Self.read(text)
         (self.atoms, self.liquid) = (atoms, liquid)
-        let molar = atoms.reduce(0) { $0 + $1.key.atomicMass * $1.value }, grams = molar * 1000
-        let count = atoms.values.reduce(0, +), alpha = count / grams
+        let molar = ChemElement.molarMass(of: atoms), grams = molar * 1000
+        let count = ChemElement.sum(over: atoms) { _ in 1 }, alpha = count / grams
         let plain = atoms.keys.allSatisfy { $0 == .C || $0 == .H }
 
         func heat(_ temperature: Double) -> Double { Self.lastovkaShaw(temperature, atomsPerGram: alpha) * grams / NASA7.gasConstant }

@@ -8,10 +8,12 @@ public struct ChemGroups: Equatable, Sendable {
     /// two rings sharing an atom, fewer than three carbons, or a carbon carrying two groups with atoms that are not carbon.
     public var wide: Bool
 
-    /// The sum of a column of the table over the groups; nil when a group has no number in it.
+    /// The sum of a column of the table over the groups, added in the table's order so that the same molecule gives the same last
+    /// digit every time; nil when a group has no number in it.
     public func sum(_ column: ChemGroup.Column) -> Double? {
         var total = 0.0
-        for (group, count) in counts {
+        for group in ChemGroup.allCases {
+            guard let count = counts[group] else { continue }
             guard let value = group.value(column) else { return nil }
             total += Double(count) * value
         }

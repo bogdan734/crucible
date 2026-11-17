@@ -38,6 +38,29 @@ import Testing
         #expect(abs(try setup.fuel.stoichiometricAirFuel() - 9.85) < 0.1, "between ethanol's 9.0 and isooctane's 15.1")
     }
 
+    @Test func aSubstanceOfOnesOwnUnderTheFuelIsAPartOfIt() throws {
+        // Isooctane from the table with a fifth of isobutanol and a tenth of propanol, substances of one's own lying under the fuel, in
+        // the order of their ids: all are its parts, and the estimates in them show in how far its heating value may be off. A substance
+        // with no share, one outside the fuel and a component of another kind under it are passed over.
+        let engine = Component(id: "engine", kind: "engine", name: "Мотор")
+        let fuel = Component(id: "blend", kind: "fuel", name: "С изобутанолом", parent: "engine", values: ["part1": .choice("C8H18"), "share1": .number(0.8)])
+        let butanol = Component(id: "sub1", kind: "substance", name: "Изобутанол", parent: "blend", values: ["structure": .text("CC(C)CO"), "share": .number(0.2)])
+        let spare = Component(id: "sub2", kind: "substance", name: "Запас", parent: "blend", values: ["structure": .text("CCO"), "share": .number(0)])
+        let propanol = Component(id: "sub3", kind: "substance", name: "Пропанол", parent: "blend", values: ["structure": .text("CCCO"), "share": .number(0.1)])
+        let outside = Component(id: "sub0", kind: "substance", name: "Отдельно", values: ["structure": .text("CCCCO")])
+        let inner = Component(id: "inner", kind: "fuel", name: "Вложенное", parent: "blend")
+        let setup = try EngineKinds.bench(of: "engine", in: try graph([engine, fuel, butanol, spare, propanol, outside, inner]), registry: registry)
+        #expect(setup.fuel.mixture.parts.map(\.substance.name) == ["C8H18", "Изобутанол", "Пропанол"] && setup.fuel.mixture.parts.map(\.share) == [0.8, 0.2, 0.1])
+        #expect(try setup.fuel.estimatedParts.map(\.name) == ["Изобутанол", "Пропанол"] && setup.fuel.lowerHeatingValueSpread() > 0)
+        let heat = try setup.fuel.lowerHeatingValue()
+        #expect(heat > 33e6 && heat < 44.5e6, "between isobutanol's 33 and isooctane's 44.3 MJ/kg: \(heat)")
+        // A substance that cannot be read stops the bench with its reason.
+        let broken = Component(id: "sub1", kind: "substance", name: "Не то", parent: "blend", values: ["structure": .text("C1CC")])
+        #expect(throws: EngineKinds.Problem("substance sub1: a ring or a branch is left open")) {
+            try EngineKinds.bench(of: "engine", in: try graph([engine, fuel, broken]), registry: registry)
+        }
+    }
+
     @Test func theCoolantIsWaterOrWaterWithAGlycol() throws {
         let plain = try EngineKinds.bench(of: "engine", in: try graph([Component(id: "engine", kind: "engine", name: "Мотор")]), registry: registry)
         #expect(plain.coolant == ChemCoolant(glycol: .ethylene, share: 0.5) && abs(plain.coolantTemperature - 363.15) < 1e-9)

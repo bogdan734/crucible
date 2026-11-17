@@ -27,7 +27,7 @@ public struct ChemSubstance: Equatable, Sendable {
     }
 
     /// kg/mol.
-    public var molarMass: Double { formula.reduce(0) { $0 + $1.key.atomicMass * $1.value } }
+    public var molarMass: Double { ChemElement.molarMass(of: formula) }
 
     /// J/mol at 298.15 K: the gas's from its fit, a liquid's less its heat of evaporation.
     public func formationEnthalpy(asLiquid: Bool) throws(ChemError) -> Double {

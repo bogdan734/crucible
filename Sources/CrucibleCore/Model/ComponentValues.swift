@@ -1,5 +1,6 @@
 /// One component's values as a solver reads them, each the formula's result, else the stored value, else the kind's default: a number
-/// in SI, an integer, a choice. A value missing or of another type reads as NaN, 0 or nothing, for the solver's own checks to refuse.
+/// in SI, an integer, a choice, words, a flag. A value missing or of another type reads as NaN, 0, nothing or false, for the solver's
+/// own checks to refuse.
 public struct ComponentValues {
     public let graph: ModelGraph
     public let registry: ComponentRegistry
@@ -24,5 +25,15 @@ public struct ComponentValues {
     public func choice(_ key: String) -> String {
         if case .choice(let value) = graph.value(of: id, key: ParamKey(key), registry: registry) { return value }
         return ""
+    }
+
+    public func text(_ key: String) -> String {
+        if case .text(let value) = graph.value(of: id, key: ParamKey(key), registry: registry) { return value }
+        return ""
+    }
+
+    public func flag(_ key: String) -> Bool {
+        if case .flag(let value) = graph.value(of: id, key: ParamKey(key), registry: registry) { return value }
+        return false
     }
 }

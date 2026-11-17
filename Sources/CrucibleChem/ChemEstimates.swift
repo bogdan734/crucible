@@ -44,7 +44,7 @@ public struct ChemEstimates: Sendable {
     private(set) var heatCapacityFit: [[Double]]?
 
     /// kg/mol.
-    public var molarMass: Double { structure.formula.reduce(0) { $0 + $1.key.atomicMass * $1.value } }
+    public var molarMass: Double { ChemElement.molarMass(of: structure.formula) }
 
     public init(_ structure: ChemStructure, typed: Typed = Typed()) throws(ChemStructure.Problem) {
         typealias Problem = ChemStructure.Problem
@@ -53,7 +53,7 @@ public struct ChemEstimates: Sendable {
         guard typed.formationEnthalpy == nil || typed.lowerHeatingValue == nil else {
             throw Problem("give the heat of formation or the heating value, not both: each fixes the other")
         }
-        let count = structure.formula.values.reduce(0, +)
+        let count = ChemElement.sum(over: structure.formula) { _ in 1 }
         // Every group has a boiling increment and a heat of evaporation; the critical constants have gaps.
         guard let criticalT = groups.sum(.criticalTemperature), let criticalP = groups.sum(.criticalPressure), let criticalV = groups.sum(.criticalVolume),
             let boilingSum = groups.sum(.boiling), let evaporationSum = groups.sum(.evaporationHeat)
@@ -76,7 +76,7 @@ public struct ChemEstimates: Sendable {
         if groups.uncovered.isEmpty, let formation = groups.sum(.formationEnthalpy), let gibbs = groups.sum(.formationGibbs) {
             let (enthalpy, energy) = ((68.29 + formation) * 1e3, (53.88 + gibbs) * 1e3)
             values[.formationEnthalpy] = ChemEstimate(enthalpy, spread: groups.wide ? 35e3 : 10e3)
-            let elements = structure.formula.reduce(0) { $0 + (Self.elementEntropy[$1.key] ?? 0) * $1.value }
+            let elements = ChemElement.sum(over: structure.formula) { Self.elementEntropy[$0] ?? 0 }
             values[.entropy] = ChemEstimate((enthalpy - energy) / 298.15 + elements, spread: 15)
         }
         if let formation = typed.formationEnthalpy { values[.formationEnthalpy] = .typed(formation) }

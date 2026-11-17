@@ -111,13 +111,20 @@ extension EngineKinds {
             coolantTemperature: read.number("coolantTemperature"), cooling: cooling, oilCooling: oilCooling)
     }
 
-    /// The fuel a `fuel` component makes: up to four substances with their shares, as a liquid or a gas, with what is typed of its ratings.
+    /// The fuel a `fuel` component makes: up to four substances of the table with their shares and the substances of one's own that
+    /// lie under it with theirs, as a liquid or a gas, with what is typed of its ratings.
     static func ownFuel(_ component: Component, graph: ModelGraph, registry: ComponentRegistry) throws -> ChemFuel {
         let read = ComponentValues(graph: graph, registry: registry, id: component.id)
         var parts: [(ChemSubstance, Double)] = []
         for index in 1...4 where read.choice("part\(index)") != "none" && read.number("share\(index)") > 0 {
             guard let substance = ChemSubstances.named(read.choice("part\(index)")) else { throw Problem("no substance \(read.choice("part\(index)")) in the table") }
             parts.append((substance, read.number("share\(index)")))
+        }
+        let own = graph.components.values.filter { $0.parent == component.id && $0.kind == ChemKinds.substance.kind }.sorted { $0.id.raw < $1.id.raw }
+        for part in own {
+            let share = ComponentValues(graph: graph, registry: registry, id: part.id).number("share")
+            guard share > 0 else { continue }
+            do { parts.append((try ChemKinds.substance(of: part.id, in: graph, registry: registry), share)) } catch { throw Problem(error.description) }
         }
         guard !parts.isEmpty else { throw Problem("fuel \(component.id.raw) has no substance with a share above 0") }
         func rating(_ key: String) -> Double? { read.number(key) > 0 ? read.number(key) : nil }

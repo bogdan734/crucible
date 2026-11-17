@@ -195,5 +195,6 @@ public enum EngineKinds {
     public static func register(in registry: inout ComponentRegistry) throws(SchemaError) {
         try registry.register(engine)
         try registry.register(fuel)
+        try ChemKinds.register(in: &registry)
     }
 }

@@ -52,4 +52,9 @@ public struct Dimension: Hashable, Codable, Sendable {
     public static let massFlow = mass / time
     public static let volumeFlow = volume / time
     public static let thermalConductance = power / temperature
+    public static let specificEnergy = energy / mass
+    public static let specificHeat = specificEnergy / temperature
+    public static let molarEnergy = energy / Dimension(mol: 1)
+    public static let viscosity = pressure * time
+    public static let conductivity = power / (length * temperature)
 }

@@ -98,4 +98,23 @@ import Testing
         #expect(abs(gas[0] - 16.043 / (16.043 + 30.069)) < 1e-4, "\(gas)")
         #expect(try ChemMixture([(methane, 0.5), (try substance("ethane"), 0.5)], basis: .mole).massFractions() == gas)
     }
+
+    @Test func aFuelsHeatingValueIsOffByItsPartsEstimates() throws {
+        // The table's substances are measured: no spread. Isobutanol as estimated, burnt as a liquid: the spreads of its heat of
+        // formation and of its heat of evaporation, as independent ones, over its molar mass; as a gas the first alone; with its heating
+        // value typed, none. Half of it by mass in isooctane halves the spread.
+        let table = try #require(ChemFuels.named("95"))
+        #expect(try table.lowerHeatingValueSpread() == 0 && table.estimatedParts.isEmpty)
+        let found = try ChemEstimates(try ChemStructure(smiles: "CC(C)CO")), butanol = found.substance(name: "isobutanol")
+        func fuel(_ parts: [(ChemSubstance, Double)], _ state: ChemFuel.State) -> ChemFuel { ChemFuel(name: "own", mixture: ChemMixture(parts, basis: .mass), state: state, source: "test") }
+        let formation = try #require(found.values[.formationEnthalpy]).spread, evaporation = try #require(found.values[.evaporationHeat]).spread
+        #expect(formation == 10e3 && evaporation > 3e3)
+        #expect(try abs(fuel([(butanol, 1)], .liquid).lowerHeatingValueSpread() - (formation * formation + evaporation * evaporation).squareRoot() / butanol.molarMass) < 1e-6)
+        #expect(try abs(fuel([(butanol, 1)], .gas).lowerHeatingValueSpread() - formation / butanol.molarMass) < 1e-6)
+        let isooctane = try #require(ChemSubstances.named("C8H18"))
+        #expect(try abs(fuel([(butanol, 1), (isooctane, 1)], .liquid).lowerHeatingValueSpread() / fuel([(butanol, 1)], .liquid).lowerHeatingValueSpread() - 0.5) < 1e-12)
+        let typed = try ChemEstimates(try ChemStructure(smiles: "CC(C)CO"), typed: .init(lowerHeatingValue: 33.0e6)).substance(name: "isobutanol")
+        #expect(try fuel([(typed, 1)], .liquid).lowerHeatingValueSpread() == 0 && abs(fuel([(typed, 1)], .gas).lowerHeatingValueSpread() - evaporation / butanol.molarMass) < 1e-6)
+        #expect(fuel([(typed, 1), (isooctane, 1)], .liquid).estimatedParts.map(\.name) == ["isobutanol"])
+    }
 }
