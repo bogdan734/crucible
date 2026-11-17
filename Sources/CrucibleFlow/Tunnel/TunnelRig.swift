@@ -102,7 +102,7 @@ final class TunnelRig: @unchecked Sendable {
         return TunnelFrame(setup: setup, field: solver.snapshot(stride: stride), series: series, progress: progress)
     }
 
-    private static func conditions(_ graph: ModelGraph, _ tunnel: ComponentID) -> Conditions {
+    static func conditions(_ graph: ModelGraph, _ tunnel: ComponentID) -> Conditions {
         let registry = FlowKinds.registry
         func number(_ key: ParamKey) -> Double {
             guard case .number(let value) = graph.value(of: tunnel, key: key, registry: registry) else {

@@ -26,4 +26,17 @@ private let foamIsThere = FoamEngine.isAvailable()
         #expect(abs(found.drag / expected - 1) < 0.03, "\(found)")
         #expect(abs(found.lift) < 0.02 && abs(found.side) < 0.02 && found.dragSwing < 0.01 && found.cells > 50_000, "\(found)")
     }
+
+    @Test func aMovingFloorRunsWithTheAir() throws {
+        // On a moving road the floor goes at the air's speed; a fixed one holds the air still; without one the tunnel's bottom slips.
+        func floor(_ floor: FoamExternal.Floor) throws -> String {
+            let setup = FoamAhmed.setup(surface: FoamSurface.sphere(radius: 0.1, subdivisions: 1), processes: 1, iterations: 1)
+            var changed = setup
+            changed.floor = floor
+            return try #require(FoamExternal(changed).caseFiles().files["0/U"])
+        }
+        #expect(try floor(.moving).contains("floor { type fixedValue; value uniform (60.0 0.0 0.0); }"))
+        #expect(try floor(.fixed).contains("floor { type noSlip; }"))
+        #expect(try !floor(.none).contains("floor"))
+    }
 }

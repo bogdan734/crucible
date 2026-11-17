@@ -5,6 +5,11 @@ import simd
 /// cubes and refines them toward it, simpleFoam solves the mean flow, laminar or with Menter's k-ω SST, and forceCoeffs gives the
 /// coefficients. Metres and seconds; the flow runs along +x, z is up.
 public struct FoamExternal: Sendable {
+    /// The tunnel's bottom: slipping as the other sides, a wall holding the air still, or a road running with it.
+    public enum Floor: Sendable, Equatable {
+        case none, fixed, moving
+    }
+
     public enum Flow: Sendable, Equatable {
         case laminar
         /// Menter's k-ω SST with the inflow's turbulence: its intensity and its length scale, m.
@@ -19,9 +24,8 @@ public struct FoamExternal: Sendable {
         /// m²/s.
         public var viscosity: Double
         public var flow: Flow
-        /// The tunnel; a point inside it and outside the solid is where the air is. With `floor` the tunnel's bottom is a wall the
-        /// air sticks to, as a wind tunnel's ground board; without, it slips as the other sides do.
-        public var floor: Bool
+        /// The tunnel; a point inside it and outside the solid is where the air is; its bottom.
+        public var floor: Floor
         public var low: SIMD3<Double>
         public var high: SIMD3<Double>
         public var air: SIMD3<Double>
@@ -40,7 +44,7 @@ public struct FoamExternal: Sendable {
         public var processes: Int
 
         public init(
-            surface: String, speed: Double, viscosity: Double, flow: Flow, floor: Bool = false, low: SIMD3<Double>, high: SIMD3<Double>, air: SIMD3<Double>, cell: Double,
+            surface: String, speed: Double, viscosity: Double, flow: Flow, floor: Floor = .none, low: SIMD3<Double>, high: SIMD3<Double>, air: SIMD3<Double>, cell: Double,
             surfaceLevel: Int, near: (low: SIMD3<Double>, high: SIMD3<Double>, level: Int), layers: Int, area: Double, length: Double, iterations: Int,
             processes: Int
         ) {
@@ -51,7 +55,7 @@ public struct FoamExternal: Sendable {
     }
 
     /// What the run came to: the coefficients averaged over its last tenth of iterations, how far they still moved there, the
-    /// cells and the iterations run.
+    /// cells, the iterations run and the residuals the solver ended with.
     public struct Result: Sendable, Equatable {
         public var drag: Double
         public var lift: Double
@@ -60,25 +64,67 @@ public struct FoamExternal: Sendable {
         public var dragSwing: Double
         public var cells: Int
         public var iterations: Int
+        /// The last initial residuals of the pressure and of the velocity (its largest component).
+        public var residualP: Double
+        public var residualU: Double
     }
 
     public let setup: Setup
 
     public init(_ setup: Setup) { self.setup = setup }
 
-    public func solve(engine: FoamEngine, in directory: URL, timeout: TimeInterval) async throws -> Result {
+    /// Meshes and solves the case in `directory`; `progress` hears 0 to 0.3 while it is meshed and on to 1 with the solver's
+    /// iterations, read off its log.
+    public func solve(
+        engine: FoamEngine, in directory: URL, timeout: TimeInterval, progress: @escaping @Sendable (Double) -> Void = { _ in }
+    ) async throws -> Result {
         try caseFiles().write(to: directory)
         _ = try await engine.run("blockMesh", in: directory, timeout: 300)
         _ = try await engine.run("surfaceFeatureExtract", in: directory, timeout: 300)
+        progress(0.05)
         _ = try await engine.run("snappyHexMesh", ["-overwrite"], in: directory, timeout: timeout)
         let check = try await engine.run("checkMesh", in: directory, timeout: 300)
-        try await engine.run(solver: "simpleFoam", processes: setup.processes, in: directory, timeout: timeout)
+        progress(0.3)
+        let log = directory.appendingPathComponent(setup.processes > 1 ? "log.mpirun" : "log.simpleFoam"), iterations = Double(setup.iterations)
+        let watching = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2))
+                if let done = Self.lastIteration(in: log) { progress(0.3 + 0.7 * min(Double(done) / iterations, 1)) }
+            }
+        }
+        defer { watching.cancel() }
+        let said = try await engine.run(solver: "simpleFoam", processes: setup.processes, in: directory, timeout: timeout)
+        // The solver may have settled before its last iteration; the watch ends first, so that nothing smaller comes after.
+        watching.cancel()
+        await watching.value
+        progress(1)
         let table = try String(contentsOf: directory.appendingPathComponent("postProcessing/coefficients/0/coefficient.dat"), encoding: .utf8)
-        return try Self.result(coefficients: table, check: check)
+        return try Self.result(coefficients: table, check: check, log: said)
     }
 
-    /// The coefficients' table and checkMesh's log read into a result.
-    static func result(coefficients table: String, check: String) throws -> Result {
+    /// The last iteration a solver's log has begun, from its last few kilobytes.
+    static func lastIteration(in log: URL) -> Int? {
+        guard let handle = try? FileHandle(forReadingFrom: log) else { return nil }
+        defer { try? handle.close() }
+        let end = (try? handle.seekToEnd()) ?? 0
+        try? handle.seek(toOffset: end > 8192 ? end - 8192 : 0)
+        let text = String(decoding: handle.readDataToEndOfFile(), as: UTF8.self)
+        return text.split(separator: "\n").last { $0.hasPrefix("Time = ") }.flatMap { Int($0.dropFirst(7)) }
+    }
+
+    /// The last initial residual of the pressure and the largest of the velocity's components' last ones, from a solver's log.
+    static func residuals(_ log: String) -> (pressure: Double, velocity: Double) {
+        var last: [String: Double] = [:]
+        for line in log.split(separator: "\n") {
+            guard let solving = line.range(of: "Solving for "), let initial = line.range(of: "Initial residual = ") else { continue }
+            let field = line[solving.upperBound...].prefix { $0 != "," }
+            if let value = Double(line[initial.upperBound...].prefix { $0 != "," }) { last[String(field)] = value }
+        }
+        return (last["p"] ?? .nan, ["Ux", "Uy", "Uz"].compactMap { last[$0] }.max() ?? .nan)
+    }
+
+    /// The coefficients' table, checkMesh's log and the solver's read into a result.
+    static func result(coefficients table: String, check: String, log: String) throws -> Result {
         var names: [String] = []
         var rows: [[Double]] = []
         for line in table.split(separator: "\n") {
@@ -98,9 +144,10 @@ public struct FoamExternal: Sendable {
         let drags = tail.map { $0[drag] }
         let cells = check.split(separator: "\n").first { $0.contains("cells:") && !$0.contains("Overall") }
             .flatMap { $0.split(whereSeparator: \.isWhitespace).last.flatMap { Int($0) } } ?? 0
+        let residuals = Self.residuals(log)
         return Result(
             drag: mean(drag), lift: mean(lift), side: mean(side), dragSwing: (drags.max() ?? 0) - (drags.min() ?? 0), cells: cells,
-            iterations: Int(rows.last?[0] ?? 0))
+            iterations: Int(rows.last?[0] ?? 0), residualP: residuals.pressure, residualU: residuals.velocity)
     }
 
     private func vector(_ v: SIMD3<Double>) -> String { "(\(v.x) \(v.y) \(v.z))" }
@@ -110,7 +157,7 @@ public struct FoamExternal: Sendable {
         let size = setup.high - setup.low
         let counts = (size / setup.cell).rounded(.up)
         // The bottom (vertices 0 3 2 1) is a wall when the tunnel has a floor, else it slips with the other sides.
-        let sides = setup.floor
+        let sides = setup.floor != .none
             ? "sides { type patch; faces ((0 1 5 4) (3 7 6 2) (4 5 6 7)); } floor { type wall; faces ((0 3 2 1)); }"
             : "sides { type patch; faces ((0 1 5 4) (3 7 6 2) (0 3 2 1) (4 5 6 7)); }"
         files.add("system/blockMeshDict", """
@@ -287,6 +334,11 @@ public struct FoamExternal: Sendable {
         files.add("constant/turbulenceProperties", turbulent
             ? "simulationType RAS;\nRAS { RASModel kOmegaSST; turbulence on; printCoeffs on; }" : "simulationType laminar;")
         let inflow = vector(SIMD3(setup.speed, 0, 0))
+        let floor = switch setup.floor {
+        case .none: ""
+        case .fixed: "floor { type noSlip; }"
+        case .moving: "floor { type fixedValue; value uniform \(inflow); }"
+        }
         files.add("0/U", kind: "volVectorField", """
             dimensions [0 1 -1 0 0 0 0];
             internalField uniform \(inflow);
@@ -295,7 +347,8 @@ public struct FoamExternal: Sendable {
                 inlet { type fixedValue; value uniform \(inflow); }
                 outlet { type inletOutlet; inletValue uniform (0 0 0); value uniform \(inflow); }
                 sides { type slip; }
-                "(body|floor)" { type noSlip; }
+                body { type noSlip; }
+                \(floor)
             }
             """)
         files.add("0/p", kind: "volScalarField", """

@@ -37,9 +37,9 @@ public struct FoamAirfoil: Sendable {
     public func solve(engine: FoamEngine, in directory: URL, timeout: TimeInterval) async throws -> FoamExternal.Result {
         try caseFiles().write(to: directory)
         let check = try await engine.run("checkMesh", in: directory, timeout: 300)
-        try await engine.run(solver: "simpleFoam", processes: setup.processes, in: directory, timeout: timeout)
+        let log = try await engine.run(solver: "simpleFoam", processes: setup.processes, in: directory, timeout: timeout)
         let table = try String(contentsOf: directory.appendingPathComponent("postProcessing/coefficients/0/coefficient.dat"), encoding: .utf8)
-        return try FoamExternal.result(coefficients: table, check: check)
+        return try FoamExternal.result(coefficients: table, check: check, log: log)
     }
 
     /// The section's half thickness at `x` along its chord of 1.

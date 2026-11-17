@@ -1,0 +1,72 @@
+import CrucibleCore
+import CrucibleGPU
+import CrucibleGeometry
+import Foundation
+import Testing
+import simd
+
+@testable import CrucibleFlow
+
+/// The tunnel's reference runs on OpenFOAM: the air round the bodies as the tunnel has it, a sphere's drag as measured, the
+/// numbers with the mesh, the residuals and the time, the run's progress as it goes.
+@Suite(.serialized) struct FoamTunnelSimulationTests {
+    private final class Progress: @unchecked Sendable {
+        private let lock = NSLock()
+        private var values: [Double] = []
+        func add(_ value: Double) { lock.withLock { values.append(value) } }
+        var seen: [Double] { lock.withLock { values } }
+    }
+
+    @Test func theAirIsTheTunnelsRoundTheBodies() {
+        // A car-sized box on a moving road at Re 9 million: turbulent, the floor at z 0 moving with the air; 3 S ahead, 6 S
+        // behind and 2.5 S to the sides and up, S its length of 4.5 m; cubes of S/10.
+        let car = AABB(min: [0, -0.9, 0], max: [4.5, 0.9, 1.5])
+        let road = FoamTunnelSimulation.setup(surface: "", area: 2.4, bounds: car, speed: 30, viscosity: 1.5e-5, road: .moving, reynolds: 9e6, processes: 8)
+        #expect(road.floor == .moving && road.low == SIMD3(-13.5, -12.15, 0) && road.high == SIMD3(31.5, 12.15, 12.75))
+        #expect(road.flow == .turbulent(intensity: 0.002, lengthScale: 0.45) && road.cell == 0.45 && road.layers == 3 && road.iterations == 2500)
+        #expect(road.area == 2.4 && road.length == 4.5 && road.speed == 30)
+        // In free air at Re 500: laminar, no floor, the air below the body too; cubes of S/4.
+        let free = FoamTunnelSimulation.setup(surface: "", area: 2.4, bounds: car, speed: 1, viscosity: 1.5e-5, road: .none, reynolds: 500, processes: 8)
+        #expect(free.floor == .none && free.flow == .laminar && free.low.z == -11.25 && free.cell == 1.125 && free.layers == 0)
+    }
+
+    @Test func theResidualsAreTheLastOnes() {
+        // The pressure's last initial residual, and the largest of the velocity's last three.
+        let log = """
+            smoothSolver:  Solving for Ux, Initial residual = 0.5, Final residual = 0.01, No Iterations 2
+            GAMG:  Solving for p, Initial residual = 0.4, Final residual = 0.003, No Iterations 5
+            smoothSolver:  Solving for Ux, Initial residual = 2e-05, Final residual = 1e-07, No Iterations 2
+            smoothSolver:  Solving for Uy, Initial residual = 3e-05, Final residual = 1e-07, No Iterations 2
+            smoothSolver:  Solving for Uz, Initial residual = 1e-05, Final residual = 1e-07, No Iterations 2
+            GAMG:  Solving for p, Initial residual = 7e-06, Final residual = 5e-08, No Iterations 4
+            """
+        let found = FoamExternal.residuals(log)
+        #expect(found.pressure == 7e-6 && found.velocity == 3e-5)
+    }
+
+    @Test(.enabled(if: FoamEngine.isAvailable(), "OpenFOAM is not in vendor/openfoam"))
+    func aSphereInTheTunnelDragsAsMeasured() async throws {
+        // r 1 cm at 0.075 m/s in the tunnel's air (15 °C, 101.3 kPa): Re 102.7, Cd by Schiller and Naumann within 5 %; the answer
+        // names the cells, the residuals and the seconds; the progress rises to the end.
+        var graph = ModelGraph()
+        graph = try graph.applying(
+            .add(Component(id: "tunnel", kind: "wind_tunnel", name: "tunnel", values: ["speed": .number(0.075), "road": .choice("none")])),
+            registry: FlowKinds.registry).graph
+        graph = try graph.applying(
+            .add(Component(id: "ball", kind: "sphere", name: "ball", parent: "tunnel", values: ["radius": .number(0.01)])), registry: FlowKinds.registry).graph
+        let progress = Progress()
+        let result = try await FoamTunnelSimulation(context: try GPUContext(), processes: 4).run(
+            graph, target: "tunnel", fidelity: .reference, progress: { progress.add($0) })
+        let reynolds = try #require(result.metrics["reynolds"]?.value)
+        #expect(abs(reynolds / 102.7 - 1) < 0.005, "\(reynolds)")
+        let expected = 24 / reynolds * (1 + 0.15 * pow(reynolds, 0.687))
+        let cd = try #require(result.metrics["cd"]?.value)
+        #expect(abs(cd / expected - 1) < 0.05, "\(result.metrics)")
+        // The force in newtons: Cd on the shadow πr² at the air's dynamic pressure, ρ 1.225 kg/m³.
+        let drag = try #require(result.metrics["drag"]?.value)
+        #expect(abs(drag / (cd * 0.5 * 1.225 * 0.075 * 0.075 * .pi * 0.01 * 0.01) - 1) < 0.01, "\(drag) N")
+        #expect(["cells", "residualP", "residualU", "seconds"].allSatisfy { result.metrics[$0] != nil }, "\(result.metrics.keys)")
+        let seen = progress.seen
+        #expect(zip(seen, seen.dropFirst()).allSatisfy { $0 <= $1 } && (seen.last ?? 0) > 0.9, "\(seen)")
+    }
+}

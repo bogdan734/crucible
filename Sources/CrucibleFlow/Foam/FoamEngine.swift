@@ -37,15 +37,20 @@ public struct FoamEngine: Sendable {
         process.standardError = handle
         let status: Int32, started = Date()
         do {
-            status = try await withCheckedThrowingContinuation { (done: CheckedContinuation<Int32, Error>) in
-                process.terminationHandler = { finished in done.resume(returning: finished.terminationStatus) }
-                do { try process.run() } catch {
-                    process.terminationHandler = nil
-                    done.resume(throwing: error)
-                    return
+            // A cancelled task stops the application with it.
+            status = try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { (done: CheckedContinuation<Int32, Error>) in
+                    process.terminationHandler = { finished in done.resume(returning: finished.terminationStatus) }
+                    do { try process.run() } catch {
+                        process.terminationHandler = nil
+                        done.resume(throwing: error)
+                        return
+                    }
+                    let watched = process
+                    DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { if watched.isRunning { watched.terminate() } }
                 }
-                let watched = process
-                DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { if watched.isRunning { watched.terminate() } }
+            } onCancel: {
+                if process.isRunning { process.terminate() }
             }
         } catch {
             try? handle.close()
@@ -63,13 +68,12 @@ public struct FoamEngine: Sendable {
         return text
     }
 
-    /// Runs `solver` on the case with `processes` processes: when more than one, decomposePar splits the case and MPI runs them.
-    public func run(solver: String, processes: Int, in directory: URL, timeout: TimeInterval) async throws(Failure) {
-        guard processes > 1 else {
-            _ = try await run(solver, in: directory, timeout: timeout)
-            return
-        }
+    /// Runs `solver` on the case with `processes` processes, when more than one split by decomposePar and run by MPI, and gives
+    /// its log.
+    @discardableResult
+    public func run(solver: String, processes: Int, in directory: URL, timeout: TimeInterval) async throws(Failure) -> String {
+        guard processes > 1 else { return try await run(solver, in: directory, timeout: timeout) }
         _ = try await run("decomposePar", ["-force"], in: directory, timeout: 600)
-        _ = try await run("mpirun", ["-np", "\(processes)", solver, "-parallel"], in: directory, timeout: timeout)
+        return try await run("mpirun", ["-np", "\(processes)", solver, "-parallel"], in: directory, timeout: timeout)
     }
 }

@@ -45,6 +45,21 @@ private let foamIsThere = FoamEngine.isAvailable()
         }
     }
 
+    @Test func aCancelledRunStopsItsProcess() async throws {
+        // icoFoam takes some seconds on the cavity; its task cancelled after one of them ends within four, its process stopped.
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("crucible-foam-cancelled-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FoamCavity.caseFiles(cells: 64).write(to: directory)
+        let engine = FoamEngine()
+        _ = try await engine.run("blockMesh", in: directory, timeout: 120)
+        let started = Date()
+        let run = Task { try await engine.run("icoFoam", in: directory, timeout: 600) }
+        try await Task.sleep(for: .seconds(1))
+        run.cancel()
+        _ = try? await run.value
+        #expect(Date().timeIntervalSince(started) < 4, "\(Date().timeIntervalSince(started)) s")
+    }
+
     @Test func aRunPastItsTimeIsSaidToBeStopped() async throws {
         // The cavity split over two processes takes some seconds; stopped after 2 s, MPI leaves with a status of its own, and
         // the run is still said to be stopped, not to have failed.
