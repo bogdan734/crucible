@@ -637,9 +637,11 @@ Fine и reference для Ахмеда не гонялись: часы счёта
       `set_parameter` стирает слова пустой строкой; строка в промпте. Тесты: `CADMaterialCardTests.aPartIsMadeOfTheCardItNames`,
       `CADStudyReaderTests.aMaterialCardOfTheProjectIsFoundByItsName`, `CADHeatStudyReaderTests.aMaterialCardOfTheProjectIsHeatedByItsName`,
       `CADStressToolTests.aPartMadeOfACardIsCheckedAgainstIt`; мутанты 20/20.
-    - T9.6c Заметки карточки: `CADMaterial.notes` — что странно в числах карточки (и позже — чего не видят правила смеси
-      композита); `CADMaterialCard.read` отдаёт `CADMaterial` с заметками; `cad_stress`, `cad_modes`, `cad_heat` детали и
-      сборки, `cad_wear` говорят их в `materialNotes`.
+    - T9.6c Заметки карточки — **готово 17.11**: `CADMaterial.notes` — что странно в числах карточки (и для композита — чего не
+      видят правила смеси); `CADMaterialCard.read` отдаёт `CADMaterial` с заметками (`Read` убран); `cad_stress` детали и сборки,
+      `cad_modes`, `cad_heat`, `cad_wear` говорят их в `materialNotes`, каждую один раз (`ToolBox.notes(of:)`). Найдено тестом:
+      стационарный нагрев материала без теплоёмкости падал в CalculiX («No SpecificHeat defined») — ответ от неё не зависит,
+      решателю передаётся 1 Дж/(кг·К); износ карточки берёт твёрдость по её семейству. Мутанты 10/10.
   - T9.7 `CADComposite` (§8: слой, квазиизотропная укладка, частицы; однонаправленный — отказ в изотропном расчёте) и инструмент чата.
   - T9.8 Окно: вещество и материал в инспекторе, пометка «оценка ± разброс».
 

@@ -10,19 +10,13 @@ public enum CADMaterialCard {
         public init(_ description: String) { self.description = description }
     }
 
-    /// A card's material, and what is unusual about its numbers, said with every answer that uses them.
-    public struct Read: Equatable, Sendable {
-        public var material: CADMaterial
-        public var warnings: [String]
-    }
-
     /// The families a card may name, by the ids of the kind's choice.
     private static let families: [String: CADFamily] = [
         "carbonSteel": .carbonSteel, "stainlessSteel": .stainlessSteel, "aluminium": .aluminium, "titanium": .titanium, "abs": .abs,
     ]
 
-    /// The card `id` names.
-    public static func read(_ id: ComponentID, in graph: ModelGraph, registry: ComponentRegistry) throws(Problem) -> Read {
+    /// The card `id` names, with what is odd about its numbers in its notes.
+    public static func read(_ id: ComponentID, in graph: ModelGraph, registry: ComponentRegistry) throws(Problem) -> CADMaterial {
         guard let component = graph.components[id] else { throw Problem("there is no component \(id.raw)") }
         guard component.kind == MaterialKinds.material.kind else { throw Problem("\(id.raw) is a \(component.kind), not a material") }
         let values = ComponentValues(graph: graph, registry: registry, id: id)
@@ -59,7 +53,8 @@ public enum CADMaterialCard {
         if let endurance, let ultimate, endurance > 0.6 * ultimate {
             warnings.append("material \(name): its endurance is over 0.6 of its ultimate strength, more than metals reach")
         }
-        return Read(material: material, warnings: warnings)
+        material.notes = warnings
+        return material
     }
 
     /// "20 1; 200 0,89; 400 0,65" as the shares of the yield kept at each temperature, °C: rising, from 1, never rising again.
@@ -84,6 +79,6 @@ public enum CADMaterialCard {
     /// when a part or a study names them.
     public static func all(in graph: ModelGraph, registry: ComponentRegistry) -> [CADMaterial] {
         graph.components.values.filter { $0.kind == MaterialKinds.material.kind }.sorted { $0.id.raw < $1.id.raw }
-            .compactMap { try? read($0.id, in: graph, registry: registry).material }
+            .compactMap { try? read($0.id, in: graph, registry: registry) }
     }
 }

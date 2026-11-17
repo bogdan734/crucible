@@ -175,6 +175,7 @@ extension ToolBox {
                         ? "yields only at a support or a joint, where a rigid hold or a bond makes the stress grow as the mesh gets finer; away from them the most loaded part, \(worst.name), carries \(away)"
                         : "yields: \(worst.name) reaches \(number(worst.maxVonMisesAway / 1e6)) MPa at \(place(worst.vonMisesAwayAt)), above its yield strength of \(limit) MPa; safety factor \(number(worst.safetyFactorAway))")
         }
+        answer["materialNotes"] = Self.notes(of: study.materials.keys.sorted().compactMap { study.materials[$0] })
         return .object(answer)
     }
 }

@@ -101,7 +101,7 @@ public enum CADPart {
         guard component.kind == kind else { return nil }
         if case .text(let given)? = component.values["materialCard"] {
             let card = given.trimmingCharacters(in: .whitespaces)
-            if !card.isEmpty { return try CADMaterialCard.read(ComponentID(card), in: graph, registry: registry).material }
+            if !card.isEmpty { return try CADMaterialCard.read(ComponentID(card), in: graph, registry: registry) }
         }
         guard case .choice(let name)? = component.values["material"] else { return nil }
         return CADMaterials.named(name)

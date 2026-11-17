@@ -74,6 +74,7 @@ extension ToolBox {
             "material": ["name": .string(study.material.name)], "massKg": .number(Digits.significant(found.mass)),
             "mesh": Self.mesh(found.meshSize, elements: found.elements, seconds: found.seconds),
         ]
+        answer["materialNotes"] = Self.notes(of: [study.material])
         if study.supports.isEmpty {
             answer["note"] = "nothing holds the part, so it also moves as a whole, at 0 Hz, six ways; those are not listed"
         }

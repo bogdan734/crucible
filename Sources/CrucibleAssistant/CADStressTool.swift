@@ -209,6 +209,7 @@ extension ToolBox {
         let yieldMPa = study.material.yieldStrength / 1e6
         var answer = strength(stress, yieldMPa: yieldMPa)
         answer["material"] = ["name": .string(study.material.name), "yieldMPa": .number(Digits.significant(yieldMPa))]
+        answer["materialNotes"] = notes(of: [study.material])
         answer["massKg"] = .number(Digits.significant(stress.mass))
         answer["mesh"] = mesh(stress.meshSize, elements: stress.elements, seconds: stress.seconds)
         return answer

@@ -97,6 +97,27 @@ private let engineIsThere = CADEngine.isAvailable()
         await builder.stop()
     }
 
+    @Test func whatIsOddAboutACardIsSaidWithEveryStudyOfIt() async throws {
+        // A density typed in kg/m³ that was in g/cm³: each study runs on what was typed and says the slipped unit; the table's steel
+        // says nothing more.
+        _ = await call("add_component", ["kind": "material", "name": "Сплав", "values": ["youngs": "70 GPa", "poisson": "0.33", "density": "2.7 kg/m3", "yieldStrength": "250 MPa", "conductivity": "150 W/(m*K)", "expansion": "23 um/(m*K)"]])
+        let card = try #require(store.graph.components.values.first { $0.kind == "material" })
+        await make("beam", Self.box([100, 10, 10]))
+        _ = await call("set_parameter", ["component": "beam", "key": "materialCard", "value": .string(card.id.raw)])
+        let said: JSONValue = ["material Сплав: its stiffness over its density, 2.59e+04 MN·m/kg, is outside 0.1 to 200, where the solids one knows lie: a slipped unit?"]
+        let stress = await call("cad_stress", ["part": "beam", "supports": held, "loads": pushed([0, 0, -100])]).result
+        #expect(stress["materialNotes"] == said, "\(stress)")
+        let modes = await call("cad_modes", ["part": "beam", "supports": held, "count": 1]).result
+        #expect(modes["materialNotes"] == said, "\(modes)")
+        let heat = await call("cad_heat", ["part": "beam", "held": [["region": ["face": "left"], "celsius": 100], ["region": ["face": "right"], "celsius": 20]]]).result
+        #expect(heat["materialNotes"] == said, "\(heat)")
+        _ = await call("set_parameter", ["component": "beam", "key": "materialCard", "value": ""])
+        _ = await call("set_parameter", ["component": "beam", "key": "material", "value": "steel"])
+        let plain = await call("cad_stress", ["part": "beam", "supports": held, "loads": pushed([0, 0, -100])]).result
+        #expect(plain["error"] == nil && plain["materialNotes"] == nil, "\(plain)")
+        await builder.stop()
+    }
+
     @Test func aPartThatYieldsOnlyAtTheSupportIsToldSoAndJudgedAwayFromIt() async throws {
         await make("bar", Self.box([100, 10, 5]))
         // 5 kN on 50 mm2 is 100 MPa. The clamp's edges show 139 MPa and more on finer meshes: a figure of the mesh.

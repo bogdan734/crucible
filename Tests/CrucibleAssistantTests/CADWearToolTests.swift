@@ -46,6 +46,21 @@ private let engineIsThere = CADEngine.isAvailable()
         return .object(arguments)
     }
 
+    @Test func whatIsOddAboutAPartsCardIsSaidWithItsWear() async throws {
+        // The upper block made of a card whose density slipped a unit: the wear of the joint says it.
+        await stack()
+        _ = await tools.call(ToolCall(id: "card", name: "add_component", arguments: ["kind": "material", "name": "Сплав", "values": ["youngs": "70 GPa", "poisson": "0.33", "density": "2.7 kg/m3", "yieldStrength": "250 MPa", "conductivity": "150 W/(m*K)", "expansion": "23 um/(m*K)"]]), turn: UUID())
+        let card = try #require(store.graph.components.values.first { $0.kind == "material" })
+        _ = await tools.call(
+            ToolCall(id: "set", name: "set_parameter", arguments: ["component": "upper", "key": "materialCard", "value": .string(card.id.raw)]), turn: UUID())
+        // Its hardness comes from its family.
+        _ = await tools.call(
+            ToolCall(id: "family", name: "set_parameter", arguments: ["component": .string(card.id.raw), "key": "family", "value": "aluminium"]), turn: UUID())
+        let result = await call(asked(-10_000))
+        #expect(result["materialNotes"] == ["material Сплав: its stiffness over its density, 2.59e+04 MN·m/kg, is outside 0.1 to 200, where the solids one knows lie: a slipped unit?"], "\(result)")
+        await builder.stop()
+    }
+
     @Test func aPressedJointWearsByTheForceAcrossIt() async throws {
         await stack()
         let result = await call(asked(-10_000))

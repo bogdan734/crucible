@@ -20,29 +20,29 @@ import Testing
         "specificHeat": .number(460), "family": .choice("carbonSteel"), "source": .text("supplier's sheet"),
     ]
 
-    private func read(_ values: [ParamKey: ParamValue], name: String = "42CrMo4") throws -> CADMaterialCard.Read {
+    private func read(_ values: [ParamKey: ParamValue], name: String = "42CrMo4") throws -> CADMaterial {
         let graph = try ModelGraph().applying(.add(Component(id: "material1", kind: "material", name: name, values: values)), registry: registry).graph
         return try CADMaterialCard.read("material1", in: graph, registry: registry)
     }
 
     @Test func aFullCardIsReadIntoEveryStudysNumbers() throws {
-        let found = try read(steel), material = found.material
+        let material = try read(steel)
         #expect(material == CADMaterial(
             name: "42CrMo4", youngs: 210e9, poisson: 0.3, density: 7850, yieldStrength: 750e6, conductivity: 42, expansion: 11.1e-6, specificHeat: 460,
             fatigue: CADFatigueData(ultimate: 1000e6, endurance: 480e6, enduranceCycles: 1e7, limit: true, aluminium: false, source: "supplier's sheet"),
             family: .carbonSteel))
-        #expect(found.warnings.isEmpty)
+        #expect(material.notes.isEmpty)
         // An aluminium card's fatigue line is an aluminium's.
         var alloy = steel
         alloy["family"] = .choice("aluminium")
         (alloy["youngs"], alloy["density"], alloy["yieldStrength"], alloy["ultimate"], alloy["endurance"]) = (.number(71e9), .number(2810), .number(460e6), .number(540e6), .number(160e6))
-        #expect(try read(alloy, name: "7075-T6").material.fatigue?.aluminium == true)
+        #expect(try read(alloy, name: "7075-T6").fatigue?.aluminium == true)
     }
 
     @Test func onlyTheFourNumbersAreNeeded() throws {
         // Modulus, Poisson's ratio, density and yield: no heat, no fatigue, no family, no hot table, and the source said to be by hand.
         let bare = try read(["youngs": .number(3.3e9), "poisson": .number(0.37), "density": .number(1240), "yieldStrength": .number(50e6)], name: "PLA")
-        #expect(bare.material == CADMaterial(name: "PLA", youngs: 3.3e9, poisson: 0.37, density: 1240, yieldStrength: 50e6))
+        #expect(bare == CADMaterial(name: "PLA", youngs: 3.3e9, poisson: 0.37, density: 1240, yieldStrength: 50e6))
         // A missing one is named with the others missing.
         #expect(throws: CADMaterialCard.Problem("material PLA needs its Poisson's ratio, yield strength: a card of one's own is filled from measured numbers")) {
             try read(["youngs": .number(3.3e9), "density": .number(1240)], name: "PLA")
@@ -64,12 +64,12 @@ import Testing
         #expect(throws: CADMaterialCard.Problem("material 42CrMo4 needs a positive modulus, density and yield strength and a Poisson's ratio between 0 and 0.5")) {
             try read(card.merging(["poisson": .number(-0.2)]) { $1 })
         }
-        #expect(try read(card).material.poisson == 0.499)
+        #expect(try read(card).poisson == 0.499)
         // At the limits it still reads: an ultimate strength equal to the yield (a brittle material's), an endurance equal to the ultimate.
         card = steel
         card["ultimate"] = .number(750e6)
         card["endurance"] = .number(750e6)
-        #expect(try read(card).material.fatigue?.endurance == 750e6)
+        #expect(try read(card).fatigue?.endurance == 750e6)
         let graph = try ModelGraph().applying(.add(Component(id: "material1", kind: "material", name: "x", values: steel)), registry: registry).graph
         #expect(throws: CADMaterialCard.Problem("there is no component other")) { try CADMaterialCard.read("other", in: graph, registry: registry) }
         // A component of another kind is no card.
@@ -82,12 +82,12 @@ import Testing
     @Test func aHotTableIsReadAndChecked() throws {
         var card = steel
         card["hotStrength"] = .text("20 1; 200 0,89; 400 0.65 ;600 0.3")
-        let hot = try #require(try read(card).material.hot)
+        let hot = try #require(try read(card).hot)
         #expect(hot.rows.map(\.celsius) == [20, 200, 400, 600] && hot.rows.map(\.share) == [1, 0.89, 0.65, 0.3] && hot.source == "supplier's sheet")
         // Without a source the card says it was typed by hand.
         var unsourced = card
         unsourced["source"] = .text(" ")
-        #expect(try read(unsourced).material.hot?.source == "the card of 42CrMo4, typed by hand" && read(unsourced).material.fatigue?.source == "the card of 42CrMo4, typed by hand")
+        #expect(try read(unsourced).hot?.source == "the card of 42CrMo4, typed by hand" && read(unsourced).fatigue?.source == "the card of 42CrMo4, typed by hand")
         #expect(abs(try #require(hot.share(atKelvin: 300 + CADHeatStudy.zeroCelsius)) - 0.77) < 1e-12)
         let wrong: [(String, String)] = [
             ("20 0.9; 200 0.8", "material 42CrMo4: its hot strength starts at a share of 1, the yield at room temperature"),
@@ -107,14 +107,14 @@ import Testing
         // ultimate strength is more than metals reach. Both still read.
         var card = steel
         card["youngs"] = .number(210e6)
-        #expect(try read(card).warnings == ["material 42CrMo4: its stiffness over its density, 0.0268 MN·m/kg, is outside 0.1 to 200, where the solids one knows lie: a slipped unit?"])
+        #expect(try read(card).notes == ["material 42CrMo4: its stiffness over its density, 0.0268 MN·m/kg, is outside 0.1 to 200, where the solids one knows lie: a slipped unit?"])
         card = steel
         card["endurance"] = .number(700e6)
-        #expect(try read(card).warnings == ["material 42CrMo4: its endurance is over 0.6 of its ultimate strength, more than metals reach"])
+        #expect(try read(card).notes == ["material 42CrMo4: its endurance is over 0.6 of its ultimate strength, more than metals reach"])
         // A density typed in g/cm³: far above any solid's stiffness over density.
         card = steel
         card["density"] = .number(7.85)
-        #expect(try read(card).warnings == ["material 42CrMo4: its stiffness over its density, 2.68e+04 MN·m/kg, is outside 0.1 to 200, where the solids one knows lie: a slipped unit?"])
+        #expect(try read(card).notes == ["material 42CrMo4: its stiffness over its density, 2.68e+04 MN·m/kg, is outside 0.1 to 200, where the solids one knows lie: a slipped unit?"])
     }
 
     @Test func theProjectsCardsAreFoundByNameAndTheBrokenLeftOut() throws {

@@ -6,11 +6,24 @@ import Testing
 
 /// The answer of `cad_wear` in numbers and words; no FreeCAD.
 @MainActor @Suite struct CADWearAnswerTests {
-    private func answer(cycles: Double, allowable: Double?) throws -> JSONValue {
+    private func answer(cycles: Double, allowable: Double?, notes: JSONValue? = nil) throws -> JSONValue {
         guard let steel = CADMaterials.named("steel"), let aluminium = CADMaterials.named("aluminium") else { preconditionFailure("no metals") }
         let wear = CADWear(between: ["shaft", "bush"], slide: 10e-3, cycles: cycles, lubrication: .good, allowable: allowable)
         let worn = try #require(wear.worn(force: 1000...1000, area: 100e-6, materials: ["shaft": steel, "bush": aluminium]))
-        return ToolBox.wearAnswer(worn, wear: wear, material: "aluminium")
+        return ToolBox.wearAnswer(worn, wear: wear, material: "aluminium", notes: notes)
+    }
+
+    @Test func eachNoteOfTheMaterialsIsSaidOnce() {
+        // Two parts of one card say its notes once; the table's materials say none.
+        let odd = CADMaterial(name: "Сплав", youngs: 70e9, poisson: 0.33, density: 2.7, yieldStrength: 250e6, notes: ["a slipped unit?", "an endurance too high"])
+        #expect(ToolBox.notes(of: [odd, CADMaterials.all[0], odd]) == ["a slipped unit?", "an endurance too high"])
+        #expect(ToolBox.notes(of: CADMaterials.all) == nil)
+    }
+
+    @Test func whatTheMaterialsSayIsSaidWithTheWear() throws {
+        let said: JSONValue = ["material Сплав: a slipped unit?"]
+        #expect(try answer(cycles: 1e6, allowable: nil, notes: said)["materialNotes"] == said)
+        #expect(try answer(cycles: 1e6, allowable: nil)["materialNotes"] == nil)
     }
 
     @Test func aJointIsAnsweredInMicrometresCubicMillimetresAndCycles() throws {

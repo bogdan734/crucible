@@ -22,10 +22,12 @@ public struct CADMaterial: Equatable, Sendable {
     public var fatigue: CADFatigueData?
     /// What kind of material it is, which says what the air and the years do to it; nil for a material of one's own.
     public var family: CADFamily?
+    /// What is said with every answer that uses it: what is odd about a card's numbers.
+    public var notes: [String]
 
     public init(
         name: String, youngs: Double, poisson: Double, density: Double, yieldStrength: Double, conductivity: Double? = nil, expansion: Double? = nil,
-        specificHeat: Double? = nil, hot: CADHotStrength? = nil, fatigue: CADFatigueData? = nil, family: CADFamily? = nil
+        specificHeat: Double? = nil, hot: CADHotStrength? = nil, fatigue: CADFatigueData? = nil, family: CADFamily? = nil, notes: [String] = []
     ) {
         self.name = name
         self.youngs = youngs
@@ -38,6 +40,7 @@ public struct CADMaterial: Equatable, Sendable {
         self.hot = hot
         self.fatigue = fatigue
         self.family = family
+        self.notes = notes
     }
 
     /// What is wrong with the numbers before a solver sees them; nil when they can be used.

@@ -263,6 +263,13 @@ extension ToolBox {
         do { return try assembly.materials() } catch { throw Failure(error.description) }
     }
 
+    /// What the materials of a study say of themselves, each once.
+    static func notes(of materials: [CADMaterial]) -> JSONValue? {
+        var said: [String] = []
+        for note in materials.flatMap(\.notes) where !said.contains(note) { said.append(note) }
+        return said.isEmpty ? nil : .array(said.map { .string($0) })
+    }
+
     /// The project's material cards, for the studies to find by name.
     var cards: [CADMaterial] { CADMaterialCard.all(in: store.graph, registry: store.registry) }
 

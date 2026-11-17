@@ -14,7 +14,8 @@ extension CADEngine {
         ]
         material["conductivity"] = study.material.conductivity
         material["expansion"] = study.material.expansion
-        material["specific_heat"] = study.material.specificHeat
+        // The temperature settles, so the answer does not depend on the specific heat; CalculiX's step will not start without one.
+        material["specific_heat"] = study.material.specificHeat ?? 1
         var body: [String: Any] = [
             "op": "heat", "recipe": try recipe.resolvedJSON(), "imports": try stageImports(of: recipe).path, "material": material,
             "held": try study.held.map(object), "inflows": try study.inflows.map(object), "convection": try study.convection.map(object),

@@ -173,6 +173,7 @@ extension ToolBox {
             answer["stress"] = "none: nothing holds the part, so it grows freely; supports, the faces that hold it, give the stress of the growth they stop"
         }
         answer["material"] = .object(material)
+        answer["materialNotes"] = Self.notes(of: [study.material])
         return .object(answer)
     }
 }
