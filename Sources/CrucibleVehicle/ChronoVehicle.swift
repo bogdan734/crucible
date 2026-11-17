@@ -1,0 +1,101 @@
+import Foundation
+
+/// Drives Project Chrono's vehicles (BSD-3) through the bridge `scripts/build-vehicle` builds in `vendor/chrono/bridge`: a test asked
+/// in JSON on the bridge's input, its measurements read from its output (`Tools/vehicle/crucible_vehicle.cpp`).
+public struct ChronoVehicle: Sendable {
+    public struct Failure: Error, Equatable, CustomStringConvertible {
+        public let description: String
+        public init(_ description: String) { self.description = description }
+    }
+
+    public enum Test: String, Codable, Sendable {
+        /// Full throttle from rest along a straight road.
+        case acceleration
+        /// Full throttle to `from`, then the brake held down to a stop.
+        case braking
+    }
+
+    public struct Request: Codable, Sendable {
+        /// One of Chrono's models: `bmw_e90`, `sedan`.
+        public var model: String
+        public var test: Test
+        /// m/s: the speeds an acceleration times.
+        public var speeds: [Double]
+        /// m/s: the speed braking starts from.
+        public var from: Double?
+        /// The ground's coefficient of friction.
+        public var friction: Double
+        /// s: the integration step and the longest the test may run.
+        public var step: Double
+        public var duration: Double
+
+        public init(model: String, test: Test, speeds: [Double] = [], from: Double? = nil, friction: Double = 0.9, step: Double = 1e-3, duration: Double = 40) {
+            (self.model, self.test, self.speeds, self.from, self.friction, self.step, self.duration) = (model, test, speeds, from, friction, step, duration)
+        }
+    }
+
+    /// What a test measured: when each speed was reached and how far the car had gone, the stop (time and distance from the brake
+    /// going on), the top speed, and samples every 0.05 s of time, speed, distance and gear.
+    public struct Answer: Decodable, Sendable, Equatable {
+        public struct Reached: Decodable, Sendable, Equatable {
+            public var speed: Double
+            public var time: Double
+            public var distance: Double
+        }
+
+        public struct Stop: Decodable, Sendable, Equatable {
+            public var time: Double
+            public var distance: Double
+        }
+
+        public var model: String
+        public var mass: Double
+        public var top: Double
+        public var reached: [Reached]
+        public var stop: Stop?
+        public var samples: [[Double]]
+    }
+
+    private struct Reply: Decodable {
+        var ok: Bool
+        var error: String?
+    }
+
+    /// Where the plan builds the bridge.
+    public static let defaultBridge = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Desktop/crucible/vendor/chrono/bridge/crucible_vehicle")
+
+    let bridge: URL
+
+    public init(bridge: URL = ChronoVehicle.defaultBridge) { self.bridge = bridge }
+
+    public static func isAvailable(at bridge: URL = ChronoVehicle.defaultBridge) -> Bool { FileManager.default.isExecutableFile(atPath: bridge.path) }
+
+    /// Runs `request`; a refusal says the bridge's reason, a run past `timeout` s is stopped and said.
+    public func run(_ request: Request, timeout: TimeInterval) async throws(Failure) -> Answer {
+        let process = Process(), input = Pipe(), output = Pipe(), errors = Pipe()
+        process.executableURL = bridge
+        (process.standardInput, process.standardOutput, process.standardError) = (input, output, errors)
+        let asked: Data
+        do { asked = try JSONEncoder().encode(request) } catch { throw Failure("the request cannot be written: \(error)") }
+        let started = Date()
+        do { try process.run() } catch { throw Failure("the bridge did not start: \(error)") }
+        // The answer is read while the bridge writes it: a full pipe would stop the bridge, and waiting for its end would wait forever.
+        let (outputHandle, errorHandle) = (output.fileHandleForReading, errors.fileHandleForReading)
+        let reading = Task.detached { outputHandle.readDataToEndOfFile() }
+        let complaining = Task.detached { errorHandle.readDataToEndOfFile() }
+        input.fileHandleForWriting.write(asked)
+        try? input.fileHandleForWriting.close()
+        DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { if process.isRunning { process.terminate() } }
+        let data = await reading.value, complaints = await complaining.value
+        process.waitUntilExit()
+        if process.terminationReason == .uncaughtSignal {
+            throw Failure(Date().timeIntervalSince(started) >= timeout ? "the test was stopped after \(Int(timeout)) s" : "the bridge crashed")
+        }
+        guard let reply = try? JSONDecoder().decode(Reply.self, from: data) else {
+            let said = String(data: complaints, encoding: .utf8) ?? ""
+            throw Failure("the bridge gave no answer: \(said.split(separator: "\n").suffix(5).joined(separator: "\n"))")
+        }
+        guard reply.ok else { throw Failure(reply.error ?? "the bridge refused without a reason") }
+        do { return try JSONDecoder().decode(Answer.self, from: data) } catch { throw Failure("the bridge's answer cannot be read: \(error)") }
+    }
+}

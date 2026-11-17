@@ -1,0 +1,14 @@
+#!/bin/sh
+# Builds Project Chrono 10.0 (BSD-3) with its vehicle module from vendor/chrono/src into vendor/chrono/install, against Eigen 3.4 in
+# vendor/eigen: release, without demos, tests, OpenMP or CUDA (macOS has none). Fetched 17.11.2026 with the owner's yes:
+#   git clone --depth 1 --branch 10.0.0 https://github.com/projectchrono/chrono.git vendor/chrono/src
+#   https://gitlab.com/libeigen/eigen/-/archive/3.4.0/eigen-3.4.0.tar.gz (sha256 8586084f…) unpacked into vendor/eigen
+set -eu
+cd "$(dirname "$0")/.."
+vendor="$PWD/vendor"
+cmake -S "$vendor/chrono/src" -B "$vendor/chrono/build" -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX="$vendor/chrono/install" -DEIGEN3_INCLUDE_DIR="$vendor/eigen/eigen-3.4.0" \
+    -DCH_ENABLE_MODULE_VEHICLE=ON -DCH_ENABLE_MODULE_VEHICLE_COSIM=OFF -DBUILD_DEMOS=OFF -DBUILD_TESTING=OFF \
+    -DBUILD_BENCHMARKING=OFF -DCH_ENABLE_OPENMP=OFF
+make -C "$vendor/chrono/build" -j 8
+make -C "$vendor/chrono/build" install

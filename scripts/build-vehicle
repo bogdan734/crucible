@@ -1,0 +1,16 @@
+#!/bin/sh
+# Builds Tools/vehicle against the Chrono in vendor/chrono/install into vendor/chrono/bridge.
+set -eu
+cd "$(dirname "$0")/.."
+cmake -S Tools/vehicle -B vendor/chrono/bridge -DCMAKE_BUILD_TYPE=Release -DChrono_DIR="$PWD/vendor/chrono/install/lib/cmake/Chrono" >/dev/null
+cmake --build vendor/chrono/bridge -j 8
+# Chrono's libraries name each other bare ("libChrono_core.dylib"): give them and the bridge full paths, so that the bridge runs
+# without DYLD_LIBRARY_PATH (which macOS drops on its way through system tools), and sign again what was changed.
+lib="$PWD/vendor/chrono/install/lib"
+for file in "$lib"/libChrono*.dylib vendor/chrono/bridge/crucible_vehicle; do
+    case "$file" in *.dylib) install_name_tool -id "$file" "$file" 2>/dev/null ;; esac
+    for dep in $(otool -L "$file" | awk '/^[[:space:]]+libChrono/ {print $1}'); do
+        install_name_tool -change "$dep" "$lib/$dep" "$file" 2>/dev/null
+    done
+    codesign -f -s - "$file" 2>/dev/null
+done
