@@ -39,6 +39,13 @@ struct InspectorView: View {
                 if steps, let component, let printing {
                     Section("Печать") { PrintView(model: printing, part: component) }
                 }
+                if let component, let card = CardSummary.lines(of: component, in: model.store.graph, registry: model.store.registry) {
+                    Section(card.title) {
+                        ForEach(Array(card.lines.enumerated()), id: \.offset) { _, line in
+                            Text(line).textSelection(.enabled)
+                        }
+                    }
+                }
                 ForEach(groups(of: rows, numbersFirst: steps), id: \.name) { group in
                     Section(group.name) {
                         ForEach(group.rows) { row in
