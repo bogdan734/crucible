@@ -1,3 +1,4 @@
+import CrucibleChem
 import CrucibleCore
 import CrucibleFlow
 import CrucibleGeometry
@@ -120,5 +121,58 @@ import Testing
         let flight = try RocketFlight.fly([vehicle.stage], launch: RocketLaunch(altitude: 0, elevation: .pi / 2, azimuth: .pi / 2, railLength: 1), duration: 1800)
         #expect(abs(number(result["apogeeM"]) / flight.apogee - 1) < 1e-3, "\(result["apogeeM"] ?? "none") against \(flight.apogee)")
         #expect(abs(number(result["stabilityMarginCal"]) - vehicle.stage.airframe.stabilityMargin(centreOfMass: vehicle.wetCentre)) < 0.01)
+    }
+
+    @Test func aSubstanceOfOnesOwnBurnsAsAPropellant() async throws {
+        // n-Dodecane made with the substance tool burns with liquid oxygen within 2 % of rocket kerosene's impulse, with a band for
+        // its estimated heat of formation; the table's kerosene has none.
+        let made = await call("substance", ["smiles": "CCCCCCCCCCCC", "name": "Додекан"])
+        let id = try #require(made["id"]?.string, "\(made)")
+        let own = await call("rocket_engine", ["oxidizer": "LOX", "fuel": .string(id), "mixtureRatio": 2.6, "chamberPressureBar": 70, "areaRatio": 25])
+        let kerosene = await call("rocket_engine", ["oxidizer": "LOX", "fuel": "RP-1", "mixtureRatio": 2.6, "chamberPressureBar": 70, "areaRatio": 25])
+        let (ours, theirs) = (number(own["shifting"]?["ispVacuumS"]), number(kerosene["shifting"]?["ispVacuumS"]))
+        #expect(abs(ours / theirs - 1) < 0.02, "\(ours) s against \(theirs) s")
+        let band = number(own["ispVacuumSpreadS"])
+        #expect(own["estimated"] == ["Додекан"] && band > 0.1 && band < 3 && kerosene["ispVacuumSpreadS"] == nil && kerosene["estimated"] == nil, "\(own)")
+        // The same with its heat of formation typed: no band.
+        _ = await call("substance", ["substance": .string(id), "typed": ["formationKJmol": -290.9]])
+        let typed = await call("rocket_engine", ["oxidizer": "LOX", "fuel": .string(id), "mixtureRatio": 2.6, "chamberPressureBar": 70, "areaRatio": 25])
+        #expect(typed["estimated"] == ["Додекан"] && number(typed["ispVacuumSpreadS"]) < band, "\(typed)")
+        // The band is the chamber and the nozzle again at the two ends of the estimate, each propellant's half-width added in quadrature:
+        // here an estimated oxidizer, nitromethane, with the estimated dodecane, ten to one so that no soot is left to form.
+        let nitro = await call("substance", ["smiles": "C[N+](=O)[O-]", "name": "Нитрометан"])
+        let both = await call("rocket_engine", ["oxidizer": .string(try #require(nitro["id"]?.string)), "fuel": .string(id), "mixtureRatio": 10, "chamberPressureBar": 70, "areaRatio": 25])
+        let (oxidizer, fuel) = (
+            try RocketPropellant(try ChemKinds.substance(of: ComponentID(try #require(nitro["id"]?.string)), in: store.graph, registry: store.registry)),
+            try RocketPropellant(try ChemKinds.substance(of: ComponentID(id), in: store.graph, registry: store.registry)))
+        func impulse(_ o: RocketPropellant, _ f: RocketPropellant) throws -> Double {
+            try RocketNozzle.expand(try RocketChamber.burn(oxidizer: o, fuel: f, mixtureRatio: 10, pressure: 70e5), areaRatio: 25, ambient: 0, flow: .shifting).vacuumImpulse
+        }
+        func shifted(_ p: RocketPropellant, _ by: Double) -> RocketPropellant {
+            var moved = p
+            moved.enthalpy += by
+            return moved
+        }
+        let halfO = (try impulse(shifted(oxidizer, oxidizer.enthalpySpread), fuel) - impulse(shifted(oxidizer, -oxidizer.enthalpySpread), fuel)) / 2
+        let halfF = (try impulse(oxidizer, shifted(fuel, fuel.enthalpySpread)) - impulse(oxidizer, shifted(fuel, -fuel.enthalpySpread))) / 2
+        let expected = (halfO * halfO + halfF * halfF).squareRoot() / RocketIdeal.standardGravity
+        #expect(both["estimated"] == ["Нитрометан", "Додекан"] && abs(number(both["ispVacuumSpreadS"]) / expected - 1) < 1e-3, "\(both), \(expected)")
+        // A gas of one's own burns as a gas, its density that of the gas at one atmosphere.
+        let ether = await call("substance", ["smiles": "COC", "name": "Диметиловый эфир"])
+        let gas = try ChemKinds.substance(of: ComponentID(try #require(ether["id"]?.string)), in: store.graph, registry: store.registry)
+        let loaded = try RocketPropellant(gas)
+        let formed = try gas.formationEnthalpy(asLiquid: false)
+        #expect(abs(loaded.density - 101_325 * gas.molarMass / (8.314462618 * 298.15)) < 1e-9 && abs(loaded.enthalpy - formed / gas.molarMass) < 1e-6)
+        let burnt = await call("rocket_engine", ["oxidizer": "LOX", "fuel": .string(try #require(ether["id"]?.string)), "mixtureRatio": 2, "chamberPressureBar": 70, "areaRatio": 25])
+        #expect(burnt["error"] == nil && number(burnt["chamber"]?["temperatureK"]) > 3000, "\(burnt)")
+        // A component of another kind is no propellant.
+        _ = await call("load_preset", ["preset": "i4-1.8"])
+        let engine = try #require(store.graph.components.values.first { $0.kind == "engine" })
+        let notOne = await call("rocket_engine", ["oxidizer": "LOX", "fuel": .string(engine.id.raw), "mixtureRatio": 2.6, "chamberPressureBar": 70, "areaRatio": 25])
+        #expect(notOne["error"]?.string?.hasPrefix("no propellant \(engine.id.raw)") == true, "\(notOne)")
+        // Without a heat of formation (an N–N bond) it cannot be burnt, and the answer says what to type.
+        let hydrazine = await call("substance", ["smiles": "CNN", "name": "Своя ММГ"])
+        let refused = await call("rocket_engine", ["oxidizer": "N2O4", "fuel": .string(try #require(hydrazine["id"]?.string)), "mixtureRatio": 1.65, "chamberPressureBar": 10, "areaRatio": 50])
+        #expect(refused["error"]?.string?.contains("no heat of formation") == true, "\(refused)")
     }
 }

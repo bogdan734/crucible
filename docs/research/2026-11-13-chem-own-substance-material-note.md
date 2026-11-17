@@ -193,6 +193,10 @@ A result that rests on an estimate names it and carries its spread through the f
   anything heavier than about 80 g/mol the heating value of an estimated substance is good to under 1 %: the group method's best use.
 - **Rocket.** The chamber's enthalpy moves by the fuel's share of the spread; `I_sp ∝ √(T_c/M)` moves by about half of the relative
   change in heat released: 10 kJ/mol on a 60 g/mol fuel at O/F 2 is 0.06 MJ/kg of propellant in some 7, 0.4 % of specific impulse.
+  Built (T9.5c): the band is worked out, not estimated by this rule, the chamber and the nozzle run again at the two ends of each
+  estimated propellant's spread and the half-widths added in quadrature. n-Dodecane from its SMILES with liquid oxygen at O/F 2.6,
+  70 bar and an area ratio of 25: 349.8 s in vacuum, shifting, ±0.29 s for its estimate (±0.12 s with its heat of formation typed),
+  against 348.0 s for the table's RP-1 [P].
 - **Engine.** Energy per cycle follows the heating value; charge cooling follows the heat of evaporation (8 %); the fuel pump's volume
   follows the density (5 %). Octane and cetane numbers are not estimated (the fuels note, §5): typed or absent.
 - **Coolant.** The film coefficient goes as `ρ^0.8 c_p^0.4 k^0.6 μ^−0.4`: 5 %, 5 %, 15 % and 25 % give 14 %; with a donor's heat capacity

@@ -11,6 +11,8 @@ public struct RocketPropellant: Equatable, Sendable {
     public var temperature: Double
     public var density: Double
     public var source: String
+    /// J/kg: how far `enthalpy` may be off, for a substance of one's own whose heat of formation is an estimate; 0 for the table's.
+    public var enthalpySpread: Double = 0
 
     public init(
         name: String, aliases: [String], atoms: [ChemElement: Double], enthalpy: Double, temperature: Double, density: Double, source: String

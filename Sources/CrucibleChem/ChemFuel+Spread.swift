@@ -2,7 +2,7 @@ extension ChemSubstance {
     /// J/mol: how far its heat of formation may be off, as the gas or as the liquid it is burnt as. 0 for the table's. A liquid whose
     /// heating value was typed has its own heat of formation fixed; otherwise the liquid's is the gas's less the heat of evaporation,
     /// and their spreads add as independent ones do.
-    func formationSpread(asLiquid: Bool) -> Double {
+    public func formationSpread(asLiquid: Bool) -> Double {
         let gas = estimated[.formationEnthalpy]?.spread ?? 0
         guard asLiquid else { return gas }
         if let liquid = estimated[.formationEnthalpyLiquid] { return liquid.spread }

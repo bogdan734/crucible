@@ -16,7 +16,9 @@ extension ToolBox {
                 CEA method, its thermo data; within 0.01 % of CEA on RP-1311's examples), the nozzle expanded at constant entropy \
                 with the composition shifting and frozen, and the band a built engine delivers less Sutton's losses (1–6 % on c*, \
                 1–8 % on the thrust coefficient). oxidizer and fuel: LOX, LH2, RP-1 (kerosene), LCH4 (methane), N2O4, MMH, \
-                hydrazine, ethanol, water, peroxide (with strength, its share of H2O2 by mass, e.g. 0.9), AP. mixtureRatio: oxidizer \
+                hydrazine, ethanol, water, peroxide (with strength, its share of H2O2 by mass, e.g. 0.9), AP, or the id of a substance \
+                component of one's own (made with the substance tool): its heat of formation is an estimate, and the answer then names \
+                it (estimated) and says how far the specific impulse may move for it (ispVacuumSpreadS). mixtureRatio: oxidizer \
                 over fuel by mass. chamberPressureBar. areaRatio: the nozzle's exit over its throat. The answer: the chamber's \
                 temperature, molar mass, γ and main species; for shifting and frozen flow c*, the thrust coefficient and the specific \
                 impulse in vacuum and at sea level, the exit's pressure and temperature; the delivered band.
@@ -100,8 +102,16 @@ extension ToolBox {
         return value
     }
 
-    /// The propellant `name` names, peroxide at `strength`.
-    private static func propellant(_ name: String, strength: Double?) throws -> RocketPropellant {
+    /// The propellant `name` names: a substance of one's own by its component's id, one of the table, or peroxide at `strength`.
+    private func propellant(_ name: String, strength: Double?) throws -> RocketPropellant {
+        if let own = store.graph.components[ComponentID(name)], own.kind == ChemKinds.substance.kind {
+            let substance: ChemSubstance
+            do { substance = try ChemKinds.substance(of: own.id, in: store.graph, registry: store.registry) } catch { throw Failure("\(error)") }
+            guard substance.gas != nil else {
+                throw Failure("substance \(name) has no heat of formation to burn with: type formationKJmol or lowerHeatingValueMJkg for it with the substance tool")
+            }
+            do { return try RocketPropellant(substance) } catch { throw Failure("substance \(name): \(error)") }
+        }
         if ["peroxide", "перекись", "htp"].contains(name.lowercased()) {
             guard let strength else { throw Failure("peroxide needs strength: its share of H2O2 by mass, e.g. 0.9") }
             do { return try RocketPropellants.peroxide(strength: strength) } catch { throw Failure("strength must be above 0 and at most 1") }
@@ -116,7 +126,7 @@ extension ToolBox {
     func rocketEngine(_ arguments: JSONValue) throws -> JSONValue {
         guard let oxidizerName = arguments["oxidizer"]?.string, let fuelName = arguments["fuel"]?.string else { throw Failure("give oxidizer and fuel by name") }
         let strength = arguments["strength"]?.number
-        let (oxidizer, fuel) = (try Self.propellant(oxidizerName, strength: strength), try Self.propellant(fuelName, strength: strength))
+        let (oxidizer, fuel) = (try propellant(oxidizerName, strength: strength), try propellant(fuelName, strength: strength))
         let ratio = try Self.positive(arguments, "mixtureRatio", "rocket_engine"), pressure = try Self.positive(arguments, "chamberPressureBar", "rocket_engine") * 1e5
         guard let area = arguments["areaRatio"]?.number, area >= 1 else { throw Failure("areaRatio must be 1 or more") }
         let chamber: RocketGas, shifting: RocketNozzle.Performance, frozen: RocketNozzle.Performance, seaShifting: Double, seaFrozen: Double
@@ -152,6 +162,26 @@ extension ToolBox {
                 "ideal shifting and frozen flow bound a real nozzle; a built engine loses 1–6 % of c* and 1–8 % of its thrust coefficient (Sutton); "
                     + "no instability, no cooling film, no condensed products"),
         ]
+        // An estimated propellant's heat of formation may be off by its spread: the chamber and the nozzle again at its two ends, each
+        // propellant's half-width added to the other's as independent ones.
+        var (squares, estimated) = (0.0, [String]())
+        for (index, spread) in [oxidizer.enthalpySpread, fuel.enthalpySpread].enumerated() where spread > 0 {
+            func impulse(_ shift: Double) throws -> Double {
+                var (moved, other) = index == 0 ? (oxidizer, fuel) : (fuel, oxidizer)
+                moved.enthalpy += shift
+                let (o, f) = index == 0 ? (moved, other) : (other, moved)
+                let gas = try RocketChamber.burn(oxidizer: o, fuel: f, mixtureRatio: ratio, pressure: pressure)
+                return try RocketNozzle.expand(gas, areaRatio: area, ambient: 0, flow: .shifting).vacuumImpulse
+            }
+            let half: Double
+            do { half = (try impulse(spread) - impulse(-spread)) / 2 } catch { throw Failure("the band of the estimate could not be worked out: \(error)") }
+            squares += half * half
+            estimated.append(index == 0 ? oxidizer.name : fuel.name)
+        }
+        if !estimated.isEmpty {
+            answer["estimated"] = .array(estimated.map { .string($0) })
+            answer["ispVacuumSpreadS"] = Self.rounded(squares.squareRoot() / g)
+        }
         if shifting.exit.pressure < 0.4 * 101_325 {
             answer["warning"] = .string(
                 String(format: "at sea level the exit is at %.2f bar, below 40 %% of the air's: the flow may separate in the nozzle (Summerfield)", shifting.exit.pressure / 1e5))
