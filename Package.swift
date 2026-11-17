@@ -12,7 +12,7 @@ let package = Package(
         .target(name: "CrucibleCore"),
         .target(name: "CrucibleGPU"),
         .target(name: "CrucibleGeometry", dependencies: ["CrucibleCore", "CrucibleGPU"]),
-        .target(name: "CrucibleFlow", dependencies: ["CrucibleCore", "CrucibleGPU", "CrucibleGeometry", "CrucibleEngine", "CrucibleRocket", "CrucibleWorld"]),
+        .target(name: "CrucibleFlow", dependencies: ["CrucibleCore", "CrucibleGPU", "CrucibleGeometry", "CrucibleEngine", "CrucibleRocket", "CrucibleWorld", "CrucibleCAD"]),
         .target(name: "CrucibleChem", dependencies: ["CrucibleCore"], swiftSettings: optimised),
         .target(name: "CrucibleEngine", dependencies: ["CrucibleCore", "CrucibleChem", "CrucibleWorld"], swiftSettings: optimised),
         .target(name: "CrucibleRocket", dependencies: ["CrucibleCore", "CrucibleChem", "CrucibleWorld"], swiftSettings: optimised),

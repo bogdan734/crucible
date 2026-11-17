@@ -19,7 +19,9 @@ public struct FoamExternal: Sendable {
         /// m²/s.
         public var viscosity: Double
         public var flow: Flow
-        /// The tunnel; a point inside it and outside the solid is where the air is.
+        /// The tunnel; a point inside it and outside the solid is where the air is. With `floor` the tunnel's bottom is a wall the
+        /// air sticks to, as a wind tunnel's ground board; without, it slips as the other sides do.
+        public var floor: Bool
         public var low: SIMD3<Double>
         public var high: SIMD3<Double>
         public var air: SIMD3<Double>
@@ -38,11 +40,12 @@ public struct FoamExternal: Sendable {
         public var processes: Int
 
         public init(
-            surface: String, speed: Double, viscosity: Double, flow: Flow, low: SIMD3<Double>, high: SIMD3<Double>, air: SIMD3<Double>, cell: Double,
+            surface: String, speed: Double, viscosity: Double, flow: Flow, floor: Bool = false, low: SIMD3<Double>, high: SIMD3<Double>, air: SIMD3<Double>, cell: Double,
             surfaceLevel: Int, near: (low: SIMD3<Double>, high: SIMD3<Double>, level: Int), layers: Int, area: Double, length: Double, iterations: Int,
             processes: Int
         ) {
-            (self.surface, self.speed, self.viscosity, self.flow, self.low, self.high, self.air, self.cell) = (surface, speed, viscosity, flow, low, high, air, cell)
+            (self.surface, self.speed, self.viscosity, self.flow, self.floor) = (surface, speed, viscosity, flow, floor)
+            (self.low, self.high, self.air, self.cell) = (low, high, air, cell)
             (self.surfaceLevel, self.near, self.layers, self.area, self.length, self.iterations, self.processes) = (surfaceLevel, near, layers, area, length, iterations, processes)
         }
     }
@@ -111,6 +114,10 @@ public struct FoamExternal: Sendable {
         var files = FoamCase()
         let size = setup.high - setup.low
         let counts = (size / setup.cell).rounded(.up)
+        // The bottom (vertices 0 3 2 1) is a wall when the tunnel has a floor, else it slips with the other sides.
+        let sides = setup.floor
+            ? "sides { type patch; faces ((0 1 5 4) (3 7 6 2) (4 5 6 7)); } floor { type wall; faces ((0 3 2 1)); }"
+            : "sides { type patch; faces ((0 1 5 4) (3 7 6 2) (0 3 2 1) (4 5 6 7)); }"
         files.add("system/blockMeshDict", """
             scale 1;
             vertices
@@ -125,7 +132,7 @@ public struct FoamExternal: Sendable {
             (
                 inlet { type patch; faces ((0 4 7 3)); }
                 outlet { type patch; faces ((1 2 6 5)); }
-                sides { type patch; faces ((0 1 5 4) (3 7 6 2) (0 3 2 1) (4 5 6 7)); }
+                \(sides)
             );
             """)
         files.add("system/surfaceFeatureExtractDict", """
@@ -293,7 +300,7 @@ public struct FoamExternal: Sendable {
                 inlet { type fixedValue; value uniform \(inflow); }
                 outlet { type inletOutlet; inletValue uniform (0 0 0); value uniform \(inflow); }
                 sides { type slip; }
-                body { type noSlip; }
+                "(body|floor)" { type noSlip; }
             }
             """)
         files.add("0/p", kind: "volScalarField", """
@@ -304,7 +311,7 @@ public struct FoamExternal: Sendable {
                 inlet { type zeroGradient; }
                 outlet { type fixedValue; value uniform 0; }
                 sides { type slip; }
-                body { type zeroGradient; }
+                "(body|floor)" { type zeroGradient; }
             }
             """)
         if case .turbulent(let intensity, let scale) = setup.flow {
@@ -318,7 +325,7 @@ public struct FoamExternal: Sendable {
                     inlet { type fixedValue; value uniform \(k); }
                     outlet { type inletOutlet; inletValue uniform \(k); value uniform \(k); }
                     sides { type slip; }
-                    body { type kqRWallFunction; value uniform \(k); }
+                    "(body|floor)" { type kqRWallFunction; value uniform \(k); }
                 }
                 """)
             files.add("0/omega", kind: "volScalarField", """
@@ -329,7 +336,7 @@ public struct FoamExternal: Sendable {
                     inlet { type fixedValue; value uniform \(omega); }
                     outlet { type inletOutlet; inletValue uniform \(omega); value uniform \(omega); }
                     sides { type slip; }
-                    body { type omegaWallFunction; value uniform \(omega); }
+                    "(body|floor)" { type omegaWallFunction; value uniform \(omega); }
                 }
                 """)
             files.add("0/nut", kind: "volScalarField", """
@@ -340,7 +347,7 @@ public struct FoamExternal: Sendable {
                     inlet { type calculated; value uniform 0; }
                     outlet { type calculated; value uniform 0; }
                     sides { type calculated; value uniform 0; }
-                    body { type nutUSpaldingWallFunction; value uniform 0; }
+                    "(body|floor)" { type nutUSpaldingWallFunction; value uniform 0; }
                 }
                 """)
         }

@@ -41,4 +41,44 @@ public enum FoamSurface {
         }
         return text + "endsolid body\n"
     }
+
+    /// An STL file, binary or ASCII, as ASCII STL with every point multiplied by `scale`: FreeCAD writes millimetres, OpenFOAM's
+    /// cases are in metres.
+    public static func scaled(_ data: Data, by scale: Double) throws -> String {
+        let bytes = [UInt8](data)
+        var triangles: [[SIMD3<Double>]] = []
+        let count = bytes.count >= 84 ? Int(UInt32(bytes[80]) | UInt32(bytes[81]) << 8 | UInt32(bytes[82]) << 16 | UInt32(bytes[83]) << 24) : -1
+        if count >= 0 && bytes.count == 84 + 50 * count {
+            func float(_ at: Int) -> Double {
+                Double(Float(bitPattern: UInt32(bytes[at]) | UInt32(bytes[at + 1]) << 8 | UInt32(bytes[at + 2]) << 16 | UInt32(bytes[at + 3]) << 24))
+            }
+            for index in 0..<count {
+                let base = 84 + 50 * index + 12
+                triangles.append((0..<3).map { corner in SIMD3(float(base + 12 * corner), float(base + 12 * corner + 4), float(base + 12 * corner + 8)) })
+            }
+        } else {
+            guard let text = String(data: data, encoding: .utf8) else { throw FoamEngine.Failure("the surface is neither binary nor ASCII STL") }
+            var corners: [SIMD3<Double>] = []
+            for line in text.split(separator: "\n") {
+                let words = line.split(whereSeparator: \.isWhitespace)
+                guard words.first == "vertex", words.count == 4, let x = Double(words[1]), let y = Double(words[2]), let z = Double(words[3]) else { continue }
+                corners.append(SIMD3(x, y, z))
+                if corners.count == 3 {
+                    triangles.append(corners)
+                    corners = []
+                }
+            }
+        }
+        guard !triangles.isEmpty else { throw FoamEngine.Failure("the surface has no triangles") }
+        var text = "solid body\n"
+        for corners in triangles {
+            let (a, b, c) = (corners[0] * scale, corners[1] * scale, corners[2] * scale)
+            let cross = simd_cross(b - a, c - a), length = simd_length(cross)
+            let normal = length > 0 ? cross / length : SIMD3<Double>(0, 0, 1)
+            text += "facet normal \(normal.x) \(normal.y) \(normal.z)\n outer loop\n"
+            for p in [a, b, c] { text += "  vertex \(p.x) \(p.y) \(p.z)\n" }
+            text += " endloop\nendfacet\n"
+        }
+        return text + "endsolid body\n"
+    }
 }
