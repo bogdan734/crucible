@@ -10,9 +10,9 @@ public enum WorldSky {
     /// m: the ground's and the air's top radii.
     public static let groundRadius = 6_360_000.0, topRadius = 6_460_000.0
     /// 1/m at sea level and m of scale height: Rayleigh scattering, Mie scattering and extinction, ozone absorption.
-    static let rayleigh = SIMD3(5.802e-6, 13.558e-6, 33.1e-6), rayleighHeight = 8000.0
-    static let mieScattering = 3.996e-6, mieExtinction = 4.40e-6, mieHeight = 1200.0, mieAsymmetry = 0.8
-    static let ozone = SIMD3(0.650e-6, 1.881e-6, 0.085e-6), ozoneCentre = 25_000.0, ozoneHalfWidth = 15_000.0
+    public static let rayleigh = SIMD3(5.802e-6, 13.558e-6, 33.1e-6), rayleighHeight = 8000.0
+    public static let mieScattering = 3.996e-6, mieExtinction = 4.40e-6, mieHeight = 1200.0, mieAsymmetry = 0.8
+    public static let ozone = SIMD3(0.650e-6, 1.881e-6, 0.085e-6), ozoneCentre = 25_000.0, ozoneHalfWidth = 15_000.0
 
     /// 1/m: how much light the air at `height` m takes out of a beam, colour by colour.
     static func extinction(at height: Double) -> SIMD3<Double> {
