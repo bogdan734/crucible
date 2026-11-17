@@ -118,6 +118,20 @@ private let engineIsThere = CADEngine.isAvailable()
         await builder.stop()
     }
 
+    @Test func aPartOfACompositeCardIsCheckedAgainstItsDesignStress() async throws {
+        // Glass in epoxy, quasi-isotropic, kept with its design stress and made the beam's material: the study takes the laminate.
+        await make("beam", Self.box([100, 10, 10]))
+        let kept = await call("composite", ["reinforcement": "E-glass", "matrix": "epoxy", "share": 0.6, "name": "GFRP", "strengthMPa": 150, "parts": ["beam"]]).result
+        #expect(kept["error"] == nil, "\(kept)")
+        let result = await call("cad_stress", ["part": "beam", "supports": held, "loads": pushed([0, 0, -100])]).result
+        #expect(result["material"]?["name"]?.string == "GFRP" && number(result["material"]?["yieldMPa"]) == 150, "\(result)")
+        var notes: [JSONValue] = []
+        if case .array(let said)? = result["materialNotes"] { notes = said }
+        #expect(notes.count == 1 && notes.first?.string?.contains("delamination") == true, "\(result)")
+        #expect(abs(number(result["massKg"]) - 0.02004) < 1e-4, "\(number(result["massKg"]))")
+        await builder.stop()
+    }
+
     @Test func aPartThatYieldsOnlyAtTheSupportIsToldSoAndJudgedAwayFromIt() async throws {
         await make("bar", Self.box([100, 10, 5]))
         // 5 kN on 50 mm2 is 100 MPa. The clamp's edges show 139 MPa and more on finer meshes: a figure of the mesh.

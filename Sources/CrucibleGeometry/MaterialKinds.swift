@@ -82,8 +82,25 @@ public enum MaterialKinds {
             doc: [.ru: "Откуда числа: паспорт поставщика, справочник, испытание."], group: "Карточка"),
     ]
 
+    private static let composite: [ParameterSpec] = [
+        ParameterSpec(
+            key: "reinforcement", domain: .words, defaultValue: .text(""), names: [.ru: ["наполнитель", "волокно"], .uk: ["наповнювач", "волокно"], .en: ["reinforcement", "fibre"]],
+            doc: [.ru: "Волокно или частицы композита по имени (E-glass, carbon, aramid, glass beads…): если задано, модуль, плотность и тепло считаются из составляющих."],
+            group: "Композит", level: .engineer),
+        ParameterSpec(
+            key: "matrix", domain: .words, defaultValue: .text(""), names: [.ru: ["связующее", "матрица"], .uk: ["зв'язувальне", "матриця"], .en: ["matrix", "resin"]],
+            doc: [.ru: "Связующее композита по имени (epoxy, polyester, polyamide 6, aluminium…)."], group: "Композит", level: .engineer),
+        number(
+            "share", .dimensionless, "1", hard: 0...1, typical: 0.05...0.7, ru: ["доля наполнителя", "доля волокна"], uk: ["частка наповнювача"],
+            en: ["reinforcement share", "fibre share"], doc: "Доля волокна или частиц по объёму.", group: "Композит"),
+        number(
+            "voids", .dimensionless, "1", hard: 0...0.5, typical: 0...0.05, ru: ["доля пор", "пористость"], uk: ["частка пор"], en: ["voids", "void share"],
+            doc: "Доля пор по объёму.", group: "Композит"),
+    ]
+
     public static let material = ComponentSpec(
-        kind: "material", names: [.ru: "Материал", .uk: "Матеріал", .en: "Material"], parameters: elasticity + strength + fatigue + heat + card)
+        kind: "material", names: [.ru: "Материал", .uk: "Матеріал", .en: "Material"],
+        parameters: elasticity + strength + fatigue + heat + composite + card)
 
     public static func register(in registry: inout ComponentRegistry) throws(SchemaError) {
         try registry.register(material)

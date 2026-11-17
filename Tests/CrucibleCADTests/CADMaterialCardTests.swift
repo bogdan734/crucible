@@ -145,9 +145,9 @@ import Testing
     }
 
     @Test func everyNameOfACardParameterFindsIt() throws {
-        // Fourteen parameters, each found by each of its names; a new card holds nothing but the endurance's usual 1e7 cycles.
+        // Eighteen parameters, each found by each of its names; a new card holds nothing but the endurance's usual 1e7 cycles.
         let spec = MaterialKinds.material
-        #expect(spec.parameters.count == 14 && Set(spec.parameters.map(\.key.raw)).count == 14)
+        #expect(spec.parameters.count == 18 && Set(spec.parameters.map(\.key.raw)).count == 18)
         let graph = try ModelGraph().applying(.add(Component(id: "material1", kind: "material", name: "Новый")), registry: registry).graph
         let component = try #require(graph.components["material1"])
         for parameter in spec.parameters {
@@ -190,5 +190,53 @@ import Testing
         #expect(try material("material1") == nil)
         let stray = Component(id: "box1", kind: "box", name: "Брусок", values: ["material": .choice("steel"), "materialCard": .text("material1")])
         #expect(try CADPart.material(of: stray, in: graph, registry: registry) == nil)
+    }
+
+    @Test func aCompositeCardIsWorkedOutFromItsConstituents() throws {
+        // E-glass in epoxy at 0.60 by volume, laid up quasi-isotropic: the laminate's modulus, Poisson's ratio, expansion and
+        // conductivity, the density and specific heat exactly, the design stress as typed; what the mixing rules cannot see is said.
+        let card: [ParamKey: ParamValue] = ["reinforcement": .text(" e-glass "), "matrix": .text("Epoxy "), "share": .number(0.6), "yieldStrength": .number(200e6)]
+        let found = try read(card, name: "Стеклопластик")
+        let glass = try #require(CADConstituents.named("E-glass", in: CADConstituents.fibres))
+        let epoxy = try #require(CADConstituents.named("epoxy", in: CADConstituents.matrices))
+        let made = try CADComposite(fibre: glass, matrix: epoxy, share: 0.6), plate = made.quasiIsotropic
+        let note = "material Стеклопластик is E-glass in epoxy laid up quasi-isotropic, stiff in its plane by the mixing rules: through its thickness it is as weak and soft as its matrix, and nothing here sees delamination, short fibres, weave, moisture or creep; its constituents' numbers are typical, not a supplier's"
+        #expect(found == CADMaterial(
+            name: "Стеклопластик", youngs: plate.youngs, poisson: plate.poisson, density: made.density, yieldStrength: 200e6, conductivity: plate.conductivity,
+            expansion: plate.expansion, specificHeat: made.specificHeat, notes: [note]))
+        #expect(abs(found.youngs - 23.37e9) < 0.01e9 && abs(found.density - 2004) < 1e-9)
+        // Particles sit at the lower of the bounds, the upper said; voids lighten it; a family is kept.
+        var filled = card
+        (filled["reinforcement"], filled["share"], filled["voids"], filled["family"]) = (.text("glass beads"), .number(0.3), .number(0.02), .choice("abs"))
+        let beads = try CADComposite(
+            fibre: try #require(CADConstituents.named("glass beads", in: CADConstituents.particles)), matrix: epoxy, share: 0.3, voids: 0.02)
+        let solid = beads.particulate, resin = try read(filled, name: "Смола")
+        #expect(resin.youngs == solid.youngs && resin.poisson == solid.poisson && resin.density == beads.density && resin.family == .abs)
+        #expect(resin.notes == [String(
+            format: "material Смола is glass beads in epoxy at the lower of Hashin and Shtrikman's bounds, the upper %.3g GPa; its constituents' numbers are typical, not a supplier's",
+            try #require(solid.youngsUpper) / 1e9)])
+    }
+
+    @Test func aCompositeCardTakesOnlyItsStrength() throws {
+        let card: [ParamKey: ParamValue] = ["reinforcement": .text("carbon"), "matrix": .text("epoxy"), "share": .number(0.55), "yieldStrength": .number(400e6)]
+        #expect(try read(card, name: "CFRP").yieldStrength == 400e6)
+        let fibres = (CADConstituents.fibres + CADConstituents.particles).map(\.name).joined(separator: ", ")
+        let matrices = CADConstituents.matrices.map(\.name).joined(separator: ", ")
+        let cases: [([ParamKey: ParamValue], String)] = [
+            (["youngs": .number(70e9), "density": .number(1550)],
+             "material CFRP is a composite: its Young's modulus, density come from its constituents; leave them at 0, or drop its reinforcement and type a coupon's numbers"),
+            (["specificHeat": .number(900)],
+             "material CFRP is a composite: its specific heat come from its constituents; leave them at 0, or drop its reinforcement and type a coupon's numbers"),
+            (["endurance": .number(100e6)], "material CFRP is a composite: its fatigue is not modelled, and an endurance is not kept"),
+            (["yieldStrength": .number(0)], "material CFRP needs its design stress, from a coupon or the supplier: a composite's strength is never worked out from its constituents"),
+            (["share": .number(1)], "material CFRP: the share of its reinforcement must be above 0 and below 1"),
+            (["share": .number(0)], "material CFRP: the share of its reinforcement must be above 0 and below 1"),
+            (["voids": .number(0.5)], "material CFRP: the shares of the fibre and of the voids must be 0 or more and together 1 at most"),
+            (["matrix": .text("glue")], "material CFRP: matrix glue is none of \(matrices)"),
+            (["reinforcement": .text("hemp")], "material CFRP: reinforcement hemp is none of \(fibres)"),
+        ]
+        for (change, reason) in cases {
+            #expect(throws: CADMaterialCard.Problem(reason), "\(change)") { try read(card.merging(change) { $1 }, name: "CFRP") }
+        }
     }
 }

@@ -137,7 +137,10 @@ enum Prompt {
         yieldStrength; and when known ultimate, endurance with enduranceCycles and enduranceLimit, conductivity, expansion, specificHeat, \
         hotStrength as "°C share; …", family, source); a CAD part is made of it when its materialCard is the card's id, and the studies \
         then take it, or take it by its name as material. Its strength, fatigue and corrosion are never estimated from a composition: \
-        ask for the supplier's numbers. A study about a card says what is odd about its numbers in materialNotes: say it.
+        ask for the supplier's numbers. A study about a card says what is odd about its numbers in materialNotes: say it. A \
+        composite (E-glass, carbon or aramid fibre, or particles, in a resin or a metal) is worked out with `composite` from its \
+        constituents and share; it is kept as a card only with the design stress the user gives (name, strengthMPa), and its \
+        stiffness is said with the bound beside it.
         - A place in the world is a component of kind site (latitude, longitude, height, the date and hour in UT, weather: \
         calm, breezy, windy, storm, heat, frost, tropics); `world_conditions` says what it is like there (air, wind and gusts, \
         the Sun, the magnetic field, gravity), and engine_cooling and rocket_flight take its air and pad unless told otherwise.
