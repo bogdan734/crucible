@@ -1,0 +1,29 @@
+import Foundation
+import Testing
+import simd
+
+@testable import CrucibleFlow
+
+private let foamIsThere = FoamEngine.isAvailable()
+
+/// Air past a solid with OpenFOAM: the surface cut out of a box of cubes by snappyHexMesh, the flow by simpleFoam, the coefficients
+/// by forceCoeffs. Waits for `vendor/openfoam/OpenFOAM-v2606.app`.
+@Suite(.serialized, .enabled(if: foamIsThere, "vendor/openfoam/OpenFOAM-v2606.app is not installed")) struct FoamExternalTests {
+    @Test func aSphereAtRe100DragsAsMeasured() async throws {
+        // D 0.1 m at 1 m/s in air of ν 1e-3 m²/s: Re 100, steady and laminar. Measured, and by Schiller and Naumann's fit to the
+        // standard drag curve, Cd = 24/Re (1 + 0.15 Re^0.687) = 1.093; held within 3 % on a coarse mesh (1.074 now, 128 000 cells),
+        // the lift and side force nil.
+        let diameter = 0.1
+        let setup = FoamExternal.Setup(
+            surface: FoamSurface.sphere(radius: diameter / 2, subdivisions: 4), speed: 1, viscosity: 1e-3, flow: .laminar,
+            low: [-5 * diameter, -6 * diameter, -6 * diameter], high: [15 * diameter, 6 * diameter, 6 * diameter], air: [-4 * diameter, 1e-3, 1e-3],
+            cell: diameter / 3, surfaceLevel: 3, near: (low: [-diameter, -diameter, -diameter], high: [4 * diameter, diameter, diameter], level: 2), layers: 0,
+            area: Double.pi / 4 * diameter * diameter, length: diameter, iterations: 600, processes: 8)
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("crucible-foam-sphere-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let found = try await FoamExternal(setup).solve(engine: FoamEngine(), in: directory, timeout: 900)
+        let expected = 24.0 / 100 * (1 + 0.15 * pow(100, 0.687))
+        #expect(abs(found.drag / expected - 1) < 0.03, "\(found)")
+        #expect(abs(found.lift) < 0.02 && abs(found.side) < 0.02 && found.dragSwing < 0.01 && found.cells > 50_000, "\(found)")
+    }
+}

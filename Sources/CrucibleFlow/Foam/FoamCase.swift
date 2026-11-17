@@ -25,6 +25,9 @@ public struct FoamCase: Sendable {
             """
     }
 
+    /// Adds a file that is no dictionary, as a surface's STL, as it is.
+    public mutating func addFile(_ path: String, _ text: String) { files[path] = text }
+
     /// Writes every file under `directory`, making the folders it needs.
     public func write(to directory: URL) throws {
         for (path, text) in files {
