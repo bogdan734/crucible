@@ -1,10 +1,12 @@
 // The bridge between Crucible and Project Chrono's vehicles: one request in JSON on standard input, one answer in JSON on standard
 // output. A test drives a vehicle on flat rigid ground and says what it measured: acceleration at full throttle from rest;
-// braking as a magazine does it, full throttle to `from` and then the brake held down to a stop.
+// braking as a magazine does it, full throttle to `from` and then the brake held down to a stop, an antilock system easing each
+// wheel's brake as it starts to lock (unless "antilock": false).
 //
 // Request: {"model": "bmw_e90" | "sedan", or "definition": the folder of a vehicle's JSON files (vehicle, engine, transmission,
 //           tire .json, as Crucible's ChronoVehicleFiles writes them), "test": "acceleration" | "braking", "speeds": [m/s, ...],
-//           "friction": μ, "step": s, "duration": s, "from": m/s (braking), "aero": {"cd", "area": m²} for the drag of the body}
+//           "friction": μ, "step": s, "duration": s, "from": m/s (braking), "antilock": true | false (braking, true when left out),
+//           "aero": {"cd", "area": m²} for the drag of the body}
 // Answer:  {"ok": true, "model", "mass": kg, "reached": [{"speed", "time", "distance"}], "stop": {"time", "distance"},
 //           "top": m/s, "samples": [[t, v, x, gear], ...] every 0.05 s} or {"ok": false, "error": "..."}; a stop's time and
 //           distance count from the moment the brake went on.
@@ -80,6 +82,32 @@ struct Defined : Model {
     void Advance(double step) override { vehicle->Advance(step); }
 };
 
+// The antilock system: each wheel's brake let off while the wheel turns more than 15 % slower than it rolls, and pressed again while
+// less than 8 %, at 8 of its full travel a second, so that the tyre works near the peak of its grip instead of sliding; it starts
+// where the driver's foot puts it, full.
+struct Antilock {
+    std::vector<double> pressure;
+    void Apply(ChWheeledVehicle& vehicle, double time, double step) {
+        if (pressure.empty()) pressure.assign(2 * vehicle.GetNumberAxles(), 1.0);
+        const ChVector3d forward = vehicle.GetRot().GetAxisX();
+        size_t index = 0;
+        for (unsigned int axle = 0; axle < vehicle.GetNumberAxles(); axle++) {
+            for (auto side : {LEFT, RIGHT}) {
+                auto wheel = vehicle.GetWheel(axle, side);
+                const auto state = wheel->GetState();
+                const double ground = std::abs(Vdot(state.lin_vel, forward)), rolling = std::abs(state.omega) * wheel->GetTire()->GetRadius();
+                const double slip = ground > 0.5 ? (rolling - ground) / ground : 0.0;
+                double& pressed = pressure[index++];
+                if (slip < -0.15)
+                    pressed = std::max(0.0, pressed - 8 * step);
+                else if (slip > -0.08)
+                    pressed = std::min(1.0, pressed + 8 * step);
+                vehicle.GetBrake(axle, side)->Synchronize(time, pressed);
+            }
+        }
+    }
+};
+
 std::unique_ptr<Model> Make(const std::string& name, const ChCoordsys<>& at, double step) {
     if (name == "bmw_e90") return std::make_unique<Built<bmw::BMW_E90>>(at, step);
     if (name == "sedan") return std::make_unique<Built<sedan::Sedan>>(at, step);
@@ -120,6 +148,8 @@ int main() {
         return 1;
     }
     double step = number("step", 1e-3), duration = number("duration", 30), friction = number("friction", 0.9);
+    const bool antilock = !(request.HasMember("antilock") && request["antilock"].IsBool() && !request["antilock"].GetBool());
+    Antilock brakes;
     if (test == "braking" && !(request.HasMember("from") && request["from"].IsNumber())) {
         answer << Failure("braking needs from, the speed it starts at") << std::endl;
         return 1;
@@ -212,6 +242,7 @@ int main() {
         driver.Synchronize(time);
         terrain.Synchronize(time);
         model->Synchronize(time, inputs, terrain);
+        if (brakeTime >= 0 && antilock) brakes.Apply(vehicle, time, step);
         driver.Advance(step);
         terrain.Advance(step);
         model->Advance(step);

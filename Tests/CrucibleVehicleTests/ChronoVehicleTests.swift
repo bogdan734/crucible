@@ -32,6 +32,16 @@ private let bridgeIsThere = ChronoVehicle.isAvailable()
         #expect(deceleration > 0.7 && deceleration < 1.2, "\(deceleration) g over \(stop.distance) m")
     }
 
+    @Test func theAntilockSystemStopsTheE90ShorterThanLockedWheels() async throws {
+        // From 100 km/h: a locked tyre slides with less grip than its peak (TMeasy), so the stop with the antilock system is the
+        // shorter; as Chrono's E90 has it now, 39.9 m against 41.5 m.
+        let vehicle = ChronoVehicle()
+        let eased = try #require(try await vehicle.run(.init(model: "bmw_e90", test: .braking, from: 27.7778), timeout: 300).stop)
+        let locked = try #require(try await vehicle.run(.init(model: "bmw_e90", test: .braking, from: 27.7778, antilock: false), timeout: 300).stop)
+        #expect(eased.distance < 0.98 * locked.distance, "\(eased) against \(locked)")
+        #expect(abs(eased.distance - 39.9) < 0.6 && abs(locked.distance - 41.5) < 0.6, "\(eased) against \(locked)")
+    }
+
     @Test func whatTheBridgeCannotDoIsSaid() async throws {
         await #expect(throws: ChronoVehicle.Failure("model trabant is none of bmw_e90, sedan")) {
             _ = try await ChronoVehicle().run(.init(model: "trabant", test: .acceleration), timeout: 60)
