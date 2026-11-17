@@ -44,4 +44,22 @@ private let foamIsThere = FoamEngine.isAvailable()
             #expect(error.description.hasPrefix("blockMesh failed (status 1)") && error.description.contains("system/controlDict"), "\(error)")
         }
     }
+
+    @Test func aRunPastItsTimeIsSaidToBeStopped() async throws {
+        // The cavity split over two processes takes some seconds; stopped after 2 s, MPI leaves with a status of its own, and
+        // the run is still said to be stopped, not to have failed.
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("crucible-foam-stopped-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        var files = FoamCavity.caseFiles(cells: 64)
+        files.add("system/decomposeParDict", "numberOfSubdomains 2;\nmethod scotch;")
+        try files.write(to: directory)
+        let engine = FoamEngine()
+        _ = try await engine.run("blockMesh", in: directory, timeout: 120)
+        do {
+            try await engine.run(solver: "icoFoam", processes: 2, in: directory, timeout: 2)
+            Issue.record("the run ended within 2 s")
+        } catch {
+            #expect(error.description.hasPrefix("mpirun was stopped after 2 s"), "\(error)")
+        }
+    }
 }

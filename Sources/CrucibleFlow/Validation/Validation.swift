@@ -66,9 +66,10 @@ public struct ValidationCase: Sendable {
 public enum ValidationSuite: String, CaseIterable, Sendable {
     /// `accuracy` holds the hardest small cases; `shapes` the S2 gates in minutes; `walls` the turbulent channel of
     /// the wall model; `ahmed-fine` the Ahmed body at the fine and reference fidelities, which take hours; `foam` the same
-    /// checks on OpenFOAM (S7b), an hour or more.
+    /// checks on OpenFOAM (S7b), hours; `foam-airfoil` only its NACA 0012, an hour.
     case quick, full, perf, accuracy, shapes, walls, foam
     case ahmedFine = "ahmed-fine"
+    case foamAirfoil = "foam-airfoil"
 
     public var cases: [ValidationCase] {
         switch self {
@@ -82,7 +83,10 @@ public enum ValidationSuite: String, CaseIterable, Sendable {
                     [ShapeCases.ahmed(degrees: degrees, fidelity: .look, tolerance: 1), ShapeCases.ahmed(degrees: degrees, fidelity: .work, tolerance: 1)]
                 }
         case .walls: [WallCases.channel]
-        case .foam: [FoamCases.sphereRe100, FoamCases.ahmed(degrees: 25, tolerance: 0.10), FoamCases.ahmed(degrees: 35, tolerance: 0.10)]
+        case .foam:
+            [FoamCases.sphereRe100, FoamCases.naca0012(degrees: 0), FoamCases.naca0012(degrees: 10)]
+                + [FoamCases.ahmed(degrees: 25, tolerance: 0.10), FoamCases.ahmed(degrees: 35, tolerance: 0.10)]
+        case .foamAirfoil: [FoamCases.naca0012(degrees: 0), FoamCases.naca0012(degrees: 10)]
         case .ahmedFine:
             [25, 35].flatMap { degrees in
                 [ShapeCases.ahmed(degrees: degrees, fidelity: .fine, tolerance: 0.15), ShapeCases.ahmed(degrees: degrees, fidelity: .reference, tolerance: 0.15)]

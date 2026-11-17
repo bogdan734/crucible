@@ -55,11 +55,21 @@ public struct FoamEngine: Sendable {
         let text = (try? String(contentsOf: log, encoding: .utf8)) ?? ""
         guard status == 0, process.terminationReason == .exit else {
             let tail = text.split(separator: "\n").suffix(12).joined(separator: "\n")
-            let signalled = process.terminationReason == .uncaughtSignal
-            let reason = signalled && Date().timeIntervalSince(started) >= timeout ? "was stopped after \(Int(timeout)) s"
-                : signalled ? "crashed (signal \(status))" : "failed (status \(status))"
+            // Past its time the run was stopped, whatever it then said: MPI leaves with a status of its own.
+            let reason = Date().timeIntervalSince(started) >= timeout ? "was stopped after \(Int(timeout)) s"
+                : process.terminationReason == .uncaughtSignal ? "crashed (signal \(status))" : "failed (status \(status))"
             throw Failure("\(application) \(reason):\n\(tail)")
         }
         return text
+    }
+
+    /// Runs `solver` on the case with `processes` processes: when more than one, decomposePar splits the case and MPI runs them.
+    public func run(solver: String, processes: Int, in directory: URL, timeout: TimeInterval) async throws(Failure) {
+        guard processes > 1 else {
+            _ = try await run(solver, in: directory, timeout: timeout)
+            return
+        }
+        _ = try await run("decomposePar", ["-force"], in: directory, timeout: 600)
+        _ = try await run("mpirun", ["-np", "\(processes)", solver, "-parallel"], in: directory, timeout: timeout)
     }
 }

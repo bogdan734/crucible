@@ -1,6 +1,7 @@
 import Foundation
 
-/// The OpenFOAM checks against measurement: a sphere at Re 100, fast, and the Ahmed body at 25° and 35°, an hour or more each.
+/// The OpenFOAM checks against measurement: a sphere at Re 100, fast; the NACA 0012 at 0° and 10°, half an hour each; the Ahmed body
+/// at 25° and 35°, an hour or more each.
 enum FoamCases {
     /// D 0.1 m at 1 m/s in air of ν 1e-3 m²/s: Re 100, Cd 1.093 by Schiller and Naumann's fit to the standard drag curve.
     static let sphereRe100 = ValidationCase(name: "OpenFOAM sphere Re 100") { _ in
@@ -14,6 +15,38 @@ enum FoamCases {
         defer { try? FileManager.default.removeItem(at: directory) }
         let found = try await FoamExternal(setup).solve(engine: FoamEngine(), in: directory, timeout: 900)
         return [ValidationResult("cd", value: found.drag, reference: 24.0 / 100 * (1 + 0.15 * pow(100, 0.687)), rule: .relative(0.03))]
+    }
+
+    /// The NACA 0012 at `degrees`, Re 6 million, on a C-grid of 2 × (96 + 160) × 160 cells, the wall's first cell 1.5e-6 chords
+    /// out: lift and drag against Ladson's tripped sets, the mean of the 80, 120 and 180 grit sets each interpolated to the angle.
+    /// Ladson's tunnel ran at Mach 0.15 and our air is incompressible, so our lift is raised by Prandtl and Glauert's 1/√(1 − M²),
+    /// 1.1 %; at 0° the lift is nought by symmetry and only the drag is checked. The run's directory is kept in the temporary folder.
+    static func naca0012(degrees: Double) -> ValidationCase {
+        ValidationCase(name: "OpenFOAM NACA 0012 \(Int(degrees))°") { context in
+            let reference = try context.reference("ladson1988_naca0012.json")
+            let sets = try ["grit80", "grit120", "grit180"].map { name -> [[Double]] in
+                guard let rows = reference[name] as? [[Double]] else { throw FoamEngine.Failure("ladson1988_naca0012.json has no \(name)") }
+                return rows.sorted { $0[0] < $1[0] }
+            }
+            func measured(_ column: Int) throws -> Double {
+                try sets.map { rows in
+                    guard let upper = rows.firstIndex(where: { $0[0] >= degrees }), upper > 0 else {
+                        throw FoamEngine.Failure("Ladson measured nothing round \(degrees)°")
+                    }
+                    let (a, b) = (rows[upper - 1], rows[upper])
+                    return a[column] + (b[column] - a[column]) * (degrees - a[0]) / (b[0] - a[0])
+                }.reduce(0, +) / Double(sets.count)
+            }
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent("crucible-foam-naca\(Int(degrees))")
+            try? FileManager.default.removeItem(at: directory)
+            let setup = FoamAirfoil.Setup(
+                thickness: 0.12, angle: degrees, reynolds: 6e6, surface: 160, wake: 96, normal: 160, wall: 1.5e-6, iterations: 6000, processes: 8)
+            let found = try await FoamAirfoil(setup).solve(engine: FoamEngine(), in: directory, timeout: 4 * 3600)
+            let drag = ValidationResult("cd", value: found.drag, reference: try measured(2), rule: .relative(0.10))
+            guard degrees != 0 else { return [drag] }
+            let lift = found.lift / (1 - 0.15 * 0.15).squareRoot()
+            return [ValidationResult("cl at Mach 0.15", value: lift, reference: try measured(1), rule: .relative(0.03)), drag]
+        }
     }
 
     /// The Ahmed body's drag without its stilts against Ahmed 1984, within `tolerance`; the run's directory is kept in the

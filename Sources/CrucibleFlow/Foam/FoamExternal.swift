@@ -72,12 +72,7 @@ public struct FoamExternal: Sendable {
         _ = try await engine.run("surfaceFeatureExtract", in: directory, timeout: 300)
         _ = try await engine.run("snappyHexMesh", ["-overwrite"], in: directory, timeout: timeout)
         let check = try await engine.run("checkMesh", in: directory, timeout: 300)
-        if setup.processes > 1 {
-            _ = try await engine.run("decomposePar", ["-force"], in: directory, timeout: 600)
-            _ = try await engine.run("mpirun", ["-np", "\(setup.processes)", "simpleFoam", "-parallel"], in: directory, timeout: timeout)
-        } else {
-            _ = try await engine.run("simpleFoam", in: directory, timeout: timeout)
-        }
+        try await engine.run(solver: "simpleFoam", processes: setup.processes, in: directory, timeout: timeout)
         let table = try String(contentsOf: directory.appendingPathComponent("postProcessing/coefficients/0/coefficient.dat"), encoding: .utf8)
         return try Self.result(coefficients: table, check: check)
     }
