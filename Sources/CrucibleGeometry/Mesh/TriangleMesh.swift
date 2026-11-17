@@ -65,4 +65,18 @@ public struct TriangleMesh: Sendable, Equatable {
     public func scaled(by factor: Float) -> TriangleMesh {
         TriangleMesh(vertices: vertices.map { $0 * factor }, triangles: triangles)
     }
+
+    /// The mesh as an ASCII STL file whose solid is named body, in the mesh's units.
+    public var asciiSTL: String {
+        var text = "solid body\n"
+        for triangle in triangles {
+            let (a, b, c) = (SIMD3<Double>(vertices[Int(triangle.x)]), SIMD3<Double>(vertices[Int(triangle.y)]), SIMD3<Double>(vertices[Int(triangle.z)]))
+            let cross = simd_cross(b - a, c - a), length = simd_length(cross)
+            let normal = length > 0 ? cross / length : SIMD3<Double>(0, 0, 1)
+            text += "facet normal \(normal.x) \(normal.y) \(normal.z)\n outer loop\n"
+            for p in [a, b, c] { text += "  vertex \(p.x) \(p.y) \(p.z)\n" }
+            text += " endloop\nendfacet\n"
+        }
+        return text + "endsolid body\n"
+    }
 }
