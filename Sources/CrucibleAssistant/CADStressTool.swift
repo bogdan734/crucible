@@ -56,7 +56,14 @@ extension ToolBox {
                 steel what each face loses, what that leaves of its thinnest wall and of its safety factor, for ABS the hours \
                 in which heat takes half of its strength, and flags in words for what is not counted (pitting, salt, creep, \
                 sunlight, corrosion fatigue, two metals that touch). Immersion, soil and chemicals are not covered. \
-                meshSize: the element size in mm; leave \
+                contacts (assembly only): [{between: [part, part], friction?, gap?}] leaves those two parts apart instead of bonded: \
+                CalculiX presses the faces of the two that face each other within gap mm (0.05 if left out), with Coulomb friction \
+                when friction, the coefficient, is given. Something must press them together, and a force cannot before they \
+                touch: a load {region, displacement: [dx, dy, dz]} moves a face by that vector in mm. Leave the parts a hundredth \
+                of a millimetre apart, not face to face. fineSize: the element size in mm round each contact (a fifth of the \
+                patch's radius for a ball or a curved face). The answer then has contacts: for each, the force pressing the parts \
+                together and the force sliding them, the area, the patch's radius, the mean and the largest pressure and where, \
+                and whether it slides; no stress of the parts. meshSize: the element size in mm; leave \
                 it out and the engine chooses one (about 40 000 elements).
                 Example, a bracket bolted down through its hole and loaded at its far end: {"part": "bracket", "material": \
                 "steel", "supports": [{"axis": "z"}], "loads": [{"region": {"face": "right"}, "force": [0, 0, -500]}]}.
@@ -73,7 +80,7 @@ extension ToolBox {
                     "supports": ["type": "array", "description": "regions that hold the part still, like [{\"face\": \"left\"}]", "items": ["type": "object"]],
                     "loads": [
                         "type": "array",
-                        "description": "what pushes: [{region: {face or axis}, force: [fx, fy, fz]} or {region, pressure}], steady: true on one that stays while the others cycle",
+                        "description": "what pushes: [{region: {face or axis}, force: [fx, fy, fz]} or {region, pressure} or {region, displacement: [dx, dy, dz] mm}], steady: true on one that stays while the others cycle",
                         "items": ["type": "object"],
                     ],
                     "youngsGPa": ["type": "number", "description": "Young's modulus in GPa, for a material of your own"],
@@ -103,6 +110,11 @@ extension ToolBox {
                     "welded": [
                         "type": "array", "description": "for an assembly with cycle: welded joints, [{between: [part, part], category}]", "items": ["type": "object"],
                     ],
+                    "contacts": [
+                        "type": "array", "description": "for an assembly of parts that touch, not bonded: [{between: [part, part], friction?, gap?}], pressed by a load with displacement",
+                        "items": ["type": "object"],
+                    ],
+                    "fineSize": ["type": "number", "description": "with contacts: element size in mm round each contact"],
                     "environment": [
                         "type": "object", "description": "what the air and the years do: {class: C1, C2, C3, C4, C5 or CX, years, outdoors?, celsius?, zincUm?}",
                     ],

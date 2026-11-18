@@ -10,7 +10,7 @@ public enum CADStudyReader {
     static let numbers = ["youngsGPa", "poisson", "densityKgM3", "yieldMPa"]
     private static let members = ["material", "supports", "loads", "gravity", "plastic", "hardeningMPa", "meshSize", "largeDeflection"] + numbers
     private static let regionMembers = ["face", "axis", "near", "radius"]
-    private static let loadMembers = ["region", "force", "pressure", "steady"]
+    private static let loadMembers = ["region", "force", "pressure", "displacement", "steady"]
 
     /// The study `object` says; the part it is about is the caller's. `known` are the project's material cards, found by name.
     public static func study(from object: [String: Any], known: [CADMaterial] = []) throws(Failure) -> CADStudy {
@@ -159,6 +159,10 @@ public enum CADStudyReader {
         if let pressure = given["pressure"] {
             guard let number = pressure as? Double else { throw Failure(description: "\(path).pressure must be a number in MPa") }
             load.pressure = number
+        }
+        if let displacement = given["displacement"] {
+            guard let components = displacement as? [Double] else { throw Failure(description: "\(path).displacement must be a list of numbers, [dx, dy, dz] in mm") }
+            load.displacement = components
         }
         if let steady = given["steady"] {
             guard let flag = steady as? Bool else { throw Failure(description: "\(path).steady must be true or false") }

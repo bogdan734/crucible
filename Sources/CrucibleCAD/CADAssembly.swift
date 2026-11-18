@@ -175,6 +175,12 @@ public struct CADAssembly: Sendable {
         try await builder.engine.stress(placing: try await placed(builder), study: study)
     }
 
+    /// The parts, where they stand now, pressed together as the study says and left apart where they touch; each is named by its
+    /// component id.
+    public func contact(builder: CADPartBuilder, study: CADContactStudy) async throws -> CADContactResult {
+        try await builder.engine.contact(placing: try await placed(builder), study: study)
+    }
+
     /// Writes the parts, where they stand, as one STEP file; each is named by its component id.
     public func export(to file: URL, builder: CADPartBuilder) async throws {
         _ = try await builder.engine.assemble(try await placed(builder), mates: [], export: file)

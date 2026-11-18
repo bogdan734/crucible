@@ -133,6 +133,46 @@ private let engineIsThere = CADEngine.isAvailable()
         await builder.stop()
     }
 
+    @Test func aBlockMovedAlongAPlateIsAnsweredWithItsContactAndItsFriction() async throws {
+        // A steel block of 10 x 10 x 5 mm a hundredth of a millimetre above a plate of 30 x 30 x 5 mm; the block's top moved down by that
+        // and 0.002 mm more, and 0.05 mm along: the parts touch, not bonded, and the block slides with Coulomb's friction.
+        let plate: JSONValue = ["id": "plate", "name": "Plate", "material": "steel", "features": [["kind": "box", "id": "body", "size": [30, 30, 5]]]]
+        let block: JSONValue = ["id": "block", "name": "Block", "material": "steel", "x": "10 mm", "y": "10 mm", "z": "5.01 mm", "features": [["kind": "box", "id": "body", "size": [10, 10, 5]]]]
+        let built = await tools.call(
+            ToolCall(id: "assemble", name: "cad_assemble", arguments: ["id": "pair", "name": "Pair", "parts": [plate, block], "ground": "plate", "mates": []]), turn: UUID())
+        #expect(built.result["error"] == nil, "\(built.result)")
+        let outcome = await call([
+            "part": "pair", "supports": [["part": "plate", "face": "bottom"]], "contacts": [["between": ["block", "plate"], "friction": 0.3]],
+            "loads": [["region": ["part": "block", "face": "top"], "displacement": [0.05, 0, -0.012]]], "meshSize": 3,
+        ])
+        let result = outcome.result
+        #expect(result["error"] == nil, "\(result)")
+        guard case .array(let contacts)? = result["contacts"], let found = contacts.first else {
+            Issue.record("no contacts: \(result)")
+            return
+        }
+        #expect(found["between"] == ["block", "plate"], "\(found)")
+        #expect(abs(number(found["shearOverNormal"]) - 0.3) < 0.02, "\(found)")
+        #expect(found["verdict"]?.string?.hasPrefix("slides") == true, "\(found["verdict"] ?? "none")")
+        #expect(abs(number(found["areaMm2"]) - 100) < 5 && number(found["normalForceN"]) > 1000, "\(found)")
+        #expect(abs(number(found["patchRadiusMm"]) - 5.64) < 0.3, "the circle of 100 mm2: \(found["patchRadiusMm"] ?? "none")")
+        #expect(abs(number(found["meanPressureMPa"]) * number(found["areaMm2"]) / number(found["normalForceN"]) - 1) < 0.02, "\(found)")
+        #expect(abs(number(found["shearForceN"]) / number(found["normalForceN"]) - number(found["shearOverNormal"])) < 0.01 && number(found["frictionCoefficient"]) == 0.3, "\(found)")
+        #expect(result["trust"]?.string?.contains("Hertz") == true && outcome.edits.isEmpty, "\(result)")
+        // What is for a bonded assembly is refused before the solver starts.
+        let humid = await call([
+            "part": "pair", "supports": [["part": "plate", "face": "bottom"]], "contacts": [["between": ["block", "plate"]]], "environment": ["class": "C3", "years": 10],
+            "loads": [["region": ["part": "block", "face": "top"], "displacement": [0, 0, -0.012]]],
+        ])
+        #expect(humid.result["error"]?.string?.contains("environment is asked of a bonded assembly") == true, "\(humid.result)")
+        let weighed = await call([
+            "part": "pair", "supports": [["part": "plate", "face": "bottom"]], "contacts": [["between": ["block", "plate"]]], "gravity": true,
+            "loads": [["region": ["part": "block", "face": "top"], "displacement": [0, 0, -0.012]]],
+        ])
+        #expect(weighed.result["error"]?.string?.contains("gravity is no member of a study of contacts") == true, "\(weighed.result)")
+        await builder.stop()
+    }
+
     @Test func whatIsOddAboutAPartsCardIsSaidWithTheAssembly() async throws {
         // The upper block made of a card whose density slipped a unit: the assembly's answer says it, once.
         await stack()
