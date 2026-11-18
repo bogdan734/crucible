@@ -32,6 +32,22 @@ import Testing
         #expect(CADContact(between: ["ball", "plate"], gap: .infinity).problem(parts: parts)?.contains("gap") == true)
     }
 
+    @Test func aRiseInStepsNeedsSomeStepsAndALoadThatMovesAFace() {
+        func rising(_ steps: Int?, loads: [CADPartLoad]? = nil) -> CADContactStudy {
+            var study = study(loads: loads)
+            study.increments = steps
+            return study
+        }
+        #expect(rising(nil).problem(parts: parts) == nil, "the loads at full size, once, is the default")
+        #expect(rising(2).problem(parts: parts) == nil)
+        #expect(rising(100).problem(parts: parts) == nil)
+        #expect(rising(1).problem(parts: parts)?.contains("increments must be from 2 to 100") == true)
+        #expect(rising(101).problem(parts: parts)?.contains("increments must be from 2 to 100") == true)
+        let force = CADPartLoad(part: "plate", load: CADLoad(region: CADRegion(face: "bottom"), force: [0, 0, 100]))
+        #expect(rising(8, loads: [force]).problem(parts: parts)?.contains("a load must move one") == true)
+        #expect(rising(8, loads: [force, pressing]).problem(parts: parts) == nil, "one load that moves a face is enough")
+    }
+
     @Test func aStudyNeedsMaterialsContactsSupportsAndLoads() {
         #expect(study().problem(parts: parts) == nil)
         #expect(study(materials: ["ball": steel]).problem(parts: parts) == "part plate has no material")

@@ -181,6 +181,11 @@ public struct CADAssembly: Sendable {
         try await builder.engine.contact(placing: try await placed(builder), study: study)
     }
 
+    /// How the parts stop a body that strikes them as the contact study sets them (`CADEngine.impact`).
+    public func impact(_ strike: CADImpact, builder: CADPartBuilder, study: CADContactStudy) async throws -> CADImpactResult {
+        try await builder.engine.impact(strike, placing: try await placed(builder), study: study)
+    }
+
     /// Writes the parts, where they stand, as one STEP file; each is named by its component id.
     public func export(to file: URL, builder: CADPartBuilder) async throws {
         _ = try await builder.engine.assemble(try await placed(builder), mates: [], export: file)

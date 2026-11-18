@@ -41,9 +41,14 @@ public struct CADContactStudy: Equatable, Sendable {
     /// The element size around the nearest points of each contact, millimetres. The pressure at a curved contact is read on a patch much
     /// smaller than the parts: its radius wants three or more elements. Nil leaves the contact the mesh's size.
     public var fineSize: Double?
+    /// Nil presses the parts with the loads at their full size, once. A number lets the loads rise in that many equal steps and reads the
+    /// force on the face that the first displacement load moves at each one: the force against the way, which a strike's energy is
+    /// counted from.
+    public var increments: Int?
 
     public init(
-        materials: [String: CADMaterial], contacts: [CADContact], supports: [CADPartRegion], loads: [CADPartLoad], meshSize: Double? = nil, fineSize: Double? = nil
+        materials: [String: CADMaterial], contacts: [CADContact], supports: [CADPartRegion], loads: [CADPartLoad], meshSize: Double? = nil, fineSize: Double? = nil,
+        increments: Int? = nil
     ) {
         self.materials = materials
         self.contacts = contacts
@@ -51,6 +56,7 @@ public struct CADContactStudy: Equatable, Sendable {
         self.loads = loads
         self.meshSize = meshSize
         self.fineSize = fineSize
+        self.increments = increments
     }
 
     /// What is wrong with the study of the parts named `parts` before a solver sees it; nil when it can be tried.
@@ -75,6 +81,10 @@ public struct CADContactStudy: Equatable, Sendable {
         }
         if let meshSize, !(meshSize > 0 && meshSize.isFinite) { return "mesh size must be a positive length in mm" }
         if let fineSize, !(fineSize > 0 && fineSize.isFinite) { return "fine size must be a positive length in mm" }
+        if let increments {
+            if !(2...100).contains(increments) { return "increments must be from 2 to 100" }
+            if !loads.contains(where: { $0.load.displacement != nil }) { return "increments read the force on a face a load moves: a load must move one" }
+        }
         return nil
     }
 }
@@ -92,12 +102,27 @@ public struct CADContactResult: Equatable, Sendable {
         /// The largest pressure at a node of the first part, Pa, and where, metres.
         public var maxPressure: Double
         public var pressureAt: SIMD3<Double>
+        /// Metres: how far the nearest faces of the two parts stood from each other before the loads came on.
+        public var clearance: Double = 0
 
         /// Metres: the radius of the circle with the area of the contact, the patch's size for a ball on a plate.
         public var radius: Double { (area / .pi).squareRoot() }
     }
 
+    /// The loads at one step of their rise, when the study asked for increments.
+    public struct Step: Equatable, Sendable {
+        /// How much of the loads is on, from 0 to 1.
+        public var fraction: Double
+        /// Newtons: the force on the faces that the first displacement load moves, in the assembly's frame.
+        public var pushed: SIMD3<Double>
+        /// Of the first contact: square metres of the first part's faces in contact and the newtons pressing them together.
+        public var area: Double
+        public var normalForce: Double
+    }
+
     public var contacts: [Contact]
+    /// One for each increment, in order; none when the study asked for none.
+    public var steps: [Step] = []
     public var nodes: Int
     public var elements: Int
     /// The element size the mesh was made with, millimetres.

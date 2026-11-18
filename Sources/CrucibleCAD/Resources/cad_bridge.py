@@ -1471,6 +1471,10 @@ def solved(request, shape, kind, constrain, read, meshed=None, deck=None):
         if plastic:
             solver.MaterialNonlinearity = "nonlinear"
         solver.IterationsControlParameterTimeUse = False
+        if request.get("increments"):
+            # The loads rise in this many equal increments, none larger, and CalculiX prints each; the step is one second long.
+            solver.TimeInitialIncrement = "%.12g s" % (1.0 / request["increments"])
+            solver.TimeMaximumIncrement = "%.12g s" % (1.0 / request["increments"])
         analysis.addObject(solver)
 
         held = constrain(doc, analysis, part)
@@ -3019,12 +3023,25 @@ def facing_faces(shapes, first, second, gap, label):
     return meet
 
 
+def contact_curve(dat, name):
+    """From the .dat file of CalculiX's run: the time, area, normal force (negative: pressing) and shear force in contact `name`, for
+    each increment. CalculiX prints three blocks for each increment, the total, the normal part and the shear part: the total is the
+    first."""
+    pattern = r"statistics for slave set DEP%s, master set IND%s and time\s+(\S+)\s+total surface force(?:(?!statistics for slave set).)*?area,\s+normal force \(\+ = tension\) and shear force \(size\)\s+(\S+)\s+(\S+)\s+(\S+)" % (name, name)
+    # Before the faces meet CalculiX prints nan for the area and the forces, and JSON has no nan.
+    return [tuple(0.0 if math.isnan(number) else number for number in map(float, found)) for found in re.findall(pattern, dat, flags=re.S | re.I)]
+
+
 def contact_statistics(dat, name):
-    """From the .dat file of CalculiX's run: the area, the normal force (negative: pressing) and the shear force in contact `name`, as of
-    the last increment. CalculiX prints three blocks for each, the total, the normal part and the shear part: the total is the first."""
-    pattern = r"statistics for slave set DEP%s, master set IND%s and time\s+\S+\s+total surface force(?:(?!statistics for slave set).)*?area,\s+normal force \(\+ = tension\) and shear force \(size\)\s+(\S+)\s+(\S+)\s+(\S+)" % (name, name)
-    found = re.findall(pattern, dat, flags=re.S | re.I)
-    return tuple(float(item) for item in found[-1]) if found else (0.0, 0.0, 0.0)
+    """The area, the normal force and the shear force of `contact_curve` at its last increment; zeros where there is none."""
+    curve = contact_curve(dat, name)
+    return curve[-1][1:] if curve else (0.0, 0.0, 0.0)
+
+
+def pushed_forces(dat, name):
+    """From the .dat file: the time and the total force (fx, fy, fz) on the nodes of set `name`, for each increment."""
+    pattern = r"total force \(fx,fy,fz\) for set %s and time\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)" % name
+    return [tuple(float(item) for item in found) for found in re.findall(pattern, dat, flags=re.I)]
 
 
 def frd_pressures(path):
@@ -3074,12 +3091,17 @@ def contact_stress(request):
     fine = request.get("fine_size")
     size = fine or mesh_size_for(shape, request.get("mesh_size"))
     slope = min(spec["material"]["youngs"] for spec in specs) / size
-    ties, refine = [], []
+    steps = request.get("increments")
+    moved = ["Load%d" % number for number, load in enumerate(request["loads"], 1) if load.get("displacement")]
+    if steps and not moved:
+        raise Refused("increments read the force on a face that a load moves, and no load moves one")
+    ties, refine, clearance = [], [], []
     for number, given in enumerate(request["contacts"], 1):
         first, second = (names.index(name) for name in given["between"])
         meet = facing_faces(shapes, first, second, given["gap"], "contact %d" % number)
         if not meet:
             raise Refused("contact %d: no face of %s is within %.3g mm of a face of %s and facing it" % (number, given["between"][0], given["gap"], given["between"][1]))
+        clearance.append(min(item[3] for item in meet))
         for master in sorted({j for _, j, _, _ in meet}):
             ties.append((number - 1, [joined[(first, i)] for i in sorted({i for i, j, _, _ in meet if j == master})], joined[(second, master)], given.get("friction")))
         if fine:
@@ -3114,7 +3136,7 @@ def contact_stress(request):
         text = open(path).read()
         if text.count("*END STEP") != 1:
             raise Refused("CalculiX's input is not what the contact output expects")
-        # The contact pressures at the nodes, into the .frd file.
+        # The contact pressures at the nodes, into the .frd file. (The force on the faces a load moves is printed to the .dat already.)
         open(path, "w").write(text.replace("*END STEP", "*CONTACT FILE\nCDIS, CSTR\n*END STEP"))
         decks.append(path)
 
@@ -3135,9 +3157,21 @@ def contact_stress(request):
             nodes = {node for _, (_, slaves, _, _) in mine for name in slaves for node in fem.getNodesByFace(shape.Faces[int(name[4:]) - 1])}
             hottest = max(nodes, key=lambda node: pressures.get(node, 0.0))
             reports.append({
-                "between": given["between"], "normal_force": normal, "shear_force": shear, "area": area,
+                "between": given["between"], "normal_force": normal, "shear_force": shear, "area": area, "clearance": clearance[index],
                 "max_pressure": pressures.get(hottest, 0.0), "pressure_at": list(fem.Nodes[hottest])})
-        return {"ok": True, "contacts": reports, "nodes": fem.NodeCount, "elements": fem.VolumeCount, "mesh_size": size, "seconds": time.time() - started}
+        reply = {"ok": True, "contacts": reports, "nodes": fem.NodeCount, "elements": fem.VolumeCount, "mesh_size": size, "seconds": time.time() - started}
+        if steps:
+            # At each increment: the force on the faces the first load moves, and the area and normal force of the first contact.
+            pressed = {}
+            for number, tie in enumerate(ties, 1):
+                if tie[0] == 0:
+                    for when, area, normal, _ in contact_curve(dat, "Contact%d" % number):
+                        total = pressed.get(when, (0.0, 0.0))
+                        pressed[when] = (total[0] + area, total[1] + abs(normal))
+            reply["steps"] = [
+                {"time": when, "pushed": [fx, fy, fz], "area": pressed.get(when, (0.0, 0.0))[0], "normal_force": pressed.get(when, (0.0, 0.0))[1]}
+                for when, fx, fy, fz in pushed_forces(dat, moved[0])]
+        return reply
 
     return solved(request, shape, "static", constrain, read, deck=recorded)
 

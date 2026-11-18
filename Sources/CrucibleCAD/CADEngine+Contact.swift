@@ -26,6 +26,7 @@ extension CADEngine {
         ]
         if let size = study.meshSize { body["mesh_size"] = size }
         if let size = study.fineSize { body["fine_size"] = size }
+        if let increments = study.increments { body["increments"] = increments }
         let reply = try await request(body)
 
         func number(_ name: String, in entry: [String: Any] = reply) throws -> Double {
@@ -41,10 +42,17 @@ extension CADEngine {
             }
             return CADContactResult.Contact(
                 between: between, normalForce: try number("normal_force", in: entry), shearForce: try number("shear_force", in: entry),
-                area: try number("area", in: entry) / 1e6, maxPressure: try number("max_pressure", in: entry) * 1e6, pressureAt: SIMD3(at[0], at[1], at[2]) / 1000)
+                area: try number("area", in: entry) / 1e6, maxPressure: try number("max_pressure", in: entry) * 1e6, pressureAt: SIMD3(at[0], at[1], at[2]) / 1000,
+                clearance: try number("clearance", in: entry) / 1000)
+        }
+        let steps = try (reply["steps"] as? [[String: Any]] ?? []).map { entry -> CADContactResult.Step in
+            guard let pushed = entry["pushed"] as? [Double], pushed.count == 3 else { throw CADError.failed("the engine's contact reply lacks pushed") }
+            return CADContactResult.Step(
+                fraction: try number("time", in: entry), pushed: SIMD3(pushed[0], pushed[1], pushed[2]), area: try number("area", in: entry) / 1e6,
+                normalForce: try number("normal_force", in: entry))
         }
         return CADContactResult(
-            contacts: contacts, nodes: reply["nodes"] as? Int ?? 0, elements: reply["elements"] as? Int ?? 0, meshSize: try number("mesh_size"),
+            contacts: contacts, steps: steps, nodes: reply["nodes"] as? Int ?? 0, elements: reply["elements"] as? Int ?? 0, meshSize: try number("mesh_size"),
             seconds: try number("seconds"))
     }
 }
