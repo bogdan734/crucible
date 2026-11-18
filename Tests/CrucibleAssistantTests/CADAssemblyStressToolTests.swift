@@ -173,6 +173,74 @@ private let engineIsThere = CADEngine.isAvailable()
         await builder.stop()
     }
 
+    @Test func aBlockStrikingAPlateIsAnsweredWithItsStopAndWhetherTheMetalFlows() async throws {
+        // 0.5 kg of steel at 2 m/s, a joule, on a plate of 30 x 30 x 5 mm; the block's top may go 0.08 mm down, a hundredth of it to close
+        // the gap. A block and a plate are a spring of some 1.6e9 N/m (with the contact), which stops the body in 0.034 mm with some 56 kN.
+        let plate: JSONValue = ["id": "plate", "name": "Plate", "material": "steel", "features": [["kind": "box", "id": "body", "size": [30, 30, 5]]]]
+        let block: JSONValue = ["id": "block", "name": "Block", "material": "steel", "x": "10 mm", "y": "10 mm", "z": "5.01 mm", "features": [["kind": "box", "id": "body", "size": [10, 10, 5]]]]
+        let built = await tools.call(
+            ToolCall(id: "assemble", name: "cad_assemble", arguments: ["id": "pair", "name": "Pair", "parts": [plate, block], "ground": "plate", "mates": []]), turn: UUID())
+        #expect(built.result["error"] == nil, "\(built.result)")
+        func strike(push: Double, mass: Double = 0.5, speed: Double = 2) async -> ToolOutcome {
+            await call([
+                "part": "pair", "supports": [["part": "plate", "face": "bottom"]], "contacts": [["between": ["block", "plate"]]],
+                "loads": [["region": ["part": "block", "face": "top"], "displacement": [0, 0, .number(-push)]]],
+                "impact": ["mass": .number(mass), "speed": .number(speed)], "meshSize": 3,
+            ])
+        }
+        let outcome = await strike(push: 0.08)
+        let result = outcome.result
+        #expect(result["error"] == nil && outcome.edits.isEmpty, "\(result)")
+        #expect(abs(number(result["energyJ"]) - 1) < 1e-9, "\(result)")
+        #expect(number(result["approachMm"]) > 0.02 && number(result["approachMm"]) < 0.06, "\(result["approachMm"] ?? "none")")
+        #expect(number(result["peakForceN"]) > 2e4 && number(result["peakForceN"]) < 1.2e5, "\(result["peakForceN"] ?? "none")")
+        #expect(abs(number(result["decelerationG"]) * 9.80665 * 0.5 / number(result["peakForceN"]) - 1) < 0.01, "g is the force over the weight: \(result)")
+        #expect(number(result["durationUs"]) > 25 && number(result["durationUs"]) < 120, "\(result["durationUs"] ?? "none")")
+        #expect(abs(number(result["patchRadiusMm"]) - 5.64) < 0.4, "the circle of 100 mm2: \(result["patchRadiusMm"] ?? "none")")
+        let patch = Double.pi * number(result["patchRadiusMm"]) * number(result["patchRadiusMm"])
+        #expect(abs(number(result["meanPressureMPa"]) * patch / number(result["peakForceN"]) - 1) < 0.05, "the mean pressure is the peak force over the patch: \(result)")
+        #expect(result["verdict"]?.string?.hasPrefix("the metal flows") == true, "560 MPa over steel: \(result["verdict"] ?? "none")")
+        #expect(result["hint"] == nil && result["trust"]?.string?.contains("Hertz") == true, "\(result)")
+        // A push far longer than the body goes says so, and how far to ask for.
+        let long = await strike(push: 0.4)
+        let words = (long.result["hint"]?.string ?? "").split(separator: " ")
+        let advised = words.firstIndex(of: "about").flatMap { Double(words[$0 + 1]) } ?? 0
+        #expect(advised > 0.04 && advised < 0.07, "1.4 times the 0.03-0.04 mm it stopped in, as far as eight steps of 0.05 mm can tell: \(long.result["hint"] ?? "none")")
+        // A light one stays under the yield strength.
+        let light = await strike(push: 0.02, mass: 0.02, speed: 1)
+        #expect(light.result["verdict"]?.string?.hasPrefix("elastic") == true, "\(light.result)")
+        // One too short to stop it is refused with the length that would.
+        let short = await strike(push: 0.02)
+        #expect(short.result["error"]?.string?.contains("takes up only") == true && short.result["error"]?.string?.contains("push by up to") == true, "\(short.result)")
+        // Without contacts it is no strike of a study of contacts.
+        let bonded = await call([
+            "part": "pair", "supports": [["part": "plate", "face": "bottom"]], "impact": ["mass": 0.5, "speed": 2.0],
+            "loads": [["region": ["part": "block", "face": "top"], "displacement": [0, 0, -0.08]]],
+        ])
+        #expect(bonded.result["error"]?.string?.contains("contacts is required") == true, "\(bonded.result)")
+        // Of a steel block on an aluminium plate the verdict names the weaker of the two, the steel at 235 MPa.
+        let soft: JSONValue = ["id": "soft", "name": "Soft", "material": "aluminium", "features": [["kind": "box", "id": "body", "size": [30, 30, 5]]]]
+        let hard: JSONValue = ["id": "hard", "name": "Hard", "material": "steel", "x": "10 mm", "y": "10 mm", "z": "5.01 mm", "features": [["kind": "box", "id": "body", "size": [10, 10, 5]]]]
+        let mixed = await tools.call(
+            ToolCall(id: "assembleMixed", name: "cad_assemble", arguments: ["id": "mixed", "name": "Mixed", "parts": [soft, hard], "ground": "soft", "mates": []]), turn: UUID())
+        #expect(mixed.result["error"] == nil, "\(mixed.result)")
+        let onSoft = await call([
+            "part": "mixed", "supports": [["part": "soft", "face": "bottom"]], "contacts": [["between": ["hard", "soft"]]],
+            "loads": [["region": ["part": "hard", "face": "top"], "displacement": [0, 0, -0.12]]], "impact": ["mass": 0.5, "speed": 2.0], "meshSize": 3,
+        ])
+        #expect(onSoft.result["verdict"]?.string?.contains("yield strength of hard, 235 MPa") == true, "\(onSoft.result)")
+        let said = onSoft.result["verdict"]?.string ?? ""
+        let told = said.components(separatedBy: "over the patch, ").last?.split(separator: " ").first.flatMap { Double($0) } ?? 0
+        #expect(abs(told - number(onSoft.result["meanPressureMPa"])) < 1, "the verdict quotes the mean pressure in MPa: \(said)")
+        // A strike with nothing to move the face is not one.
+        let still = await call([
+            "part": "pair", "supports": [["part": "plate", "face": "bottom"]], "contacts": [["between": ["block", "plate"]]],
+            "loads": [["region": ["part": "block", "face": "top"], "force": [0, 0, -100]]], "impact": ["mass": 0.5, "speed": 2.0], "meshSize": 3,
+        ])
+        #expect(still.result["error"]?.string?.contains("one load that moves a face") == true, "\(still.result)")
+        await builder.stop()
+    }
+
     @Test func whatIsOddAboutAPartsCardIsSaidWithTheAssembly() async throws {
         // The upper block made of a card whose density slipped a unit: the assembly's answer says it, once.
         await stack()

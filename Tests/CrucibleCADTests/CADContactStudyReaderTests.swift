@@ -48,6 +48,30 @@ import Testing
         #expect(problem(["contacts": [["between": ["ball", "plate"], "gap": 0.0]]])?.hasPrefix("contacts[0]: gap must be a positive length") == true)
     }
 
+    @Test func aStrikeIsReadAsAModelWritesItAndTheStudyReadsPastIt() throws {
+        #expect(try CADStudyReader.strike(from: ["impact": ["mass": 0.5, "speed": 2.0]]) == CADImpact(mass: 0.5, speed: 2))
+        #expect(try CADStudyReader.strike(from: [:]) == nil, "no impact, no strike")
+        #expect(try read(["impact": ["mass": 0.5, "speed": 2.0]]).contacts.count == 1)
+    }
+
+    @Test func whatIsWrongWithAStrikeIsSaid() {
+        func problem(_ value: Any) -> String? {
+            do {
+                _ = try CADStudyReader.strike(from: ["impact": value])
+                return nil
+            } catch {
+                return error.description
+            }
+        }
+        #expect(problem("hard")?.hasPrefix("impact must be an object") == true)
+        #expect(problem(["mass": 1.0]) == "impact.speed must be a number, its speed as it touches the parts, in m/s")
+        #expect(problem(["speed": 1.0]) == "impact.mass must be a number, the mass of the striking body in kg")
+        #expect(problem(["mass": "heavy", "speed": 1.0])?.hasPrefix("impact.mass must be a number") == true)
+        #expect(problem(["mass": 1.0, "speed": 1.0, "height": 2.0]) == "impact.height is no member of an impact; the members are mass, speed")
+        #expect(problem(["mass": 0.0, "speed": 1.0])?.hasPrefix("impact: the mass of the striking body") == true)
+        #expect(problem(["mass": 1.0, "speed": -1.0])?.hasPrefix("impact: the speed of the strike") == true)
+    }
+
     @Test func theRestOfTheStudyIsCheckedToo() {
         #expect(problem(["fineSize": "fine"]) == "fineSize must be a number, the element size in mm round each contact")
         #expect(problem(["fineSize": -1.0])?.hasPrefix("fine size must be a positive length") == true)

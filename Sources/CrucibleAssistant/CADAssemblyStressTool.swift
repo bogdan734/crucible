@@ -17,7 +17,7 @@ extension ToolBox {
         for word in ["plastic", "hardeningMPa", "buckling"] where members[word] != nil {
             throw Failure("\(word) is for one part: ask it of a part of \(target.id.raw)")
         }
-        if members["contacts"] != nil || members["fineSize"] != nil {
+        if members["contacts"] != nil || members["fineSize"] != nil || members["impact"] != nil {
             return try await assemblyContact(target, assembly, members, environment: environment, cad: cad)
         }
         let object = try Self.foundation(.object(members)) as? [String: Any] ?? [:]

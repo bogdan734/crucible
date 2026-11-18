@@ -63,7 +63,12 @@ extension ToolBox {
                 of a millimetre apart, not face to face. fineSize: the element size in mm round each contact (a fifth of the \
                 patch's radius for a ball or a curved face). The answer then has contacts: for each, the force pressing the parts \
                 together and the force sliding them, the area, the patch's radius, the mean and the largest pressure and where, \
-                and whether it slides; no stress of the parts. meshSize: the element size in mm; leave \
+                and whether it slides; no stress of the parts. impact (with contacts): {mass, speed}, kg and m/s, of a body that strikes the \
+                parts, the first part of between: the answer is how they stop it, by the energy method. The load that moves a face is then \
+                the way the struck face goes and the furthest it may, and it must go further than the body does (the answer says how far \
+                if not; about 1.4 times the approach reads the curve fine). The answer has approachMm from the first touch, peakForceN, \
+                decelerationG, durationUs (how long the parts touch), patchRadiusMm, meanPressureMPa and a verdict: the answer is elastic, \
+                and where the metal flows the force is an upper bound. meshSize: the element size in mm; leave \
                 it out and the engine chooses one (about 40 000 elements).
                 Example, a bracket bolted down through its hole and loaded at its far end: {"part": "bracket", "material": \
                 "steel", "supports": [{"axis": "z"}], "loads": [{"region": {"face": "right"}, "force": [0, 0, -500]}]}.
@@ -115,6 +120,9 @@ extension ToolBox {
                         "items": ["type": "object"],
                     ],
                     "fineSize": ["type": "number", "description": "with contacts: element size in mm round each contact"],
+                    "impact": [
+                        "type": "object", "description": "with contacts: a body that strikes the parts, {mass in kg, speed in m/s}; the load with displacement is the way and the furthest the struck face may go",
+                    ],
                     "environment": [
                         "type": "object", "description": "what the air and the years do: {class: C1, C2, C3, C4, C5 or CX, years, outdoors?, celsius?, zincUm?}",
                     ],

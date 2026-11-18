@@ -10,10 +10,22 @@ extension ToolBox {
         let names = assembly.parts.map(\.id.raw)
         let own = try materials(of: assembly)
         let study: CADContactStudy
+        let strike: CADImpact?
         do {
             study = try CADStudyReader.contactStudy(from: object, parts: names, own: own, known: cards)
+            strike = try CADStudyReader.strike(from: object)
         } catch {
             throw Failure(error.description)
+        }
+        if let strike {
+            report("Считаю удар в сборке «\(target.name)»: деталей \(names.count), контакт ступенями, это до двух минут")
+            let stopped: CADImpactResult
+            do {
+                stopped = try await assembly.impact(strike, builder: cad, study: study)
+            } catch {
+                throw Failure(Self.describeStudy(error, of: target.id.raw))
+            }
+            return Self.impactAnswer(stopped, strike: strike, study: study)
         }
         report("Считаю контакт в сборке «\(target.name)»: деталей \(names.count), сетка и расчёт, это до двух минут")
         let found: CADContactResult
@@ -23,6 +35,35 @@ extension ToolBox {
             throw Failure(Self.describeStudy(error, of: target.id.raw))
         }
         return Self.contactAnswer(found, study: study)
+    }
+
+    /// How a strike ended, in millimetres, newtons, microseconds and megapascals, and in words: whether the metal holds under it.
+    static func impactAnswer(_ found: CADImpactResult, strike: CADImpact, study: CADContactStudy) -> JSONValue {
+        func rounded(_ value: Double) -> JSONValue { .number(Digits.significant(value)) }
+        var answer: [String: JSONValue] = [
+            "energyJ": rounded(strike.energy), "approachMm": rounded(found.approach * 1000), "peakForceN": rounded(found.peakForce),
+            "decelerationG": rounded(found.peakForce / strike.mass / 9.80665), "durationUs": rounded(found.duration * 1e6),
+            "patchRadiusMm": rounded((found.area / .pi).squareRoot() * 1000), "meanPressureMPa": rounded(found.meanPressure / 1e6), "pushUsed": rounded(found.share),
+        ]
+        let weakest = study.contacts[0].between.compactMap { name in study.materials[name].map { (name: name, yield: $0.yieldStrength) } }.min { $0.yield < $1.yield }
+        if let weakest, found.meanPressure > weakest.yield {
+            answer["verdict"] = .string(
+                "the metal flows: the mean pressure over the patch, \(Int((found.meanPressure / 1e6).rounded())) MPa, is over the yield strength of \(weakest.name), "
+                + "\(Int((weakest.yield / 1e6).rounded())) MPa. This answer is elastic: it overstates the force and understates the approach, so take the force as an upper bound")
+        } else {
+            answer["verdict"] = .string("elastic: the mean pressure over the patch stays under the yield strength of both parts")
+        }
+        if found.share < 0.35, let push = study.loads.first?.load.displacement {
+            let length = (push[0] * push[0] + push[1] * push[1] + push[2] * push[2]).squareRoot()
+            answer["hint"] = .string("the body stopped within \(Int((found.share * 100).rounded())) % of the push: a displacement of about \(Digits.significant(1.4 * found.share * length)) mm reads the curve finer")
+        }
+        answer["trust"] = .string(
+            "The energy method on CalculiX's contact (first-order tetrahedra, elastic): the parts are pressed in rising steps, the force on the face that moves is read, and "
+            + "the body stops where the work of that force is half its mass times its speed squared; the displacement of the load is how far that face may go, not a result. "
+            + "Checked against Hertz (a steel ball on a plate at 2 m/s: approach +2 %, peak force -1 %, duration +2 %). Left out: the inertia of the parts and the waves in "
+            + "them, so the strike must last much longer than a wave takes across a part (in steel some 5 mm a microsecond), the flow of the metal, and the rebound after the parts "
+            + "part. The push must go along the normal of the contact.")
+        return .object(answer)
     }
 
     /// What a contact study found, in newtons, square millimetres, megapascals and millimetres.
