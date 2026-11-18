@@ -143,6 +143,8 @@ public struct ChronoVehicle: Sendable {
         let process = Process(), input = Pipe(), output = Pipe(), errors = Pipe()
         process.executableURL = bridge
         (process.standardInput, process.standardOutput, process.standardError) = (input, output, errors)
+        let (ended, end) = AsyncStream<Void>.makeStream()
+        process.terminationHandler = { _ in end.finish() }
         let asked: Data
         do { asked = try JSONEncoder().encode(request) } catch { throw Failure("the request cannot be written: \(error)") }
         let started = Date()
@@ -155,7 +157,9 @@ public struct ChronoVehicle: Sendable {
         try? input.fileHandleForWriting.close()
         DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { if process.isRunning { process.terminate() } }
         let data = await reading.value, complaints = await complaining.value
-        process.waitUntilExit()
+        // `Process.waitUntilExit` in an async function can wait for good for a bridge long gone. The end comes through the handler; a
+        // detached wait is not cut short by a cancelled run, and the exit status is there only once the bridge has ended.
+        await Task.detached { for await _ in ended {} }.value
         if process.terminationReason == .uncaughtSignal {
             throw Failure(Date().timeIntervalSince(started) >= timeout ? "the test was stopped after \(Int(timeout)) s" : "the bridge crashed")
         }
