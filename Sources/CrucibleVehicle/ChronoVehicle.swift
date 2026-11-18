@@ -33,6 +33,8 @@ public struct ChronoVehicle: Sendable {
         public var from: Double?
         /// Whether braking has the antilock system; without it a locked wheel slides.
         public var antilock: Bool
+        /// The road's heights along it, [m along, m up] from its start: nil for a level road.
+        public var profile: [[Double]]?
         /// The ground's coefficient of friction.
         public var friction: Double
         /// s: the integration step and the longest the test may run.
@@ -40,19 +42,19 @@ public struct ChronoVehicle: Sendable {
         public var duration: Double
 
         public init(
-            model: String, test: Test, speeds: [Double] = [], from: Double? = nil, antilock: Bool = true, friction: Double = 0.9, step: Double = 1e-3,
-            duration: Double = 40
+            model: String, test: Test, speeds: [Double] = [], from: Double? = nil, antilock: Bool = true, profile: [[Double]]? = nil,
+            friction: Double = 0.9, step: Double = 1e-3, duration: Double = 40
         ) {
-            (self.model, self.test, self.speeds, self.from, self.antilock, self.friction, self.step, self.duration) =
-                (model, test, speeds, from, antilock, friction, step, duration)
+            (self.model, self.test, self.speeds, self.from, self.antilock, self.profile) = (model, test, speeds, from, antilock, profile)
+            (self.friction, self.step, self.duration) = (friction, step, duration)
         }
 
         public init(
-            definition: URL, aero: Aero, test: Test, speeds: [Double] = [], from: Double? = nil, antilock: Bool = true, friction: Double = 0.9,
-            step: Double = 1e-3, duration: Double = 40
+            definition: URL, aero: Aero, test: Test, speeds: [Double] = [], from: Double? = nil, antilock: Bool = true, profile: [[Double]]? = nil,
+            friction: Double = 0.9, step: Double = 1e-3, duration: Double = 40
         ) {
-            (self.definition, self.aero, self.test, self.speeds, self.from, self.antilock, self.friction, self.step, self.duration) =
-                (definition.path, aero, test, speeds, from, antilock, friction, step, duration)
+            (self.definition, self.aero, self.test, self.speeds, self.from, self.antilock) = (definition.path, aero, test, speeds, from, antilock)
+            (self.profile, self.friction, self.step, self.duration) = (profile, friction, step, duration)
         }
     }
 

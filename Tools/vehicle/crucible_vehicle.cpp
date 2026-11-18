@@ -6,6 +6,7 @@
 // Request: {"model": "bmw_e90" | "sedan", or "definition": the folder of a vehicle's JSON files (vehicle, engine, transmission,
 //           tire .json, as Crucible's ChronoVehicleFiles writes them), "test": "acceleration" | "braking", "speeds": [m/s, ...],
 //           "friction": μ, "step": s, "duration": s, "from": m/s (braking), "antilock": true | false (braking, true when left out),
+//           "profile": [[m along, m up], ...] the road's heights (a level 2 km road when left out),
 //           "aero": {"cd", "area": m²} for the drag of the body}
 // Answer:  {"ok": true, "model", "mass": kg, "reached": [{"speed", "time", "distance"}], "stop": {"time", "distance"},
 //           "top": m/s, "samples": [[t, v, x, gear], ...] every 0.05 s} or {"ok": false, "error": "..."}; a stop's time and
@@ -160,9 +161,31 @@ int main() {
         for (auto& value : request["speeds"].GetArray())
             if (value.IsNumber()) speeds.push_back(value.GetDouble());
 
-    // A straight 2 km road; the car starts 5 m from its west end, its wheels on the ground.
-    const double length = 2000;
-    const ChCoordsys<> at(ChVector3d(-length / 2 + 5, 0, 0.5), QUNIT);
+    // A straight road along x: 2 km and level, or as the profile's heights have it, 20 m wide. The car starts 5 m from its west
+    // end, half a metre above the ground.
+    std::vector<std::pair<double, double>> profile;
+    if (request.HasMember("profile") && request["profile"].IsArray())
+        for (auto& point : request["profile"].GetArray())
+            if (point.IsArray() && point.Size() == 2 && point[0].IsNumber() && point[1].IsNumber())
+                profile.emplace_back(point[0].GetDouble(), point[1].GetDouble());
+    for (size_t i = 1; i < profile.size(); i++)
+        if (profile[i].first <= profile[i - 1].first) profile.clear();
+    if (request.HasMember("profile") && profile.size() < 2) {
+        answer << Failure("profile needs two or more [m along, m up] points with m along rising") << std::endl;
+        return 1;
+    }
+    const bool level = profile.empty();
+    if (level) profile = {{-1000, 0}, {1000, 0}};
+    auto heightAt = [&profile](double x) {
+        for (size_t i = 1; i < profile.size(); i++)
+            if (x <= profile[i].first) {
+                const double share = (x - profile[i - 1].first) / (profile[i].first - profile[i - 1].first);
+                return profile[i - 1].second + share * (profile[i].second - profile[i - 1].second);
+            }
+        return profile.back().second;
+    };
+    const double west = profile.front().first, length = profile.back().first - west;
+    const ChCoordsys<> at(ChVector3d(west + 5, 0, heightAt(west + 5) + 0.5), QUNIT);
     std::unique_ptr<Model> model;
     if (request.HasMember("definition") && request["definition"].IsString()) {
         std::string folder = request["definition"].GetString();
@@ -196,25 +219,34 @@ int main() {
     ground->SetRestitution(0.01f);
     ground->SetYoungModulus(2e7f);
     ground->SetPoissonRatio(0.3f);
-    terrain.AddPatch(ground, ChCoordsys<>(), length, 20);
+    // One plate per stretch of the profile, its top along the stretch and tilted with it. Chrono finds a plate's height as a
+    // plane's; under a road of triangles its ray found the ground a centimetre or two high and the tyres carried nothing.
+    for (size_t i = 0; i + 1 < profile.size(); i++) {
+        const double run = profile[i + 1].first - profile[i].first, rise = profile[i + 1].second - profile[i].second;
+        const ChVector3d middle((profile[i].first + profile[i + 1].first) / 2, 0, (profile[i].second + profile[i + 1].second) / 2);
+        terrain.AddPatch(ground, ChCoordsys<>(middle, QuatFromAngleY(-std::atan2(rise, run))), std::hypot(run, rise), 20);
+    }
     terrain.Initialize();
 
     // The driver keeps to the line and asks for more speed than the car has: full throttle, no brake.
-    auto path = StraightLinePath(ChVector3d(-length / 2, 0, 0.5), ChVector3d(length / 2, 0, 0.5), 1);
+    std::vector<ChVector3d> line;
+    for (auto& point : profile) line.emplace_back(point.first, 0, point.second + 0.5);
+    auto path = level ? StraightLinePath(line.front(), line.back(), 1) : chrono_types::make_shared<ChBezierCurve>(line);
     ChPathFollowerDriver driver(vehicle, path, "road", 1000.0);
     driver.GetSteeringController().SetLookAheadDistance(5.0);
     driver.GetSteeringController().SetGains(0.5, 0, 0);
     driver.GetSpeedController().SetGains(0.4, 0, 0);
     driver.Initialize();
 
-    const double start = vehicle.GetPos().x();
+    // Distance along the road: the speed summed over the steps.
+    double travelled = 0;
     std::vector<std::vector<double>> reached;  // speed, time, distance
     std::vector<std::vector<double>> samples;
     double top = 0, next = 0, stopTime = -1, stopDistance = -1, brakeTime = -1, brakeAt = 0;
     size_t pending = 0;
     while (true) {
         double time = vehicle.GetSystem()->GetChTime();
-        double speed = vehicle.GetSpeed(), distance = vehicle.GetPos().x() - start;
+        double speed = vehicle.GetSpeed(), distance = travelled;
         top = std::max(top, speed);
         while (pending < speeds.size() && test == "acceleration" && speed >= speeds[pending]) {
             reached.push_back({speeds[pending], time, distance});
@@ -246,6 +278,7 @@ int main() {
         driver.Advance(step);
         terrain.Advance(step);
         model->Advance(step);
+        travelled += vehicle.GetSpeed() * step;
     }
 
     rapidjson::StringBuffer out;

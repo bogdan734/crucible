@@ -42,12 +42,36 @@ private let bridgeIsThere = ChronoVehicle.isAvailable()
         #expect(abs(eased.distance - 39.9) < 0.6 && abs(locked.distance - 41.5) < 0.6, "\(eased) against \(locked)")
     }
 
+    @Test func downhillTheStopIsAsLongAsTheSlopeMakesIt() async throws {
+        // From 100 km/h down a 10 % slope, θ = atan 0.1: gravity takes sin θ of the weight from the brakes' cos θ μ, so the stop
+        // grows by μ / (μ cos θ − sin θ), μ the grip the flat stop shows (v² / 2gd); within 3 % (drag and rolling help both).
+        let vehicle = ChronoVehicle()
+        let flat = try #require(try await vehicle.run(.init(model: "bmw_e90", test: .braking, from: 27.7778), timeout: 300).stop)
+        let slope = try #require(
+            try await vehicle.run(.init(model: "bmw_e90", test: .braking, from: 27.7778, profile: [[0, 200], [2000, 0]]), timeout: 300).stop)
+        let grip = 27.7778 * 27.7778 / (2 * 9.81 * flat.distance), angle = atan(0.1)
+        let expected = flat.distance * grip / (grip * cos(angle) - sin(angle))
+        #expect(abs(slope.distance / expected - 1) < 0.03, "\(slope.distance) m against \(expected) m")
+    }
+
+    @Test func aLevelProfileIsTheFlatRoad() async throws {
+        // A road built from a level profile stops the car where the flat road does, within 1 %.
+        let vehicle = ChronoVehicle()
+        let flat = try #require(try await vehicle.run(.init(model: "bmw_e90", test: .braking, from: 27.7778), timeout: 300).stop)
+        let level = try #require(
+            try await vehicle.run(.init(model: "bmw_e90", test: .braking, from: 27.7778, profile: [[0, 0], [1000, 0], [2000, 0]]), timeout: 300).stop)
+        #expect(abs(level.distance / flat.distance - 1) < 0.01, "\(level.distance) m against \(flat.distance) m")
+    }
+
     @Test func whatTheBridgeCannotDoIsSaid() async throws {
         await #expect(throws: ChronoVehicle.Failure("model trabant is none of bmw_e90, sedan")) {
             _ = try await ChronoVehicle().run(.init(model: "trabant", test: .acceleration), timeout: 60)
         }
         await #expect(throws: ChronoVehicle.Failure("braking needs from, the speed it starts at")) {
             _ = try await ChronoVehicle().run(.init(model: "bmw_e90", test: .braking), timeout: 60)
+        }
+        await #expect(throws: ChronoVehicle.Failure("profile needs two or more [m along, m up] points with m along rising")) {
+            _ = try await ChronoVehicle().run(.init(model: "bmw_e90", test: .acceleration, profile: [[0, 0], [0, 5]]), timeout: 60)
         }
     }
 }
