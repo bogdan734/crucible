@@ -4,7 +4,7 @@ import simd
 extension CADEngine {
     /// Presses the parts of an assembly together as `study.loads` say, each where it stands and of its own material, left apart where
     /// they touch: the faces of two parts that face each other within a contact's gap carry pressure between them, and shear when the
-    /// contact has friction. CalculiX solves it on gmsh's second-order tetrahedra, both inside FreeCAD. Throws when the study is not
+    /// contact has friction. CalculiX solves it on gmsh's first-order tetrahedra, both inside FreeCAD. Throws when the study is not
     /// complete, when a region matches no face of its part, when no faces meet, or when the solver gives no answer.
     public func contact(placing parts: [CADAssemblyPart], study: CADContactStudy) async throws -> CADContactResult {
         if let problem = study.problem(parts: parts.map(\.name)) { throw CADError.failed(problem) }

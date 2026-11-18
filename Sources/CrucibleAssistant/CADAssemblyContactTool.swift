@@ -52,11 +52,11 @@ extension ToolBox {
             "contacts": .array(entries),
             "mesh": ["nodes": .number(Double(found.nodes)), "elements": .number(Double(found.elements)), "sizeMm": rounded(found.meshSize), "seconds": rounded(found.seconds)],
             "trust": .string(
-                "CalculiX's face-to-face penalty contact on second-order tetrahedra, elastic, the parts pressed by moving a face: the force is a result, not an input. "
-                + "Checked against Hertz (a steel ball on a plate: patch radius +2 %, mean pressure -4 %, the largest nodal pressure +15 %) and Coulomb (a block that slides: "
-                + "shear over normal force the coefficient to four digits). The largest nodal pressure is ragged and runs above the smooth peak when the patch has fewer than "
-                + "about five elements across: refine with fineSize (a fifth of the patch radius) and trust the mean pressure and the radius more. Two flat faces must not lie "
-                + "on each other: leave a gap of 0.01 mm."),
+                "CalculiX's face-to-face penalty contact on first-order tetrahedra (on second-order ones its forces do not balance: one part gets a third of what the other does), "
+                + "elastic, the parts pressed by moving a face: the force is a result, not an input. Checked against Hertz (a steel ball on a plate: patch radius +4 %, mean pressure -8 %, "
+                + "the largest nodal pressure 0 %) and Coulomb (a block that slides: shear over normal force the coefficient to four digits). The nodal pressure is ragged when the patch "
+                + "has fewer than about five elements across: refine with fineSize (a fifth of the patch radius). First-order tetrahedra are stiff in bending: a part that bends under "
+                + "the pressing wants four elements across its thickness. Two flat faces must not lie on each other: leave a gap of 0.01 mm."),
         ]
     }
 }

@@ -1485,7 +1485,7 @@ def solved(request, shape, kind, constrain, read, meshed=None, deck=None):
         size = mesh_size_for(shape, request.get("mesh_size"))
         mesh = analysis.addObject(ObjectsFem.makeMeshGmsh(doc, "Mesh"))[0]
         mesh.Shape = part
-        mesh.ElementOrder = "2nd"
+        mesh.ElementOrder = request.get("element_order", "2nd")
         mesh.SecondOrderLinear = False
         # Finer along curved walls, where stress gathers: at the default of 12 a hole's peak came out 6.4 % low (a plate 200 x 50 x 5 mm
         # with a hole of 10 mm, against Heywood's 3.135 times the pull); at 24 it came out 1 % high, for 14 % more elements and 18 % more time.
@@ -3085,8 +3085,12 @@ def contact_stress(request):
         if fine:
             nearest = min(meet, key=lambda item: item[3])[2]
             refine.append({"at": [nearest.x, nearest.y, nearest.z], "size": fine, "radius": 5 * fine})
+    # First-order tetrahedra: on second-order ones CalculiX's face-to-face contact does not balance, the slave side getting a third of
+    # the force the master side gets (a block on a plate at 0.04 mm: 38.7 kN in the block, 118.5 kN in the plate; a ball: 1/3.08 of it),
+    # and the solve takes 60 times as long (a ball on a plate in 8 increments: 575 s against 9.7 s). On first-order ones the reactions
+    # at the supports and at the face that moves, and the force in the contact, agree to four digits.
     request = dict(
-        request, refine=refine, apart=True,
+        request, refine=refine, apart=True, element_order="1st",
         materials=[dict(spec["material"], solids=["Solid%d" % (n + 1) for n, k in enumerate(owner) if k == index]) for index, spec in enumerate(specs)])
 
     def constrain(doc, analysis, part):

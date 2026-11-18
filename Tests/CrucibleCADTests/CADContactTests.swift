@@ -32,8 +32,8 @@ private let engineIsThere = CADEngine.isAvailable()
         let peak = 3 * found.normalForce / (2 * .pi * radius * radius)
         #expect(found.normalForce > 500 && found.normalForce < 5000, "\(found.normalForce) N")
         #expect(abs(found.radius / radius - 1) < 0.08, "patch \(found.radius * 1000) mm against Hertz's \(radius * 1000)")
-        // The mean pressure over the patch is 2/3 of the peak. The largest nodal pressure runs above the peak, by 15 % here: a few elements
-        // across the patch make the pressure at its nodes ragged.
+        // The mean pressure over the patch is 2/3 of the peak. The largest nodal pressure is ragged, a few elements across the patch: it came
+        // out 0.1 % under the peak here, and 15 % over it on second-order tetrahedra.
         #expect(abs(found.normalForce / found.area / (2.0 / 3 * peak) - 1) < 0.10, "mean \(found.normalForce / found.area / 1e6) MPa against Hertz's \(2.0 / 3 * peak / 1e6)")
         #expect(found.maxPressure > 0.95 * peak && found.maxPressure < 1.30 * peak, "peak \(found.maxPressure / 1e6) MPa against Hertz's \(peak / 1e6)")
         #expect(hypot(found.pressureAt.x, found.pressureAt.y) < 0.4e-3, "the peak is on the axis: \(found.pressureAt)")
