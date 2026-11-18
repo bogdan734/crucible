@@ -23,7 +23,7 @@ import simd
         let car = AABB(min: [0, -0.9, 0], max: [4.5, 0.9, 1.5])
         let road = FoamTunnelSimulation.setup(surface: "", area: 2.4, bounds: car, speed: 30, viscosity: 1.5e-5, road: .moving, reynolds: 9e6, processes: 8)
         #expect(road.floor == .moving && road.low == SIMD3(-13.5, -12.15, 0) && road.high == SIMD3(31.5, 12.15, 12.75))
-        #expect(road.flow == .turbulent(intensity: 0.002, lengthScale: 0.45) && road.cell == 0.45 && road.layers == 3 && road.iterations == 2500)
+        #expect(road.flow == .turbulent(intensity: 0.002, viscosityRatio: 10) && road.cell == 0.45 && road.layers == 3 && road.iterations == 2500)
         #expect(road.area == 2.4 && road.length == 4.5 && road.speed == 30)
         // In free air at Re 500: laminar, no floor, the air below the body too; cubes of S/4.
         let free = FoamTunnelSimulation.setup(surface: "", area: 2.4, bounds: car, speed: 1, viscosity: 1.5e-5, road: .none, reynolds: 500, processes: 8)

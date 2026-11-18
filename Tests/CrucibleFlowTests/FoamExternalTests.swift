@@ -27,6 +27,19 @@ private let foamIsThere = FoamEngine.isAvailable()
         #expect(abs(found.lift) < 0.02 && abs(found.side) < 0.02 && found.dragSwing < 0.01 && found.cells > 50_000, "\(found)")
     }
 
+    @Test func theInflowsEddyViscosityIsTheRatioAsked() throws {
+        // The Ahmed body's inflow: 0.2 % of 60 m/s gives k = 1.5 (0.12)^2 = 0.0216 m2/s2, and omega sets the eddy viscosity k / omega
+        // at ten times the air's 1.46e-5 m2/s.
+        let files = FoamExternal(FoamAhmed.setup(surface: FoamSurface.sphere(radius: 0.1, subdivisions: 1), processes: 1, iterations: 1)).caseFiles().files
+        func inside(_ name: String) throws -> Double {
+            let text = try #require(files["0/\(name)"])
+            let line = try #require(text.split(separator: "\n").first { $0.hasPrefix("internalField") })
+            return try #require(Double(line.split(separator: " ").last?.dropLast() ?? ""))
+        }
+        let (k, omega) = (try inside("k"), try inside("omega"))
+        #expect(abs(k - 0.0216) < 1e-12 && abs(k / omega / 1.46e-5 - 10) < 1e-9, "k \(k), omega \(omega)")
+    }
+
     @Test func aMovingFloorRunsWithTheAir() throws {
         // On a moving road the floor goes at the air's speed; a fixed one holds the air still; without one the tunnel's bottom slips.
         func floor(_ floor: FoamExternal.Floor) throws -> String {

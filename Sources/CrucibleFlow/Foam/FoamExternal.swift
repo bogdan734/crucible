@@ -12,8 +12,10 @@ public struct FoamExternal: Sendable {
 
     public enum Flow: Sendable, Equatable {
         case laminar
-        /// Menter's k-ω SST with the inflow's turbulence: its intensity and its length scale, m.
-        case turbulent(intensity: Double, lengthScale: Double)
+        /// Menter's k-ω SST with the inflow's turbulence: its intensity, and its eddy viscosity over the air's, ten or less for a
+        /// quiet tunnel or the open air. A length scale of a tenth of the body had made it hundreds; on the Ahmed body at 35° the
+        /// drag hardly cared (0.43 at ten against 0.42).
+        case turbulent(intensity: Double, viscosityRatio: Double)
     }
 
     /// The tunnel round the solid and how finely it is cut.
@@ -362,9 +364,9 @@ public struct FoamExternal: Sendable {
                 "(body|floor)" { type zeroGradient; }
             }
             """)
-        if case .turbulent(let intensity, let scale) = setup.flow {
-            // k from the intensity, ω from k and the length scale (Cμ^¼ = 0.5477).
-            let k = 1.5 * pow(intensity * setup.speed, 2), omega = k.squareRoot() / (0.5477 * scale)
+        if case .turbulent(let intensity, let ratio) = setup.flow {
+            // k from the intensity, ω so that the eddy viscosity k / ω is `ratio` times the air's.
+            let k = 1.5 * pow(intensity * setup.speed, 2), omega = k / (ratio * setup.viscosity)
             files.add("0/k", kind: "volScalarField", """
                 dimensions [0 2 -2 0 0 0 0];
                 internalField uniform \(k);

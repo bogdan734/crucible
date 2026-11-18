@@ -22,7 +22,7 @@ enum FoamAhmed {
     /// body; k-ω SST with the tunnel's low turbulence.
     static func setup(surface: String, processes: Int, iterations: Int) -> FoamExternal.Setup {
         FoamExternal.Setup(
-            surface: surface, speed: 60, viscosity: 1.46e-5, flow: .turbulent(intensity: 0.002, lengthScale: 0.1), floor: .fixed,
+            surface: surface, speed: 60, viscosity: 1.46e-5, flow: .turbulent(intensity: 0.002, viscosityRatio: 10), floor: .fixed,
             low: [-3, -1.5, 0], high: [7, 1.5, 1.5], air: [-2.5, 0.01, 1.2], cell: 0.1, surfaceLevel: 5,
             near: (low: [-0.2, -0.35, 0], high: [2.5, 0.35, 0.6], level: 3), layers: 3, area: 0.389 * 0.288, length: 1.044,
             iterations: iterations, processes: processes)

@@ -74,7 +74,7 @@ public struct FoamTunnelSimulation: Simulation {
             high: SIMD3(bounds.max.x + 1.5 * size.x, bounds.max.y + 0.2 * largest, bounds.max.z + 0.2 * largest), level: laminar ? 2 : 3)
         return FoamExternal.Setup(
             surface: surface, speed: speed, viscosity: viscosity,
-            flow: laminar ? .laminar : .turbulent(intensity: 0.002, lengthScale: 0.1 * largest), floor: floor, low: low, high: high,
+            flow: laminar ? .laminar : .turbulent(intensity: 0.002, viscosityRatio: 10), floor: floor, low: low, high: high,
             air: low + cell / 2, cell: cell, surfaceLevel: laminar ? 4 : 5, near: near, layers: laminar ? 0 : 3, area: area,
             length: size.x, iterations: laminar ? 600 : 2500, processes: processes)
     }
