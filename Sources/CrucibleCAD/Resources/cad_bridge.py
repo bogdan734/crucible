@@ -1377,6 +1377,9 @@ def solved(request, shape, kind, constrain, read, meshed=None, deck=None):
     binaries = os.path.join(FreeCAD.getHomePath(), "bin")
     os.environ["PATH"] = binaries + os.pathsep + os.environ.get("PATH", "")
     work = tempfile.mkdtemp(prefix="crucible-fem-")
+    # FreeCAD makes folders of its own, for the mesher and for the solver, and removes none (27 000 of them, 62 GB, by 18.11): they
+    # are made in this solve's folder, which goes with it.
+    tempfile.tempdir = work
     doc = FreeCAD.newDocument("crucible_fem")
     try:
         part = doc.addObject("Part::Feature", "Part")
@@ -1494,6 +1497,7 @@ def solved(request, shape, kind, constrain, read, meshed=None, deck=None):
         return read(found, mesh, size, held)
     finally:
         FreeCAD.closeDocument(doc.Name)
+        tempfile.tempdir = None
         shutil.rmtree(work, ignore_errors=True)
 
 

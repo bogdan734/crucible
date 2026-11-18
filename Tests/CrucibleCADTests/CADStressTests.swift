@@ -123,6 +123,20 @@ private let engineIsThere = CADEngine.isAvailable()
         await engine.stop()
     }
 
+    @Test func aSolveLeavesNoFolderOfFreeCADsBehind() async throws {
+        // FreeCAD made a folder named fcfem_… of its own for the mesher and again for the solver of every solve, and removed none:
+        // 27 000 of them, 62 GB, by 18.11.
+        func folders() throws -> Set<String> {
+            Set(try FileManager.default.contentsOfDirectory(atPath: FileManager.default.temporaryDirectory.path).filter { $0.hasPrefix("fcfem_") })
+        }
+        let before = try folders()
+        // Two in a row: the folder one solve worked in goes with it, and the next makes its own.
+        for _ in 0..<2 { _ = try await pulled(CADRecipe(features: [.box("bar", size: [100, 10, 5])]), by: [5000, 0, 0]) }
+        let left = try folders().subtracting(before)
+        #expect(left.isEmpty, "left behind: \(left.sorted())")
+        await engine.stop()
+    }
+
     @Test func aBarInTensionStretchesByForceOverStiffnessAndCarriesForceOverArea() async throws {
         // 100 x 10 x 5 mm, 5 kN along it: stress F / A = 100 MPa, stretch F L / (E A) = 0.0476 mm.
         let stress = try await pulled(CADRecipe(features: [.box("bar", size: [100, 10, 5])]), by: [5000, 0, 0])
