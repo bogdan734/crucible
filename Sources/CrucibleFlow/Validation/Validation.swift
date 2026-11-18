@@ -84,9 +84,9 @@ public enum ValidationSuite: String, CaseIterable, Sendable {
                 }
         case .walls: [WallCases.channel]
         case .foam:
-            [FoamCases.sphereRe100, FoamCases.naca0012(degrees: 0), FoamCases.naca0012(degrees: 10)]
+            [FoamCases.sphereRe100, FoamCases.naca0012(degrees: 0), FoamCases.naca0012(degrees: 10), FoamCases.naca0012(degrees: 15, dragTolerance: 0.25)]
                 + [FoamCases.ahmed(degrees: 25, tolerance: 0.10), FoamCases.ahmed(degrees: 35, tolerance: 0.10)]
-        case .foamAirfoil: [FoamCases.naca0012(degrees: 0), FoamCases.naca0012(degrees: 10)]
+        case .foamAirfoil: [FoamCases.naca0012(degrees: 0), FoamCases.naca0012(degrees: 10), FoamCases.naca0012(degrees: 15, dragTolerance: 0.25)]
         case .ahmedFine:
             [25, 35].flatMap { degrees in
                 [ShapeCases.ahmed(degrees: degrees, fidelity: .fine, tolerance: 0.15), ShapeCases.ahmed(degrees: degrees, fidelity: .reference, tolerance: 0.15)]

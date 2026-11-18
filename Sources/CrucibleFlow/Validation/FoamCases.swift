@@ -20,8 +20,10 @@ enum FoamCases {
     /// The NACA 0012 at `degrees`, Re 6 million, on a C-grid of 2 × (96 + 160) × 160 cells, the wall's first cell 1.5e-6 chords
     /// out: lift and drag against Ladson's tripped sets, the mean of the 80, 120 and 180 grit sets each interpolated to the angle.
     /// Ladson's tunnel ran at Mach 0.15 and our air is incompressible, so our lift is raised by Prandtl and Glauert's 1/√(1 − M²),
-    /// 1.1 %; at 0° the lift is nought by symmetry and only the drag is checked. The run's directory is kept in the temporary folder.
-    static func naca0012(degrees: Double) -> ValidationCase {
+    /// 1.1 %; at 0° the lift is nought by symmetry and only the drag is checked. Near stall SST drags high: NASA's CFL3D with it
+    /// gives 0.0222 at 15° against Ladson's 0.0179 (+24 %, tmbwg.github.io/turbmodels/naca0012_val_sst.html), so the drag's
+    /// tolerance there is wider. The run's directory is kept in the temporary folder.
+    static func naca0012(degrees: Double, dragTolerance: Double = 0.10) -> ValidationCase {
         ValidationCase(name: "OpenFOAM NACA 0012 \(Int(degrees))°") { context in
             let reference = try context.reference("ladson1988_naca0012.json")
             let sets = try ["grit80", "grit120", "grit180"].map { name -> [[Double]] in
@@ -42,7 +44,7 @@ enum FoamCases {
             let setup = FoamAirfoil.Setup(
                 thickness: 0.12, angle: degrees, reynolds: 6e6, surface: 160, wake: 96, normal: 160, wall: 1.5e-6, iterations: 6000, processes: 8)
             let found = try await FoamAirfoil(setup).solve(engine: FoamEngine(), in: directory, timeout: 4 * 3600)
-            let drag = ValidationResult("cd", value: found.drag, reference: try measured(2), rule: .relative(0.10))
+            let drag = ValidationResult("cd", value: found.drag, reference: try measured(2), rule: .relative(dragTolerance))
             guard degrees != 0 else { return [drag] }
             let lift = found.lift / (1 - 0.15 * 0.15).squareRoot()
             return [ValidationResult("cl at Mach 0.15", value: lift, reference: try measured(1), rule: .relative(0.03)), drag]
