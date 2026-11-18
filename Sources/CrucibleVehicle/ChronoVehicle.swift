@@ -42,24 +42,24 @@ public struct ChronoVehicle: Sendable {
         public var radius: Double?
         /// The ground's coefficient of friction.
         public var friction: Double
-        /// s: the integration step and the longest the test may run.
+        /// s: the integration step and the longest the test may run, 150 on the skidpad and 40 otherwise when not given.
         public var step: Double
         public var duration: Double
 
         public init(
             model: String, test: Test, speeds: [Double] = [], from: Double? = nil, antilock: Bool = true, profile: [[Double]]? = nil,
-            friction: Double = 0.9, step: Double = 1e-3, duration: Double = 40
+            radius: Double? = nil, friction: Double = 0.9, step: Double = 1e-3, duration: Double? = nil
         ) {
-            (self.model, self.test, self.speeds, self.from, self.antilock, self.profile) = (model, test, speeds, from, antilock, profile)
-            (self.friction, self.step, self.duration) = (friction, step, duration)
+            (self.model, self.test, self.speeds, self.from, self.antilock, self.profile, self.radius) = (model, test, speeds, from, antilock, profile, radius)
+            (self.friction, self.step, self.duration) = (friction, step, duration ?? (test == .skidpad ? 150 : 40))
         }
 
         public init(
             definition: URL, aero: Aero, test: Test, speeds: [Double] = [], from: Double? = nil, antilock: Bool = true, profile: [[Double]]? = nil,
-            friction: Double = 0.9, step: Double = 1e-3, duration: Double = 40
+            radius: Double? = nil, friction: Double = 0.9, step: Double = 1e-3, duration: Double? = nil
         ) {
             (self.definition, self.aero, self.test, self.speeds, self.from, self.antilock) = (definition.path, aero, test, speeds, from, antilock)
-            (self.profile, self.friction, self.step, self.duration) = (profile, friction, step, duration)
+            (self.profile, self.radius, self.friction, self.step, self.duration) = (profile, radius, friction, step, duration ?? (test == .skidpad ? 150 : 40))
         }
     }
 
@@ -112,7 +112,7 @@ public struct ChronoVehicle: Sendable {
     /// spec's on asphalt, on another surface scaled as the surfaces' table has it against asphalt.
     public func run(
         _ spec: VehicleSpec, _ test: Test, speeds: [Double] = [], from: Double? = nil, on surface: WorldSurface = .asphalt, profile: [[Double]]? = nil,
-        timeout: TimeInterval
+        antilock: Bool = true, radius: Double? = nil, timeout: TimeInterval
     ) async throws(Failure) -> Answer {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("crucible-vehicle-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -120,7 +120,9 @@ public struct ChronoVehicle: Sendable {
             throw Failure("the vehicle's files cannot be written: \(error)")
         }
         let aero = Request.Aero(cd: spec.dragCoefficient, area: spec.frontalArea)
-        let request = Request(definition: folder, aero: aero, test: test, speeds: speeds, from: from, profile: profile, friction: Self.grip(spec, on: surface))
+        let request = Request(
+            definition: folder, aero: aero, test: test, speeds: speeds, from: from, antilock: antilock, profile: profile, radius: radius,
+            friction: Self.grip(spec, on: surface))
         return try await run(request, timeout: timeout)
     }
 
