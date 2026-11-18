@@ -66,6 +66,12 @@ import simd
         #expect(none.contains("loads is required") && none.contains("gravity"), "\(none)")
     }
 
+    @Test func aStudyMayAskForLargeDeflections() throws {
+        #expect(try read(#"{"material": "steel", \#(held), \#(pushed), "largeDeflection": true}"#).largeDeflection)
+        #expect(try !read(#"{"material": "steel", \#(held), \#(pushed)}"#).largeDeflection)
+        #expect(try complaint(#"{"material": "steel", \#(held), \#(pushed), "largeDeflection": "yes"}"#) == "largeDeflection must be true or false")
+    }
+
     @Test func aPlasticStudyFlowsPastYieldWithTheHardeningItIsGiven() throws {
         #expect(try read(#"{"material": "steel", \#(held), \#(pushed)}"#).hardening == nil, "elastic unless it says so")
         #expect(try read(#"{"material": "steel", \#(held), \#(pushed), "plastic": true}"#).hardening == 0)

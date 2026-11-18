@@ -8,7 +8,7 @@ public enum CADStudyReader {
     }
 
     static let numbers = ["youngsGPa", "poisson", "densityKgM3", "yieldMPa"]
-    private static let members = ["material", "supports", "loads", "gravity", "plastic", "hardeningMPa", "meshSize"] + numbers
+    private static let members = ["material", "supports", "loads", "gravity", "plastic", "hardeningMPa", "meshSize", "largeDeflection"] + numbers
     private static let regionMembers = ["face", "axis", "near", "radius"]
     private static let loadMembers = ["region", "force", "pressure", "steady"]
 
@@ -34,8 +34,14 @@ public enum CADStudyReader {
             guard let number = given as? Double else { throw Failure(description: "meshSize must be a number, the element size in mm") }
             size = number
         }
+        var large = false
+        if let given = object["largeDeflection"] {
+            guard let flag = given as? Bool else { throw Failure(description: "largeDeflection must be true or false") }
+            large = flag
+        }
         let study = CADStudy(
-            material: try material(object, known: known), supports: supports, loads: loads, gravity: weight, hardening: try hardening(object), meshSize: size)
+            material: try material(object, known: known), supports: supports, loads: loads, gravity: weight, hardening: try hardening(object), meshSize: size,
+            largeDeflection: large)
         if let problem = study.problem() { throw Failure(description: placed(problem)) }
         return study
     }

@@ -24,7 +24,10 @@ extension ToolBox {
                 anything slender that is pressed along its length, a column, a strut, a thin wall. plastic: true lets the \
                 material flow past its yield strength instead of staying elastic (without hardening, or rising by hardeningMPa \
                 per unit of plastic strain): the answer then says how far it flows and where, or that it gives way, collapses, \
-                at some share of the loads. cycle asks whether the part lasts loads that come and go (fatigue): {ratio, \
+                at some share of the loads. largeDeflection: true solves the part as it bends far, the loads keeping their \
+                direction while it turns away under them (slower): the plain solve is right while the part bends less than \
+                about a twentieth of its length; past that it bends too far and too simply (a cantilever bent by P L²/EI = 1: \
+                L/3 against the true 0.30 L). cycle asks whether the part lasts loads that come and go (fatigue): {ratio, \
                 cycles?, finish?, roughnessRz?, reliability?, loading?, residualMPa?}; the loads not marked steady: true rise \
                 and fall together between ratio times themselves and themselves (-1 back and forth, 0 from nothing to full), \
                 the steady ones and gravity stay. cycles: how many it must last (left out: for ever, or for aluminium, which \
@@ -83,6 +86,10 @@ extension ToolBox {
                     ],
                     "buckling": ["type": "boolean", "description": "true to find the factor of the loads at which the part buckles"],
                     "plastic": ["type": "boolean", "description": "true to let the material flow past its yield strength"],
+                    "largeDeflection": [
+                        "type": "boolean",
+                        "description": "true to solve the part as it bends far, the loads keeping their direction (slower); for a part bent more than a twentieth of its length",
+                    ],
                     "hardeningMPa": ["type": "number", "description": "with plastic: how much the stress rises per unit of plastic strain, MPa; 0 if left out"],
                     "cycle": [
                         "type": "object",

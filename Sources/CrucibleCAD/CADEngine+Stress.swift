@@ -17,6 +17,7 @@ extension CADEngine {
         if let size = study.meshSize { body["mesh_size"] = size }
         if let gravity = study.gravity { body["gravity"] = [gravity.x, gravity.y, gravity.z] }
         if let hardening = study.hardening { body["plastic"] = ["yield": study.material.yieldStrength / 1e6, "hardening": hardening / 1e6] }
+        if study.largeDeflection { body["large_deflection"] = true }
         let reply = try await request(body)
         if let carried = reply["collapsed"] as? Double { throw CADError.collapsed(carried: carried) }
         return try CADStress(engineReply: reply, material: study.material)

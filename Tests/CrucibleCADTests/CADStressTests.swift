@@ -39,6 +39,23 @@ private let engineIsThere = CADEngine.isAvailable()
         await engine.stop()
     }
 
+    @Test func aLongCantileverBendsAsTheElasticaWhenItsDeflectionIsLarge() async throws {
+        // 1000 x 10 x 10 mm of steel held at x = 0, the end pushed down by P with P L^2 / E I = 1: the elastica (Bisshopp and Drucker
+        // 1945) puts the tip 0.3017 L down and 0.0566 L back, within 2 % and 10 % (the corner that moves most sits a few mm off the
+        // section's centre as the end turns); the linear solve, L/3 down and back only by the end's turn, 0.5 rad times 5 mm.
+        let steel = try material("steel")
+        let push = steel.youngs * pow(0.01, 4) / 12
+        var study = CADStudy(
+            material: steel, supports: [CADRegion(face: "left")], loads: [CADLoad(region: CADRegion(face: "right"), force: [0, 0, -push])], meshSize: 4)
+        let beam = CADRecipe(features: [.box("beam", size: [1000, 10, 10])])
+        let straight = try await engine.stress(beam, study: study)
+        #expect(abs(-straight.displacement.z / (1.0 / 3) - 1) < 0.02 && abs(straight.displacement.x) < 0.003, "\(straight.displacement)")
+        study.largeDeflection = true
+        let bent = try await engine.stress(beam, study: study)
+        #expect(abs(-bent.displacement.z / 0.3017 - 1) < 0.02 && abs(-bent.displacement.x / 0.0566 - 1) < 0.1, "\(bent.displacement)")
+        await engine.stop()
+    }
+
     @Test func aBarHungFromItsTopStretchesByRhoGLSquaredOverTwoE() async throws {
         // 10 x 10 x 1000 mm hung from its top face: the bottom drops by rho g L^2 / (2 E).
         let steel = try material("steel")

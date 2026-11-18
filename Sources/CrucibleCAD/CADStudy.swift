@@ -80,9 +80,13 @@ public struct CADStudy: Equatable, Sendable {
     public var hardening: Double?
     /// The longest edge of a mesh element, millimetres; nil lets the engine choose from the size of the part.
     public var meshSize: Double?
+    /// Solved with the part's turning and stretching as large as they come (CalculiX's NLGEOM): the loads keep their direction while
+    /// the part bends away under them. Off, the part is solved as if it hardly moved, right while its deflections are small.
+    public var largeDeflection: Bool
 
     public init(
-        material: CADMaterial, supports: [CADRegion], loads: [CADLoad], gravity: SIMD3<Double>? = nil, hardening: Double? = nil, meshSize: Double? = nil
+        material: CADMaterial, supports: [CADRegion], loads: [CADLoad], gravity: SIMD3<Double>? = nil, hardening: Double? = nil, meshSize: Double? = nil,
+        largeDeflection: Bool = false
     ) {
         self.material = material
         self.supports = supports
@@ -90,6 +94,7 @@ public struct CADStudy: Equatable, Sendable {
         self.gravity = gravity
         self.hardening = hardening
         self.meshSize = meshSize
+        self.largeDeflection = largeDeflection
     }
 
     /// What is wrong with the study before any solver sees it; nil when it can be tried.

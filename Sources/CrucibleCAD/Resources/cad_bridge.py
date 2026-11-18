@@ -1417,7 +1417,8 @@ def solved(request, shape, kind, constrain, read, meshed=None, deck=None):
         solver.WorkingDir = work
         solver.SplitInputWriter = False
         solver.AnalysisType = kind
-        solver.GeometricalNonlinearity = "linear"
+        # Large deflections: CalculiX follows the part as it turns and stretches (NLGEOM), in increments it chooses.
+        solver.GeometricalNonlinearity = "nonlinear" if request.get("large_deflection") else "linear"
         solver.ThermoMechSteadyState = kind == "thermomech"
         if kind == "buckling":
             solver.BucklingFactors = request["count"]
