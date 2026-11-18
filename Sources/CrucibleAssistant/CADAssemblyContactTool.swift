@@ -62,7 +62,7 @@ extension ToolBox {
             + "the body stops where the work of that force is half its mass times its speed squared; the displacement of the load is how far that face may go, not a result. "
             + "Checked against Hertz (a steel ball on a plate at 2 m/s: approach +2 %, peak force -1 %, duration +2 %). Left out: the inertia of the parts and the waves in "
             + "them, so the strike must last much longer than a wave takes across a part (in steel some 5 mm a microsecond), the flow of the metal, and the rebound after the parts "
-            + "part. The push must go along the normal of the contact.")
+            + "part. The body is guided along the straight line of the push: a free body struck at an angle would slide sideways, with less force.")
         return .object(answer)
     }
 

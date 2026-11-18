@@ -42,7 +42,8 @@ public struct CADImpactResult: Equatable, Sendable {
     /// How much of the push the strike used, from 0 to 1: well below half and the steps are spread thin where it matters.
     public var share: Double
 
-    /// `travel` is the vector the load moves the face by, metres; `clearance` is how far the faces stood apart before, metres, along it.
+    /// `travel` is the vector the load moves the face by, metres; `clearance` is how far the faces stood apart before, metres: the nearest
+    /// distance between them, which is the way the face goes before the touch when the push is along their normal.
     /// Throws when the push is too short to stop the body, saying how long is enough.
     public init(of impact: CADImpact, travel: SIMD3<Double>, clearance: Double, steps: [CADContactResult.Step]) throws {
         let length = simd_length(travel)
