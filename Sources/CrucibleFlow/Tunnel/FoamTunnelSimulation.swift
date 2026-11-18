@@ -30,9 +30,10 @@ public struct FoamTunnelSimulation: Simulation {
         guard !bodies.isEmpty else { throw TunnelError.noBodies }
         let program = try ShapeCompiler.compile(graph, bodies: bodies, registry: FlowKinds.registry)
         if let missing = program.missingMeshes.first { throw TunnelError.missingMesh(missing) }
-        let surface = try BodySurface.make(program: program, context: context, cells: 256)
         let box = program.bounds, length = box.size.x
         let reynolds = conditions.speed * length / air.kinematicViscosity
+        // The surface a little finer than snappyHexMesh's finest cells: S/64 laminar, S/320 turbulent.
+        let surface = try BodySurface.make(program: program, context: context, cells: reynolds < Self.laminarBelow ? 128 : 320)
         let setup = Self.setup(
             surface: surface.mesh.asciiSTL, area: surface.frontalArea, bounds: box, speed: conditions.speed, viscosity: air.kinematicViscosity,
             road: conditions.road, reynolds: reynolds, processes: processes)
@@ -53,6 +54,9 @@ public struct FoamTunnelSimulation: Simulation {
         return RunResult(kind: Self.kind, fidelity: fidelity, metrics: metrics, series: [:])
     }
 
+    /// The Reynolds number by the bodies' length below which the flow is solved laminar.
+    static let laminarBelow = 1000.0
+
     /// The air round bodies in `bounds` whose surface is the STL `surface` and whose shadow is `area`, S their largest size: 3 S
     /// ahead, 6 S behind, 2.5 S to the sides and up (and down without a floor). Turbulent: cubes of S/10 halved five times on the
     /// surface and three times round the bodies and their wake, three layers, 2500 iterations; laminar (below Re 1000): cubes of
@@ -60,7 +64,7 @@ public struct FoamTunnelSimulation: Simulation {
     static func setup(
         surface: String, area: Double, bounds: AABB, speed: Double, viscosity: Double, road: RoadMode, reynolds: Double, processes: Int
     ) -> FoamExternal.Setup {
-        let size = bounds.size, largest = size.max(), laminar = reynolds < 1000
+        let size = bounds.size, largest = size.max(), laminar = reynolds < laminarBelow
         let floor: FoamExternal.Floor = road == .moving ? .moving : road == .fixed ? .fixed : .none
         let low = SIMD3(bounds.min.x - 3 * largest, bounds.min.y - 2.5 * largest, floor == .none ? bounds.min.z - 2.5 * largest : 0)
         let high = SIMD3(bounds.max.x + 6 * largest, bounds.max.y + 2.5 * largest, bounds.max.z + 2.5 * largest)

@@ -44,6 +44,16 @@ import Testing
         #expect(await call(tools, "get_run", ["run": 2])["error"] != nil)
     }
 
+    @Test func aRunSaysHowFarItsDragCanBeTrusted() async throws {
+        // The lattice's fidelities are drafts whose separated drag runs 2-3 times high; reference is OpenFOAM, with what it
+        // measured against tunnels.
+        let (_, tools, _) = try project()
+        let draft = await call(tools, "run", ["fidelity": "look"])
+        #expect(draft["trust"]?.string?.contains("2-3 times") == true && draft["trust"]?.string?.contains("reference") == true, "\(draft)")
+        let reference = await call(tools, "run", ["fidelity": "reference"])
+        #expect(reference["trust"]?.string?.contains("OpenFOAM") == true && reference["trust"]?.string?.contains("61 %") == true, "\(reference)")
+    }
+
     @Test func compareGivesDeltas() async throws {
         let (_, tools, _) = try project()
         _ = await call(tools, "run", ["fidelity": "work"])

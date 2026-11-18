@@ -78,10 +78,23 @@ extension ToolBox {
 
     func summary(of record: RunRecord) -> JSONValue {
         let number = (store.runs.firstIndex { $0.id == record.id } ?? store.runs.count) + 1
-        return [
+        var fields: [String: JSONValue] = [
             "run": .number(Double(number)), "label": .string(record.label), "fidelity": .string(record.result.fidelity.rawValue),
             "metrics": .object(record.result.metrics.mapValues { .string(text($0)) }),
         ]
+        if record.result.kind == "tunnel" { fields["trust"] = .string(Self.trust(record.result.fidelity)) }
+        return .object(fields)
+    }
+
+    /// How far a tunnel run's numbers hold, by what each way of running measured against tunnels (PLAN, S7 and S7b).
+    static func trust(_ fidelity: Fidelity) -> String {
+        fidelity == .reference
+            ? "OpenFOAM, k-omega SST on a mesh fitted to the body: the NACA 0012 at 10 degrees within 2 % of Ladson's lift and drag, "
+                + "the Ahmed body at 25 degrees 8 % above its measured drag; a wake that separates wholly (the Ahmed body at 35 degrees) "
+                + "comes out 61 % high."
+            : "Lattice draft, fast: right for slow flows that stay on the body (the cavity, a cylinder at Re 20), but a body whose "
+                + "flow separates drags 2-3 times too much (the Ahmed body 0.67-0.71 against 0.29 and 0.26 measured). Compare drafts "
+                + "with each other; for numbers to rely on, run fidelity reference (OpenFOAM)."
     }
 
     func text(_ measured: Measured) -> String {

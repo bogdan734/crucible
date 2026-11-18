@@ -43,6 +43,21 @@ struct FlowHUD: View {
     static func number(_ value: Double) -> String {
         UnitFormatter(lang: .ru).string(Quantity(si: value, dimension: CrucibleCore.Dimension.dimensionless), in: "1", digits: 3)
     }
+
+    /// How far a run's numbers hold, by what each way of running measured against tunnels (as the chat's `run` says it).
+    static func trust(_ fidelity: Fidelity) -> String {
+        fidelity == .reference
+            ? "OpenFOAM (k-ω SST): NACA 0012 при 10° — в 2 % от опыта, тело Ахмеда 25° — на 8 % выше; при полном отрыве (Ахмед 35°) — на 61 % выше."
+            : "Черновик решётки: при отрыве потока Cd в 2–3 раза выше опыта (тело Ахмеда 0,67–0,71 против 0,29). Числа для дела — «Эталон (OpenFOAM)»."
+    }
+
+    /// An OpenFOAM run's mesh, the residuals its solver ended with and its time; nil for a lattice run.
+    static func solved(_ result: RunResult) -> String? {
+        guard let cells = result.metrics["cells"], let p = result.metrics["residualP"], let u = result.metrics["residualU"],
+            let seconds = result.metrics["seconds"]
+        else { return nil }
+        return String(format: "%.0f тыс. ячеек · остатки p %.1e, U %.1e · %.0f с", cells.value / 1000, p.value, u.value, seconds.value)
+    }
 }
 
 /// Cd of the live flow and whether it has settled since the last edit.
@@ -80,7 +95,10 @@ private struct ResultCard: View {
                 Text("\(number(cells.value / 1e6)) млн ячеек · \(number(speed.value / 1000)) млрд обновлений/с")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            SpeedLegend()
+            if let solved = FlowHUD.solved(result) { Text(solved).font(.caption).foregroundStyle(.secondary) }
+            Text(FlowHUD.trust(result.fidelity)).font(.caption).foregroundStyle(.secondary).frame(maxWidth: 280, alignment: .leading)
+            // An OpenFOAM run has no picture of the flow to read the colours off.
+            if result.fidelity != .reference { SpeedLegend() }
         }
     }
 
