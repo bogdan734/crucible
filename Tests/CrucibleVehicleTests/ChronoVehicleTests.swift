@@ -63,6 +63,19 @@ private let bridgeIsThere = ChronoVehicle.isAvailable()
         #expect(abs(level.distance / flat.distance - 1) < 0.01, "\(level.distance) m against \(flat.distance) m")
     }
 
+    @Test func theE90HoldsTheSkidpadAsItsTyresGrip() async throws {
+        // Round 300 ft (45.72 m), faster and faster: it holds 0.8-1.0 g as road tyres do (0.914 g at 20.2 m/s now); on ground of half
+        // the grip, about half that (load moving outward costs less there: 0.57 of it now).
+        let vehicle = ChronoVehicle()
+        var request = ChronoVehicle.Request(model: "bmw_e90", test: .skidpad, duration: 150)
+        let grippy = try #require(try await vehicle.run(request, timeout: 300).skidpad)
+        request.friction = 0.45
+        let slippery = try #require(try await vehicle.run(request, timeout: 300).skidpad)
+        #expect(grippy.radius == 45.72 && abs(grippy.lateral - grippy.speed * grippy.speed / 45.72) < 1e-9)
+        #expect(grippy.lateral / 9.81 > 0.8 && grippy.lateral / 9.81 < 1.0 && abs(grippy.lateral / 9.81 - 0.914) < 0.03, "\(grippy)")
+        #expect(slippery.lateral / grippy.lateral > 0.45 && slippery.lateral / grippy.lateral < 0.65, "\(slippery)")
+    }
+
     @Test func whatTheBridgeCannotDoIsSaid() async throws {
         await #expect(throws: ChronoVehicle.Failure("model trabant is none of bmw_e90, sedan")) {
             _ = try await ChronoVehicle().run(.init(model: "trabant", test: .acceleration), timeout: 60)

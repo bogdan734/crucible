@@ -14,6 +14,8 @@ public struct ChronoVehicle: Sendable {
         case acceleration
         /// Full throttle to `from`, then the brake held down to a stop, an antilock system easing a wheel's brake as it locks.
         case braking
+        /// Round a circle of `radius` (300 ft when nil), the speed rising slowly until the car runs wide of it.
+        case skidpad
     }
 
     public struct Request: Codable, Sendable {
@@ -36,6 +38,8 @@ public struct ChronoVehicle: Sendable {
         public var antilock: Bool
         /// The road's heights along it, [m along, m up] from its start: nil for a level road.
         public var profile: [[Double]]?
+        /// m: the skidpad's circle.
+        public var radius: Double?
         /// The ground's coefficient of friction.
         public var friction: Double
         /// s: the integration step and the longest the test may run.
@@ -73,11 +77,19 @@ public struct ChronoVehicle: Sendable {
             public var distance: Double
         }
 
+        /// The fastest the car still held within half a metre of the circle: its speed and v²/R there, m/s².
+        public struct Skidpad: Decodable, Sendable, Equatable {
+            public var radius: Double
+            public var speed: Double
+            public var lateral: Double
+        }
+
         public var model: String
         public var mass: Double
         public var top: Double
         public var reached: [Reached]
         public var stop: Stop?
+        public var skidpad: Skidpad?
         public var samples: [[Double]]
     }
 

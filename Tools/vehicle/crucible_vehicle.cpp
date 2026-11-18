@@ -1,16 +1,18 @@
 // The bridge between Crucible and Project Chrono's vehicles: one request in JSON on standard input, one answer in JSON on standard
 // output. A test drives a vehicle on flat rigid ground and says what it measured: acceleration at full throttle from rest;
 // braking as a magazine does it, full throttle to `from` and then the brake held down to a stop, an antilock system easing each
-// wheel's brake as it starts to lock (unless "antilock": false).
+// wheel's brake as it starts to lock (unless "antilock": false); the skidpad, a circle of `radius` (300 ft when left out) driven
+// faster and faster until the car runs wide of it.
 //
 // Request: {"model": "bmw_e90" | "sedan", or "definition": the folder of a vehicle's JSON files (vehicle, engine, transmission,
 //           tire .json, as Crucible's ChronoVehicleFiles writes them), "test": "acceleration" | "braking", "speeds": [m/s, ...],
 //           "friction": μ, "step": s, "duration": s, "from": m/s (braking), "antilock": true | false (braking, true when left out),
-//           "profile": [[m along, m up], ...] the road's heights (a level 2 km road when left out),
+//           "profile": [[m along, m up], ...] the road's heights (a level 2 km road when left out), "radius": m (skidpad),
 //           "aero": {"cd", "area": m²} for the drag of the body}
 // Answer:  {"ok": true, "model", "mass": kg, "reached": [{"speed", "time", "distance"}], "stop": {"time", "distance"},
-//           "top": m/s, "samples": [[t, v, x, gear], ...] every 0.05 s} or {"ok": false, "error": "..."}; a stop's time and
-//           distance count from the moment the brake went on.
+//           "top": m/s, "samples": [[t, v, x, gear], ...] every 0.05 s, "skidpad": {"radius", "speed", "lateral": m/s²}} or
+//           {"ok": false, "error": "..."}; a stop's time and distance count from the moment the brake went on; the skidpad's
+//           lateral is v²/R at the fastest the car still held within half a metre of the circle.
 
 #include <cmath>
 #include <iostream>
@@ -144,10 +146,12 @@ int main() {
     auto number = [&](const char* key, double fallback) { return request.HasMember(key) && request[key].IsNumber() ? request[key].GetDouble() : fallback; };
     std::string name = request.HasMember("model") && request["model"].IsString() ? request["model"].GetString() : "";
     std::string test = request.HasMember("test") && request["test"].IsString() ? request["test"].GetString() : "acceleration";
-    if (test != "acceleration" && test != "braking") {
-        answer << Failure("test is acceleration or braking") << std::endl;
+    if (test != "acceleration" && test != "braking" && test != "skidpad") {
+        answer << Failure("test is acceleration, braking or skidpad") << std::endl;
         return 1;
     }
+    const bool skidpad = test == "skidpad";
+    const double radius = number("radius", 45.72);
     double step = number("step", 1e-3), duration = number("duration", 30), friction = number("friction", 0.9);
     const bool antilock = !(request.HasMember("antilock") && request["antilock"].IsBool() && !request["antilock"].GetBool());
     Antilock brakes;
@@ -224,14 +228,19 @@ int main() {
     for (size_t i = 0; i + 1 < profile.size(); i++) {
         const double run = profile[i + 1].first - profile[i].first, rise = profile[i + 1].second - profile[i].second;
         const ChVector3d middle((profile[i].first + profile[i + 1].first) / 2, 0, (profile[i].second + profile[i + 1].second) / 2);
-        terrain.AddPatch(ground, ChCoordsys<>(middle, QuatFromAngleY(-std::atan2(rise, run))), std::hypot(run, rise), 20);
+        // The skidpad's circle lies left of the road's start: the ground is wide enough for it there.
+        terrain.AddPatch(ground, ChCoordsys<>(middle, QuatFromAngleY(-std::atan2(rise, run))), std::hypot(run, rise), skidpad ? 4 * radius + 80 : 20);
     }
     terrain.Initialize();
 
     // The driver keeps to the line and asks for more speed than the car has: full throttle, no brake.
     std::vector<ChVector3d> line;
     for (auto& point : profile) line.emplace_back(point.first, 0, point.second + 0.5);
-    auto path = level ? StraightLinePath(line.front(), line.back(), 1) : chrono_types::make_shared<ChBezierCurve>(line);
+    // On the skidpad: 40 m straight, then round the circle, its centre left of the line's end, twenty times.
+    const double approach = 40;
+    const ChVector3d centre(line.front().x() + approach, radius, 0);
+    auto path = skidpad ? CirclePath(line.front(), radius, approach, true, 20)
+                        : level ? StraightLinePath(line.front(), line.back(), 1) : chrono_types::make_shared<ChBezierCurve>(line);
     ChPathFollowerDriver driver(vehicle, path, "road", 1000.0);
     driver.GetSteeringController().SetLookAheadDistance(5.0);
     driver.GetSteeringController().SetGains(0.5, 0, 0);
@@ -243,6 +252,7 @@ int main() {
     std::vector<std::vector<double>> reached;  // speed, time, distance
     std::vector<std::vector<double>> samples;
     double top = 0, next = 0, stopTime = -1, stopDistance = -1, brakeTime = -1, brakeAt = 0;
+    double held = 0, heldSpeed = 0;  // the skidpad's best v²/R within half a metre of the circle
     size_t pending = 0;
     while (true) {
         double time = vehicle.GetSystem()->GetChTime();
@@ -264,6 +274,19 @@ int main() {
             stopTime = time - brakeTime;
             stopDistance = distance - brakeAt;
             break;
+        }
+        if (skidpad) {
+            // The speed asked rises by 0.25 m/s each second; once on the circle the car is measured against it.
+            driver.SetDesiredSpeed(5 + 0.25 * time);
+            const ChVector3d at = vehicle.GetPos();
+            if (at.x() > centre.x() || at.y() > 1) {
+                const double wide = std::hypot(at.x() - centre.x(), at.y() - centre.y()) - radius;
+                if (std::abs(wide) <= 0.5 && speed * speed / radius > held) {
+                    held = speed * speed / radius;
+                    heldSpeed = speed;
+                }
+                if (std::abs(wide) > 2) break;
+            }
         }
         if (time >= duration || (test == "acceleration" && !speeds.empty() && pending == speeds.size())) break;
         DriverInputs inputs = driver.GetInputs();
@@ -312,6 +335,17 @@ int main() {
         json.Double(stopTime);
         json.Key("distance");
         json.Double(stopDistance);
+        json.EndObject();
+    }
+    if (skidpad) {
+        json.Key("skidpad");
+        json.StartObject();
+        json.Key("radius");
+        json.Double(radius);
+        json.Key("speed");
+        json.Double(heldSpeed);
+        json.Key("lateral");
+        json.Double(held);
         json.EndObject();
     }
     json.Key("samples");
