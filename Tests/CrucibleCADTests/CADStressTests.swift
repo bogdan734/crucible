@@ -154,6 +154,20 @@ private let engineIsThere = CADEngine.isAvailable()
         await engine.stop()
     }
 
+    @Test func aBarWhoseEndIsMovedIsMovedExactlyAndStressedAsTheStretchImplies() async throws {
+        // 100 x 10 x 5 mm held at one end, the other end moved 0.0476 mm along the bar (the stretch 5 kN gives), the move holding the
+        // end's sides in. It goes exactly there, the sides not at all; the stress away from the clamp is above F / A = 100 MPa, the
+        // grip at the end raising it (to 135 as uniaxial strain, E (1 - v) / ((1 + v)(1 - 2 v)) over E; the corners' peak depends on the mesh).
+        let study = CADStudy(
+            material: try material("steel"), supports: [CADRegion(face: "left")],
+            loads: [CADLoad(region: CADRegion(face: "right"), displacement: [0.0476, 0, 0])])
+        let stress = try await engine.stress(CADRecipe(features: [.box("bar", size: [100, 10, 5])]), study: study)
+        #expect(abs(stress.maxDisplacement - 0.0476e-3) < 1e-8 && abs(stress.displacement.x - 0.0476e-3) < 1e-8, "\(stress.displacement)")
+        #expect(abs(stress.displacement.y) < 1e-9 && abs(stress.displacement.z) < 1e-9, "the sides are held: \(stress.displacement)")
+        #expect((100e6...160e6).contains(stress.maxVonMisesAway), "\(stress.maxVonMisesAway / 1e6) MPa")
+        await engine.stop()
+    }
+
     @Test func theSafetyFactorIsYieldOverTheLargestStressAndTheMaterialReachesTheSolver() async throws {
         let bar = CADRecipe(features: [.box("bar", size: [100, 10, 5])])
         let steel = try await pulled(bar, by: [5000, 0, 0])

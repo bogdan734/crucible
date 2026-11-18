@@ -2,6 +2,17 @@ import Foundation
 import simd
 
 extension CADEngine {
+    /// The parts as the engine takes them: each with its STEP file, its pose and its material (megapascals, kilograms per cubic metre).
+    static func placedParts(_ parts: [CADAssemblyPart], materials: [String: CADMaterial]) throws -> [[String: Any]] {
+        try parts.map { part in
+            guard let material = materials[part.name] else { throw CADError.failed("part \(part.name) has no material") }
+            return [
+                "name": part.name, "step": part.step.path, "position": millimetres(part.pose.position), "rotation": degrees(part.pose.rotation),
+                "material": ["youngs": material.youngs / 1e6, "poisson": material.poisson, "density": material.density],
+            ]
+        }
+    }
+
     /// Holds and pushes the parts of an assembly, each where it stands and of its own material, as one, bonded where two parts touch.
     /// CalculiX solves it on gmsh's second-order tetrahedra, both inside FreeCAD. Throws when the study is not complete or when a
     /// region matches no face of its part.
@@ -9,16 +20,8 @@ extension CADEngine {
         if let problem = study.problem(parts: parts.map(\.name)) { throw CADError.failed(problem) }
         let encoder = JSONEncoder()
         func object<T: Encodable>(_ value: T) throws -> Any { try JSONSerialization.jsonObject(with: encoder.encode(value)) }
-        var placed: [[String: Any]] = []
-        for part in parts {
-            guard let material = study.materials[part.name] else { throw CADError.failed("part \(part.name) has no material") }
-            placed.append([
-                "name": part.name, "step": part.step.path, "position": Self.millimetres(part.pose.position), "rotation": Self.degrees(part.pose.rotation),
-                "material": ["youngs": material.youngs / 1e6, "poisson": material.poisson, "density": material.density],
-            ])
-        }
         var body: [String: Any] = [
-            "op": "assembly_stress", "parts": placed,
+            "op": "assembly_stress", "parts": try Self.placedParts(parts, materials: study.materials),
             "supports": try study.supports.map { ["part": $0.part, "region": try object($0.region)] },
             "loads": try study.loads.map { given -> [String: Any] in
                 var load = try object(given.load) as? [String: Any] ?? [:]

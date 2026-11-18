@@ -1,0 +1,65 @@
+import Foundation
+import Testing
+import simd
+
+@testable import CrucibleCAD
+
+private let engineIsThere = CADEngine.isAvailable()
+
+/// Parts that touch, pressed together on CalculiX's contact, against Hertz's closed form for a ball on a plate; the suite waits for
+/// `vendor/FreeCAD.app`.
+@Suite(.serialized, .enabled(if: engineIsThere, "vendor/FreeCAD.app is not installed")) struct CADContactTests {
+    private let engine = CADEngine()
+    private var steel: CADMaterial { CADMaterials.named("steel")! }
+
+    @Test func aSteelBallOnASteelPlateMakesHertzsPatchAndPeak() async throws {
+        // A hemisphere of radius R = 10 mm, its flat top held, touching a plate of 30 x 30 x 10 mm at its pole; the plate's underside moved
+        // up 0.02 mm. Hertz's closed form for the force that comes out: the patch's radius a = (3 F R / 4 E*)^(1/3) and the peak pressure
+        // 3 F / (2 pi a^2), with 1 / E* = 2 (1 - v^2) / E.
+        let ball = try await engine.run(CADRecipe(features: [
+            .sphere("ball", radius: 10, at: [0, 0, 10]), .box("lid", size: [30, 30, 10], at: [-15, -15, 10]), .cut("half", base: "ball", tool: "lid"),
+        ]))
+        let plate = try await engine.run(CADRecipe(features: [.box("plate", size: [30, 30, 10], at: [-15, -15, 0])]))
+        let parts = [CADAssemblyPart(name: "ball", step: ball.step, pose: CADPose(position: [0, 0, 0.010])), CADAssemblyPart(name: "plate", step: plate.step)]
+        let study = CADContactStudy(
+            materials: ["ball": steel, "plate": steel], contacts: [CADContact(between: ["ball", "plate"])],
+            supports: [CADPartRegion(part: "ball", region: CADRegion(face: "top"))],
+            loads: [CADPartLoad(part: "plate", load: CADLoad(region: CADRegion(face: "bottom"), displacement: [0, 0, 0.02]))], meshSize: 2, fineSize: 0.2)
+        let result = try await engine.contact(placing: parts, study: study)
+        let found = try #require(result.contacts.first)
+        let modulus = 210e9 / (2 * (1 - 0.3 * 0.3))
+        let radius = pow(3 * found.normalForce * 0.010 / (4 * modulus), 1.0 / 3)
+        let peak = 3 * found.normalForce / (2 * .pi * radius * radius)
+        #expect(found.normalForce > 500 && found.normalForce < 5000, "\(found.normalForce) N")
+        #expect(abs(found.radius / radius - 1) < 0.08, "patch \(found.radius * 1000) mm against Hertz's \(radius * 1000)")
+        // The mean pressure over the patch is 2/3 of the peak. The largest nodal pressure runs above the peak, by 15 % here: a few elements
+        // across the patch make the pressure at its nodes ragged.
+        #expect(abs(found.normalForce / found.area / (2.0 / 3 * peak) - 1) < 0.10, "mean \(found.normalForce / found.area / 1e6) MPa against Hertz's \(2.0 / 3 * peak / 1e6)")
+        #expect(found.maxPressure > 0.95 * peak && found.maxPressure < 1.30 * peak, "peak \(found.maxPressure / 1e6) MPa against Hertz's \(peak / 1e6)")
+        #expect(hypot(found.pressureAt.x, found.pressureAt.y) < 0.4e-3, "the peak is on the axis: \(found.pressureAt)")
+        #expect(abs(found.shearForce) < 0.01 * found.normalForce, "no friction, no shear: \(found.shearForce) N")
+        await engine.stop()
+    }
+
+    @Test func aBlockMovedAlongAPlateSlidesWithTheFrictionTheCoefficientSays() async throws {
+        // A steel block of 10 x 10 x 5 mm a hundredth of a millimetre above a plate of 30 x 30 x 5 mm, the plate held underneath; the
+        // block's top moved down by that and 0.002 mm more, which presses it with some 8 kN, and 0.05 mm along, ten times as far as it
+        // takes to shear the block: it slides. Coulomb: the shear is the coefficient times the pressing force; with none, no shear.
+        let block = try await engine.run(CADRecipe(features: [.box("block", size: [10, 10, 5], at: [-5, -5, 0])]))
+        let plate = try await engine.run(CADRecipe(features: [.box("plate", size: [30, 30, 5], at: [-15, -15, 0])]))
+        let parts = [CADAssemblyPart(name: "block", step: block.step, pose: CADPose(position: [0, 0, 0.00501])), CADAssemblyPart(name: "plate", step: plate.step)]
+        func slid(friction: Double?) async throws -> CADContactResult.Contact {
+            let study = CADContactStudy(
+                materials: ["block": steel, "plate": steel], contacts: [CADContact(between: ["block", "plate"], friction: friction)],
+                supports: [CADPartRegion(part: "plate", region: CADRegion(face: "bottom"))],
+                loads: [CADPartLoad(part: "block", load: CADLoad(region: CADRegion(face: "top"), displacement: [0.05, 0, -0.012]))], meshSize: 1.5)
+            return try #require(try await engine.contact(placing: parts, study: study).contacts.first)
+        }
+        let rough = try await slid(friction: 0.3), smooth = try await slid(friction: nil)
+        #expect(rough.normalForce > 2000 && rough.normalForce < 20000, "\(rough.normalForce) N")
+        #expect(abs(rough.shearForce / rough.normalForce - 0.3) < 0.015, "shear \(rough.shearForce) N over \(rough.normalForce) N is \(rough.shearForce / rough.normalForce)")
+        #expect(abs(rough.area - 100e-6) < 5e-6, "the whole underside bears: \(rough.area * 1e6) mm2")
+        #expect(abs(smooth.shearForce) < 0.01 * smooth.normalForce, "no friction, no shear: \(smooth.shearForce) N of \(smooth.normalForce)")
+        await engine.stop()
+    }
+}

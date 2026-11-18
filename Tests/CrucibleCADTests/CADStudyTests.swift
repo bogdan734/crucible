@@ -21,6 +21,16 @@ import Testing
         #expect(CADRegion(face: "top", radius: 3).problem()?.contains("a face is picked with near") == true)
     }
 
+    @Test func aLoadMayMoveItsFaceByAGivenVectorInstead() {
+        #expect(CADLoad(region: wall, displacement: [0, 0, 0.1]).problem() == nil)
+        #expect(CADLoad(region: wall, force: [0, 0, 1], displacement: [0, 0, 0.1]).problem()?.contains("only one") == true)
+        #expect(CADLoad(region: wall, pressure: 1, displacement: [0, 0, 0.1]).problem()?.contains("only one") == true)
+        #expect(CADLoad(region: wall, displacement: [0, 0]).problem()?.contains("[dx, dy, dz]") == true)
+        #expect(CADLoad(region: wall, displacement: [0, .nan, 0]).problem()?.contains("[dx, dy, dz]") == true)
+        #expect(CADLoad(region: wall, displacement: [0, 0, 0]).problem()?.contains("no size") == true)
+        #expect(CADLoad(region: CADRegion(), displacement: [0, 0, 1]).problem()?.contains("face or an axis") == true, "the region's own problem comes through")
+    }
+
     @Test func aLoadIsOneForceOrOnePressureOnARegion() {
         #expect(push.problem() == nil)
         #expect(CADLoad(region: CADRegion(face: "top"), pressure: 1.5).problem() == nil)

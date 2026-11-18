@@ -31,26 +31,35 @@ public struct CADRegion: Codable, Equatable, Sendable {
     }
 }
 
-/// What pushes on a region: a force spread over it, or a pressure.
+/// What pushes on a region: a force spread over it, a pressure, or a displacement that moves it.
 public struct CADLoad: Codable, Equatable, Sendable {
     public var region: CADRegion
     /// [fx, fy, fz] in newtons, in the part's frame.
     public var force: [Double]?
     /// Megapascals, positive pressing into the face.
     public var pressure: Double?
+    /// [dx, dy, dz] in millimetres, in the part's frame: the region is moved by exactly this much, all three ways, however much force
+    /// that takes. How a part is pressed into another one, which a force alone cannot do before they touch.
+    public var displacement: [Double]?
     /// A load that stays while the others cycle: a weight, a preload, a pressure that does not change. A fatigue study puts it in the
     /// mean; any other study takes it like the rest.
     public var steady: Bool
 
-    public init(region: CADRegion, force: [Double]? = nil, pressure: Double? = nil, steady: Bool = false) {
+    public init(region: CADRegion, force: [Double]? = nil, pressure: Double? = nil, displacement: [Double]? = nil, steady: Bool = false) {
         self.region = region
         self.force = force
         self.pressure = pressure
+        self.displacement = displacement
         self.steady = steady
     }
 
     public func problem() -> String? {
         if let problem = region.problem() { return problem }
+        if let displacement {
+            if force != nil || pressure != nil { return "a load is a force, a pressure or a displacement, only one" }
+            guard displacement.count == 3, displacement.allSatisfy(\.isFinite) else { return "displacement must be [dx, dy, dz] in mm" }
+            return displacement.allSatisfy({ $0 == 0 }) ? "the displacement has no size" : nil
+        }
         switch (force, pressure) {
         case (nil, nil): return "a load needs a force or a pressure"
         case (.some, .some): return "a load is a force or a pressure, not both"

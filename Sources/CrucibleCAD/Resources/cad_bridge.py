@@ -8,6 +8,7 @@ import itertools
 import json
 import math
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -1362,15 +1363,51 @@ def mesh_size_for(shape, asked):
     return max(min(thin / 4, long / 20), (shape.Volume / (TETRAHEDRON * DEFAULT_ELEMENTS)) ** (1 / 3))
 
 
+def gmsh_tools(mesh, refine=(), apart=False):
+    """FreeCAD's mesher with its input changed as asked: a ball of finer elements around each point of `refine` ({"at": [x, y, z],
+    "size", "radius"}, mm), and with `apart` the merging of coincident nodes left out, so that parts which only touch do not grow
+    together where their meshes happen to put nodes on the same points."""
+    from femmesh.gmshtools import GmshTools
+
+    class Mesher(GmshTools):
+        def write_gmsh_input_files(self):
+            super().write_gmsh_input_files()
+            text = open(self.temp_file_geo).read()
+            if refine:
+                # The sizes at the surface are not carried into the volume: a fine patch would make a fine cone through the part.
+                lines = ["// finer elements around the points where parts touch", "Mesh.CharacteristicLengthExtendFromBoundary = 0;"]
+                for number, ball in enumerate(refine, 1):
+                    lines.append(
+                        "Field[%d] = Ball; Field[%d].VIn = %.12g; Field[%d].VOut = %.12g; Field[%d].Radius = %.12g; Field[%d].Thickness = %.12g; "
+                        "Field[%d].XCenter = %.12g; Field[%d].YCenter = %.12g; Field[%d].ZCenter = %.12g;" % (
+                            number, number, ball["size"], number, mesh.CharacteristicLengthMax.Value, number, ball["radius"], number, 3 * ball["radius"],
+                            number, ball["at"][0], number, ball["at"][1], number, ball["at"][2]))
+                last = len(refine) + 1
+                lines.append("Field[%d] = Min; Field[%d].FieldsList = {%s};" % (last, last, ", ".join(str(n) for n in range(1, last))))
+                lines.append("Background Field = %d;" % last)
+                marker = "// optimize the mesh"
+                if text.count(marker) != 1:
+                    raise Refused("FreeCAD's input for the mesher is not what the refinement expects")
+                text = text.replace(marker, "\n".join(lines) + "\n\n" + marker)
+            if apart:
+                merge = "Coherence Mesh;"
+                if text.count(merge) != 1:
+                    raise Refused("FreeCAD's input for the mesher is not what keeping parts apart expects")
+                text = text.replace(merge, "// parts that only touch stay apart: no")
+            open(self.temp_file_geo, "w").write(text)
+
+    return Mesher(mesh)
+
+
 def solved(request, shape, kind, constrain, read, meshed=None, deck=None):
     """Solves `shape` with CalculiX in FreeCAD's FEM module, on a mesh of second-order tetrahedra that gmsh makes, or on `meshed`, a
     FemMesh of the same shape made before, and hands the result to `read(result, mesh, size, held)` before the document it lives in
-    closes. `deck(path)`, when given, may edit the CalculiX deck FreeCAD wrote before the solver reads it. `kind` is "static", or "thermomech" for a
+    closes. `deck(path)`, when given, may edit the CalculiX deck FreeCAD wrote before the solver reads it. `request["refine"]` (balls of
+    finer elements) and `request["apart"]` (no merging of coincident nodes) change the mesher's input, `gmsh_tools`. `kind` is "static", or "thermomech" for a
     temperature that has settled with the displacement it makes. `constrain(doc, analysis, part)` adds the constraints and returns
     the faces that hold the part. The material is `request["material"]`: MPa and kg/m^3, and for heat W/(m K), 1/K and J/(kg K),
     the expansion counted from `request["reference"]` kelvin. Millimetres, newtons, megapascals and kelvin throughout."""
     import ObjectsFem
-    from femmesh.gmshtools import GmshTools
     from femtools import ccxtools
 
     # FreeCAD looks for ccx and gmsh on the PATH; its own bin folder holds both.
@@ -1454,13 +1491,14 @@ def solved(request, shape, kind, constrain, read, meshed=None, deck=None):
         # with a hole of 10 mm, against Heywood's 3.135 times the pull); at 24 it came out 1 % high, for 14 % more elements and 18 % more time.
         mesh.MeshSizeFromCurvature = 24
         mesh.CharacteristicLengthMax = "%.12g mm" % size
-        mesh.CharacteristicLengthMin = "%.12g mm" % (size / 4)
+        refine = request.get("refine") or []
+        mesh.CharacteristicLengthMin = "%.12g mm" % min([size / 4] + [ball["size"] / 2 for ball in refine])
         if request.get("optimize_mesh"):
             # Thin slices of a curved part can turn a curved second-order element inside out; gmsh straightens such ones.
             mesh.HighOrderOptimize = "Optimization"
         if meshed is not None:
             mesh.FemMesh = meshed
-        elif not GmshTools(mesh).run(blocking=True):
+        elif not gmsh_tools(mesh, refine, request.get("apart", False)).run(blocking=True):
             raise Refused("the mesher could not mesh this part with elements of %.4g mm; try a larger or a smaller mesh size" % size)
         doc.recompute()
 
@@ -1995,7 +2033,8 @@ def carried_share(status):
 
 
 def pushed(doc, analysis, part, shape, loads, where=None):
-    """Puts each load of a strength study on its faces: a force in newtons spread over them, or a pressure in megapascals. `where`
+    """Puts each load of a strength study on its faces: a force in newtons spread over them, a pressure in megapascals, or a
+    displacement in millimetres that moves them. `where`
     names the faces of a load, `where(load, label)`; without it they are the faces of `shape` its region names."""
     import ObjectsFem
 
@@ -2011,6 +2050,14 @@ def pushed(doc, analysis, part, shape, loads, where=None):
             push.Direction = (way, ["Edge1"])
             push.Reversed = False
             analysis.addObject(push)
+        elif load.get("displacement"):
+            # The face moved by this vector: all three ways given, so the sides of a bar moved along it are held in.
+            move = ObjectsFem.makeConstraintDisplacement(doc, "Load%d" % number)
+            move.References = [(part, name) for name in names]
+            for axis, millimetres in zip("xyz", load["displacement"]):
+                setattr(move, axis + "Free", False)
+                setattr(move, axis + "Displacement", "%.12g mm" % millimetres)
+            analysis.addObject(move)
         else:
             press = ObjectsFem.makeConstraintPressure(doc, "Load%d" % number)
             press.References = [(part, name) for name in names]
@@ -2946,9 +2993,155 @@ def flat(request):
     return {"ok": True, "outline": corners_of(pattern.OuterWire), "holes": holes, "bends": bends, "thickness": mm(thickness)}
 
 
+def face_normal(face, point):
+    """The outward normal of `face` at the point of it nearest `point`."""
+    u, v = face.Surface.parameter(point)
+    return face.normalAt(u, v)
+
+
+def facing_faces(shapes, first, second, gap, label):
+    """Where parts `first` and `second` meet: [(face of first, face of second, the point of the first's face nearest the second's,
+    distance)] for each face of one within `gap` mm of a face of the other and facing it, their outward normals opposed where the two
+    are nearest. A face that only touches along an edge, like the side of a block standing on a plate, does not face the plate."""
+    meet = []
+    for i, face in enumerate(shapes[first].Faces):
+        for j, other in enumerate(shapes[second].Faces):
+            distance, nearest, _ = face.distToShape(other)
+            if distance > gap:
+                continue
+            on_face, on_other = nearest[0]
+            if face_normal(face, on_face).dot(face_normal(other, on_other)) >= -0.5:
+                continue
+            if distance < 1e-6 and face.Surface.TypeId == other.Surface.TypeId == "Part::GeomPlane" and face.common(other).Area > 1e-6:
+                # FreeCAD names a contact's elements by the faces they lie on, and each part's elements lie on the other's face too.
+                raise Refused("%s: two flat faces lie on each other; leave a gap of a hundredth of a millimetre between them, which the loads close" % label)
+            meet.append((i, j, on_face, distance))
+    return meet
+
+
+def contact_statistics(dat, name):
+    """From the .dat file of CalculiX's run: the area, the normal force (negative: pressing) and the shear force in contact `name`, as of
+    the last increment. CalculiX prints three blocks for each, the total, the normal part and the shear part: the total is the first."""
+    pattern = r"statistics for slave set DEP%s, master set IND%s and time\s+\S+\s+total surface force(?:(?!statistics for slave set).)*?area,\s+normal force \(\+ = tension\) and shear force \(size\)\s+(\S+)\s+(\S+)\s+(\S+)" % (name, name)
+    found = re.findall(pattern, dat, flags=re.S | re.I)
+    return tuple(float(item) for item in found[-1]) if found else (0.0, 0.0, 0.0)
+
+
+def frd_pressures(path):
+    """The contact pressure CalculiX found at each node, MPa, from the last CONTACT result of its .frd file; a node not in contact is
+    not there."""
+    pressures, inside, components = {}, False, []
+    for line in open(path, errors="replace"):
+        if line.startswith(" -4"):
+            inside = line.split()[1] == "CONTACT"
+            if inside:
+                pressures, components = {}, []
+        elif inside and line.startswith(" -5"):
+            components.append(line.split()[1])
+        elif inside and line.startswith(" -1"):
+            row = [float(line[13 + 12 * k: 25 + 12 * k]) for k in range((len(line.rstrip("\n")) - 13) // 12)]
+            pressure = row[components.index("CPRESS")]
+            if pressure > 0:
+                pressures[int(line[3:13])] = pressure
+    return pressures
+
+
+def contact_stress(request):
+    """The parts of an assembly, each where it stands and of its own material, left apart: they meet only through contacts. A contact
+    (`contacts`: the two parts' names, the friction, the gap) pairs the faces of its two parts that face each other within the gap
+    (`facing_faces`); CalculiX presses them with its face-to-face penalty contact, the first part's faces the slave, and Coulomb
+    friction when the contact has a coefficient. The loads press the parts together by moving a face: a force on a part that only
+    touches another leaves it free to fly off before they meet. The penalty slope is the least modulus over the elements' size at the
+    contact (`fine_size`, or the mesh's), the friction's stick slope a tenth of it. Reports each contact's force, area and largest
+    pressure."""
+    import ObjectsFem
+
+    started = time.time()
+    specs = request["parts"]
+    names = [spec["name"] for spec in specs]
+    shapes = placed_parts(specs)
+    shape = Part.makeCompound(shapes)
+    owner = [k for k, piece in enumerate(shapes) for _ in piece.Solids]
+    # The faces of the compound, by part and face: a part's own face numbers are not the compound's.
+    joined = {(k, i): "Face%d" % next(n for n, other in enumerate(shape.Faces, 1) if other.isSame(face)) for k, piece in enumerate(shapes) for i, face in enumerate(piece.Faces)}
+
+    def where(given, label):
+        if given["part"] not in names:
+            raise Refused("%s: %s is no part of the assembly; the parts are %s" % (label, given["part"], ", ".join(names)))
+        k = names.index(given["part"])
+        return [joined[(k, int(name[4:]) - 1)] for name in faces_of(shapes[k], given["region"], label)]
+
+    fine = request.get("fine_size")
+    size = fine or mesh_size_for(shape, request.get("mesh_size"))
+    slope = min(spec["material"]["youngs"] for spec in specs) / size
+    ties, refine = [], []
+    for number, given in enumerate(request["contacts"], 1):
+        first, second = (names.index(name) for name in given["between"])
+        meet = facing_faces(shapes, first, second, given["gap"], "contact %d" % number)
+        if not meet:
+            raise Refused("contact %d: no face of %s is within %.3g mm of a face of %s and facing it" % (number, given["between"][0], given["gap"], given["between"][1]))
+        for master in sorted({j for _, j, _, _ in meet}):
+            ties.append((number - 1, [joined[(first, i)] for i in sorted({i for i, j, _, _ in meet if j == master})], joined[(second, master)], given.get("friction")))
+        if fine:
+            nearest = min(meet, key=lambda item: item[3])[2]
+            refine.append({"at": [nearest.x, nearest.y, nearest.z], "size": fine, "radius": 5 * fine})
+    request = dict(
+        request, refine=refine, apart=True,
+        materials=[dict(spec["material"], solids=["Solid%d" % (n + 1) for n, k in enumerate(owner) if k == index]) for index, spec in enumerate(specs)])
+
+    def constrain(doc, analysis, part):
+        held = fix_supports(doc, analysis, part, shape, request["supports"], where)
+        pushed(doc, analysis, part, shape, request["loads"], where)
+        for number, (_, slaves, master, friction) in enumerate(ties, 1):
+            touch = ObjectsFem.makeConstraintContact(doc, "Contact%d" % number)
+            touch.References = [(part, name) for name in slaves] + [(part, master)]
+            touch.SurfaceBehavior = "Linear"
+            touch.Slope = "%.12g MPa/mm" % slope
+            if friction:
+                touch.Friction = True
+                touch.FrictionCoefficient = friction
+                touch.StickSlope = "%.12g MPa/mm" % (slope / 10)
+            analysis.addObject(touch)
+        return held
+
+    decks = []
+
+    def recorded(path):
+        text = open(path).read()
+        if text.count("*END STEP") != 1:
+            raise Refused("CalculiX's input is not what the contact output expects")
+        # The contact pressures at the nodes, into the .frd file.
+        open(path, "w").write(text.replace("*END STEP", "*CONTACT FILE\nCDIS, CSTR\n*END STEP"))
+        decks.append(path)
+
+    def read(results, mesh, size, held):
+        fem = mesh.FemMesh
+        base = os.path.splitext(decks[-1])[0]
+        dat = open(base + ".dat", errors="replace").read()
+        pressures = frd_pressures(base + ".frd")
+        reports = []
+        for index, given in enumerate(request["contacts"]):
+            mine = [(number, tie) for number, tie in enumerate(ties, 1) if tie[0] == index]
+            area = normal = shear = 0.0
+            for number, _ in mine:
+                found = contact_statistics(dat, "Contact%d" % number)
+                area, normal, shear = area + found[0], normal + abs(found[1]), shear + found[2]
+            if not area:
+                raise Refused("contact %d: the faces of %s and %s did not meet under the loads; move one toward the other by more than the gap" % (index + 1, given["between"][0], given["between"][1]))
+            nodes = {node for _, (_, slaves, _, _) in mine for name in slaves for node in fem.getNodesByFace(shape.Faces[int(name[4:]) - 1])}
+            hottest = max(nodes, key=lambda node: pressures.get(node, 0.0))
+            reports.append({
+                "between": given["between"], "normal_force": normal, "shear_force": shear, "area": area,
+                "max_pressure": pressures.get(hottest, 0.0), "pressure_at": list(fem.Nodes[hottest])})
+        return {"ok": True, "contacts": reports, "nodes": fem.NodeCount, "elements": fem.VolumeCount, "mesh_size": size, "seconds": time.time() - started}
+
+    return solved(request, shape, "static", constrain, read, deck=recorded)
+
+
 OPS = {
     "build": answer, "assemble": assemble, "inspect_step": inspect_step, "sketch": solve_sketch, "stress": stress,
     "drawing": drawing, "flat": flat, "mesh": print_mesh, "heat": heat, "modes": modes, "buckling": buckling, "assembly_stress": assembly_stress, "fatigue": fatigue,
+    "contact_stress": contact_stress,
 }
 
 
