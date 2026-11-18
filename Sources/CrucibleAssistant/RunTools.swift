@@ -13,7 +13,9 @@ extension ToolBox {
         spec: ToolSpec(
             name: "run",
             description: "Blow the wind tunnel over the model and wait for its numbers. Fidelity look takes about half a "
-                + "minute, work several minutes, fine and reference far longer: use look unless asked otherwise.",
+                + "minute, work several minutes, fine far longer; reference runs OpenFOAM (a mesh fitted to the body, k-omega SST), "
+                + "the most trustworthy numbers with the mesh's cells, the residuals and the seconds, and takes an hour or more "
+                + "for a car: use look unless asked otherwise.",
             parameters: schema(
                 ["target": "tunnel id; the first tunnel when not given", "fidelity": "look, work, fine or reference"],
                 required: []))

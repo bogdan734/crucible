@@ -55,7 +55,7 @@ import simd
         graph = try graph.applying(
             .add(Component(id: "ball", kind: "sphere", name: "ball", parent: "tunnel", values: ["radius": .number(0.01)])), registry: FlowKinds.registry).graph
         let progress = Progress()
-        let result = try await FoamTunnelSimulation(context: try GPUContext(), processes: 4).run(
+        let result = try await FoamTunnelSimulation(context: try GPUContext(), processes: 2).run(
             graph, target: "tunnel", fidelity: .reference, progress: { progress.add($0) })
         let reynolds = try #require(result.metrics["reynolds"]?.value)
         #expect(abs(reynolds / 102.7 - 1) < 0.005, "\(reynolds)")

@@ -18,7 +18,7 @@ private let foamIsThere = FoamEngine.isAvailable()
             surface: FoamSurface.sphere(radius: diameter / 2, subdivisions: 4), speed: 1, viscosity: 1e-3, flow: .laminar,
             low: [-5 * diameter, -6 * diameter, -6 * diameter], high: [15 * diameter, 6 * diameter, 6 * diameter], air: [-4 * diameter, 1e-3, 1e-3],
             cell: diameter / 3, surfaceLevel: 3, near: (low: [-diameter, -diameter, -diameter], high: [4 * diameter, diameter, diameter], level: 2), layers: 0,
-            area: Double.pi / 4 * diameter * diameter, length: diameter, iterations: 600, processes: 8)
+            area: Double.pi / 4 * diameter * diameter, length: diameter, iterations: 600, processes: 4)
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("crucible-foam-sphere-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
         let found = try await FoamExternal(setup).solve(engine: FoamEngine(), in: directory, timeout: 900)

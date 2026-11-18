@@ -165,7 +165,7 @@ public struct MainWindow: View {
                 Text("Взгляд").tag(Fidelity.look)
                 Text("Рабочий").tag(Fidelity.work)
                 Text("Точный").tag(Fidelity.fine)
-                Text("Эталон").tag(Fidelity.reference)
+                Text("Эталон (OpenFOAM)").tag(Fidelity.reference)
             }
             Toggle(isOn: Binding(get: { live.isOn }, set: { $0 ? startLive() : live.stop() })) {
                 Label("Живой поток", systemImage: "wind.circle")
@@ -232,7 +232,7 @@ public struct MainWindow: View {
         case .look: "взгляд"
         case .work: "рабочий"
         case .fine: "точный"
-        case .reference: "эталон"
+        case .reference: "эталон (OpenFOAM)"
         }
     }
 

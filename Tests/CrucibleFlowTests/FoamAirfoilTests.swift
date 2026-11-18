@@ -7,7 +7,7 @@ import Testing
 /// OpenFOAM a coarse grid lifts as the tunnel measured.
 @Suite struct FoamAirfoilTests {
     private static let coarse = FoamAirfoil.Setup(
-        thickness: 0.12, angle: 4, reynolds: 6e6, surface: 64, wake: 48, normal: 96, wall: 4e-6, iterations: 3000, processes: 4)
+        thickness: 0.12, angle: 4, reynolds: 6e6, surface: 64, wake: 48, normal: 96, wall: 4e-6, iterations: 3000, processes: 2)
 
     @Test func theSectionClosesSharpAtItsChord() {
         #expect(FoamAirfoil.halfThickness(at: 0, thickness: 0.12) == 0)
@@ -47,7 +47,7 @@ import Testing
         defer { try? FileManager.default.removeItem(at: directory) }
         // Two minutes on a quiet Mac; the time allowed is for one busy with other runs.
         let found = try await FoamAirfoil(Self.coarse).solve(engine: FoamEngine(), in: directory, timeout: 1800)
-        #expect(FileManager.default.fileExists(atPath: directory.appendingPathComponent("processor3").path), "not split over four processes")
+        #expect(FileManager.default.fileExists(atPath: directory.appendingPathComponent("processor1").path), "not split over two processes")
         #expect(abs(found.lift / 0.428 - 1) < 0.05, "\(found)")
         #expect(abs(found.drag / 0.0082 - 1) < 0.25, "\(found)")
     }
