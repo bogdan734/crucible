@@ -1,3 +1,4 @@
+import CrucibleWorld
 import Foundation
 
 /// Drives Project Chrono's vehicles (BSD-3) through the bridge `scripts/build-vehicle` builds in `vendor/chrono/bridge`: a test asked
@@ -94,16 +95,33 @@ public struct ChronoVehicle: Sendable {
 
     public static func isAvailable(at bridge: URL = ChronoVehicle.defaultBridge) -> Bool { FileManager.default.isExecutableFile(atPath: bridge.path) }
 
-    /// Drives the car `spec` describes, its files written into a fresh folder of the temporary directory, the body's drag from its Cd
-    /// and frontal area.
-    public func run(_ spec: VehicleSpec, _ test: Test, speeds: [Double] = [], from: Double? = nil, friction: Double = 0.9, timeout: TimeInterval) async throws(Failure)
-        -> Answer
-    {
+    /// Drives the car `spec` describes on `surface` along `profile` (a level road when nil), its files written into a fresh folder
+    /// of the temporary directory, the body's drag from its Cd and frontal area. The tyre's grip and rolling resistance are the
+    /// spec's on asphalt, on another surface scaled as the surfaces' table has it against asphalt.
+    public func run(
+        _ spec: VehicleSpec, _ test: Test, speeds: [Double] = [], from: Double? = nil, on surface: WorldSurface = .asphalt, profile: [[Double]]? = nil,
+        timeout: TimeInterval
+    ) async throws(Failure) -> Answer {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("crucible-vehicle-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
-        do { try ChronoVehicleFiles(spec).write(to: folder) } catch { throw Failure("the vehicle's files cannot be written: \(error)") }
+        do { try ChronoVehicleFiles(Self.rolling(spec, on: surface)).write(to: folder) } catch {
+            throw Failure("the vehicle's files cannot be written: \(error)")
+        }
         let aero = Request.Aero(cd: spec.dragCoefficient, area: spec.frontalArea)
-        return try await run(Request(definition: folder, aero: aero, test: test, speeds: speeds, from: from, friction: friction), timeout: timeout)
+        let request = Request(definition: folder, aero: aero, test: test, speeds: speeds, from: from, profile: profile, friction: Self.grip(spec, on: surface))
+        return try await run(request, timeout: timeout)
+    }
+
+    /// The spec as it rolls on `surface`: its tyre's rolling resistance scaled as the surfaces' table has it against asphalt.
+    static func rolling(_ spec: VehicleSpec, on surface: WorldSurface) -> VehicleSpec {
+        var rolling = spec
+        rolling.tire.rollingResistance *= surface.rollingResistance / WorldSurface.asphalt.rollingResistance
+        return rolling
+    }
+
+    /// The ground's friction for the spec's tyre on `surface`: its grip on asphalt scaled as the surfaces' table has it.
+    static func grip(_ spec: VehicleSpec, on surface: WorldSurface) -> Double {
+        spec.tire.friction * surface.friction / WorldSurface.asphalt.friction
     }
 
     /// Runs `request`; a refusal says the bridge's reason, a run past `timeout` s is stopped and said.

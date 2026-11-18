@@ -49,6 +49,19 @@ import Testing
         #expect(abs(try #require(field.height(east: 0, north: step / 4)) - (low + (high - low) / 4)) < 1e-9)
     }
 
+    @Test func aProfileFollowsTheGroundAlongAHeading() throws {
+        // On the slope, from the centre: northward every 500 m for 3 km the heights the square has there, eastward likewise; a line
+        // that leaves the square has no profile.
+        let field = try WorldHeightfield(terrain: terrain { row, _ in 50 + 0.5 * Float(row) }, latitude: 50.5 * degree, longitude: 30.5 * degree, span: 8000, cells: 32)
+        let north = try #require(field.profile(east: 0, north: 0, heading: 0, length: 3000, step: 500))
+        #expect(north.map { $0[0] } == [0, 500, 1000, 1500, 2000, 2500, 3000])
+        for point in north { #expect(abs(point[1] - (try #require(field.height(east: 0, north: point[0])))) < 1e-9) }
+        let east = try #require(field.profile(east: 100, north: -200, heading: .pi / 2, length: 1000, step: 400))
+        #expect(east.map { $0[0] } == [0, 400, 800, 1000])
+        for point in east { #expect(abs(point[1] - (try #require(field.height(east: 100 + point[0], north: -200)))) < 1e-6) }
+        #expect(field.profile(east: 0, north: 0, heading: 0, length: 5000, step: 500) == nil)
+    }
+
     @Test func thePyramidHoldsEachCellsHighestPoint() throws {
         // Rough ground: level 0 is the highest of each cell's four corners, each next level the highest of four below, the last the
         // highest of all.

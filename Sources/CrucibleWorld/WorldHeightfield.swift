@@ -46,6 +46,17 @@ public struct WorldHeightfield: Sendable {
         (self.latitude, self.longitude, self.span, self.cells, self.heights, self.levels) = (latitude, longitude, span, cells, heights, levels)
     }
 
+    /// The ground along a straight line from `east` and `north` m off the centre on the bearing `heading` (rad clockwise from
+    /// north): [m along, m up] every `step` m and at `length`; nil when the line leaves the square.
+    public func profile(east: Double, north: Double, heading: Double, length: Double, step: Double) -> [[Double]]? {
+        var points: [[Double]] = []
+        for along in Array(stride(from: 0, to: length, by: step)) + [length] {
+            guard let up = height(east: east + along * sin(heading), north: north + along * cos(heading)) else { return nil }
+            points.append([along, up])
+        }
+        return points
+    }
+
     /// m above the plane at `east` and `north` m from the centre, straight between the four heights round it; nil off the square.
     public func height(east: Double, north: Double) -> Double? {
         let step = span / Double(cells), (u, v) = ((east + span / 2) / step, (north + span / 2) / step)

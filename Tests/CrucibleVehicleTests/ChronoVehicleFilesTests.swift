@@ -16,6 +16,32 @@ private let bridgeIsThere = ChronoVehicle.isAvailable()
         tire: .init(width: 245, aspect: 40, rim: 18, loadIndex: 97, friction: 0.8, rollingResistance: 0.015), frontBrake: 2000, rearBrake: 2000,
         dragCoefficient: 0.3, frontalArea: 2.2, sources: ["Chrono's sedan files; the rest guessed for this test"])
 
+    @Test(.enabled(if: ChronoVehicle.isAvailable(), "vendor/chrono/bridge/crucible_vehicle is not built"))
+    func onGravelTheStopIsLongerAsItsGripIsLess() async throws {
+        // The tyre's grip on asphalt scaled by the surfaces' table: on gravel 0.55 of asphalt's 0.7, so the stop from 100 km/h is
+        // 0.7 / 0.55 = 1.27 times as long, within 6 % (drag and rolling help both).
+        let asphalt = try #require(try await ChronoVehicle().run(Self.sedan, .braking, from: 27.7778, timeout: 300).stop)
+        let gravel = try #require(try await ChronoVehicle().run(Self.sedan, .braking, from: 27.7778, on: .gravel, timeout: 300).stop)
+        #expect(abs(gravel.distance / asphalt.distance / (0.7 / 0.55) - 1) < 0.06, "\(gravel.distance) m against \(asphalt.distance) m")
+    }
+
+    @Test(.enabled(if: ChronoVehicle.isAvailable(), "vendor/chrono/bridge/crucible_vehicle is not built"))
+    func onSandTheSedanAllButSticks() async throws {
+        // On sand its tyres roll at 0.36 of their load and grip at 0.46, so the driven rear axle (45 % of the weight) pushes
+        // little more than the front wheels' rolling holds back: in 40 s of full throttle under 72 km/h (53 now); on asphalt
+        // past 180 (232 now).
+        let sand = try await ChronoVehicle().run(Self.sedan, .acceleration, on: .sand, timeout: 300)
+        let asphalt = try await ChronoVehicle().run(Self.sedan, .acceleration, timeout: 300)
+        #expect(sand.top < 20 && asphalt.top > 50, "\(sand.top) and \(asphalt.top) m/s")
+    }
+
+    @Test func onSandTheTyreRollsAndGripsAsTheSurfacesTableSays() {
+        // Sand against asphalt: rolling resistance 0.3 against 0.0125, grip 0.4 against 0.7; the sedan's 0.015 and 0.8 scale so.
+        #expect(abs(ChronoVehicle.rolling(Self.sedan, on: .sand).tire.rollingResistance - 0.015 * 0.3 / 0.0125) < 1e-12)
+        #expect(abs(ChronoVehicle.grip(Self.sedan, on: .sand) - 0.8 * 0.4 / 0.7) < 1e-12)
+        #expect(ChronoVehicle.rolling(Self.sedan, on: .asphalt) == Self.sedan && abs(ChronoVehicle.grip(Self.sedan, on: .asphalt) - 0.8) < 1e-12)
+    }
+
     @Test func theFilesHoldTheSpecInChronosTerms() throws {
         let files = ChronoVehicleFiles(Self.sedan).files
         #expect(Set(files.keys) == ["vehicle.json", "chassis.json", "front.json", "rear.json", "steering.json", "wheel.json", "brake_front.json",
