@@ -51,6 +51,22 @@ enum FoamCases {
         }
     }
 
+    /// Air in the square cavity heated on one side at `rayleigh`, on `cells` × `cells` cells: the hot wall's mean Nusselt number
+    /// against de Vahl Davis's benchmark, within 3 %; the run's directory is kept in the temporary folder.
+    static func convection(rayleigh: Double, cells: Int) -> ValidationCase {
+        let key = "1e\(Int(log10(rayleigh).rounded()))"
+        return ValidationCase(name: "OpenFOAM heated cavity Ra \(key)") { context in
+            let reference = try context.reference("devahldavis1983.json")
+            guard let nusselt = reference["nusselt"] as? [String: Any], let expected = nusselt[key] as? Double else {
+                throw FoamEngine.Failure("devahldavis1983.json has no Nusselt number for Ra \(key)")
+            }
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent("crucible-foam-convection-\(key)")
+            try? FileManager.default.removeItem(at: directory)
+            let found = try await FoamConvection.solve(engine: FoamEngine(), rayleigh: rayleigh, cells: cells, in: directory)
+            return [ValidationResult("Nu of the hot wall", value: found.hot, reference: expected, rule: .relative(0.03))]
+        }
+    }
+
     /// The Ahmed body's drag without its stilts against Ahmed 1984, within `tolerance`; the run's directory is kept in the
     /// temporary folder for a look at its logs.
     static func ahmed(degrees: Int, tolerance: Double) -> ValidationCase {

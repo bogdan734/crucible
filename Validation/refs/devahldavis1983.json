@@ -1,0 +1,13 @@
+{
+  "name": "Natural convection of air in a square cavity: mean Nusselt number of the heated wall",
+  "source": "de Vahl Davis, G.: Natural convection of air in a square cavity: a bench mark numerical solution, Int. J. Numer. Methods Fluids 3 (1983) 249-264. The paper itself was not read; the numbers are quoted from the secondary sources in urls",
+  "urls": [
+    "https://arxiv.org/abs/physics/0305049",
+    "https://mfix.netl.doe.gov/doc/mfix-exa/guide/latest/tutorials/fluid/steady-natural-convection-cavity.html"
+  ],
+  "kind": "benchmark numerical solution, extrapolated to a fine mesh",
+  "accessed": "2026-11-19",
+  "conditions": { "prandtl": 0.71, "walls": "left hot, right cold, top and bottom adiabatic", "gravity": "along the walls held at a temperature" },
+  "nusselt": { "1e3": 1.118, "1e4": 2.243, "1e5": 4.519, "1e6": 8.800 },
+  "note": "1e4 to 1e6 as the secondary sources quote them (at 1e6 de Vahl Davis and Hortmann et al. 1990 give 8.80 to 8.83); 1e3 from memory, not checked"
+}
