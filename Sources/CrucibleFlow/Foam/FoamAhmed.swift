@@ -17,13 +17,13 @@ enum FoamAhmed {
         ])
     }
 
-    /// The tunnel round the body, x along the flow from its nose: 3 m ahead, 6 m behind, 1.5 m to each side and up; cubes of
-    /// 0.1 m halved five times on the surface (3 mm) and three times round the body and its wake (12.5 mm), three layers on the
-    /// body; k-ω SST with the tunnel's low turbulence.
+    /// The tunnel round the body, x along the flow from its nose: 3 m ahead, 6 m behind, 2.5 m to each side and up, so the body
+    /// blocks 0.9 % of it; cubes of 0.1 m halved five times on the surface (3 mm) and three times round the body and its wake
+    /// (12.5 mm), three layers on the body; k-ω SST with the tunnel's low turbulence.
     static func setup(surface: String, processes: Int, iterations: Int) -> FoamExternal.Setup {
         FoamExternal.Setup(
             surface: surface, speed: 60, viscosity: 1.46e-5, flow: .turbulent(intensity: 0.002, viscosityRatio: 10), floor: .fixed,
-            low: [-3, -1.5, 0], high: [7, 1.5, 1.5], air: [-2.5, 0.01, 1.2], cell: 0.1, surfaceLevel: 5,
+            low: [-3, -2.5, 0], high: [7, 2.5, 2.5], air: [-2.5, 0.01, 1.2], cell: 0.1, surfaceLevel: 5,
             near: (low: [-0.2, -0.35, 0], high: [2.5, 0.35, 0.6], level: 3), layers: 3, area: 0.389 * 0.288, length: 1.044,
             iterations: iterations, processes: processes)
     }

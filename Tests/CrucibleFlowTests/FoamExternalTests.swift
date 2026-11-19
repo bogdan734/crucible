@@ -49,6 +49,14 @@ private let foamIsThere = FoamEngine.isAvailable()
         #expect(solution.contains("relaxationFactors { equations { U 0.7; \".*\" 0.7; } }"))
     }
 
+    @Test func theAhmedBodyBlocksUnderAHundredthOfItsTunnel() {
+        // With the slip walls 1.5 m off the body blocked 2.5 % of the tunnel, and the squeezed air raised its drag 2.5 % over the
+        // drag with the walls 2.5 m off (0.9 %): 0.3187 against 0.3101 at 35°, 0.3212 against 0.3135 at 25°.
+        let setup = FoamAhmed.setup(surface: "", processes: 1, iterations: 1)
+        let blocked = setup.area / ((setup.high.y - setup.low.y) * (setup.high.z - setup.low.z))
+        #expect(blocked < 0.01, "\(blocked)")
+    }
+
     @Test func aMovingFloorRunsWithTheAir() throws {
         // On a moving road the floor goes at the air's speed; a fixed one holds the air still; without one the tunnel's bottom slips.
         func floor(_ floor: FoamExternal.Floor) throws -> String {
