@@ -10,7 +10,7 @@ public enum FoamConvection {
         _ = try await engine.run("blockMesh", in: directory, timeout: 120)
         _ = try await engine.run("buoyantBoussinesqSimpleFoam", in: directory, timeout: 3600)
         let text = try String(contentsOf: FoamCase.latestTime(in: directory).appendingPathComponent("T"), encoding: .utf8)
-        return nusselt(try temperatures(text, count: cells * cells), cells: cells)
+        return nusselt(try FoamCase.cellValues(text, count: cells * cells), cells: cells)
     }
 
     /// The mean Nusselt number of the hot wall (x = 0, at 1 K) and of the cold one (x = 1, at 0 K) from the cells' temperatures, x
@@ -103,15 +103,5 @@ public enum FoamConvection {
                 """)
         }
         return files
-    }
-
-    /// The `count` cells' values of a scalar field file OpenFOAM wrote.
-    static func temperatures(_ text: String, count: Int) throws -> [Double] {
-        guard let field = text.range(of: "internalField"), let open = text[field.upperBound...].firstIndex(of: "("),
-              let close = text[open...].firstIndex(of: ")")
-        else { throw FoamEngine.Failure("T has no list of cell values") }
-        let values = text[text.index(after: open)..<close].split(whereSeparator: \.isWhitespace).compactMap { Double($0) }
-        guard values.count == count else { throw FoamEngine.Failure("T holds \(values.count) cell values, not \(count)") }
-        return values
     }
 }

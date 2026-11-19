@@ -39,8 +39,24 @@ public struct FoamCase: Sendable {
 
     /// The folder of the last time a solver wrote in the case at `directory`, past the start.
     static func latestTime(in directory: URL) throws -> URL {
-        let times = try FileManager.default.contentsOfDirectory(atPath: directory.path).compactMap { name in Double(name).map { (name: name, time: $0) } }
-        guard let last = times.max(by: { $0.time < $1.time }), last.time > 0 else { throw FoamEngine.Failure("the solver wrote no time in \(directory.path)") }
-        return directory.appendingPathComponent(last.name)
+        guard let last = try times(in: directory).last else { throw FoamEngine.Failure("the solver wrote no time in \(directory.path)") }
+        return last.folder
+    }
+
+    /// The times a solver wrote in the case at `directory` past the start, in order, each with its folder.
+    static func times(in directory: URL) throws -> [(time: Double, folder: URL)] {
+        try FileManager.default.contentsOfDirectory(atPath: directory.path)
+            .compactMap { name in Double(name).flatMap { $0 > 0 ? ($0, directory.appendingPathComponent(name)) : nil } }
+            .sorted { $0.time < $1.time }
+    }
+
+    /// The `count` cells' values of a scalar field file OpenFOAM wrote, as `T` or `alpha.water`.
+    static func cellValues(_ text: String, count: Int) throws -> [Double] {
+        guard let field = text.range(of: "internalField"), let open = text[field.upperBound...].firstIndex(of: "("),
+              let close = text[open...].firstIndex(of: ")")
+        else { throw FoamEngine.Failure("the field has no list of cell values") }
+        let values = text[text.index(after: open)..<close].split(whereSeparator: \.isWhitespace).compactMap { Double($0) }
+        guard values.count == count else { throw FoamEngine.Failure("the field holds \(values.count) cell values, not \(count)") }
+        return values
     }
 }

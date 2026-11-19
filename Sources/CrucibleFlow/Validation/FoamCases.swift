@@ -1,8 +1,8 @@
 import Foundation
 
 /// The OpenFOAM checks against measurement: a sphere at Re 100, fast; the NACA 0012 at 0° and 10°, half an hour each; the Ahmed body
-/// at 25° and 35°, an hour or more each; the heated cavity against its benchmark and the power-law fluid against its exact profile,
-/// minutes (S8).
+/// at 25° and 35°, an hour or more each; the heated cavity against its benchmark, the power-law fluid against its exact profile and the
+/// collapsing water column against Martin and Moyce, minutes (S8).
 enum FoamCases {
     /// D 0.1 m at 1 m/s in air of ν 1e-3 m²/s: Re 100, Cd 1.093 by Schiller and Naumann's fit to the standard drag curve.
     static let sphereRe100 = ValidationCase(name: "OpenFOAM sphere Re 100") { _ in
@@ -78,6 +78,23 @@ enum FoamCases {
             let top = FoamPowerLaw.exact(y: 0.5, index: index)
             let worst = profile.map { abs($0.u - FoamPowerLaw.exact(y: $0.y, index: index)) / top }.max() ?? .infinity
             return [ValidationResult("worst u off the exact profile, of the centre line's", value: worst, reference: 0, rule: .absolute(0.02))]
+        }
+    }
+
+    /// Martin and Moyce's collapsing column on `cellsPerA` cells to its width: T where the surge front reaches each of their Z past
+    /// 1.44 and up to 7, shifted as theirs, within 5 % of their mean at the worst of them.
+    static func damBreak(cellsPerA: Int) -> ValidationCase {
+        ValidationCase(name: "OpenFOAM collapsing water column") { context in
+            let reference = try context.reference("martinmoyce1952.json")
+            guard let rows = reference["front"] as? [[Double]] else { throw FoamEngine.Failure("martinmoyce1952.json has no front") }
+            let measured = rows.filter { $0[0] > 1.44 && $0[0] <= 7 }
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent("crucible-foam-dam-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let curve = try await FoamDamBreak.solve(engine: FoamEngine(), cellsPerA: cellsPerA, in: directory)
+            let ours = FoamDamBreak.normalized(curve, at: measured.map { $0[0] })
+            guard ours.count == measured.count else { throw FoamEngine.Failure("the front reached \(ours.count) of the \(measured.count) places measured") }
+            let worst = zip(ours, measured).map { abs($0.time / $1[1] - 1) }.max() ?? .infinity
+            return [ValidationResult("worst T off theirs, Z 1.67 to 7", value: worst, reference: 0, rule: .absolute(0.05))]
         }
     }
 

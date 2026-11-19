@@ -1,0 +1,18 @@
+{
+  "name": "Collapse of a liquid column on a rigid horizontal plane: the surge front against time, rectangular section, n^2 = 2",
+  "source": "Martin, J. C., Moyce, W. J.: Part IV. An experimental study of the collapse of liquid columns on a rigid horizontal plane, Phil. Trans. R. Soc. Lond. A 244 (1952) 312-324, Table 2, the mean column for a = 2 1/4 in., read from the scan in url",
+  "url": "https://www.math.ntu.edu.tw/~shyue/orch08/benchmarks/lowmach/broken-dam/91519.pdf",
+  "kind": "measured, mean of three runs",
+  "accessed": "2026-11-19",
+  "conditions": {
+    "column": "water, a = 2 1/4 in. (0.05715 m) wide against the wall, which is the plane of symmetry, n^2 a = 2a high, 2 1/4 in. thick",
+    "z": "Z = z / a, z the distance of the surge front from the wall",
+    "t": "T = n t (g / a)^(1/2) = t (2 g / a)^(1/2); each run's time was shifted so that T is 1.19 where Z is 1.44"
+  },
+  "front": [
+    [1.11, 0.41], [1.22, 0.84], [1.44, 1.19], [1.67, 1.43], [1.89, 1.63], [2.11, 1.83], [2.33, 1.98], [2.56, 2.20], [2.78, 2.32],
+    [3.00, 2.51], [3.22, 2.65], [3.44, 2.83], [3.67, 2.97], [3.89, 3.11], [4.11, 3.33], [5.00, 4.02], [5.89, 4.44], [7.0, 5.09],
+    [8.0, 5.69], [9.0, 6.30], [10.0, 6.83], [11.0, 7.44], [12.0, 8.08], [13.0, 8.67], [14.0, 9.31]
+  ],
+  "note": "rows are [Z, T]"
+}
