@@ -1,8 +1,8 @@
 import Foundation
 
 /// The OpenFOAM checks against measurement: a sphere at Re 100, fast; the NACA 0012 at 0° and 10°, half an hour each; the Ahmed body
-/// at 25° and 35°, an hour or more each; the heated cavity against its benchmark, the power-law fluid against its exact profile and the
-/// collapsing water column against Martin and Moyce, minutes (S8).
+/// at 25° and 35°, an hour or more each; the heated cavity against its benchmark, the power-law fluid against its exact profile, the
+/// collapsing water column against Martin and Moyce and the channel heated through its wall against the exact Nusselt number, minutes (S8).
 enum FoamCases {
     /// D 0.1 m at 1 m/s in air of ν 1e-3 m²/s: Re 100, Cd 1.093 by Schiller and Naumann's fit to the standard drag curve.
     static let sphereRe100 = ValidationCase(name: "OpenFOAM sphere Re 100") { _ in
@@ -95,6 +95,21 @@ enum FoamCases {
             guard ours.count == measured.count else { throw FoamEngine.Failure("the front reached \(ours.count) of the \(measured.count) places measured") }
             let worst = zip(ours, measured).map { abs($0.time / $1[1] - 1) }.max() ?? .infinity
             return [ValidationResult("worst T off theirs, Z 1.67 to 7", value: worst, reference: 0, rule: .absolute(0.05))]
+        }
+    }
+
+    /// Air between plates heated evenly through a plastic wall, on `cellsAcross` cells from the axis to the wall: half way along, the
+    /// Nusselt number against the exact 140/17 of the fully developed laminar flow and the drop across the wall against q t / k, within 1 %.
+    static func heatedChannel(cellsAcross: Int) -> ValidationCase {
+        ValidationCase(name: "OpenFOAM channel heated through its wall") { _ in
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent("crucible-foam-channel-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let found = try await FoamHeatedChannel.solve(engine: FoamEngine(), cellsAcross: cellsAcross, in: directory)
+            let drop = FoamHeatedChannel.flux * FoamHeatedChannel.wallThickness / FoamHeatedChannel.wallConductivity
+            return [
+                ValidationResult("Nu half way along", value: found.nusselt, reference: 140.0 / 17, rule: .relative(0.01)),
+                ValidationResult("drop across the wall, K", value: found.wallDrop, reference: drop, rule: .relative(0.01)),
+            ]
         }
     }
 

@@ -14,7 +14,7 @@ public enum FoamPowerLaw {
         _ = try await engine.run("blockMesh", in: directory, timeout: 120)
         _ = try await engine.run("nonNewtonianIcoFoam", in: directory, timeout: 3600)
         let text = try String(contentsOf: FoamCase.latestTime(in: directory).appendingPathComponent("U"), encoding: .utf8)
-        let along = try velocities(text, count: 2 * cells)
+        let along = try FoamCase.velocities(text, count: 2 * cells)
         return (0..<cells).map { row in ((Double(row) + 0.5) / Double(cells), along[2 * row]) }
     }
 
@@ -94,19 +94,5 @@ public enum FoamPowerLaw {
             }
             """, drive * length))
         return files
-    }
-
-    /// The x components of the `count` cells' velocities in a U file OpenFOAM wrote.
-    static func velocities(_ text: String, count: Int) throws -> [Double] {
-        guard let start = text.range(of: "internalField"), let end = text.range(of: "boundaryField", range: start.upperBound..<text.endIndex) else {
-            throw FoamEngine.Failure("U has no list of cell values")
-        }
-        let along = text[start.upperBound..<end.lowerBound].split(separator: ")").compactMap { piece -> Double? in
-            guard let open = piece.lastIndex(of: "(") else { return nil }
-            let numbers = piece[piece.index(after: open)...].split(whereSeparator: \.isWhitespace).compactMap { Double($0) }
-            return numbers.count == 3 ? numbers[0] : nil
-        }
-        guard along.count == count else { throw FoamEngine.Failure("U holds \(along.count) cell velocities, not \(count)") }
-        return along
     }
 }

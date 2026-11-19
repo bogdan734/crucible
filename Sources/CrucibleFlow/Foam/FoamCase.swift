@@ -59,4 +59,31 @@ public struct FoamCase: Sendable {
         guard values.count == count else { throw FoamEngine.Failure("the field holds \(values.count) cell values, not \(count)") }
         return values
     }
+
+    /// The x components of the `count` cells' velocities in a U file OpenFOAM wrote.
+    static func velocities(_ text: String, count: Int) throws -> [Double] {
+        guard let start = text.range(of: "internalField"), let end = text.range(of: "boundaryField", range: start.upperBound..<text.endIndex) else {
+            throw FoamEngine.Failure("U has no list of cell values")
+        }
+        let along = text[start.upperBound..<end.lowerBound].split(separator: ")").compactMap { piece -> Double? in
+            guard let open = piece.lastIndex(of: "(") else { return nil }
+            let numbers = piece[piece.index(after: open)...].split(whereSeparator: \.isWhitespace).compactMap { Double($0) }
+            return numbers.count == 3 ? numbers[0] : nil
+        }
+        guard along.count == count else { throw FoamEngine.Failure("U holds \(along.count) cell velocities, not \(count)") }
+        return along
+    }
+
+    /// The `count` face values of the patch `patch` in a scalar field file OpenFOAM wrote: its `value` list, not the reference values
+    /// or the weights a mixed condition writes before it.
+    static func patchValues(_ text: String, patch: String, count: Int) throws -> [Double] {
+        let name = NSRegularExpression.escapedPattern(for: patch)
+        let pattern = try Regex("\\b\(name)\\s*\\{[^}]*?\\bvalue\\s+nonuniform\\s+List<scalar>\\s*\\d+\\s*\\(([^)]*)\\)")
+        guard let boundary = text.range(of: "boundaryField"), let match = text[boundary.upperBound...].firstMatch(of: pattern),
+              let list = match.output[1].substring
+        else { throw FoamEngine.Failure("the field has no list of values on \(patch)") }
+        let values = list.split(whereSeparator: \.isWhitespace).compactMap { Double($0) }
+        guard values.count == count else { throw FoamEngine.Failure("\(patch) holds \(values.count) face values, not \(count)") }
+        return values
+    }
 }
