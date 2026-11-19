@@ -41,6 +41,29 @@ private let engineIsThere = CADEngine.isAvailable()
         await engine.stop()
     }
 
+    @Test func aSteelBallPressedByAForceMakesHertzsPatchAndApproach() async throws {
+        // The ball and plate above, the plate's underside pushed up by 1400 N instead of moved: nothing holds the plate but the ball, so
+        // its face is moved up until it bears that force. Hertz for 1400 N: the patch's radius a = (3 F R / 4 E*)^(1/3) = 0.450 mm and the
+        // approach a² / R = 0.0202 mm (the parts' bulk adds a little).
+        let ball = try await engine.run(CADRecipe(features: [
+            .sphere("ball", radius: 10, at: [0, 0, 10]), .box("lid", size: [30, 30, 10], at: [-15, -15, 10]), .cut("half", base: "ball", tool: "lid"),
+        ]))
+        let plate = try await engine.run(CADRecipe(features: [.box("plate", size: [30, 30, 10], at: [-15, -15, 0])]))
+        let parts = [CADAssemblyPart(name: "ball", step: ball.step, pose: CADPose(position: [0, 0, 0.010])), CADAssemblyPart(name: "plate", step: plate.step)]
+        let study = CADContactStudy(
+            materials: ["ball": steel, "plate": steel], contacts: [CADContact(between: ["ball", "plate"])],
+            supports: [CADPartRegion(part: "ball", region: CADRegion(face: "top"))],
+            loads: [CADPartLoad(part: "plate", load: CADLoad(region: CADRegion(face: "bottom"), force: [0, 0, 1400]))], meshSize: 2, fineSize: 0.2)
+        let result = try await engine.contact(placing: parts, study: study)
+        let found = try #require(result.contacts.first), pushed = try #require(result.pushed), travel = try #require(result.travel)
+        let modulus = 210e9 / (2 * (1 - 0.3 * 0.3))
+        let radius = pow(3 * 1400 * 0.010 / (4 * modulus), 1.0 / 3)
+        #expect(abs(pushed.z / 1400 - 1) <= CADPress.tolerance && abs(found.normalForce / 1400 - 1) < 0.01, "\(pushed) on the face, \(found.normalForce) N in the contact")
+        #expect(abs(found.radius / radius - 1) < 0.08, "patch \(found.radius * 1000) mm against Hertz's \(radius * 1000)")
+        #expect(abs(travel.z / (radius * radius / 0.010) - 1) < 0.05 && abs(travel.x) + abs(travel.y) < 1e-12, "moved \(travel * 1000) mm")
+        await engine.stop()
+    }
+
     @Test func aBlockMovedAlongAPlateSlidesWithTheFrictionTheCoefficientSays() async throws {
         // A steel block of 10 x 10 x 5 mm a hundredth of a millimetre above a plate of 30 x 30 x 5 mm, the plate held underneath; the
         // block's top moved down by that and 0.002 mm more, which presses it with some 8 kN, and 0.05 mm along, ten times as far as it

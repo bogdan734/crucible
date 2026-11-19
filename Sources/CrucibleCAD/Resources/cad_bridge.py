@@ -3160,6 +3160,12 @@ def contact_stress(request):
                 "between": given["between"], "normal_force": normal, "shear_force": shear, "area": area, "clearance": clearance[index],
                 "max_pressure": pressures.get(hottest, 0.0), "pressure_at": list(fem.Nodes[hottest])})
         reply = {"ok": True, "contacts": reports, "nodes": fem.NodeCount, "elements": fem.VolumeCount, "mesh_size": size, "seconds": time.time() - started}
+        if moved:
+            # The force on the faces the first load moves, all loads on: what bears a force asked of a part only its contacts hold.
+            forces = pushed_forces(dat, moved[0])
+            if not forces:
+                raise Refused("CalculiX printed no force on the faces that %s moves" % moved[0])
+            reply["pushed"] = list(forces[-1][1:])
         if steps:
             # At each increment: the force on the faces the first load moves, and the area and normal force of the first contact.
             pressed = {}

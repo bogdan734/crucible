@@ -33,8 +33,8 @@ public struct CADContactStudy: Equatable, Sendable {
     public var materials: [String: CADMaterial]
     public var contacts: [CADContact]
     public var supports: [CADPartRegion]
-    /// What presses the parts together. A force on a part that only touches another leaves it free to fly off before they meet, so the
-    /// pressing is a displacement: a face moved by a vector.
+    /// What presses the parts together: a displacement moves a face by a vector. A force on a part that nothing but its contacts hold
+    /// would leave it free to fly off before they meet, so its face is moved along the force until it bears it (`press`).
     public var loads: [CADPartLoad]
     /// The longest edge of a mesh element, millimetres; nil lets the engine choose.
     public var meshSize: Double?
@@ -79,6 +79,15 @@ public struct CADContactStudy: Equatable, Sendable {
             if !parts.contains(load.part) { return "load \(index + 1): \(load.part) is no part of the assembly; the parts are \(parts.joined(separator: ", "))" }
             if let problem = load.load.problem() { return "load \(index + 1): \(problem)" }
         }
+        let held = Set(supports.map(\.part) + loads.filter { $0.load.displacement != nil }.map(\.part))
+        if let free = loads.first(where: { $0.load.force != nil && !held.contains($0.part) }) {
+            if !contacts.contains(where: { $0.between.contains(free.part) }) {
+                return "\(free.part) is held by nothing: a force on it needs a support of the part or a contact to press it against"
+            }
+            if loads.count > 1 {
+                return "\(free.part) is held by nothing but its contacts: a force on it is borne by moving its face along it, so it must be the study's one load"
+            }
+        }
         if let meshSize, !(meshSize > 0 && meshSize.isFinite) { return "mesh size must be a positive length in mm" }
         if let fineSize, !(fineSize > 0 && fineSize.isFinite) { return "fine size must be a positive length in mm" }
         if let increments {
@@ -86,6 +95,13 @@ public struct CADContactStudy: Equatable, Sendable {
             if !loads.contains(where: { $0.load.displacement != nil }) { return "increments read the force on a face a load moves: a load must move one" }
         }
         return nil
+    }
+
+    /// The study's one load when it is a force on a part that nothing but its contacts hold: the face it is on is moved along it, as a
+    /// press's platen would, until the force against the face is the force asked.
+    var press: CADPartLoad? {
+        guard loads.count == 1, loads[0].load.force != nil, !supports.contains(where: { $0.part == loads[0].part }) else { return nil }
+        return loads[0]
     }
 }
 
@@ -123,6 +139,10 @@ public struct CADContactResult: Equatable, Sendable {
     public var contacts: [Contact]
     /// One for each increment, in order; none when the study asked for none.
     public var steps: [Step] = []
+    /// Newtons on the faces the first displacement load moves, all loads on, in the assembly's frame; nil when no load moves a face.
+    public var pushed: SIMD3<Double>?
+    /// When a force pressed a part that nothing but its contacts hold: metres its face was moved along the force to bear it.
+    public var travel: SIMD3<Double>?
     public var nodes: Int
     public var elements: Int
     /// The element size the mesh was made with, millimetres.

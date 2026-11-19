@@ -4,10 +4,38 @@ import simd
 extension CADEngine {
     /// Presses the parts of an assembly together as `study.loads` say, each where it stands and of its own material, left apart where
     /// they touch: the faces of two parts that face each other within a contact's gap carry pressure between them, and shear when the
-    /// contact has friction. CalculiX solves it on gmsh's first-order tetrahedra, both inside FreeCAD. Throws when the study is not
-    /// complete, when a region matches no face of its part, when no faces meet, or when the solver gives no answer.
+    /// contact has friction. CalculiX solves it on gmsh's first-order tetrahedra, both inside FreeCAD. A force on a part that nothing but
+    /// its contacts hold is borne by moving its face along the force, solve after solve, until the force against the face is the force
+    /// asked (`CADPress`). Throws when the study is not complete, when a region matches no face of its part, when no faces meet, when the
+    /// solver gives no answer, or when the force is not found in `CADPress.tries` solves.
     public func contact(placing parts: [CADAssemblyPart], study: CADContactStudy) async throws -> CADContactResult {
         if let problem = study.problem(parts: parts.map(\.name)) { throw CADError.failed(problem) }
+        guard let press = study.press, let force = press.load.force else { return try await solved(placing: parts, study: study) }
+        let target = simd_length(SIMD3(force[0], force[1], force[2])), way = SIMD3(force[0], force[1], force[2]) / target
+        // The faces stand at most a gap apart, so a face moved twice the gap along their normal has touched.
+        var travel = 2 * (study.contacts.filter { $0.between.contains(press.part) }.map(\.gap).max() ?? 0)
+        var tried: [(travel: Double, force: Double)] = []
+        for _ in 0..<CADPress.tries {
+            var trial = study
+            let moved = way * travel
+            trial.loads = [CADPartLoad(part: press.part, load: CADLoad(region: press.load.region, displacement: [moved.x, moved.y, moved.z]))]
+            var found = try await solved(placing: parts, study: trial)
+            guard let pushed = found.pushed else { throw CADError.failed("the engine's contact reply lacks pushed") }
+            let bears = simd_dot(pushed, way)
+            if abs(bears / target - 1) <= CADPress.tolerance {
+                found.travel = moved / 1000
+                return found
+            }
+            tried.append((travel, bears))
+            let clearance = found.contacts.filter { $0.between.contains(press.part) }.map(\.clearance).min() ?? 0
+            travel = CADPress.nextTravel(target: target, clearance: clearance * 1000, tried: tried)
+        }
+        throw CADError.failed(String(
+            format: "pressing %@ with %.4g N: after %d solves its face bore %.4g N; ask for its face to be moved instead", press.part, target, CADPress.tries,
+            tried.last?.force ?? 0))
+    }
+
+    private func solved(placing parts: [CADAssemblyPart], study: CADContactStudy) async throws -> CADContactResult {
         let encoder = JSONEncoder()
         func object<T: Encodable>(_ value: T) throws -> Any { try JSONSerialization.jsonObject(with: encoder.encode(value)) }
         var body: [String: Any] = [
@@ -51,8 +79,13 @@ extension CADEngine {
                 fraction: try number("time", in: entry), pushed: SIMD3(pushed[0], pushed[1], pushed[2]), area: try number("area", in: entry) / 1e6,
                 normalForce: try number("normal_force", in: entry))
         }
+        var pushed: SIMD3<Double>?
+        if let given = reply["pushed"] {
+            guard let force = given as? [Double], force.count == 3 else { throw CADError.failed("the engine's contact reply has no [fx, fy, fz] in pushed") }
+            pushed = SIMD3(force[0], force[1], force[2])
+        }
         return CADContactResult(
-            contacts: contacts, steps: steps, nodes: reply["nodes"] as? Int ?? 0, elements: reply["elements"] as? Int ?? 0, meshSize: try number("mesh_size"),
-            seconds: try number("seconds"))
+            contacts: contacts, steps: steps, pushed: pushed, nodes: reply["nodes"] as? Int ?? 0, elements: reply["elements"] as? Int ?? 0,
+            meshSize: try number("mesh_size"), seconds: try number("seconds"))
     }
 }

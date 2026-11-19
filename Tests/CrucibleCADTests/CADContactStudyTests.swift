@@ -48,6 +48,19 @@ import Testing
         #expect(rising(8, loads: [force, pressing]).problem(parts: parts) == nil, "one load that moves a face is enough")
     }
 
+    @Test func aForceOnAPartOnlyItsContactsHoldIsTheStudysOneLoad() {
+        let force = CADPartLoad(part: "plate", load: CADLoad(region: CADRegion(face: "bottom"), force: [0, 0, 1400]))
+        let onBall = CADPartLoad(part: "ball", load: CADLoad(region: CADRegion(face: "top"), force: [10, 0, 0]))
+        #expect(study(loads: [force]).problem(parts: parts) == nil)
+        #expect(study(loads: [force]).press == force, "nothing but the ball holds the plate: its face is moved until it bears the force")
+        #expect(study(loads: [force, onBall]).problem(parts: parts)?.contains("plate is held by nothing but its contacts") == true)
+        #expect(study(loads: [onBall]).press == nil, "the ball is supported: the force goes to the solver as it is")
+        #expect(study(loads: [force, pressing]).problem(parts: parts) == nil, "a load that moves the plate's face holds it")
+        #expect(study(loads: [force, pressing]).press == nil)
+        let apart = study(materials: ["ball": steel, "plate": steel, "cup": steel], loads: [CADPartLoad(part: "cup", load: force.load)])
+        #expect(apart.problem(parts: parts + ["cup"])?.contains("cup is held by nothing") == true, "no support, no contact")
+    }
+
     @Test func aStudyNeedsMaterialsContactsSupportsAndLoads() {
         #expect(study().problem(parts: parts) == nil)
         #expect(study(materials: ["ball": steel]).problem(parts: parts) == "part plate has no material")
