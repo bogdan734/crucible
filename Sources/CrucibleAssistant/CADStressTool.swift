@@ -61,8 +61,7 @@ extension ToolBox {
                 when friction, the coefficient, is given. Something must press them together: a load {region, displacement: \
                 [dx, dy, dz]} moves a face by that vector in mm, or a force {region, force: [fx, fy, fz]} on a part held by \
                 nothing but its contacts, as the study's one load, moves that face along it until the face bears it (the answer \
-                then has faceMovedMm). Leave the parts a hundredth \
-                of a millimetre apart, not face to face. fineSize: the element size in mm round each contact (a fifth of the \
+                then has faceMovedMm). Parts may lie face to face. fineSize: the element size in mm round each contact (a fifth of the \
                 patch's radius for a ball or a curved face). The answer then has contacts: for each, the force pressing the parts \
                 together and the force sliding them, the area, the patch's radius, the mean and the largest pressure and where, \
                 and whether it slides; no stress of the parts. impact (with contacts): {mass, speed}, kg and m/s, of a body that strikes the \

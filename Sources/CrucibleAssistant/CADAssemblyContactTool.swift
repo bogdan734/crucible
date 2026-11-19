@@ -99,7 +99,7 @@ extension ToolBox {
                 + "patch radius +4 %, mean pressure -8 %, the largest nodal pressure 0 %; pressed by a force, the same within 1 % and the approach -1.4 %) and Coulomb (a block "
                 + "that slides: shear over normal force the coefficient to four digits). The nodal pressure is ragged when the patch has fewer than about five elements across: "
                 + "refine with fineSize (a fifth of the patch radius). First-order tetrahedra are stiff in bending: a part that bends under the pressing wants four elements across "
-                + "its thickness. Two flat faces must not lie on each other: leave a gap of 0.01 mm."),
+                + "its thickness."),
         ]
         if let travel = found.travel { answer["faceMovedMm"] = rounded((travel * travel).sum().squareRoot() * 1000) }
         return .object(answer)

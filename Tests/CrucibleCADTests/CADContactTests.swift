@@ -64,6 +64,29 @@ private let engineIsThere = CADEngine.isAvailable()
         await engine.stop()
     }
 
+    @Test func aBlockLyingOnAPlateBearsWhatPressesIt() async throws {
+        // A steel block of 10 x 10 x 5 mm lying on a plate of 30 x 30 x 5 mm with no gap at all, its top moved down 0.002 mm. FreeCAD gives
+        // a contact's surfaces the element faces lying on their faces, and there the faces of both parts lie on both: the force in the
+        // contact came to 55 N against 4499 N on the moved face, over 132 mm2. Each keeping its own part's, the two agree over the 100 mm2
+        // of the underside, as for the block a hundredth of a millimetre above the plate moved down that and 0.002 mm more.
+        let block = try await engine.run(CADRecipe(features: [.box("block", size: [10, 10, 5], at: [-5, -5, 0])]))
+        let plate = try await engine.run(CADRecipe(features: [.box("plate", size: [30, 30, 5], at: [-15, -15, 0])]))
+        func pressed(above: Double) async throws -> CADContactResult {
+            let parts = [CADAssemblyPart(name: "block", step: block.step, pose: CADPose(position: [0, 0, 0.005 + above / 1000])), CADAssemblyPart(name: "plate", step: plate.step)]
+            let study = CADContactStudy(
+                materials: ["block": steel, "plate": steel], contacts: [CADContact(between: ["block", "plate"])],
+                supports: [CADPartRegion(part: "plate", region: CADRegion(face: "bottom"))],
+                loads: [CADPartLoad(part: "block", load: CADLoad(region: CADRegion(face: "top"), displacement: [0, 0, -above - 0.002]))], meshSize: 1.5)
+            return try await engine.contact(placing: parts, study: study)
+        }
+        let lying = try await pressed(above: 0), apart = try await pressed(above: 0.01)
+        let found = try #require(lying.contacts.first), pushed = try #require(lying.pushed)
+        #expect(abs(found.normalForce / -pushed.z - 1) < 1e-3, "\(found.normalForce) N in the contact, \(pushed) on the moved face")
+        #expect(abs(found.area - 100e-6) < 1e-6 && found.clearance == 0, "\(found.area * 1e6) mm2 at \(found.clearance * 1000) mm")
+        #expect(abs(found.normalForce / apart.contacts[0].normalForce - 1) < 0.03, "\(found.normalForce) N lying, \(apart.contacts[0].normalForce) N from above")
+        await engine.stop()
+    }
+
     @Test func aBlockMovedAlongAPlateSlidesWithTheFrictionTheCoefficientSays() async throws {
         // A steel block of 10 x 10 x 5 mm a hundredth of a millimetre above a plate of 30 x 30 x 5 mm, the plate held underneath; the
         // block's top moved down by that and 0.002 mm more, which presses it with some 8 kN, and 0.05 mm along, ten times as far as it

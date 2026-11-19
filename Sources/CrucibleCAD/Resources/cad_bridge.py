@@ -3016,11 +3016,25 @@ def facing_faces(shapes, first, second, gap, label):
             on_face, on_other = nearest[0]
             if face_normal(face, on_face).dot(face_normal(other, on_other)) >= -0.5:
                 continue
-            if distance < 1e-6 and face.Surface.TypeId == other.Surface.TypeId == "Part::GeomPlane" and face.common(other).Area > 1e-6:
-                # FreeCAD names a contact's elements by the faces they lie on, and each part's elements lie on the other's face too.
-                raise Refused("%s: two flat faces lie on each other; leave a gap of a hundredth of a millimetre between them, which the loads close" % label)
             meet.append((i, j, on_face, distance))
     return meet
+
+
+def own_surfaces(deck, owners):
+    """`deck`, the CalculiX input FreeCAD wrote, with each surface `owners` names cut down to the element faces of its own part: `owners`
+    maps a surface's name to the number of its part's material, whose elements FreeCAD puts in the set Material<n>Solid."""
+    sets = {int(number): set(body.replace(",", " ").split()) for number, body in re.findall(r"\*ELSET,ELSET=Material(\d+)Solid\n((?:\d+,\n)+)", deck)}
+
+    def own(found):
+        name = found.group(1)
+        if name not in owners:
+            return found.group(0)
+        kept = [line for line in found.group(2).splitlines() if line.split(",")[0] in sets[owners[name]]]
+        if not kept:
+            raise Refused("CalculiX's surface %s has no element face of its own part" % name)
+        return "*SURFACE, NAME=%s\n%s\n" % (name, "\n".join(kept))
+
+    return re.sub(r"\*SURFACE, NAME=(\w+)\n((?:\d+,S\d\n)+)", own, deck)
 
 
 def contact_curve(dat, name):
@@ -3136,6 +3150,14 @@ def contact_stress(request):
         text = open(path).read()
         if text.count("*END STEP") != 1:
             raise Refused("CalculiX's input is not what the contact output expects")
+        # FreeCAD gives a contact's surfaces the element faces lying on their faces, and where two flat faces lie on each other the
+        # elements of both parts lie on both (a block lying on a plate: 55 N in the contact against 4499 N on the face moved). Each
+        # surface keeps its own part's: the slave's of the contact's first part, the master's of its second.
+        owners = {}
+        for number, (index, _, _, _) in enumerate(ties, 1):
+            first, second = (names.index(name) for name in request["contacts"][index]["between"])
+            owners["DEPContact%d" % number], owners["INDContact%d" % number] = first + 1, second + 1
+        text = own_surfaces(text, owners)
         # The contact pressures at the nodes, into the .frd file. (The force on the faces a load moves is printed to the .dat already.)
         open(path, "w").write(text.replace("*END STEP", "*CONTACT FILE\nCDIS, CSTR\n*END STEP"))
         decks.append(path)
