@@ -30,6 +30,19 @@ import simd
         #expect(free.floor == .none && free.flow == .laminar && free.low.z == -11.25 && free.cell == 1.125 && free.layers == 0)
     }
 
+    @Test func aCompactBodyBlocksAHundredthOfTheTunnelAtMost() {
+        // A cube of 1 m on the floor with the walls 2.5 m off would block 4.8 % of the tunnel, a ball of 1 m in free air 2.2 %; the
+        // slip walls squeeze the air past them and raise their drag (the Ahmed body's by 2.5 % at 2.5 % blocked). The walls go out
+        // until the shadow is a hundredth of the section, and no farther.
+        let cube = AABB(min: [0, -0.5, 0], max: [1, 0.5, 1]), ball = AABB(min: [-0.5, -0.5, -0.5], max: [0.5, 0.5, 0.5])
+        for (bounds, area, road) in [(cube, 1.0, RoadMode.fixed), (ball, Double.pi / 4, RoadMode.none)] {
+            let setup = FoamTunnelSimulation.setup(surface: "", area: area, bounds: bounds, speed: 30, viscosity: 1.5e-5, road: road, reynolds: 2e6, processes: 8)
+            let blocked = area / ((setup.high.y - setup.low.y) * (setup.high.z - setup.low.z))
+            #expect(abs(blocked - 0.01) < 1e-9, "\(road): \(blocked)")
+            #expect(setup.low.x == bounds.min.x - 3 && setup.high.x == bounds.max.x + 6, "ahead and behind as before")
+        }
+    }
+
     @Test func theResidualsAreTheLastOnes() {
         // The pressure's last initial residual, and the largest of the velocity's last three.
         let log = """
