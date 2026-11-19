@@ -90,8 +90,7 @@ extension ToolBox {
     static func trust(_ fidelity: Fidelity) -> String {
         fidelity == .reference
             ? "OpenFOAM, k-omega SST on a mesh fitted to the body: the NACA 0012 at 10 degrees within 2 % of Ladson's lift and drag, "
-                + "the Ahmed body at 25 degrees 8 % above its measured drag; a wake that separates wholly (the Ahmed body at 35 degrees) "
-                + "comes out 61 % high."
+                + "the Ahmed body's drag 13 % high at 25 degrees and 23 % high at 35 degrees, where its wake separates wholly."
             : "Lattice draft, fast: right for slow flows that stay on the body (the cavity, a cylinder at Re 20), but a body whose "
                 + "flow separates drags 2-3 times too much (the Ahmed body 0.67-0.71 against 0.29 and 0.26 measured). Compare drafts "
                 + "with each other; for numbers to rely on, run fidelity reference (OpenFOAM)."

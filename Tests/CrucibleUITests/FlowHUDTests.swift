@@ -8,7 +8,7 @@ import Testing
 @Suite struct FlowHUDTests {
     @Test func theCardSaysHowFarTheNumbersHold() {
         #expect(FlowHUD.trust(.look).contains("2–3 раза") && FlowHUD.trust(.fine).contains("Эталон (OpenFOAM)"))
-        #expect(FlowHUD.trust(.reference).contains("OpenFOAM") && FlowHUD.trust(.reference).contains("61 %"))
+        #expect(FlowHUD.trust(.reference).contains("OpenFOAM") && FlowHUD.trust(.reference).contains("23 %"))
     }
 
     @Test func anOpenFOAMRunShowsItsMeshResidualsAndTime() {
