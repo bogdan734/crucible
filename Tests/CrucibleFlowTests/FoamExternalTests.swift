@@ -40,6 +40,15 @@ private let foamIsThere = FoamEngine.isAvailable()
         #expect(abs(k - 0.0216) < 1e-12 && abs(k / omega / 1.46e-5 - 10) < 1e-9, "k \(k), omega \(omega)")
     }
 
+    @Test func theSchemesKeepAShearLayerSharp() throws {
+        // Fully limited gradients and upwind k and ω let the Ahmed body's 35° slant reattach (Cd 0.42 against 0.26 measured).
+        let files = FoamExternal(FoamAhmed.setup(surface: FoamSurface.sphere(radius: 0.1, subdivisions: 1), processes: 1, iterations: 1)).caseFiles().files
+        let schemes = try #require(files["system/fvSchemes"]), solution = try #require(files["system/fvSolution"])
+        #expect(schemes.contains("grad(U) cellLimited Gauss linear 0.5;"))
+        #expect(schemes.contains("div(phi,k) bounded Gauss limitedLinear 1;") && schemes.contains("div(phi,omega) bounded Gauss limitedLinear 1;"))
+        #expect(solution.contains("relaxationFactors { equations { U 0.7; \".*\" 0.7; } }"))
+    }
+
     @Test func aMovingFloorRunsWithTheAir() throws {
         // On a moving road the floor goes at the air's speed; a fixed one holds the air still; without one the tunnel's bottom slips.
         func floor(_ floor: FoamExternal.Floor) throws -> String {

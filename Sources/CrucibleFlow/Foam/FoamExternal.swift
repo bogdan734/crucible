@@ -295,15 +295,17 @@ public struct FoamExternal: Sendable {
                 }
             }
             """)
+        // A gradient limited in full, with k and ω carried upwind, smears a shear layer: off the Ahmed body's 35° slant it
+        // reattached, Cd 0.42 against 0.26 measured. Half the limiter, k and ω to second order and relaxation 0.7 keep it apart.
         files.add("system/fvSchemes", """
             ddtSchemes { default steadyState; }
-            gradSchemes { default cellLimited Gauss linear 1; grad(U) cellLimited Gauss linear 1; }
+            gradSchemes { default cellLimited Gauss linear 1; grad(U) cellLimited Gauss linear 0.5; }
             divSchemes
             {
                 default none;
                 div(phi,U) bounded Gauss linearUpwind grad(U);
-                div(phi,k) bounded Gauss upwind;
-                div(phi,omega) bounded Gauss upwind;
+                div(phi,k) bounded Gauss limitedLinear 1;
+                div(phi,omega) bounded Gauss limitedLinear 1;
                 div((nuEff*dev2(T(grad(U))))) Gauss linear;
             }
             laplacianSchemes { default Gauss linear limited corrected 0.5; }
@@ -323,7 +325,7 @@ public struct FoamExternal: Sendable {
                 consistent yes;
                 residualControl { p 1e-5; U 1e-6; "(k|omega)" 1e-6; }
             }
-            relaxationFactors { equations { U 0.9; ".*" 0.9; } }
+            relaxationFactors { equations { U 0.7; ".*" 0.7; } }
             """)
         files.add("system/decomposeParDict", """
             numberOfSubdomains \(setup.processes);
