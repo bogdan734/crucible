@@ -66,12 +66,12 @@ public struct ValidationCase: Sendable {
 public enum ValidationSuite: String, CaseIterable, Sendable {
     /// `accuracy` holds the hardest small cases; `shapes` the S2 gates in minutes; `walls` the turbulent channel of
     /// the wall model; `ahmed-fine` the Ahmed body at the fine and reference fidelities, which take hours; `foam` the same
-    /// checks on OpenFOAM (S7b), hours; `foam-airfoil` only its NACA 0012, an hour; `foam-heat` the heated cavity on OpenFOAM (S8),
-    /// minutes.
+    /// checks on OpenFOAM (S7b), hours; `foam-airfoil` only its NACA 0012, an hour; `foam-fluids` the heated cavity and the power-law
+    /// fluid on OpenFOAM (S8), minutes.
     case quick, full, perf, accuracy, shapes, walls, foam
     case ahmedFine = "ahmed-fine"
     case foamAirfoil = "foam-airfoil"
-    case foamHeat = "foam-heat"
+    case foamFluids = "foam-fluids"
 
     public var cases: [ValidationCase] {
         switch self {
@@ -89,9 +89,9 @@ public enum ValidationSuite: String, CaseIterable, Sendable {
             [FoamCases.sphereRe100, FoamCases.naca0012(degrees: 0), FoamCases.naca0012(degrees: 10), FoamCases.naca0012(degrees: 15, dragTolerance: 0.25)]
                 + [FoamCases.ahmed(degrees: 25, tolerance: 0.10), FoamCases.ahmed(degrees: 35, tolerance: 0.10)]
         case .foamAirfoil: [FoamCases.naca0012(degrees: 0), FoamCases.naca0012(degrees: 10), FoamCases.naca0012(degrees: 15, dragTolerance: 0.25)]
-        case .foamHeat:
+        case .foamFluids:
             [FoamCases.convection(rayleigh: 1e3, cells: 32), FoamCases.convection(rayleigh: 1e4, cells: 64), FoamCases.convection(rayleigh: 1e5, cells: 128)]
-                + [FoamCases.convection(rayleigh: 1e6, cells: 128)]
+                + [FoamCases.convection(rayleigh: 1e6, cells: 128), FoamCases.powerLaw(index: 0.5, cells: 80), FoamCases.powerLaw(index: 1.5, cells: 80)]
         case .ahmedFine:
             [25, 35].flatMap { degrees in
                 [ShapeCases.ahmed(degrees: degrees, fidelity: .fine, tolerance: 0.15), ShapeCases.ahmed(degrees: degrees, fidelity: .reference, tolerance: 0.15)]

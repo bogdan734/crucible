@@ -9,9 +9,7 @@ public enum FoamConvection {
         try caseFiles(rayleigh: rayleigh, cells: cells).write(to: directory)
         _ = try await engine.run("blockMesh", in: directory, timeout: 120)
         _ = try await engine.run("buoyantBoussinesqSimpleFoam", in: directory, timeout: 3600)
-        let times = try FileManager.default.contentsOfDirectory(atPath: directory.path).compactMap { name in Double(name).map { (name: name, time: $0) } }
-        guard let last = times.max(by: { $0.time < $1.time }), last.time > 0 else { throw FoamEngine.Failure("buoyantBoussinesqSimpleFoam wrote no time") }
-        let text = try String(contentsOf: directory.appendingPathComponent("\(last.name)/T"), encoding: .utf8)
+        let text = try String(contentsOf: FoamCase.latestTime(in: directory).appendingPathComponent("T"), encoding: .utf8)
         return nusselt(try temperatures(text, count: cells * cells), cells: cells)
     }
 

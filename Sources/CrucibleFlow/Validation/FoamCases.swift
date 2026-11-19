@@ -1,7 +1,8 @@
 import Foundation
 
 /// The OpenFOAM checks against measurement: a sphere at Re 100, fast; the NACA 0012 at 0° and 10°, half an hour each; the Ahmed body
-/// at 25° and 35°, an hour or more each.
+/// at 25° and 35°, an hour or more each; the heated cavity against its benchmark and the power-law fluid against its exact profile,
+/// minutes (S8).
 enum FoamCases {
     /// D 0.1 m at 1 m/s in air of ν 1e-3 m²/s: Re 100, Cd 1.093 by Schiller and Naumann's fit to the standard drag curve.
     static let sphereRe100 = ValidationCase(name: "OpenFOAM sphere Re 100") { _ in
@@ -64,6 +65,19 @@ enum FoamCases {
             try? FileManager.default.removeItem(at: directory)
             let found = try await FoamConvection.solve(engine: FoamEngine(), rayleigh: rayleigh, cells: cells, in: directory)
             return [ValidationResult("Nu of the hot wall", value: found.hot, reference: expected, rule: .relative(0.03))]
+        }
+    }
+
+    /// The power-law fluid of flow behaviour index `index` between plates, on `cells` cells across: its profile against the exact one,
+    /// within 2 % of the centre line's speed everywhere.
+    static func powerLaw(index: Double, cells: Int) -> ValidationCase {
+        ValidationCase(name: "OpenFOAM power-law fluid n \(index)") { _ in
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent("crucible-foam-power-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let profile = try await FoamPowerLaw.solve(engine: FoamEngine(), index: index, cells: cells, in: directory)
+            let top = FoamPowerLaw.exact(y: 0.5, index: index)
+            let worst = profile.map { abs($0.u - FoamPowerLaw.exact(y: $0.y, index: index)) / top }.max() ?? .infinity
+            return [ValidationResult("worst u off the exact profile, of the centre line's", value: worst, reference: 0, rule: .absolute(0.02))]
         }
     }
 

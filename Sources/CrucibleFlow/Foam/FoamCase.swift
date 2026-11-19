@@ -36,4 +36,11 @@ public struct FoamCase: Sendable {
             try text.write(to: file, atomically: true, encoding: .utf8)
         }
     }
+
+    /// The folder of the last time a solver wrote in the case at `directory`, past the start.
+    static func latestTime(in directory: URL) throws -> URL {
+        let times = try FileManager.default.contentsOfDirectory(atPath: directory.path).compactMap { name in Double(name).map { (name: name, time: $0) } }
+        guard let last = times.max(by: { $0.time < $1.time }), last.time > 0 else { throw FoamEngine.Failure("the solver wrote no time in \(directory.path)") }
+        return directory.appendingPathComponent(last.name)
+    }
 }
