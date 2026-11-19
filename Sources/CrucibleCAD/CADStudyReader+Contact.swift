@@ -7,7 +7,8 @@ extension CADStudyReader {
 
     /// Reads a study of parts that touch the way a model writes it: the members of an assembly's study, regions naming their parts, and
     /// `contacts: [{"between": ["ball", "plate"], "friction": 0.2}]` (gap in mm, 0.05 if left out) and `fineSize`, the element size in
-    /// mm round each contact. What presses the parts together is a load that moves a face: `{"region": …, "displacement": [0, 0, 0.02]}`.
+    /// mm round each contact. What presses the parts together is a load that moves a face: `{"region": …, "displacement": [0, 0, 0.02]}`,
+    /// or a force on a part that only its contacts hold: `{"region": …, "force": [0, 0, -2000]}`, which moves its face until it bears it.
     public static func contactStudy(
         from object: [String: Any], parts: [String], own: [String: CADMaterial], known: [CADMaterial] = []
     ) throws(Failure) -> CADContactStudy {

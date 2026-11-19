@@ -89,15 +89,19 @@ extension ToolBox {
             }
             entries.append(.object(entry))
         }
-        return [
+        var answer: [String: JSONValue] = [
             "contacts": .array(entries),
             "mesh": ["nodes": .number(Double(found.nodes)), "elements": .number(Double(found.elements)), "sizeMm": rounded(found.meshSize), "seconds": rounded(found.seconds)],
             "trust": .string(
                 "CalculiX's face-to-face penalty contact on first-order tetrahedra (on second-order ones its forces do not balance: one part gets a third of what the other does), "
-                + "elastic, the parts pressed by moving a face: the force is a result, not an input. Checked against Hertz (a steel ball on a plate: patch radius +4 %, mean pressure -8 %, "
-                + "the largest nodal pressure 0 %) and Coulomb (a block that slides: shear over normal force the coefficient to four digits). The nodal pressure is ragged when the patch "
-                + "has fewer than about five elements across: refine with fineSize (a fifth of the patch radius). First-order tetrahedra are stiff in bending: a part that bends under "
-                + "the pressing wants four elements across its thickness. Two flat faces must not lie on each other: leave a gap of 0.01 mm."),
+                + "elastic. A displacement presses the parts and the force is a result; a force on a part that only its contacts hold is borne by moving its face along it, solve "
+                + "after solve, until the face bears it to 0.5 %, the face going only along the force as under a press's platen. Checked against Hertz (a steel ball on a plate: "
+                + "patch radius +4 %, mean pressure -8 %, the largest nodal pressure 0 %; pressed by a force, the same within 1 % and the approach -1.4 %) and Coulomb (a block "
+                + "that slides: shear over normal force the coefficient to four digits). The nodal pressure is ragged when the patch has fewer than about five elements across: "
+                + "refine with fineSize (a fifth of the patch radius). First-order tetrahedra are stiff in bending: a part that bends under the pressing wants four elements across "
+                + "its thickness. Two flat faces must not lie on each other: leave a gap of 0.01 mm."),
         ]
+        if let travel = found.travel { answer["faceMovedMm"] = rounded((travel * travel).sum().squareRoot() * 1000) }
+        return .object(answer)
     }
 }

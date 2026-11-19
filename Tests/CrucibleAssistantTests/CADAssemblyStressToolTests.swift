@@ -173,6 +173,29 @@ private let engineIsThere = CADEngine.isAvailable()
         await builder.stop()
     }
 
+    @Test func aBlockPressedOnAPlateByAForceIsAnsweredWithHowFarItsFaceWent() async throws {
+        // The block a hundredth of a millimetre above the plate, its top pushed down by 2 kN: nothing but the plate holds the block, so
+        // its top is moved down until it bears that, the hundredth and a little more.
+        let plate: JSONValue = ["id": "plate", "name": "Plate", "material": "steel", "features": [["kind": "box", "id": "body", "size": [30, 30, 5]]]]
+        let block: JSONValue = ["id": "block", "name": "Block", "material": "steel", "x": "10 mm", "y": "10 mm", "z": "5.01 mm", "features": [["kind": "box", "id": "body", "size": [10, 10, 5]]]]
+        let built = await tools.call(
+            ToolCall(id: "assemble", name: "cad_assemble", arguments: ["id": "pair", "name": "Pair", "parts": [plate, block], "ground": "plate", "mates": []]), turn: UUID())
+        #expect(built.result["error"] == nil, "\(built.result)")
+        let result = await call([
+            "part": "pair", "supports": [["part": "plate", "face": "bottom"]], "contacts": [["between": ["block", "plate"]]],
+            "loads": [["region": ["part": "block", "face": "top"], "force": [0, 0, -2000]]], "meshSize": 3,
+        ]).result
+        #expect(result["error"] == nil, "\(result)")
+        guard case .array(let contacts)? = result["contacts"], let found = contacts.first else {
+            Issue.record("no contacts: \(result)")
+            return
+        }
+        #expect(abs(number(found["normalForceN"]) / 2000 - 1) < 0.01, "\(found)")
+        #expect(number(result["faceMovedMm"]) > 0.01 && number(result["faceMovedMm"]) < 0.012, "\(result["faceMovedMm"] ?? "none")")
+        #expect(result["trust"]?.string?.contains("press's platen") == true, "\(result["trust"] ?? "none")")
+        await builder.stop()
+    }
+
     @Test func aBlockStrikingAPlateIsAnsweredWithItsStopAndWhetherTheMetalFlows() async throws {
         // 0.5 kg of steel at 2 m/s, a joule, on a plate of 30 x 30 x 5 mm; the block's top may go 0.08 mm down, a hundredth of it to close
         // the gap. A block and a plate are a spring of some 1.6e9 N/m (with the contact), which stops the body in 0.034 mm with some 56 kN.

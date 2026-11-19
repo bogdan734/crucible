@@ -58,8 +58,10 @@ extension ToolBox {
                 sunlight, corrosion fatigue, two metals that touch). Immersion, soil and chemicals are not covered. \
                 contacts (assembly only): [{between: [part, part], friction?, gap?}] leaves those two parts apart instead of bonded: \
                 CalculiX presses the faces of the two that face each other within gap mm (0.05 if left out), with Coulomb friction \
-                when friction, the coefficient, is given. Something must press them together, and a force cannot before they \
-                touch: a load {region, displacement: [dx, dy, dz]} moves a face by that vector in mm. Leave the parts a hundredth \
+                when friction, the coefficient, is given. Something must press them together: a load {region, displacement: \
+                [dx, dy, dz]} moves a face by that vector in mm, or a force {region, force: [fx, fy, fz]} on a part held by \
+                nothing but its contacts, as the study's one load, moves that face along it until the face bears it (the answer \
+                then has faceMovedMm). Leave the parts a hundredth \
                 of a millimetre apart, not face to face. fineSize: the element size in mm round each contact (a fifth of the \
                 patch's radius for a ball or a curved face). The answer then has contacts: for each, the force pressing the parts \
                 together and the force sliding them, the area, the patch's radius, the mean and the largest pressure and where, \
