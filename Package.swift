@@ -20,7 +20,7 @@ let package = Package(
         .target(name: "CrucibleVehicle", dependencies: ["CrucibleCore", "CrucibleWorld"]),
         .target(name: "CrucibleStudy", dependencies: ["CrucibleCore"], swiftSettings: optimised),
         .target(name: "CrucibleCAD", dependencies: ["CrucibleCore", "CrucibleGeometry"], resources: [.copy("Resources/cad_bridge.py")]),
-        .target(name: "CrucibleAssistant", dependencies: ["CrucibleCore", "CrucibleGeometry", "CrucibleCAD", "CrucibleChem", "CrucibleEngine", "CrucibleRocket", "CrucibleWorld", "CrucibleVehicle"]),
+        .target(name: "CrucibleAssistant", dependencies: ["CrucibleCore", "CrucibleGeometry", "CrucibleCAD", "CrucibleChem", "CrucibleEngine", "CrucibleRocket", "CrucibleWorld", "CrucibleVehicle", "CrucibleStudy"]),
         .target(name: "CrucibleUI", dependencies: ["CrucibleCore", "CrucibleGPU", "CrucibleGeometry", "CrucibleFlow", "CrucibleAssistant", "CrucibleCAD", "CrucibleChem"]),
         .executableTarget(name: "CrucibleApp", dependencies: ["CrucibleUI", "CrucibleFlow", "CrucibleCore"]),
         .executableTarget(name: "crucible", dependencies: ["CrucibleCore", "CrucibleFlow", "CrucibleGeometry", "CrucibleAssistant", "CrucibleCAD", "CrucibleEngine", "CrucibleRocket"]),

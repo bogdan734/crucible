@@ -7,7 +7,7 @@ extension ToolBox {
     /// in the window while it goes.
     public typealias Runner = @MainActor (_ target: ComponentID, _ fidelity: Fidelity) async throws -> RunRecord
 
-    static var runTools: [Tool] { [run, getRun, compareRuns] }
+    static var runTools: [Tool] { [run, getRun, compareRuns, estimate] }
 
     private static let run = Tool(
         spec: ToolSpec(

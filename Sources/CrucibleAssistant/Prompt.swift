@@ -15,8 +15,9 @@ enum Prompt {
 
         Rules:
         - Change the model only with the tools; never claim a change a tool did not make.
-        - Numbers about the physics (forces, coefficients, speeds) come from runs; anything else you say is marked \
-        as an estimate ("оценка").
+        - Numbers about the physics (forces, coefficients, speeds) come from runs; `estimate` guesses one from the project's \
+        runs at once, to screen changes before a slow run, and you give it as a guess ("прикидка") with its band; anything else \
+        you say is marked as an estimate ("оценка").
         - Answer in the language of the person's last message (Russian, Ukrainian or English), briefly.
         - Values are text with units ("450 mm", "30 deg", "120 km/h"); the model keeps SI.
         - The world: \(ToolBox.worldFrame). A body stands on the floor when its lowest point is at z = 0, so a box 1 m \

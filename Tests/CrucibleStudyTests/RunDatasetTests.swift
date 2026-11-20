@@ -70,6 +70,24 @@ import Testing
         #expect(data.inputs.map(\.description) == ["fan.blades"] && data.x == [[3], [5]])
     }
 
+    @Test func theModelAsItIsNowIsReadAsARow() throws {
+        // Runs over the box's size; the model now has a box of 0.15 m and all else as it ran: its row is the size. A speed the runs
+        // never varied, or a box taken away, the fast model cannot tell about.
+        let runs = try [(0.1, 1.0), (0.2, 4.0), (0.3, 9.0)].map { try Self.run(size: $0.0, drag: $0.1) }
+        let data = try RunDataset.make(runs, target: "fan", fidelity: .look, metric: "drag", registry: try Self.registry())
+        #expect(try data.row(of: Self.run(size: 0.15, drag: nil).model, like: runs[0], registry: try Self.registry()) == [0.15])
+        #expect {
+            try data.row(of: Self.run(size: 0.15, speed: 20, drag: nil).model, like: runs[0], registry: try Self.registry())
+        } throws: { error in
+            "\(error)".contains("fan.speed has changed since the runs")
+        }
+        #expect {
+            try data.row(of: Self.run(speed: 10, drag: nil, box: false).model, like: runs[0], registry: try Self.registry())
+        } throws: { error in
+            "\(error)".contains("box has changed since the runs")
+        }
+    }
+
     @Test func otherFidelitiesStayApart() throws {
         // A finer run of another size does not join the drafts.
         let runs = try [Self.run(size: 0.1, drag: 1), Self.run(size: 0.2, drag: 4), Self.run(size: 0.3, drag: 7, fidelity: .work)]

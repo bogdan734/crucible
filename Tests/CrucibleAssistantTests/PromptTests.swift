@@ -15,6 +15,7 @@ import Testing
     @Test func statesTheAxesAndTheFloor() throws {
         let system = Prompt.system(for: try store())
         #expect(system.contains(ToolBox.worldFrame))
+        #expect(system.contains("`estimate` guesses one from the project's runs"), "the fast model is offered as a guess, not a run")
         #expect(system.contains("z = 0.5"), "a worked example of standing on the floor")
     }
 

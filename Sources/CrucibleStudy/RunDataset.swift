@@ -57,6 +57,27 @@ public struct RunDataset: Sendable, Equatable {
         return RunDataset(inputs: inputs, x: family.indices.map { row in columns.map { $0[row] } }, y: y)
     }
 
+    /// The inputs' values in `graph`, a model that must otherwise be the one `family` (any run of the dataset) ran: a part added or
+    /// taken away, or a change in anything the runs never varied, is refused, since the fast model never learned it.
+    public func row(of graph: ModelGraph, like family: RunRecord, registry: ComponentRegistry) throws(Failure) -> [Double] {
+        var values: [ParameterPath: Double] = [:]
+        for id in Set(graph.components.keys).union(family.model.components.keys).sorted(by: { $0.raw < $1.raw }) {
+            guard let kind = graph.components[id]?.kind, kind == family.model.components[id]?.kind else {
+                throw Failure(description: "\(id.raw) has changed since the runs: they cannot tell about it")
+            }
+            for parameter in registry.spec(kind)?.parameters ?? [] {
+                let path = ParameterPath(component: id, key: parameter.key), now = graph.value(of: id, key: parameter.key, registry: registry)
+                if inputs.contains(path) {
+                    guard let number = Self.number(now) else { throw Failure(description: "\(path) is not a number now") }
+                    values[path] = number
+                } else if now != family.model.value(of: id, key: parameter.key, registry: registry) {
+                    throw Failure(description: "\(path) has changed since the runs, which never varied it: they cannot tell about it")
+                }
+            }
+        }
+        return inputs.compactMap { values[$0] }
+    }
+
     private static func number(_ value: ParamValue?) -> Double? {
         switch value {
         case .number(let number): number

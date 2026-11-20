@@ -44,6 +44,30 @@ import Testing
         #expect(await call(tools, "get_run", ["run": 2])["error"] != nil)
     }
 
+    @Test func anEstimateComesFromTheProjectsRuns() async throws {
+        // Ten draft runs over the box's length, 0.5 to 2 m, and one finer: with the box now 1.25 m long the fast model learns from the
+        // ten drafts, the fidelity with most runs, and its cd is 1 / 2.25 = 0.444, with how it guessed the runs it did not see. At 3 m,
+        // where no run went, or with the box made wider, which no run tried, it refuses.
+        let (store, tools, _) = try project()
+        for index in 0..<10 {
+            try store.apply(.set("body", "sizeX", .number(0.5 + 1.5 * Double(index) / 9)), origin: .user)
+            _ = await call(tools, "run", [:])
+        }
+        _ = await call(tools, "run", ["fidelity": "work"])
+        try store.apply(.set("body", "sizeX", .number(1.25)), origin: .user)
+        let answer = await call(tools, "estimate", ["metric": "cd"])
+        #expect(answer["error"] == nil && answer["runs"] == 10 && answer["fidelity"] == "look", "\(answer)")
+        #expect(answer["estimate"]?.string?.hasPrefix("0.444") == true, "\(answer)")
+        #expect(answer["unseenError"] != nil && answer["unseenInsideBand"] != nil && answer["inputs"]?["body.sizeX"] == 1.25, "\(answer)")
+        try store.apply(.set("body", "sizeX", .number(3)), origin: .user)
+        let beyond = await call(tools, "estimate", ["metric": "cd"])
+        #expect(beyond["error"]?.string?.contains("the runs went from") == true, "\(beyond)")
+        try store.apply(.set("body", "sizeX", .number(1.25)), origin: .user)
+        try store.apply(.set("body", "sizeY", .number(2)), origin: .user)
+        let wider = await call(tools, "estimate", ["metric": "cd"])
+        #expect(wider["error"]?.string?.contains("body.sizeY has changed since the runs") == true, "\(wider)")
+    }
+
     @Test func aRunSaysHowFarItsDragCanBeTrusted() async throws {
         // The lattice's fidelities are drafts whose separated drag runs 2-3 times high; reference is OpenFOAM, with what it
         // measured against tunnels.
