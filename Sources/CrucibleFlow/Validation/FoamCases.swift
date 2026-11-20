@@ -2,7 +2,8 @@ import Foundation
 
 /// The OpenFOAM checks against measurement: a sphere at Re 100, fast; the NACA 0012 at 0° and 10°, half an hour each; the Ahmed body
 /// at 25° and 35°, an hour or more each; the heated cavity against its benchmark, the power-law fluid against its exact profile, the
-/// collapsing water column against Martin and Moyce and the channel heated through its wall against the exact Nusselt number, minutes (S8).
+/// collapsing water column against Martin and Moyce, the channel heated through its wall against the exact Nusselt number and the
+/// heated ball against Yuge's measurements, minutes (S8).
 enum FoamCases {
     /// D 0.1 m at 1 m/s in air of ν 1e-3 m²/s: Re 100, Cd 1.093 by Schiller and Naumann's fit to the standard drag curve.
     static let sphereRe100 = ValidationCase(name: "OpenFOAM sphere Re 100") { _ in
@@ -109,6 +110,37 @@ enum FoamCases {
             return [
                 ValidationResult("Nu half way along", value: found.nusselt, reference: 140.0 / 17, rule: .relative(0.01)),
                 ValidationResult("drop across the wall, K", value: found.wallDrop, reference: drop, rule: .relative(0.01)),
+            ]
+        }
+    }
+
+    /// An aluminium ball r 1 cm giving off `power` W in air at 15 °C (ν 1.46e-5 m²/s) at `speed`, alone in a box 5 diameters ahead, 12
+    /// behind and 4 to each side, cubes of half a diameter halved `level` times on its surface and two less round it.
+    static func heatedBall(speed: Double, power: Double, level: Int, flow: FoamExternal.Flow = .laminar, processes: Int = 1, iterations: Int = 600) -> FoamHeatedBodies {
+        let diameter = 0.02, cell = diameter / 2
+        let low = SIMD3(-5 * diameter, -4 * diameter, -4 * diameter), high = SIMD3(12 * diameter, 4 * diameter, 4 * diameter)
+        let setup = FoamExternal.Setup(
+            surface: "", speed: speed, viscosity: 1.789e-5 / 1.225, flow: flow, low: low, high: high, air: low + cell / 3, cell: cell,
+            surfaceLevel: level, near: (low: SIMD3(-1.5, -1.2, -1.2) * diameter, high: SIMD3(4, 1.2, 1.2) * diameter, level: level - 2), layers: 0,
+            area: Double.pi / 4 * diameter * diameter, length: diameter, iterations: iterations, processes: processes)
+        return FoamHeatedBodies(
+            setup, bodies: [.init(name: "ball", surface: FoamSurface.sphere(radius: diameter / 2, subdivisions: 5), conductivity: 200, power: power)],
+            air: .init(temperature: 288.15, density: 1.225, heatCapacity: 1005, prandtl: 0.71))
+    }
+
+    /// The heated aluminium ball at Re 102.7 on cubes halved `level` times at its surface, on four processes: its Nusselt number
+    /// against Yuge's measured 2 + 0.493 √Re (1960, eq. 5 of Will, Kruyt and Venner 2017), within 5 %, and all its 10 mW gone into the
+    /// air, within 1 %.
+    static func ballHeat(level: Int) -> ValidationCase {
+        ValidationCase(name: "OpenFOAM heated ball Re 103") { _ in
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent("crucible-foam-ball-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let found = try await heatedBall(speed: 0.075, power: 0.01, level: level, processes: 4).solve(engine: FoamEngine(), in: directory, timeout: 3600)
+            guard let heat = found.heat["ball"] else { throw FoamEngine.Failure("the ball's heat was not read") }
+            let conductivity = 1.789e-5 * 1005 / 0.71, reynolds = 0.075 * 0.02 * 1.225 / 1.789e-5
+            return [
+                ValidationResult("Nu", value: 0.01 / (Double.pi * 0.02 * conductivity * (heat.surface - 288.15)), reference: 2 + 0.493 * reynolds.squareRoot(), rule: .relative(0.05)),
+                ValidationResult("heat into the air, W", value: heat.toAir, reference: 0.01, rule: .relative(0.01)),
             ]
         }
     }

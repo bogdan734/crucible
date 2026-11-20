@@ -67,7 +67,7 @@ public enum ValidationSuite: String, CaseIterable, Sendable {
     /// `accuracy` holds the hardest small cases; `shapes` the S2 gates in minutes; `walls` the turbulent channel of
     /// the wall model; `ahmed-fine` the Ahmed body at the fine and reference fidelities, which take hours; `foam` the same
     /// checks on OpenFOAM (S7b), hours; `foam-airfoil` only its NACA 0012, an hour; `foam-fluids` the heated cavity, the power-law
-    /// fluid, the collapsing water column and the channel heated through its wall on OpenFOAM (S8), minutes.
+    /// fluid, the collapsing water column, the channel heated through its wall and the heated ball on OpenFOAM (S8), minutes.
     case quick, full, perf, accuracy, shapes, walls, foam
     case ahmedFine = "ahmed-fine"
     case foamAirfoil = "foam-airfoil"
@@ -92,7 +92,7 @@ public enum ValidationSuite: String, CaseIterable, Sendable {
         case .foamFluids:
             [FoamCases.convection(rayleigh: 1e3, cells: 32), FoamCases.convection(rayleigh: 1e4, cells: 64), FoamCases.convection(rayleigh: 1e5, cells: 128)]
                 + [FoamCases.convection(rayleigh: 1e6, cells: 128), FoamCases.powerLaw(index: 0.5, cells: 80), FoamCases.powerLaw(index: 1.5, cells: 80)]
-                + [FoamCases.damBreak(cellsPerA: 20), FoamCases.heatedChannel(cellsAcross: 20)]
+                + [FoamCases.damBreak(cellsPerA: 20), FoamCases.heatedChannel(cellsAcross: 20), FoamCases.ballHeat(level: 4)]
         case .ahmedFine:
             [25, 35].flatMap { degrees in
                 [ShapeCases.ahmed(degrees: degrees, fidelity: .fine, tolerance: 0.15), ShapeCases.ahmed(degrees: degrees, fidelity: .reference, tolerance: 0.15)]

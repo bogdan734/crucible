@@ -114,19 +114,20 @@ public struct FoamExternal: Sendable {
         return text.split(separator: "\n").last { $0.hasPrefix("Time = ") }.flatMap { Int($0.dropFirst(7)) }
     }
 
-    /// The last initial residual of the pressure and the largest of the velocity's components' last ones, from a solver's log.
-    static func residuals(_ log: String) -> (pressure: Double, velocity: Double) {
+    /// The last initial residual of the pressure, `p` or as `pressure` names it, and the largest of the velocity's components' last
+    /// ones, from a solver's log.
+    static func residuals(_ log: String, pressure: String = "p") -> (pressure: Double, velocity: Double) {
         var last: [String: Double] = [:]
         for line in log.split(separator: "\n") {
             guard let solving = line.range(of: "Solving for "), let initial = line.range(of: "Initial residual = ") else { continue }
             let field = line[solving.upperBound...].prefix { $0 != "," }
             if let value = Double(line[initial.upperBound...].prefix { $0 != "," }) { last[String(field)] = value }
         }
-        return (last["p"] ?? .nan, ["Ux", "Uy", "Uz"].compactMap { last[$0] }.max() ?? .nan)
+        return (last[pressure] ?? .nan, ["Ux", "Uy", "Uz"].compactMap { last[$0] }.max() ?? .nan)
     }
 
-    /// The coefficients' table, checkMesh's log and the solver's read into a result.
-    static func result(coefficients table: String, check: String, log: String) throws -> Result {
+    /// The coefficients' table, checkMesh's log and the solver's read into a result, the pressure's residual by its name.
+    static func result(coefficients table: String, check: String, log: String, pressure: String = "p") throws -> Result {
         var names: [String] = []
         var rows: [[Double]] = []
         for line in table.split(separator: "\n") {
@@ -146,7 +147,7 @@ public struct FoamExternal: Sendable {
         let drags = tail.map { $0[drag] }
         let cells = check.split(separator: "\n").first { $0.contains("cells:") && !$0.contains("Overall") }
             .flatMap { $0.split(whereSeparator: \.isWhitespace).last.flatMap { Int($0) } } ?? 0
-        let residuals = Self.residuals(log)
+        let residuals = Self.residuals(log, pressure: pressure)
         return Result(
             drag: mean(drag), lift: mean(lift), side: mean(side), dragSwing: (drags.max() ?? 0) - (drags.min() ?? 0), cells: cells,
             iterations: Int(rows.last?[0] ?? 0), residualP: residuals.pressure, residualU: residuals.velocity)
@@ -302,9 +303,12 @@ public struct FoamExternal: Sendable {
         return files
     }
 
-    /// The mesh's files: the box of cubes, the surface's feature edges and snappyHexMesh's cutting and refining, with the surface.
-    func meshFiles() -> FoamCase {
+    /// The mesh's files: the box of cubes, the surface's feature edges and snappyHexMesh's cutting and refining, with the surface
+    /// when there is one. Each of `zones` is a surface of its own, `constant/triSurface/<zone>.stl` written by the caller, cut as
+    /// finely as the surface, whose inside is kept as a cell zone of that name for splitMeshRegions to make a region of.
+    func meshFiles(zones: [String] = []) -> FoamCase {
         var files = FoamCase()
+        let surfaces = (setup.surface.isEmpty ? [] : ["body"]) + zones, level = setup.surfaceLevel
         let size = setup.high - setup.low
         let counts = (size / setup.cell).rounded(.up)
         // The bottom (vertices 0 3 2 1) is a wall when the tunnel has a floor, else it slips with the other sides.
@@ -328,21 +332,16 @@ public struct FoamExternal: Sendable {
                 \(sides)
             );
             """)
-        files.add("system/surfaceFeatureExtractDict", """
-            body.stl
-            {
-                extractionMethod extractFromSurface;
-                extractFromSurfaceCoeffs { includedAngle 150; }
-                writeObj no;
-            }
-            """)
+        files.add("system/surfaceFeatureExtractDict", surfaces.map { surface in
+            "\(surface).stl { extractionMethod extractFromSurface; extractFromSurfaceCoeffs { includedAngle 150; } writeObj no; }"
+        }.joined(separator: "\n"))
         files.add("system/snappyHexMeshDict", """
             castellatedMesh true;
             snap true;
             addLayers \(setup.layers > 0 ? "true" : "false");
             geometry
             {
-                body.stl { type triSurfaceMesh; name body; }
+                \(surfaces.map { "\($0).stl { type triSurfaceMesh; name \($0); }" }.joined(separator: " "))
                 near { type searchableBox; min \(vector(setup.near.low)); max \(vector(setup.near.high)); }
             }
             castellatedMeshControls
@@ -352,8 +351,12 @@ public struct FoamExternal: Sendable {
                 minRefinementCells 10;
                 maxLoadUnbalance 0.10;
                 nCellsBetweenLevels 3;
-                features ({ file "body.eMesh"; level \(setup.surfaceLevel); });
-                refinementSurfaces { body { level (\(setup.surfaceLevel) \(setup.surfaceLevel)); patchInfo { type wall; } } }
+                features (\(surfaces.map { "{ file \"\($0).eMesh\"; level \(level); }" }.joined(separator: " ")));
+                refinementSurfaces
+                {
+                    \(setup.surface.isEmpty ? "" : "body { level (\(level) \(level)); patchInfo { type wall; } }")
+                    \(zones.map { "\($0) { level (\(level) \(level)); faceZone \($0); cellZone \($0); cellZoneInside inside; }" }.joined(separator: " "))
+                }
                 resolveFeatureAngle 30;
                 refinementRegions { near { mode inside; levels ((1e15 \(setup.near.level))); } }
                 locationInMesh \(vector(setup.air));
@@ -409,7 +412,7 @@ public struct FoamExternal: Sendable {
             }
             mergeTolerance 1e-6;
             """)
-        files.addFile("constant/triSurface/body.stl", setup.surface)
+        if !setup.surface.isEmpty { files.addFile("constant/triSurface/body.stl", setup.surface) }
         return files
     }
 }
