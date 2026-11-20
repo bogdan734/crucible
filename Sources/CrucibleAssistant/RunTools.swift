@@ -15,7 +15,9 @@ extension ToolBox {
             description: "Blow the wind tunnel over the model and wait for its numbers. Fidelity look takes about half a "
                 + "minute, work several minutes, fine far longer; reference runs OpenFOAM (a mesh fitted to the body, k-omega SST), "
                 + "the most trustworthy numbers with the mesh's cells, the residuals and the seconds, and takes an hour or more "
-                + "for a car: use look unless asked otherwise.",
+                + "for a car: use look unless asked otherwise. A body with heat (W) and conductivity gives off heat in a reference "
+                + "run, which then also tells heat (W into the air), hottest (its hottest point) and thermalResistance (K/W from that "
+                + "point to the air).",
             parameters: schema(
                 ["target": "tunnel id; the first tunnel when not given", "fidelity": "look, work, fine or reference"],
                 required: []))
@@ -90,7 +92,9 @@ extension ToolBox {
     static func trust(_ fidelity: Fidelity) -> String {
         fidelity == .reference
             ? "OpenFOAM, k-omega SST on a mesh fitted to the body: the NACA 0012 at 10 degrees within 2 % of Ladson's lift and drag, "
-                + "the Ahmed body's drag 10 % high at 25 degrees and 19 % high at 35 degrees, where its wake separates wholly."
+                + "the Ahmed body's drag 10 % high at 25 degrees and 19 % high at 35 degrees, where its wake separates wholly. Heat: a "
+                + "heated ball at Re 100 within 0.4 % of Yuge's measured Nusselt number; in turbulent air (Re 10 000) its heat came 6-10 % "
+                + "below the measurements, not yet a gate."
             : "Lattice draft, fast: right for slow flows that stay on the body (the cavity, a cylinder at Re 20), but a body whose "
                 + "flow separates drags 2-3 times too much (the Ahmed body 0.67-0.71 against 0.29 and 0.26 measured). Compare drafts "
                 + "with each other; for numbers to rely on, run fidelity reference (OpenFOAM)."

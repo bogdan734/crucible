@@ -9,6 +9,7 @@ import Testing
     @Test func theCardSaysHowFarTheNumbersHold() {
         #expect(FlowHUD.trust(.look).contains("2–3 раза") && FlowHUD.trust(.fine).contains("Эталон (OpenFOAM)"))
         #expect(FlowHUD.trust(.reference).contains("OpenFOAM") && FlowHUD.trust(.reference).contains("19 %"))
+        #expect(FlowHUD.trust(.reference).contains("Yuge"), "the heat's check is told too")
     }
 
     @Test func anOpenFOAMRunShowsItsMeshResidualsAndTime() {

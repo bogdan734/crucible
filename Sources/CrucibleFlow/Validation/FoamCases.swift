@@ -1,9 +1,10 @@
+import CrucibleCore
 import Foundation
 
 /// The OpenFOAM checks against measurement: a sphere at Re 100, fast; the NACA 0012 at 0° and 10°, half an hour each; the Ahmed body
 /// at 25° and 35°, an hour or more each; the heated cavity against its benchmark, the power-law fluid against its exact profile, the
 /// collapsing water column against Martin and Moyce, the channel heated through its wall against the exact Nusselt number and the
-/// heated ball against Yuge's measurements, minutes (S8).
+/// heated ball, alone and in the app's tunnel, against Yuge's measurements, minutes (S8).
 enum FoamCases {
     /// D 0.1 m at 1 m/s in air of ν 1e-3 m²/s: Re 100, Cd 1.093 by Schiller and Naumann's fit to the standard drag curve.
     static let sphereRe100 = ValidationCase(name: "OpenFOAM sphere Re 100") { _ in
@@ -143,6 +144,26 @@ enum FoamCases {
                 ValidationResult("heat into the air, W", value: heat.toAir, reference: 0.01, rule: .relative(0.01)),
             ]
         }
+    }
+
+    /// The same ball r 1 cm, 10 mW and 200 W/(m K), in the app's tunnel at 0.075 m/s and 15 °C as a person builds it in the model, on
+    /// four processes: Nu = P / (π D k (T − T∞)) of its hottest point within 5 % of Yuge's 2 + 0.493 √Re, the 10 mW into the air
+    /// within 1 %.
+    static let tunnelBallHeat = ValidationCase(name: "OpenFOAM heated ball in the tunnel") { context in
+        var graph = ModelGraph()
+        for component in [
+            Component(id: "tunnel", kind: "wind_tunnel", name: "tunnel", values: ["speed": .number(0.075), "road": .choice("none")]),
+            Component(id: "ball", kind: "sphere", name: "ball", parent: "tunnel", values: ["radius": .number(0.01), "heat": .number(0.01), "conductivity": .number(200)]),
+        ] { graph = try graph.applying(.add(component), registry: FlowKinds.registry).graph }
+        let result = try await FoamTunnelSimulation(context: context.gpu, processes: 4).run(graph, target: "tunnel", fidelity: .reference) { _ in }
+        guard let hottest = result.metrics["hottest"]?.value, let heat = result.metrics["heat"]?.value, let reynolds = result.metrics["reynolds"]?.value else {
+            throw FoamEngine.Failure("the tunnel told no heat: \(result.metrics.keys.sorted())")
+        }
+        let air = Air(temperature: 288.15, pressure: 101_325)
+        return [
+            ValidationResult("Nu", value: 0.01 / (Double.pi * 0.02 * air.conductivity * (hottest - 288.15)), reference: 2 + 0.493 * reynolds.squareRoot(), rule: .relative(0.05)),
+            ValidationResult("heat into the air, W", value: heat, reference: 0.01, rule: .relative(0.01)),
+        ]
     }
 
     /// The Ahmed body's drag without its stilts against Ahmed 1984, within `tolerance`; the run's directory is kept in the

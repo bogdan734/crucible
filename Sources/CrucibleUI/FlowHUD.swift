@@ -47,7 +47,8 @@ struct FlowHUD: View {
     /// How far a run's numbers hold, by what each way of running measured against tunnels (as the chat's `run` says it).
     static func trust(_ fidelity: Fidelity) -> String {
         fidelity == .reference
-            ? "OpenFOAM (k-ω SST): NACA 0012 при 10° — в 2 % от опыта, тело Ахмеда — на 10 % выше при 25° и на 19 % при полном отрыве (35°)."
+            ? "OpenFOAM (k-ω SST): NACA 0012 при 10° — в 2 % от опыта, тело Ахмеда — на 10 % выше при 25° и на 19 % при полном отрыве (35°). "
+                + "Тепло: нагретый шар при Re 100 — в 0,4 % от опыта Yuge; в турбулентном потоке (Re 10 000) — на 6–10 % ниже опытов."
             : "Черновик решётки: при отрыве потока Cd в 2–3 раза выше опыта (тело Ахмеда 0,67–0,71 против 0,29). Числа для дела — «Эталон (OpenFOAM)»."
     }
 
@@ -91,6 +92,9 @@ private struct ResultCard: View {
             row("Сопротивление", "drag", .force)
             row("Подъёмная сила", "lift", .force)
             row("Лобовая площадь", "frontalArea", .area)
+            row("Тепло в воздух", "heat", .power)
+            row("Горячее всего", "hottest", .temperature)
+            row("Тепловое сопротивление", "thermalResistance", .thermalResistance)
             if let cells = result.metrics["cells"], let speed = result.metrics["throughput"] {
                 Text("\(number(cells.value / 1e6)) млн ячеек · \(number(speed.value / 1000)) млрд обновлений/с")
                     .font(.caption).foregroundStyle(.secondary)

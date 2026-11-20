@@ -68,6 +68,7 @@ enum UnitCatalog {
         unit("Pa*s", .viscosity, 1, en: "Pa·s", ru: "Па·с", aliases: ["Pa*s", "Па*с"]),
         unit("mPa*s", .viscosity, 1e-3, en: "mPa·s", ru: "мПа·с", aliases: ["mPa*s", "мПа*с", "cP", "сП"]),
         unit("W/(m*K)", .conductivity, 1, en: "W/(m·K)", ru: "Вт/(м·К)", aliases: ["W/(m*K)", "W/m/K", "Вт/(м*К)"]),
+        unit("K/W", .thermalResistance, 1, en: "K/W", ru: "К/Вт"),
         unit("1/K", .expansion, 1, en: "1/K", ru: "1/К"),
         unit("um/(m*K)", .expansion, 1e-6, en: "µm/(m·K)", ru: "мкм/(м·К)", aliases: ["um/(m*K)", "мкм/(м*К)", "um/m/K"]),
         unit("W/K", .thermalConductance, 1, en: "W/K", ru: "Вт/К"),

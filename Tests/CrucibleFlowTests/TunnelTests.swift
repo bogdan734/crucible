@@ -50,6 +50,13 @@ import simd
         #expect(abs(air.soundSpeed - 340.3) < 0.3)
     }
 
+    @Test func airCarriesHeatAsTheTableSays() {
+        // Incropera's table A.4 at 300 K: conductivity 0.0263 W/(m K), heat capacity 1007 J/(kg K), Prandtl number 0.707.
+        let air = Air(temperature: 300, pressure: 101_325)
+        #expect(abs(air.conductivity / 0.0263 - 1) < 0.005, "\(air.conductivity)")
+        #expect(abs(air.prandtl / 0.707 - 1) < 0.005, "\(air.prandtl)")
+    }
+
     @Test func starterSphereGivesFiniteDrag() async throws {
         let simulation = TunnelSimulation(context: try GPUContext(), cells: [.look: 150_000])
         let outcome = try await simulation.outcome(FlowKinds.starterGraph(), target: "tunnel", fidelity: .look) { _ in }

@@ -85,7 +85,8 @@ import Testing
         let model = model()
         let novice = ["radius", "mode", "blend", "x", "y", "z", "rx", "ry", "rz", "mirror"]
         #expect(model.rows(for: "body1", level: .novice).map(\.key.raw) == novice)
-        #expect(model.rows(for: "body1", level: .expert).count == novice.count + 5)
+        let engineer = ["scale", "shell", "round", "arrayCount", "arraySpacing", "heat", "conductivity"]
+        #expect(Set(model.rows(for: "body1", level: .expert).map(\.key.raw)) == Set(novice + engineer))
         #expect(model.rows(for: "ghost", level: .expert).isEmpty)
     }
 

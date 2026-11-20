@@ -7,7 +7,8 @@ import simd
 /// The wind tunnel's reference runs, on OpenFOAM: the bodies' surface (`BodySurface`) in a box of air with the tunnel's speed,
 /// air and floor, meshed by snappyHexMesh and solved by simpleFoam (`FoamExternal`), laminar below Re 1000 and with Menter's
 /// k-ω SST above. The numbers are the lattice runs' and, besides, the mesh's cells, the residuals the solver ended with and the
-/// seconds it took.
+/// seconds it took. A body that gives off heat is a region of its own, solved with the air by chtMultiRegionSimpleFoam
+/// (`FoamHeatedBodies`); the run then tells the heat that left the bodies, the hottest point and the bodies' thermal resistance.
 public struct FoamTunnelSimulation: Simulation {
     public static let kind = TunnelSimulation.kind
     public let version = "openfoam-1"
@@ -32,26 +33,71 @@ public struct FoamTunnelSimulation: Simulation {
         if let missing = program.missingMeshes.first { throw TunnelError.missingMesh(missing) }
         let box = program.bounds, length = box.size.x
         let reynolds = conditions.speed * length / air.kinematicViscosity
+        let heated = try Self.heated(bodies, in: graph)
         // The surface a little finer than snappyHexMesh's finest cells: S/64 laminar, S/320 turbulent.
-        let surface = try BodySurface.make(program: program, context: context, cells: reynolds < Self.laminarBelow ? 128 : 320)
+        let cells = reynolds < Self.laminarBelow ? 128 : 320
+        let surface = try BodySurface.make(program: program, context: context, cells: cells)
+        // A heated body is a surface and a region of its own; the others stay one surface of walls.
+        let plain = bodies.filter { id in !heated.contains { $0.id == id } }
+        let walls = heated.isEmpty ? surface.mesh.asciiSTL : plain.isEmpty ? "" : try stl(of: plain, in: graph, cells: cells)
         let setup = Self.setup(
-            surface: surface.mesh.asciiSTL, area: surface.frontalArea, bounds: box, speed: conditions.speed, viscosity: air.kinematicViscosity,
+            surface: walls, area: surface.frontalArea, bounds: box, speed: conditions.speed, viscosity: air.kinematicViscosity,
             road: conditions.road, reynolds: reynolds, processes: processes)
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("crucible-tunnel-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
         let started = Date()
-        let found = try await FoamExternal(setup).solve(engine: engine, in: directory, timeout: 24 * 3600, progress: progress)
+        var metrics: [String: Measured] = [:]
+        let found: FoamExternal.Result
+        if heated.isEmpty {
+            found = try await FoamExternal(setup).solve(engine: engine, in: directory, timeout: 24 * 3600, progress: progress)
+        } else {
+            let parts = try heated.enumerated().map { index, body in
+                FoamHeatedBodies.Body(
+                    name: "heated\(index)", surface: try stl(of: [body.id], in: graph, cells: cells), conductivity: body.conductivity, power: body.power)
+            }
+            let gas = FoamHeatedBodies.Air(temperature: conditions.temperature, density: air.density, heatCapacity: Air.heatCapacity, prandtl: air.prandtl)
+            let solved = try await FoamHeatedBodies(setup, bodies: parts, air: gas).solve(engine: engine, in: directory, timeout: 24 * 3600, progress: progress)
+            found = solved.flow
+            metrics = Self.heatMetrics(Array(solved.heat.values), power: heated.map(\.power).reduce(0, +), air: conditions.temperature)
+        }
         try Task.checkCancellation()
         let pressure = 0.5 * air.density * conditions.speed * conditions.speed * surface.frontalArea
         let swing = found.dragSwing / 2
-        let metrics: [String: Measured] = [
+        metrics.merge([
             "cd": Measured(found.drag, "1", uncertainty: swing), "cl": Measured(found.lift, "1"), "cs": Measured(found.side, "1"),
             "drag": Measured(found.drag * pressure, "N", uncertainty: swing * pressure), "lift": Measured(found.lift * pressure, "N"),
             "frontalArea": Measured(surface.frontalArea, "m2"), "reynolds": Measured(reynolds, "1"),
             "cells": Measured(Double(found.cells), "1"), "residualP": Measured(found.residualP, "1"),
             "residualU": Measured(found.residualU, "1"), "seconds": Measured(Date().timeIntervalSince(started), "s"),
-        ]
+        ]) { ours, _ in ours }
         return RunResult(kind: Self.kind, fidelity: fidelity, metrics: metrics, series: [:])
+    }
+
+    /// The heated bodies' numbers together: the heat that left them for the air, W; the hottest point of any, shown in °C; and the
+    /// thermal resistance between that point and the air for all their power, K/W.
+    static func heatMetrics(_ heat: [FoamHeatedBodies.Heat], power: Double, air: Double) -> [String: Measured] {
+        let hottest = heat.map(\.hottest).max() ?? air
+        return [
+            "heat": Measured(heat.map(\.toAir).reduce(0, +), "W"), "hottest": Measured(hottest, "degC"),
+            "thermalResistance": Measured((hottest - air) / power, "K/W"),
+        ]
+    }
+
+    /// The bodies that give off heat, with their power in W and conductivity in W/(m K); a heated one without a conductivity is
+    /// refused.
+    static func heated(_ bodies: [ComponentID], in graph: ModelGraph) throws -> [(id: ComponentID, power: Double, conductivity: Double)] {
+        try bodies.compactMap { id in
+            guard case .number(let power) = graph.value(of: id, key: "heat", registry: FlowKinds.registry), power > 0 else { return nil }
+            guard case .number(let conductivity) = graph.value(of: id, key: "conductivity", registry: FlowKinds.registry), conductivity > 0 else {
+                throw TunnelError.heatedWithoutConductivity(id)
+            }
+            return (id, power, conductivity)
+        }
+    }
+
+    /// The surface of `bodies` alone as an ASCII STL.
+    private func stl(of bodies: [ComponentID], in graph: ModelGraph, cells: Int) throws -> String {
+        try BodySurface.make(program: ShapeCompiler.compile(graph, bodies: bodies, registry: FlowKinds.registry), context: context, cells: cells).mesh.asciiSTL
     }
 
     /// The Reynolds number by the bodies' length below which the flow is solved laminar.

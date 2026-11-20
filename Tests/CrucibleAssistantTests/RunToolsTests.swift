@@ -52,6 +52,7 @@ import Testing
         #expect(draft["trust"]?.string?.contains("2-3 times") == true && draft["trust"]?.string?.contains("reference") == true, "\(draft)")
         let reference = await call(tools, "run", ["fidelity": "reference"])
         #expect(reference["trust"]?.string?.contains("OpenFOAM") == true && reference["trust"]?.string?.contains("19 %") == true, "\(reference)")
+        #expect(reference["trust"]?.string?.contains("Yuge") == true, "the heat's check is told too: \(reference)")
     }
 
     @Test func compareGivesDeltas() async throws {

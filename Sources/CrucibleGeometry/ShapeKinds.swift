@@ -169,6 +169,15 @@ public enum ShapeKinds {
             defaultValue: .number(0.5),
             names: [.ru: ["шаг копий"], .uk: ["крок копій"], .en: ["array spacing"]],
             doc: [.ru: "Копии идут вдоль своей оси x."], group: "Сборка", level: .engineer),
+        ParameterSpec(
+            key: "heat", domain: .number(dimension: .power, display: "W", hard: 0...1e6, typical: 0...1000), defaultValue: .number(0),
+            names: [.ru: ["тепловыделение", "мощность нагрева", "нагрев"], .uk: ["тепловиділення", "потужність нагріву"], .en: ["heat output", "heat", "power dissipated"]],
+            doc: [.ru: "Тепло, которое тело в трубе выделяет всем объёмом; 0 — не греется. Считает только эталонный прогон трубы (OpenFOAM): воздух уносит тепло, тело проводит его к поверхности."],
+            group: "Тепло", level: .engineer),
+        ParameterSpec(
+            key: "conductivity", domain: .number(dimension: .conductivity, display: "W/(m*K)", hard: 0...5000, typical: 0.1...400), defaultValue: .number(0),
+            names: [.ru: ["теплопроводность"], .uk: ["теплопровідність"], .en: ["thermal conductivity", "conductivity"]],
+            doc: [.ru: "Теплопроводность материала тела; 0 — не задана, и нагретое тело без неё не считается."], group: "Тепло", level: .engineer),
     ]
 
     private static let smooth = ParameterSpec(

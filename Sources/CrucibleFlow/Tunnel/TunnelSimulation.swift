@@ -10,6 +10,8 @@ public enum TunnelError: Error, Equatable, Sendable {
     case tooManyBodies(Int)
     /// The mesh file of this node is not loaded: the body would be empty.
     case missingMesh(ComponentID)
+    /// This body gives off heat but has no conductivity to carry it to its surface.
+    case heatedWithoutConductivity(ComponentID)
 }
 
 /// Air flow around the shapes inside a wind-tunnel component: drag, lift and side force with their uncertainty,
@@ -147,5 +149,10 @@ struct Air {
     var density: Double { pressure / (Self.gasConstant * temperature) }
     var dynamicViscosity: Double { 1.716e-5 * pow(temperature / 273.15, 1.5) * (273.15 + 110.4) / (temperature + 110.4) }
     var kinematicViscosity: Double { dynamicViscosity / density }
+    /// W/(m K), by Sutherland's law (White, table 1-3: 0.0241 at 273 K, S 194 K): 0.0262 at 300 K, where Incropera's table A.4 has 0.0263.
+    var conductivity: Double { 0.0241 * pow(temperature / 273, 1.5) * (273 + 194) / (temperature + 194) }
+    /// J/(kg K) at constant pressure: Incropera's table A.4 at 300 K; it moves by a few parts in a thousand from 250 to 350 K.
+    static let heatCapacity = 1007.0
+    var prandtl: Double { dynamicViscosity * Self.heatCapacity / conductivity }
     var soundSpeed: Double { (1.4 * Self.gasConstant * temperature).squareRoot() }
 }

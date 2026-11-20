@@ -43,6 +43,31 @@ import simd
         }
     }
 
+    @Test func aHeatedBodyNeedsItsConductivity() throws {
+        // A ball giving off 5 W with no conductivity cannot carry its heat to its surface: refused before anything is meshed. Its
+        // neighbour, which gives off nothing, needs none.
+        func graph(_ hot: [ParamKey: ParamValue]) throws -> ModelGraph {
+            var graph = ModelGraph()
+            for component in [
+                Component(id: "tunnel", kind: "wind_tunnel", name: "tunnel"), Component(id: "hot", kind: "sphere", name: "hot", parent: "tunnel", values: hot),
+                Component(id: "cold", kind: "sphere", name: "cold", parent: "tunnel", values: ["x": .number(3)]),
+            ] { graph = try graph.applying(.add(component), registry: FlowKinds.registry).graph }
+            return graph
+        }
+        #expect(throws: TunnelError.heatedWithoutConductivity("hot")) { try FoamTunnelSimulation.heated(["hot", "cold"], in: try graph(["heat": .number(5)])) }
+        let found = try FoamTunnelSimulation.heated(["hot", "cold"], in: try graph(["heat": .number(5), "conductivity": .number(200)]))
+        #expect(found.count == 1 && found.first?.id == "hot" && found.first?.power == 5 && found.first?.conductivity == 200, "\(found)")
+    }
+
+    @Test func theBodiesHeatIsTheirsTogether() {
+        // Two bodies giving 2.5 W and 1.5 W to air at 290 K, the hotter at 330 K: 4 W into the air, the hottest point 330 K, and 10 K/W
+        // between it and the air for the 4 W together.
+        let heat = [FoamHeatedBodies.Heat(toAir: 2.5, surface: 325, hottest: 330), FoamHeatedBodies.Heat(toAir: 1.5, surface: 300, hottest: 301)]
+        let metrics = FoamTunnelSimulation.heatMetrics(heat, power: 4, air: 290)
+        #expect(metrics["heat"] == Measured(4, "W") && metrics["hottest"] == Measured(330, "degC"))
+        #expect(metrics["thermalResistance"] == Measured(10, "K/W"))
+    }
+
     @Test func theResidualsAreTheLastOnes() {
         // The pressure's last initial residual, and the largest of the velocity's last three.
         let log = """
