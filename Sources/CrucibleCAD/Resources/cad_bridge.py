@@ -1403,8 +1403,8 @@ def solved(request, shape, kind, constrain, read, meshed=None, deck=None):
     """Solves `shape` with CalculiX in FreeCAD's FEM module, on a mesh of second-order tetrahedra that gmsh makes, or on `meshed`, a
     FemMesh of the same shape made before, and hands the result to `read(result, mesh, size, held)` before the document it lives in
     closes. `deck(path)`, when given, may edit the CalculiX deck FreeCAD wrote before the solver reads it. `request["refine"]` (balls of
-    finer elements) and `request["apart"]` (no merging of coincident nodes) change the mesher's input, `gmsh_tools`. `kind` is "static", or "thermomech" for a
-    temperature that has settled with the displacement it makes. `constrain(doc, analysis, part)` adds the constraints and returns
+    finer elements) and `request["apart"]` (no merging of coincident nodes) change the mesher's input, `gmsh_tools`. `kind` is "static", "thermomech" for a
+    temperature that has settled with the displacement it makes, or "heat" for the temperature alone. `constrain(doc, analysis, part)` adds the constraints and returns
     the faces that hold the part. The material is `request["material"]`: MPa and kg/m^3, and for heat W/(m K), 1/K and J/(kg K),
     the expansion counted from `request["reference"]` kelvin. Millimetres, newtons, megapascals and kelvin throughout."""
     import ObjectsFem
@@ -1456,10 +1456,13 @@ def solved(request, shape, kind, constrain, read, meshed=None, deck=None):
         solver = ObjectsFem.makeSolverCalculiXCcxTools(doc, "Solver")
         solver.WorkingDir = work
         solver.SplitInputWriter = False
-        solver.AnalysisType = kind
+        solver.AnalysisType = "thermomech" if kind == "heat" else kind
         # Large deflections: CalculiX follows the part as it turns and stretches (NLGEOM), in increments it chooses.
         solver.GeometricalNonlinearity = "nonlinear" if request.get("large_deflection") else "linear"
-        solver.ThermoMechSteadyState = kind == "thermomech"
+        solver.ThermoMechSteadyState = kind in ("thermomech", "heat")
+        if kind == "heat":
+            # One unknown a node instead of four: the slab of CADHeatTests (42 000 nodes) took CalculiX 1.6 s instead of 14 s.
+            solver.ThermoMechType = "pure heat transfer"
         if kind == "buckling":
             solver.BucklingFactors = request["count"]
         if kind == "frequency":
@@ -2146,9 +2149,9 @@ def strained(result, mesh, size, held, shape):
 def heat(request):
     """One part heated and cooled until its temperature settles: faces held at a temperature (kelvin), heat let in through faces
     (watts over each region), air round faces (a film coefficient in W/(m2 K) and its temperature; without a region, every face
-    nothing else names), and watts made inside. CalculiX solves the temperature with the displacement it makes, steady, on
-    second-order tetrahedra. With supports the stress of the growth they do not let happen is read too; without them one face is
-    held only so that the solver has a still part, and nothing is said of stress. The part is free of stress at `reference` kelvin."""
+    nothing else names), and watts made inside. CalculiX solves the temperature, steady, on second-order tetrahedra; with supports
+    it solves the displacement the temperature makes with it, and the stress of the growth they do not let happen is read too.
+    Without them the temperature is solved alone, and nothing is said of stress. The part is free of stress at `reference` kelvin."""
     import ObjectsFem
 
     started = time.time()
@@ -2187,19 +2190,17 @@ def heat(request):
         for number, given in air:
             if not given.get("region") and rest:
                 cooled(doc, analysis, part, rest, given, "Air%d" % number)
-        if request.get("power"):
-            source = ObjectsFem.makeConstraintBodyHeatSource(doc, "Power")
-            source.References = [(part, "Solid%d" % index) for index in range(1, len(shape.Solids) + 1)]
-            source.Mode = "Total Power"
-            source.TotalPower = "%.12g W" % request["power"]
-            analysis.addObject(source)
-        if supports:
-            return fix_supports(doc, analysis, part, shape, supports)
-        # The solver solves for displacement too, and a part held nowhere has none it can settle on.
-        still = ObjectsFem.makeConstraintFixed(doc, "Still")
-        still.References = [(part, "Face1")]
-        analysis.addObject(still)
-        return []
+        return fix_supports(doc, analysis, part, shape, supports) if supports else []
+
+    def heated(path):
+        # FreeCAD's own source of heat finds its elements by asking of every node whether it lies inside the solid (30 s of the 47 s
+        # the slab of CADHeatTests took), and it makes the whole power in each solid of a part of several pieces. The deck's set
+        # of every element takes the watts over the whole volume instead, in mW/mm^3 as the deck counts.
+        text = open(path).read()
+        if text.count("*END STEP") != 1 or "ELSET=Eall" not in text:
+            raise Refused("CalculiX's input is not what the heat made inside expects")
+        flux = "*DFLUX\nEall,BF,%.13G\n" % (request["power"] * 1e3 / shape.Volume)
+        open(path, "w").write(text.replace("*END STEP", flux + "*END STEP"))
 
     def read(results, mesh, size, held):
         result = results[0]
@@ -2230,7 +2231,7 @@ def heat(request):
             reply["hot"] = hot_safety(result, mesh, size, held, request["hot"])
         return reply
 
-    return solved(request, shape, "thermomech", constrain, read)
+    return solved(request, shape, "thermomech" if supports else "heat", constrain, read, deck=heated if request.get("power") else None)
 
 
 def modes(request):

@@ -72,6 +72,18 @@ private let engineIsThere = CADEngine.isAvailable()
         await engine.stop()
     }
 
+    @Test func twoSlabsHeatedInsideShareThePowerAndRiseByQLSquaredOverTwoK() async throws {
+        // Two slabs 10 mm thick and 10 mm apart, each held at 20 C on its outer face only: 4 kW made evenly inside the part is 2 kW
+        // in each slab, which is warmest on its inner face, q''' L^2 / (2 k) above the held one.
+        let rise = 4000 / 2e-4 * 0.01 * 0.01 / (2 * (try conductivity()))
+        let pair = CADRecipe(features: [.box("slab", size: [10, 100, 100]), .linearArray("pair", base: "slab", count: 2, step: [20, 0, 0])])
+        let study = CADHeatStudy(material: try steel(), held: [held("left", room), held("right", room)], power: 4000)
+        let heat = try await engine.heat(pair, study: study)
+        #expect(abs(heat.hottest - room - rise) / rise < 0.02, "\(heat.hottest - room) K against \(rise)")
+        #expect(abs(heat.hottestAt.x - 0.01) < 1e-9 || abs(heat.hottestAt.x - 0.02) < 1e-9, "on an inner face: \(heat.hottestAt)")
+        await engine.stop()
+    }
+
     @Test func aBarHeldAtBothEndsAndWarmedCarriesEAlphaDeltaT() async throws {
         let material = try steel()
         let expansion = try #require(material.expansion)

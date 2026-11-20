@@ -2,9 +2,9 @@ import Foundation
 import simd
 
 extension CADEngine {
-    /// Heats and cools `recipe`'s solid as `study` says and lets its temperature settle: CalculiX solves the temperature with the
-    /// displacement it makes, steady, on gmsh's second-order tetrahedra, both inside FreeCAD. Throws when the study is not complete, when
-    /// a region matches no face, or when the solver gives no answer.
+    /// Heats and cools `recipe`'s solid as `study` says and lets its temperature settle: CalculiX solves the temperature, steady, with
+    /// the displacement it makes when something holds the part, on gmsh's second-order tetrahedra, both inside FreeCAD. Throws when the
+    /// study is not complete, when a region matches no face, or when the solver gives no answer.
     public func heat(_ recipe: CADRecipe, study: CADHeatStudy) async throws -> CADHeat {
         if let problem = study.problem() { throw CADError.failed(problem) }
         let encoder = JSONEncoder()
