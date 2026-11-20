@@ -84,5 +84,50 @@ import Testing
         #expect(try WorldRoad.read(overpass: way("\"highway\": \"track\""))[0].surface == .dirt)
         #expect(try WorldRoad.read(overpass: way("\"highway\": \"raceway\", \"sport\": \"motocross\""))[0].surface == .dirt)
         #expect(try WorldRoad.read(overpass: way("\"highway\": \"primary\""))[0].surface == .asphalt)
+        // Of several values the first counts: the Karussell's asphalt with its concrete gutter is asphalt.
+        #expect(try WorldRoad.read(overpass: way("\"surface\": \"asphalt;concrete\""))[0].surface == .asphalt)
+        #expect(try WorldRoad.read(overpass: way("\"surface\": \"concrete;asphalt\""))[0].surface == .concrete)
+    }
+
+    private struct Lap: Decodable {
+        var fullLapM: Double
+    }
+
+    @Test func theNordschleifeIsJoinedFromItsSections() throws {
+        // OpenStreetMap maps the Nürburgring's raceways as 99 ways: the North Loop's named corners among the Grand Prix track, the pit
+        // lanes, their links and a rallycross course. From Hatzenbach round, leaving those, 53 ways join end to end into one closed
+        // asphalt loop of 20 786 m, 0.2 % short of the published 20 832 m (the ring's corners cut by the ways' legs).
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Validation/refs/osm_nordschleife.json")
+        let data = try Data(contentsOf: url)
+        let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let roads = try WorldRoad.read(overpass: try JSONSerialization.data(withJSONObject: try #require(object["overpass"])))
+        #expect(roads.count == 99)
+        let loop = try WorldRoad.loop(
+            of: roads, named: "Nürburgring Nordschleife", from: "Hatzenbach",
+            leaving: ["Boxengasse", "Anbindung", "Sprintstrecke", "Rallycross", "Müllenbach", "Variante"])
+        let published = try JSONDecoder().decode(Lap.self, from: data).fullLapM
+        #expect(loop.isClosed && loop.surface == .asphalt && loop.name == "Nürburgring Nordschleife")
+        #expect(abs(loop.length / published - 1) < 0.01 && abs(loop.length - 20_785.7) < 0.1, "\(loop.length) m against \(published)")
+    }
+
+    @Test func aLoopIsJoinedEitherWayAndRefusesForksAndGaps() throws {
+        // Three sides of a triangle, the second drawn backwards, join into one closed loop of four points; a pit lane from the same
+        // corner is left as asked. A fourth way from that corner is a fork, without the third side there is a gap, and a third side of
+        // gravel is another road.
+        func road(_ name: String, _ points: [(Double, Double)]) -> WorldRoad {
+            WorldRoad(name: name, surface: .asphalt, points: points.map { WorldRoad.Point(latitude: $0.0 * .pi / 180, longitude: $0.1 * .pi / 180) })
+        }
+        let (a, b, c) = (road("a", [(50, 7), (50, 7.001)]), road("b", [(50.001, 7), (50, 7.001)]), road("c", [(50.001, 7), (50, 7)]))
+        let pit = road("pit lane", [(50, 7.001), (50.002, 7.002)]), spur = road("spur", [(50, 7.001), (50.002, 7.002)])
+        let loop = try WorldRoad.loop(of: [a, b, c, pit], named: "triangle", from: "a", leaving: ["pit"])
+        #expect(loop.isClosed && loop.points.count == 4 && loop.points[2] == b.points[0], "\(loop.points)")
+        #expect(throws: WorldRoad.Problem.loop("after a the loop could go on along b or spur")) {
+            try WorldRoad.loop(of: [a, b, c, spur], named: "triangle", from: "a", leaving: [])
+        }
+        #expect(throws: WorldRoad.Problem.loop("the loop breaks after b")) { try WorldRoad.loop(of: [a, b], named: "triangle", from: "a", leaving: []) }
+        // A road of another surface would make the loop two roads.
+        let gravel = WorldRoad(name: "c", surface: .gravel, points: c.points)
+        #expect(throws: WorldRoad.Problem.loop("c is gravel, the loop asphalt")) { try WorldRoad.loop(of: [a, b, gravel], named: "triangle", from: "a", leaving: []) }
     }
 }

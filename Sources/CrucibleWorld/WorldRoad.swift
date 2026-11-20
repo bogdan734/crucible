@@ -9,6 +9,8 @@ public struct WorldRoad: Sendable {
         case overpass(String)
         /// m along an open road past either of its ends.
         case beyondEnd(Double)
+        /// Roads that cannot be joined into one loop, and why.
+        case loop(String)
     }
 
     /// rad.
@@ -67,8 +69,30 @@ public struct WorldRoad: Sendable {
         throw .beyondEnd(distance)
     }
 
+    /// The closed loop `roads` make from the one named `start` on, named `name`: each next road the one that begins or ends where the
+    /// loop has got to, drawn the other way round when it ends there, those whose name holds any of `leaving` left out. A junction with
+    /// two ways on, a gap or a change of surface is refused: which way the loop goes must be plain from the map.
+    public static func loop(of roads: [WorldRoad], named name: String, from start: String, leaving: [String]) throws(Problem) -> WorldRoad {
+        var left = roads.filter { road in !leaving.contains { road.name?.contains($0) == true } }
+        guard let first = left.firstIndex(where: { $0.name == start }) else { throw .loop("no road is named \(start)") }
+        let opening = left.remove(at: first)
+        var points = opening.points, last = opening.name ?? "a way without a name"
+        while let end = points.last, end != points.first {
+            let next = left.indices.filter { left[$0].points.first == end || left[$0].points.last == end }
+            guard next.count == 1 else {
+                throw .loop(next.isEmpty ? "the loop breaks after \(last)" : "after \(last) the loop could go on along \(next.map { left[$0].name ?? "a way without a name" }.joined(separator: " or "))")
+            }
+            let road = left.remove(at: next[0])
+            guard road.surface == opening.surface else { throw .loop("\(road.name ?? "a way without a name") is \(road.surface), the loop \(opening.surface)") }
+            points += (road.points.first == end ? road.points : road.points.reversed()).dropFirst()
+            last = road.name ?? "a way without a name"
+        }
+        return WorldRoad(name: name, surface: opening.surface, points: points)
+    }
+
     /// The ways of an Overpass API answer in JSON with their geometry (`out body geom`): each one a road, named by its `name`, made of what
-    /// its `surface` says or else, by its `highway`, paved for roads and raceways and dirt for tracks, paths and motocross.
+    /// its `surface` says (the first of values OpenStreetMap separates by semicolons, as the Karussell's "asphalt;concrete") or else, by
+    /// its `highway`, paved for roads and raceways and dirt for tracks, paths and motocross.
     public static func read(overpass data: Data) throws(Problem) -> [WorldRoad] {
         let object: Any
         do { object = try JSONSerialization.jsonObject(with: data) } catch { throw .overpass("not JSON: \(error)") }
@@ -85,7 +109,8 @@ public struct WorldRoad: Sendable {
             let tags = element["tags"] as? [String: String] ?? [:]
             let surface: WorldSurface
             if let tag = tags["surface"] {
-                guard let named = WorldSurface(openStreetMap: tag) else { throw .overpass("way \(id): surface \(tag) is not known") }
+                let first = tag.split(separator: ";").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? tag
+                guard let named = WorldSurface(openStreetMap: first) else { throw .overpass("way \(id): surface \(tag) is not known") }
                 surface = named
             } else {
                 let loose = ["track", "path", "bridleway"].contains(tags["highway"] ?? "") || tags["sport"] == "motocross"
