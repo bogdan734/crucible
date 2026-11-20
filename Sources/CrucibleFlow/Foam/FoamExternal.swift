@@ -155,111 +155,7 @@ public struct FoamExternal: Sendable {
     private func vector(_ v: SIMD3<Double>) -> String { "(\(v.x) \(v.y) \(v.z))" }
 
     func caseFiles() -> FoamCase {
-        var files = FoamCase()
-        let size = setup.high - setup.low
-        let counts = (size / setup.cell).rounded(.up)
-        // The bottom (vertices 0 3 2 1) is a wall when the tunnel has a floor, else it slips with the other sides.
-        let sides = setup.floor != .none
-            ? "sides { type patch; faces ((0 1 5 4) (3 7 6 2) (4 5 6 7)); } floor { type wall; faces ((0 3 2 1)); }"
-            : "sides { type patch; faces ((0 1 5 4) (3 7 6 2) (0 3 2 1) (4 5 6 7)); }"
-        files.add("system/blockMeshDict", """
-            scale 1;
-            vertices
-            (
-                (\(setup.low.x) \(setup.low.y) \(setup.low.z)) (\(setup.high.x) \(setup.low.y) \(setup.low.z))
-                (\(setup.high.x) \(setup.high.y) \(setup.low.z)) (\(setup.low.x) \(setup.high.y) \(setup.low.z))
-                (\(setup.low.x) \(setup.low.y) \(setup.high.z)) (\(setup.high.x) \(setup.low.y) \(setup.high.z))
-                (\(setup.high.x) \(setup.high.y) \(setup.high.z)) (\(setup.low.x) \(setup.high.y) \(setup.high.z))
-            );
-            blocks (hex (0 1 2 3 4 5 6 7) (\(Int(counts.x)) \(Int(counts.y)) \(Int(counts.z))) simpleGrading (1 1 1));
-            boundary
-            (
-                inlet { type patch; faces ((0 4 7 3)); }
-                outlet { type patch; faces ((1 2 6 5)); }
-                \(sides)
-            );
-            """)
-        files.add("system/surfaceFeatureExtractDict", """
-            body.stl
-            {
-                extractionMethod extractFromSurface;
-                extractFromSurfaceCoeffs { includedAngle 150; }
-                writeObj no;
-            }
-            """)
-        files.add("system/snappyHexMeshDict", """
-            castellatedMesh true;
-            snap true;
-            addLayers \(setup.layers > 0 ? "true" : "false");
-            geometry
-            {
-                body.stl { type triSurfaceMesh; name body; }
-                near { type searchableBox; min \(vector(setup.near.low)); max \(vector(setup.near.high)); }
-            }
-            castellatedMeshControls
-            {
-                maxLocalCells 4000000;
-                maxGlobalCells 12000000;
-                minRefinementCells 10;
-                maxLoadUnbalance 0.10;
-                nCellsBetweenLevels 3;
-                features ({ file "body.eMesh"; level \(setup.surfaceLevel); });
-                refinementSurfaces { body { level (\(setup.surfaceLevel) \(setup.surfaceLevel)); patchInfo { type wall; } } }
-                resolveFeatureAngle 30;
-                refinementRegions { near { mode inside; levels ((1e15 \(setup.near.level))); } }
-                locationInMesh \(vector(setup.air));
-                allowFreeStandingZoneFaces true;
-            }
-            snapControls
-            {
-                nSmoothPatch 3;
-                tolerance 2.0;
-                nSolveIter 100;
-                nRelaxIter 5;
-                nFeatureSnapIter 10;
-                implicitFeatureSnap false;
-                explicitFeatureSnap true;
-                multiRegionFeatureSnap false;
-            }
-            addLayersControls
-            {
-                relativeSizes true;
-                layers { body { nSurfaceLayers \(setup.layers); } }
-                expansionRatio 1.2;
-                finalLayerThickness 0.5;
-                minThickness 0.1;
-                nGrow 0;
-                featureAngle 60;
-                slipFeatureAngle 30;
-                nRelaxIter 3;
-                nSmoothSurfaceNormals 1;
-                nSmoothNormals 3;
-                nSmoothThickness 10;
-                maxFaceThicknessRatio 0.5;
-                maxThicknessToMedialRatio 0.3;
-                minMedialAxisAngle 90;
-                nBufferCellsNoExtrude 0;
-                nLayerIter 50;
-            }
-            meshQualityControls
-            {
-                maxNonOrtho 65;
-                maxBoundarySkewness 20;
-                maxInternalSkewness 4;
-                maxConcave 80;
-                minVol 1e-13;
-                minTetQuality 1e-15;
-                minArea -1;
-                minTwist 0.02;
-                minDeterminant 0.001;
-                minFaceWeight 0.05;
-                minVolRatio 0.01;
-                minTriangleTwist -1;
-                nSmoothScale 4;
-                errorReduction 0.75;
-            }
-            mergeTolerance 1e-6;
-            """)
+        var files = meshFiles()
         let turbulent: Bool
         if case .turbulent = setup.flow { turbulent = true } else { turbulent = false }
         files.add("system/controlDict", """
@@ -403,6 +299,116 @@ public struct FoamExternal: Sendable {
                 }
                 """)
         }
+        return files
+    }
+
+    /// The mesh's files: the box of cubes, the surface's feature edges and snappyHexMesh's cutting and refining, with the surface.
+    func meshFiles() -> FoamCase {
+        var files = FoamCase()
+        let size = setup.high - setup.low
+        let counts = (size / setup.cell).rounded(.up)
+        // The bottom (vertices 0 3 2 1) is a wall when the tunnel has a floor, else it slips with the other sides.
+        let sides = setup.floor != .none
+            ? "sides { type patch; faces ((0 1 5 4) (3 7 6 2) (4 5 6 7)); } floor { type wall; faces ((0 3 2 1)); }"
+            : "sides { type patch; faces ((0 1 5 4) (3 7 6 2) (0 3 2 1) (4 5 6 7)); }"
+        files.add("system/blockMeshDict", """
+            scale 1;
+            vertices
+            (
+                (\(setup.low.x) \(setup.low.y) \(setup.low.z)) (\(setup.high.x) \(setup.low.y) \(setup.low.z))
+                (\(setup.high.x) \(setup.high.y) \(setup.low.z)) (\(setup.low.x) \(setup.high.y) \(setup.low.z))
+                (\(setup.low.x) \(setup.low.y) \(setup.high.z)) (\(setup.high.x) \(setup.low.y) \(setup.high.z))
+                (\(setup.high.x) \(setup.high.y) \(setup.high.z)) (\(setup.low.x) \(setup.high.y) \(setup.high.z))
+            );
+            blocks (hex (0 1 2 3 4 5 6 7) (\(Int(counts.x)) \(Int(counts.y)) \(Int(counts.z))) simpleGrading (1 1 1));
+            boundary
+            (
+                inlet { type patch; faces ((0 4 7 3)); }
+                outlet { type patch; faces ((1 2 6 5)); }
+                \(sides)
+            );
+            """)
+        files.add("system/surfaceFeatureExtractDict", """
+            body.stl
+            {
+                extractionMethod extractFromSurface;
+                extractFromSurfaceCoeffs { includedAngle 150; }
+                writeObj no;
+            }
+            """)
+        files.add("system/snappyHexMeshDict", """
+            castellatedMesh true;
+            snap true;
+            addLayers \(setup.layers > 0 ? "true" : "false");
+            geometry
+            {
+                body.stl { type triSurfaceMesh; name body; }
+                near { type searchableBox; min \(vector(setup.near.low)); max \(vector(setup.near.high)); }
+            }
+            castellatedMeshControls
+            {
+                maxLocalCells 4000000;
+                maxGlobalCells 12000000;
+                minRefinementCells 10;
+                maxLoadUnbalance 0.10;
+                nCellsBetweenLevels 3;
+                features ({ file "body.eMesh"; level \(setup.surfaceLevel); });
+                refinementSurfaces { body { level (\(setup.surfaceLevel) \(setup.surfaceLevel)); patchInfo { type wall; } } }
+                resolveFeatureAngle 30;
+                refinementRegions { near { mode inside; levels ((1e15 \(setup.near.level))); } }
+                locationInMesh \(vector(setup.air));
+                allowFreeStandingZoneFaces true;
+            }
+            snapControls
+            {
+                nSmoothPatch 3;
+                tolerance 2.0;
+                nSolveIter 100;
+                nRelaxIter 5;
+                nFeatureSnapIter 10;
+                implicitFeatureSnap false;
+                explicitFeatureSnap true;
+                multiRegionFeatureSnap false;
+            }
+            addLayersControls
+            {
+                relativeSizes true;
+                layers { body { nSurfaceLayers \(setup.layers); } }
+                expansionRatio 1.2;
+                finalLayerThickness 0.5;
+                minThickness 0.1;
+                nGrow 0;
+                featureAngle 60;
+                slipFeatureAngle 30;
+                nRelaxIter 3;
+                nSmoothSurfaceNormals 1;
+                nSmoothNormals 3;
+                nSmoothThickness 10;
+                maxFaceThicknessRatio 0.5;
+                maxThicknessToMedialRatio 0.3;
+                minMedialAxisAngle 90;
+                nBufferCellsNoExtrude 0;
+                nLayerIter 50;
+            }
+            meshQualityControls
+            {
+                maxNonOrtho 65;
+                maxBoundarySkewness 20;
+                maxInternalSkewness 4;
+                maxConcave 80;
+                minVol 1e-13;
+                minTetQuality 1e-15;
+                minArea -1;
+                minTwist 0.02;
+                minDeterminant 0.001;
+                minFaceWeight 0.05;
+                minVolRatio 0.01;
+                minTriangleTwist -1;
+                nSmoothScale 4;
+                errorReduction 0.75;
+            }
+            mergeTolerance 1e-6;
+            """)
         files.addFile("constant/triSurface/body.stl", setup.surface)
         return files
     }
