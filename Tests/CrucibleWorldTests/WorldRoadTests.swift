@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import simd
 
 @testable import CrucibleWorld
 
@@ -93,6 +94,9 @@ import Testing
         var fullLapM: Double
     }
 
+    private static let dem = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("vendor/dem")
+
     @Test func theNordschleifeIsJoinedFromItsSections() throws {
         // OpenStreetMap maps the Nürburgring's raceways as 99 ways: the North Loop's named corners among the Grand Prix track, the pit
         // lanes, their links and a rallycross course. From Hatzenbach round, leaving those, 53 ways join end to end into one closed
@@ -109,6 +113,79 @@ import Testing
         let published = try JSONDecoder().decode(Lap.self, from: data).fullLapM
         #expect(loop.isClosed && loop.surface == .asphalt && loop.name == "Nürburgring Nordschleife")
         #expect(abs(loop.length / published - 1) < 0.01 && abs(loop.length - 20_785.7) < 0.1, "\(loop.length) m against \(published)")
+    }
+
+    @Test func aRoadsHeightsFollowTheGroundAndNotTheTreesBesideIt() throws {
+        // Ground rising a metre every thousandth of a degree south, sampled every thousandth (some 111 m north and 70 m east), and a row
+        // of trees 20 m high on the column a road runs north along: read on the road alone the heights are the crowns', looked for
+        // 150 m to each side the ground's. On a steady slope the mean over 500 m keeps a point's height, and spreads a ridge.
+        let ground: (Double) -> Double = { 100 + 1000 * (51 - $0) }
+        var samples: [Float] = []
+        for row in 0..<200 {
+            for column in 0..<200 { samples.append(Float(ground(51 - Double(row) * 0.001) + (column == 100 ? 20 : 0))) }
+        }
+        let terrain = WorldTerrain(tiles: [WorldElevationTile(north: 51, west: 30, rowStep: 0.001, columnStep: 0.001, width: 200, height: 200, samples: samples)])
+        let degree = Double.pi / 180
+        let road = WorldRoad(name: "north", surface: .asphalt, points: [.init(latitude: 50.85 * degree, longitude: 30.1 * degree), .init(latitude: 50.95 * degree, longitude: 30.1 * degree)])
+        let crowns = try road.heights(on: terrain, step: 50, across: 0.001, along: 0)
+        let floor = try road.heights(on: terrain, step: 50, across: 150, along: 0)
+        let smooth = try road.heights(on: terrain, step: 50, across: 150, along: 500)
+        for index in [0, 100, 200] {
+            let truth = ground(try road.place(at: Double(index) * 50).latitude / degree)
+            #expect(abs(crowns[index] - truth - 20) < 0.01 && abs(floor[index] - truth) < 0.01, "\(crowns[index]), \(floor[index]) against \(truth)")
+        }
+        #expect(abs(smooth[100] - floor[100]) < 0.01 && floor.count == Int(road.length / 50), "\(smooth[100]) against \(floor[100])")
+        // A ridge one row wide and 50 m high across the road stands full in the plain heights and is spread over 500 m in the mean.
+        var ridged = samples
+        for column in 0..<200 { ridged[100 * 200 + column] += 50 }
+        let rough = WorldTerrain(tiles: [WorldElevationTile(north: 51, west: 30, rowStep: 0.001, columnStep: 0.001, width: 200, height: 200, samples: ridged)])
+        let (plain, spread) = (try road.heights(on: rough, step: 50, across: 150, along: 0), try road.heights(on: rough, step: 50, across: 150, along: 500))
+        let crest = try #require(plain.indices.max { plain[$0] - floor[$0] < plain[$1] - floor[$1] })
+        let window = plain[crest - 5...crest + 5]
+        #expect(plain[crest] - floor[crest] > 30, "\(plain[crest] - floor[crest]) m above the ground")
+        #expect(abs(spread[crest] - window.reduce(0, +) / 11) < 1e-9, "the mean of the 11 heights within 250 m each way: \(spread[crest])")
+    }
+
+    @Test(.enabled(if: ["E006", "E007"].allSatisfy { FileManager.default.fileExists(atPath: dem.appendingPathComponent("Copernicus_DSM_COG_10_N50_00_\($0)_00_DEM.tif").path) }, "the Copernicus DEM tiles of the Nürburgring are in vendor/dem"))
+    func theNordschleifeClimbsAsPublished() throws {
+        // Every 5 m of the loop, the ground within 15 m across the road and the mean over 50 m: some 300 m between its lowest and highest
+        // points (292 m; "more than 300 metres", Wikipedia, Nürburgring), the lowest at Breidscheid, and from the Karussell up to Hohe
+        // Acht a climb near 16 % (15.6 % over 50 m; "in excess of 16 %"). Not checked elsewhere: Copernicus models the surface, and where
+        // the road enters a forest the crowns make a step, 15 m in 40 m on the climb after Kesselchen.
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Validation/refs/osm_nordschleife.json")
+        let object = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let roads = try WorldRoad.read(overpass: try JSONSerialization.data(withJSONObject: try #require(object["overpass"])))
+        let loop = try WorldRoad.loop(
+            of: roads, named: "Nürburgring Nordschleife", from: "Hatzenbach",
+            leaving: ["Boxengasse", "Anbindung", "Sprintstrecke", "Rallycross", "Müllenbach", "Variante"])
+        let heights = try loop.heights(on: try WorldTerrain(directory: Self.dem), step: 5, across: 15, along: 50)
+        let (low, high) = (try #require(heights.min()), try #require(heights.max()))
+        #expect(high - low > 280 && high - low < 320, "\(low) to \(high) m")
+        let lowest = try loop.place(at: Double(try #require(heights.firstIndex(of: low))) * 5)
+        let there = WorldEllipsoid.position(latitude: lowest.latitude, longitude: lowest.longitude, height: 0)
+        let breidscheid = roads.filter { $0.name == "Breidscheid" }.flatMap(\.points).map {
+            simd_distance(there, WorldEllipsoid.position(latitude: $0.latitude, longitude: $0.longitude, height: 0))
+        }
+        #expect((breidscheid.min() ?? .infinity) < 300, "the lowest point is \(breidscheid.min() ?? .infinity) m from Breidscheid")
+        // Where along the loop a point is: the nearest of its places every 5 m.
+        let places = try heights.indices.map { index -> SIMD3<Double> in
+            let place = try loop.place(at: Double(index) * 5)
+            return WorldEllipsoid.position(latitude: place.latitude, longitude: place.longitude, height: 0)
+        }
+        func along(_ point: WorldRoad.Point) -> Int {
+            let target = WorldEllipsoid.position(latitude: point.latitude, longitude: point.longitude, height: 0)
+            let distances = places.map { simd_distance($0, target) }
+            return distances.indices.min { distances[$0] < distances[$1] } ?? 0
+        }
+        let karussell = along(try #require(roads.first { $0.name == "Karussell" }?.points.first))
+        let hoheAcht = along(try #require(roads.first { $0.name == "Hohe Acht" }?.points.last))
+        let rises: [Double] = (karussell..<hoheAcht).map { (index: Int) -> Double in
+            let ahead: Double = heights[(index + 10) % heights.count]
+            return (ahead - heights[index]) / 50
+        }
+        let climb = rises.max() ?? 0
+        #expect(climb > 0.14 && climb < 0.20, "steepest climb up to Hohe Acht \(climb)")
     }
 
     @Test func aLoopIsJoinedEitherWayAndRefusesForksAndGaps() throws {
