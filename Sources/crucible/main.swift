@@ -10,7 +10,7 @@ setvbuf(stdout, nil, _IOLBF, 0)
 let usage = """
     usage: crucible version
            crucible new <path.crucible>
-           crucible validate --suite quick|full|perf|accuracy|shapes|walls|ahmed-fine|foam|foam-airfoil|foam-fluids|foam-heat [--refs <folder>]
+           crucible validate --suite quick|full|perf|accuracy|shapes|walls|ahmed-fine|foam|foam-airfoil|foam-fluids|foam-heat|study [--refs <folder>]
            crucible assistant-eval [--provider scripted|claude|ollama|local] [--split tune|hidden] [--model <id>] [--tools native|hermes] [--only <case id>] [--trace] [--constrain] [--rounds <n>] [--keep <folder>] [--file <json>]
 
     """

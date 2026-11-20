@@ -69,6 +69,14 @@ import Testing
         #expect(zip(runs, noise).contains { abs(model.predict([$0.0]).mean - ($0.0 + $0.1)) > 0.01 }, "it passed through every noisy run")
     }
 
+    @Test func anInputThatNeverMovesDoesNoHarm() throws {
+        // Among a few runs picked from many, an input may not move: the model learns from the others and answers in numbers.
+        let runs = (0..<8).map { Double($0) / 7 }
+        let model = try Surrogate.fit(Self.data(runs.map { [$0, 5] }, runs.map { 2 * $0 }))
+        let guess = model.predict([0.5, 5])
+        #expect(abs(guess.mean - 1) < 0.01 && guess.spread.isFinite, "\(guess)")
+    }
+
     @Test func farFromTheRunsItIsUnsure() throws {
         // The range is where the runs were; half the range beyond it the spread is fifty times or more what it is among the runs (540
         // times when written).

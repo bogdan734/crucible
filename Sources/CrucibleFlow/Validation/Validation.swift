@@ -68,12 +68,14 @@ public enum ValidationSuite: String, CaseIterable, Sendable {
     /// the wall model; `ahmed-fine` the Ahmed body at the fine and reference fidelities, which take hours; `foam` the same
     /// checks on OpenFOAM (S7b), hours; `foam-airfoil` only its NACA 0012, an hour; `foam-fluids` the heated cavity, the power-law
     /// fluid, the collapsing water column, the channel heated through its wall and the heated ball, alone and in the tunnel, on OpenFOAM (S8), minutes;
-    /// `foam-heat` the heated ball in turbulent air at Re 10 000 and 50 000 against measurements, an hour or more each.
+    /// `foam-heat` the heated ball in turbulent air at Re 10 000 and 50 000 against measurements, an hour or more each; `study` the fast
+    /// models (S13) against our own solvers, minutes.
     case quick, full, perf, accuracy, shapes, walls, foam
     case ahmedFine = "ahmed-fine"
     case foamAirfoil = "foam-airfoil"
     case foamFluids = "foam-fluids"
     case foamHeat = "foam-heat"
+    case study
 
     public var cases: [ValidationCase] {
         switch self {
@@ -97,6 +99,7 @@ public enum ValidationSuite: String, CaseIterable, Sendable {
                 + [FoamCases.damBreak(cellsPerA: 20), FoamCases.heatedChannel(cellsAcross: 20), FoamCases.ballHeat(level: 4)]
                 + [FoamCases.tunnelBallHeat]
         case .foamHeat: [FoamCases.turbulentBallHeat(reynolds: 1e4), FoamCases.turbulentBallHeat(reynolds: 5e4)]
+        case .study: [StudyCases.cantilever]
         case .ahmedFine:
             [25, 35].flatMap { degrees in
                 [ShapeCases.ahmed(degrees: degrees, fidelity: .fine, tolerance: 0.15), ShapeCases.ahmed(degrees: degrees, fidelity: .reference, tolerance: 0.15)]

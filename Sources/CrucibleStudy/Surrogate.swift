@@ -1,8 +1,8 @@
 import Foundation
 
 /// A fast model of one result over a family of runs: a Gaussian process with Matérn's 5/2 kernel, a length of its own for each input,
-/// a scale and a noise, fitted to the runs by their likelihood. It answers at once and says how sure it is: near the runs its spread
-/// is small, between and beyond them it grows.
+/// a scale and a noise, fitted to the runs by their likelihood. It answers at once and says how sure it is: its spread is that of a run's
+/// result there, its own doubt (small near the runs, growing between and beyond them) and the runs' scatter together.
 public struct Surrogate: Sendable {
     /// Each input's least and greatest value among the runs: where the model saw data.
     public let range: [ClosedRange<Double>]
@@ -11,9 +11,10 @@ public struct Surrogate: Sendable {
     private let points: [[Double]]
     private let weights: [Double]
     private let factor: [[Double]]
-    /// The kernel's lengths, in the scaled inputs, and its scale, in the scaled result.
+    /// The kernel's lengths, in the scaled inputs, its scale and the runs' scatter, both in the scaled result.
     private let lengths: [Double]
     private let scale: Double
+    private let noise: Double
     /// The result's mean and spread over the runs, by which it was scaled.
     private let centre: Double
     private let unit: Double
@@ -24,7 +25,7 @@ public struct Surrogate: Sendable {
             let values = data.x.map { $0[column] }
             return (values.min() ?? 0)...(values.max() ?? 0)
         }
-        let points = data.x.map { row in zip(row, range).map { ($0 - $1.lowerBound) / ($1.upperBound - $1.lowerBound) } }
+        let points = data.x.map { row in zip(row, range).map { ($0 - $1.lowerBound) / width($1) } }
         let centre = data.y.reduce(0, +) / Double(data.y.count)
         let deviation = (data.y.map { ($0 - centre) * ($0 - centre) }.reduce(0, +) / Double(data.y.count)).squareRoot()
         let unit = deviation > 0 ? deviation : 1
@@ -48,20 +49,24 @@ public struct Surrogate: Sendable {
             throw RunDataset.Failure(description: "the runs give no model: some of them may repeat with different results")
         }
         return Surrogate(
-            range: range, points: points, weights: solve(factor, scaled), factor: factor, lengths: lengths, scale: scale, centre: centre, unit: unit)
+            range: range, points: points, weights: solve(factor, scaled), factor: factor, lengths: lengths, scale: scale, noise: noise, centre: centre,
+            unit: unit)
     }
 
-    /// The result at `x` in SI, the inputs in the data's order, and the spread of the model's belief about it, one standard deviation.
+    /// The result at `x` in SI, the inputs in the data's order, and the spread a run's result there would have, one standard deviation.
     public func predict(_ x: [Double]) -> (mean: Double, spread: Double) {
-        let point = zip(x, range).map { ($0 - $1.lowerBound) / ($1.upperBound - $1.lowerBound) }
+        let point = zip(x, range).map { ($0 - $1.lowerBound) / Self.width($1) }
         let near = points.map { Self.kernel(point, $0, lengths: lengths, scale: scale) }
         let mean = zip(near, weights).map { $0 * $1 }.reduce(0, +)
         let seen = Self.forward(factor, near)
-        let variance = max(scale - seen.map { $0 * $0 }.reduce(0, +), 0)
+        let variance = max(scale - seen.map { $0 * $0 }.reduce(0, +), 0) + noise
         return (centre + unit * mean, unit * variance.squareRoot())
     }
 
     // MARK: The process's arithmetic
+
+    /// An input's span over the runs; one where it never changed, as among a few runs picked from many.
+    private static func width(_ range: ClosedRange<Double>) -> Double { range.upperBound > range.lowerBound ? range.upperBound - range.lowerBound : 1 }
 
     /// Matérn's 5/2 kernel between two scaled points.
     private static func kernel(_ a: [Double], _ b: [Double], lengths: [Double], scale: Double) -> Double {

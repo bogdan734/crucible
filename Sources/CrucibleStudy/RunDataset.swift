@@ -5,6 +5,8 @@ public struct ParameterPath: Hashable, Sendable, CustomStringConvertible {
     public let component: ComponentID
     public let key: ParamKey
 
+    public init(component: ComponentID, key: ParamKey) { (self.component, self.key) = (component, key) }
+
     public var description: String { "\(component.raw).\(key.raw)" }
 }
 
@@ -19,6 +21,9 @@ public struct RunDataset: Sendable, Equatable {
     /// One row per run, the inputs in their order.
     public let x: [[Double]]
     public let y: [Double]
+
+    /// A family's table measured outside a project's runs, as a check of a fast model against a solver does.
+    public init(inputs: [ParameterPath], x: [[Double]], y: [Double]) { (self.inputs, self.x, self.y) = (inputs, x, y) }
 
     /// The runs of `target` at `fidelity` among `records`, in their order. A run without `metric`, a component in only some of the
     /// runs and a change in anything but a number are refused: such runs are not one family a model can learn.
