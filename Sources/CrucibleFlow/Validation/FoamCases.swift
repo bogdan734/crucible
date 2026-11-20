@@ -166,6 +166,34 @@ enum FoamCases {
         ]
     }
 
+    /// The mean Nusselt number of a smooth ball in a quiet stream of air at `reynolds` by three sets of measurements, as Will, Kruyt and
+    /// Venner 2017 give them (their eqs. 5, 7 and 15): Yuge's 2 + 0.300 Re^0.57, Raithby and Eckert's 2 + 0.21 Re^0.61 and their own
+    /// 2 + 0.493 √Re + 0.00111 Re, all three holding from 7800 to 52 000 and differing among themselves by up to 14 %.
+    static func measuredBallNusselt(reynolds: Double) -> Double {
+        (2 + 0.300 * pow(reynolds, 0.57) + 2 + 0.21 * pow(reynolds, 0.61) + 2 + 0.493 * reynolds.squareRoot() + 0.00111 * reynolds) / 3
+    }
+
+    /// The heated aluminium ball in turbulent air (Menter's SST, Jayatilleke's wall function for its heat) at `reynolds`, on cubes of a
+    /// 64th of the diameter at its surface, 1500 iterations on four processes: its Nusselt number within 10 % of the measurements' mean,
+    /// and its 1 W into the air within 1 %.
+    static func turbulentBallHeat(reynolds: Double) -> ValidationCase {
+        ValidationCase(name: "OpenFOAM heated ball Re \(Int(reynolds))") { _ in
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent("crucible-foam-ball-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let ball = heatedBall(
+                speed: reynolds * 1.789e-5 / 1.225 / 0.02, power: 1, level: 5, flow: .turbulent(intensity: 0.002, viscosityRatio: 10), processes: 4,
+                iterations: 1500)
+            let found = try await ball.solve(engine: FoamEngine(), in: directory, timeout: 6 * 3600)
+            guard let heat = found.heat["ball"] else { throw FoamEngine.Failure("the ball's heat was not read") }
+            let conductivity = 1.789e-5 * 1005 / 0.71
+            return [
+                ValidationResult(
+                    "Nu", value: 1 / (Double.pi * 0.02 * conductivity * (heat.surface - 288.15)), reference: measuredBallNusselt(reynolds: reynolds), rule: .relative(0.10)),
+                ValidationResult("heat into the air, W", value: heat.toAir, reference: 1, rule: .relative(0.01)),
+            ]
+        }
+    }
+
     /// The Ahmed body's drag without its stilts against Ahmed 1984, within `tolerance`; the run's directory is kept in the
     /// temporary folder for a look at its logs.
     static func ahmed(degrees: Int, tolerance: Double) -> ValidationCase {

@@ -42,6 +42,13 @@ private let foamIsThere = FoamEngine.isAvailable()
         #expect(turbulent["0/domain0/k"] != nil && turbulent["0/domain0/omega"] != nil && turbulent["0/domain0/nut"] != nil)
     }
 
+    @Test func threeSetsOfMeasurementsMeetInTheirMean() {
+        // At Re 10 000: Yuge 59.16, Raithby and Eckert 59.84, Will, Kruyt and Venner 62.40, so 60.47; at 50 000: 145.1, 156.4 and 167.7,
+        // so 156.4.
+        #expect(abs(FoamCases.measuredBallNusselt(reynolds: 1e4) / 60.47 - 1) < 1e-3, "\(FoamCases.measuredBallNusselt(reynolds: 1e4))")
+        #expect(abs(FoamCases.measuredBallNusselt(reynolds: 5e4) / 156.39 - 1) < 1e-3, "\(FoamCases.measuredBallNusselt(reynolds: 5e4))")
+    }
+
     @Test func aTablesLastNumberIsRead() throws {
         #expect(try FoamHeatedBodies.last("# Time max(T)\n100 300.5\n600 301.25\n") == 301.25)
         #expect(try FoamHeatedBodies.last("# Time patch min max integral\n600\tdomain0_to_ball\t2.08\t15.1\t0.0099978\n") == 0.0099978)
