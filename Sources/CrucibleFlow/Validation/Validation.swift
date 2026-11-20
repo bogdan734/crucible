@@ -99,7 +99,7 @@ public enum ValidationSuite: String, CaseIterable, Sendable {
                 + [FoamCases.damBreak(cellsPerA: 20), FoamCases.heatedChannel(cellsAcross: 20), FoamCases.ballHeat(level: 4)]
                 + [FoamCases.tunnelBallHeat]
         case .foamHeat: [FoamCases.turbulentBallHeat(reynolds: 1e4), FoamCases.turbulentBallHeat(reynolds: 5e4)]
-        case .study: [StudyCases.cantilever]
+        case .study: [StudyCases.cantilever, StudyCases.tunnelBalls]
         case .ahmedFine:
             [25, 35].flatMap { degrees in
                 [ShapeCases.ahmed(degrees: degrees, fidelity: .fine, tolerance: 0.15), ShapeCases.ahmed(degrees: degrees, fidelity: .reference, tolerance: 0.15)]

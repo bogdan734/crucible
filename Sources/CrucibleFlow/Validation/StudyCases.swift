@@ -29,6 +29,30 @@ enum StudyCases {
         ]
     }
 
+    /// A ball in the lattice tunnel without a floor, 40 draft runs over its radius 0.1–0.3 m and the wind 10–30 m/s, each kept as the app
+    /// keeps a run (the model and its numbers) and read back as a family by `RunDataset`: Cd guessed within 5 % on average and within two
+    /// spreads at 90 % of the runs.
+    static let tunnelBalls = ValidationCase(name: "fast model of the lattice tunnel") { context in
+        let simulation = TunnelSimulation(context: context.gpu)
+        var records: [RunRecord] = []
+        for index in 1...40 {
+            let (radius, speed) = (0.1 + 0.2 * halton(index, 2), 10 + 20 * halton(index, 3))
+            var graph = ModelGraph()
+            for component in [
+                Component(id: "tunnel", kind: "wind_tunnel", name: "tunnel", values: ["speed": .number(speed), "road": .choice("none")]),
+                Component(id: "ball", kind: "sphere", name: "ball", parent: "tunnel", values: ["radius": .number(radius)]),
+            ] { graph = try graph.applying(.add(component), registry: FlowKinds.registry).graph }
+            let result = try await simulation.run(graph, target: "tunnel", fidelity: .look) { _ in }
+            records.append(RunRecord(label: "ball \(index)", target: "tunnel", result: result, model: graph))
+        }
+        let data = try RunDataset.make(records, target: "tunnel", fidelity: .look, metric: "cd", registry: FlowKinds.registry)
+        let check = try SurrogateCheck.of(data, folds: 5)
+        return [
+            ValidationResult("mean error on unseen runs", value: check.meanError, reference: 0, rule: .absolute(0.05)),
+            ValidationResult("unseen runs within two spreads", value: check.covered, reference: 0.9, rule: .atLeast),
+        ]
+    }
+
     /// The `index`-th point of Halton's sequence in `base`: points that fill a range without clumping, the same every time.
     private static func halton(_ index: Int, _ base: Int) -> Double {
         var (result, fraction, rest) = (0.0, 1.0, index)
