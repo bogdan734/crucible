@@ -36,6 +36,8 @@ public struct FoamExternal: Sendable {
         /// Refinement on the surface (each level halves the cube), and in the box round the solid and its wake.
         public var surfaceLevel: Int
         public var near: (low: SIMD3<Double>, high: SIMD3<Double>, level: Int)
+        /// A box of the wake cut finer still, for a body whose drag is its wake's.
+        public var wake: (low: SIMD3<Double>, high: SIMD3<Double>, level: Int)?
         /// Cells grown out of the surface, 0 for none.
         public var layers: Int
         /// m² and m that the coefficients are taken on.
@@ -344,6 +346,7 @@ public struct FoamExternal: Sendable {
             {
                 \(surfaces.map { "\($0).stl { type triSurfaceMesh; name \($0); }" }.joined(separator: " "))
                 near { type searchableBox; min \(vector(setup.near.low)); max \(vector(setup.near.high)); }
+                \(setup.wake.map { "wake { type searchableBox; min \(vector($0.low)); max \(vector($0.high)); }" } ?? "")
             }
             castellatedMeshControls
             {
@@ -359,7 +362,7 @@ public struct FoamExternal: Sendable {
                     \(zones.map { "\($0) { level (\(level) \(level)); faceZone \($0); cellZone \($0); cellZoneInside inside; }" }.joined(separator: " "))
                 }
                 resolveFeatureAngle 30;
-                refinementRegions { near { mode inside; levels ((1e15 \(setup.near.level))); } }
+                refinementRegions { near { mode inside; levels ((1e15 \(setup.near.level))); }\(setup.wake.map { " wake { mode inside; levels ((1e15 \($0.level))); }" } ?? "") }
                 locationInMesh \(vector(setup.air));
                 allowFreeStandingZoneFaces true;
             }

@@ -57,6 +57,20 @@ private let foamIsThere = FoamEngine.isAvailable()
         #expect(blocked < 0.01, "\(blocked)")
     }
 
+    @Test func theAhmedBodysWakeIsCutFiner() throws {
+        // The Ahmed body's drag is its wake's: with the air behind its slant and base, from 0.75 to 1.75 m, cut to 6.25 mm where the box
+        // round the body has 12.5 mm, the drag at 25° fell from 0.3104 to 0.3019 and at 35° from 0.3102 to 0.2945 (Ahmed measured 0.285
+        // and 0.26). A setup that names no wake cuts no such box.
+        let ahmed = FoamAhmed.setup(surface: FoamSurface.sphere(radius: 0.1, subdivisions: 1), processes: 1, iterations: 1)
+        let mesh = try #require(FoamExternal(ahmed).caseFiles().files["system/snappyHexMeshDict"])
+        #expect(mesh.contains("wake { type searchableBox; min (0.75 -0.3 0.0); max (1.75 0.3 0.45); }"), "\(mesh)")
+        #expect(mesh.contains("near { mode inside; levels ((1e15 3)); } wake { mode inside; levels ((1e15 4)); }"), "\(mesh)")
+        var plain = ahmed
+        plain.wake = nil
+        let other = try #require(FoamExternal(plain).caseFiles().files["system/snappyHexMeshDict"])
+        #expect(!other.contains("wake") && other.contains("refinementRegions { near { mode inside; levels ((1e15 3)); } }"), "\(other)")
+    }
+
     @Test func aMovingFloorRunsWithTheAir() throws {
         // On a moving road the floor goes at the air's speed; a fixed one holds the air still; without one the tunnel's bottom slips.
         func floor(_ floor: FoamExternal.Floor) throws -> String {
