@@ -43,7 +43,7 @@ enum AssistantEval {
     ) async throws -> Bool {
         let cases = try JSONDecoder().decode(Cases.self, from: Data(contentsOf: file)).cases.filter { (split == nil || $0.split == split) && (only == nil || $0.id == only) }
         var tally: [String: (passed: Int, total: Int)] = [:]
-        let meter = UsageMeter(), ladder = [ClaudeProvider.defaultModel: UsageMeter(), "claude-opus-5-5": UsageMeter()]
+        let meter = SpendMeter()
         // The chat in the window measures what it builds; so does the one under test. Without a GPU it cannot.
         let probe = try? SceneProbe()
         let cad = CADPartBuilder()
@@ -54,7 +54,7 @@ enum AssistantEval {
             case "scripted": provider = scripted(item)
             case "ollama": provider = OllamaProvider(model: model ?? OllamaProvider.defaultModel, style: style)
             case "local": provider = LocalProvider(userID: "crucible-eval", constrainCalls: constrain)
-            case "hybrid": provider = try hybrid(meters: ladder, policy: policy)
+            case "hybrid": provider = try hybrid(meter: meter, policy: policy)
             default: provider = try claude(model, meter: meter)
             }
             let started = Date()
@@ -72,8 +72,8 @@ enum AssistantEval {
         await cad.stop()
         if name == "claude" { print(meter.report(model: model ?? ClaudeProvider.defaultModel)) }
         if name == "hybrid" {
-            for (model, meter) in ladder.sorted(by: { $0.key < $1.key }) { print(meter.report(model: model)) }
-            print(String(format: "about $%.3f by list price, both together", ladder.reduce(0) { $0 + $1.value.dollars(model: $1.key) }))
+            for model in [ClaudeProvider.defaultModel, "claude-opus-5-5"] { print(meter.report(model: model)) }
+            print(String(format: "about $%.3f by list price, both together", meter.dollars()))
         }
         if name == "scripted" { return tally.values.allSatisfy { $0.passed == $0.total } }
         guard let hidden = tally["hidden"] else { return true }
@@ -87,22 +87,23 @@ enum AssistantEval {
         })
     }
 
-    /// Haiku and Opus on the account's key, each counted by its own meter, as the window's Auto mode builds them (without Local's node).
-    private static func hybrid(meters: [String: UsageMeter], policy: OpusPolicy) throws -> RoutedProvider {
+    /// Haiku and Opus on the account's key, each counted by model, as the window's Auto mode builds them (without Local's node).
+    private static func hybrid(meter: SpendMeter, policy: OpusPolicy) throws -> RoutedProvider {
         guard let key = Keychain.read(Keychain.anthropic) ?? ProcessInfo.processInfo.environment["ANTHROPIC_API_KEY"] else { throw EvalError.noKey }
         let (cheapModel, strongModel) = (ClaudeProvider.defaultModel, "claude-opus-5-5")
-        let cheap = ClaudeProvider(model: cheapModel, key: key, onUsage: { meters[cheapModel]?.add($0) })
-        let strong = ClaudeProvider(model: strongModel, key: key, onUsage: { meters[strongModel]?.add($0) })
+        let cheap = ClaudeProvider(model: cheapModel, key: key, onUsage: { meter.add($0, model: cheapModel) })
+        let strong = ClaudeProvider(model: strongModel, key: key, onUsage: { meter.add($0, model: strongModel) })
         return RoutedProvider(
             tiers: [Tier(name: "haiku", provider: cheap, rank: 1), Tier(name: "opus", provider: strong, rank: 2)], policy: policy, sheetWriter: strong,
             classify: RequestKind.classifier(by: cheap))
     }
 
-    private static func claude(_ model: String?, meter: UsageMeter) throws -> ClaudeProvider {
+    private static func claude(_ model: String?, meter: SpendMeter) throws -> ClaudeProvider {
         guard let key = Keychain.read(Keychain.anthropic) ?? ProcessInfo.processInfo.environment["ANTHROPIC_API_KEY"] else {
             throw EvalError.noKey
         }
-        return ClaudeProvider(model: model ?? ClaudeProvider.defaultModel, key: key, onUsage: { meter.add($0) })
+        let chosen = model ?? ClaudeProvider.defaultModel
+        return ClaudeProvider(model: chosen, key: key, onUsage: { meter.add($0, model: chosen) })
     }
 
     enum EvalError: Error, CustomStringConvertible {
@@ -412,39 +413,5 @@ enum AssistantEval {
         default:
             throw EvalError.unknownStart(name)
         }
-    }
-}
-
-/// What a run of Claude used, summed from the API's own counts, and what that costs by list price.
-private final class UsageMeter: @unchecked Sendable {
-    /// Dollars per million tokens: input, output, cache read. A cache write costs 1.25 times the input price. Prices of the
-    /// claude-api reference of 06.10.2026, not checked against the account's bill.
-    private static let prices: [String: (input: Double, output: Double, read: Double)] = [
-        "claude-haiku-5-5": (0.10, 0.50, 0.01), "claude-sonnet-5-5": (2, 10, 0.20), "claude-opus-5-5": (4, 20, 0.20),
-    ]
-    private let lock = NSLock()
-    private var total = ClaudeUsage()
-    private var turns = 0
-
-    func add(_ usage: ClaudeUsage) {
-        lock.withLock {
-            total = total + usage
-            turns += 1
-        }
-    }
-
-    /// Dollars by the list price; 0 for a model without one.
-    func dollars(model: String) -> Double {
-        let usage = lock.withLock { total }
-        guard let price = Self.prices[model] else { return 0 }
-        return (Double(usage.input) * price.input + Double(usage.cacheWrite) * 1.25 * price.input
-            + Double(usage.cacheRead) * price.read + Double(usage.output) * price.output) / 1_000_000
-    }
-
-    func report(model: String) -> String {
-        let (usage, turns) = lock.withLock { (total, self.turns) }
-        var line = "tokens in \(turns) requests: input \(usage.input), cache write \(usage.cacheWrite), cache read \(usage.cacheRead), output \(usage.output)"
-        if Self.prices[model] != nil { line += String(format: "\nabout $%.3f by list price (%@)", dollars(model: model), model) }
-        return line
     }
 }

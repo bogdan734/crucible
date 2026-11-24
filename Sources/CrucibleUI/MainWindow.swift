@@ -124,7 +124,7 @@ public struct MainWindow: View {
             selection = selection ?? ComponentTree.nodes(graph: store.graph).first?.id
             chat = chat ?? ChatModel(
                 store: store, runner: assistantRunner, library: PartLibrary(folder: PartLibrary.standardFolder), cad: cad,
-                makeProvider: ChatModel.fromSettings)
+                makeProvider: { ChatModel.fromSettings(meter: $0) })
         }
         // The parts of a project that was just opened have no mesh yet.
         .task { await features.buildAll() }

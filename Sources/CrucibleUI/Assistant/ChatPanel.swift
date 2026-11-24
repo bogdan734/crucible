@@ -113,6 +113,9 @@ struct ChatTranscript: View {
             Text((try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .textSelection(.enabled)
+        case .cost(_, let text):
+            Text(text).font(.caption2).foregroundStyle(.tertiary)
+                .frame(maxWidth: .infinity, alignment: .leading)
         case .tool(_, let name):
             Label(name, systemImage: "wrench.and.screwdriver")
                 .font(.caption).foregroundStyle(.secondary)

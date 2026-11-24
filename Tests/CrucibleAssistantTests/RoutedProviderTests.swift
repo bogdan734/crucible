@@ -139,6 +139,14 @@ import Testing
         #expect(records == [["tier": "haiku", "record": ["from": "haiku"]]], "\(records)")
     }
 
+    @Test func theTiersThatAnsweredAreKeptInOrder() async throws {
+        // A round on Haiku, then, after two errors, a round on Opus: the provider says who answered, for the chat to tell.
+        let ladder = Ladder(), provider = ladder.routed()
+        _ = try await answer(provider, Conversation(system: "s", messages: [ChatMessage(role: .user, text: "q")]))
+        _ = try await answer(provider, Conversation(system: "s", messages: [ChatMessage(role: .user, text: "q"), asking("a"), error(), asking("b", "u"), error()]))
+        #expect(provider.answers == ["haiku", "opus"], "\(provider.answers)")
+    }
+
     @Test func theKindIsAskedOncePerMessage() async throws {
         let ladder = Ladder(), asked = Counter()
         let provider = ladder.routed(asked: asked)

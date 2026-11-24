@@ -15,18 +15,26 @@ public final class ChatModel {
         /// A tool the assistant called.
         case tool(id: String, name: String)
         case chip(EditChip)
+        /// Who answered a message of the person's and what it cost, under its last row.
+        case cost(id: UUID, text: String)
 
         public var id: String {
             switch self {
             case .user(let id, _), .assistant(let id, _): id.uuidString
+            case .cost(let id, _): "cost-" + id.uuidString
             case .tool(let id, _): "tool-" + id
             case .chip(let chip): "chip-" + chip.id.uuidString
             }
         }
     }
 
+    /// What this chat has spent on Claude by list price, every provider the settings build for it counting into it.
+    public nonisolated let meter = SpendMeter()
+
     public var draft = ""
     public private(set) var error: String?
+    /// The words under each message of the person's that cost something, by the message.
+    private var costs: [UUID: String] = [:]
     private var session: AssistantSession?
     private let store: ProjectStore
     private let runner: ToolBox.Runner?
@@ -34,14 +42,14 @@ public final class ChatModel {
     /// Draws CAD parts with FreeCAD; nil where it is not installed, and then the chat has no CAD tools.
     private let cad: CADPartBuilder?
     /// The provider to send with now, or nil when it is not set up (no key).
-    private let makeProvider: @Sendable () -> (any LLMProvider)?
+    private let makeProvider: @Sendable (SpendMeter) -> (any LLMProvider)?
     private var preparing = false
     private var presenter: ParameterPresenter { ParameterPresenter(lang: .ru) }
 
     public init(
         store: ProjectStore, runner: ToolBox.Runner?, library: PartLibrary?,
         cad: CADPartBuilder? = CADEngine.isAvailable() ? CADPartBuilder() : nil,
-        makeProvider: @escaping @Sendable () -> (any LLMProvider)?
+        makeProvider: @escaping @Sendable (SpendMeter) -> (any LLMProvider)?
     ) {
         self.store = store
         self.runner = runner
@@ -60,9 +68,12 @@ public final class ChatModel {
     public var rows: [Row] {
         guard let session else { return [] }
         var rows: [Row] = []
+        var turn: UUID?
         for (index, message) in session.conversation.messages.enumerated() {
             switch message.role {
             case .user:
+                if let turn, let cost = costs[turn] { rows.append(.cost(id: turn, text: cost)) }
+                turn = message.id
                 rows.append(.user(id: message.id, text: message.text))
             case .assistant:
                 if !message.text.isEmpty { rows.append(.assistant(id: message.id, text: message.text)) }
@@ -72,6 +83,7 @@ public final class ChatModel {
             }
             rows += session.chips.filter { $0.at == index + 1 }.map(Row.chip)
         }
+        if let turn, let cost = costs[turn] { rows.append(.cost(id: turn, text: cost)) }
         return rows
     }
 
@@ -81,7 +93,8 @@ public final class ChatModel {
         // Reading the key can make macOS ask the person for access, and the call waits for the answer: away from the main
         // thread, so that the window does not look frozen while the question is open.
         preparing = true
-        let provider = await Task.detached(priority: .userInitiated) { [makeProvider] in makeProvider() }.value
+        let meter = self.meter
+        let provider = await Task.detached(priority: .userInitiated) { [makeProvider] in makeProvider(meter) }.value
         preparing = false
         guard let provider else {
             error = "Нужен ключ Claude API: Crucible → Настройки"
@@ -92,11 +105,30 @@ public final class ChatModel {
         self.session = session
         draft = ""
         error = nil
+        let spentBefore = meter.dollars()
         do {
             try await session.send(text)
         } catch {
             self.error = Self.describe(error)
         }
+        let spent = meter.dollars() - spentBefore
+        if spent > 0, let turn = session.conversation.messages.last(where: { $0.role == .user })?.id {
+            // Each message gets a provider of its own, so what the ladder answered is this message's.
+            let tiers = (provider as? RoutedProvider)?.answers ?? (provider as? ClaudeProvider).map { [$0.model] } ?? []
+            costs[turn] = Self.costLabel(models: tiers, dollars: spent)
+        }
+    }
+
+    /// «Haiku → Opus · $0,0121»: who answered, in order, each once in a row, and what the message cost by list price. The ladder's
+    /// tiers come by name, a single Claude model by its id.
+    nonisolated static func costLabel(models: [String], dollars: Double) -> String {
+        var named: [String] = []
+        for model in models {
+            let name = ClaudeProvider.choices.first { $0.id == model }.map { String($0.title.components(separatedBy: " ·")[0]) } ?? model.prefix(1).uppercased() + model.dropFirst()
+            if named.last != name { named.append(name) }
+        }
+        let price = "$" + String(format: "%.4f", locale: Locale(identifier: "ru_RU"), dollars)
+        return named.isEmpty ? price : named.joined(separator: " → ") + " · " + price
     }
 
     /// The tools measure with a probe of their own on the GPU; where there is none they say so and the rest works.
@@ -147,7 +179,7 @@ public final class ChatModel {
 
     /// The provider the settings name now: Claude with the key from the keychain, a local Ollama model, or Local's
     /// node; nil when Claude is chosen and there is no key.
-    public nonisolated static func fromSettings() -> (any LLMProvider)? {
+    public nonisolated static func fromSettings(meter: SpendMeter = SpendMeter()) -> (any LLMProvider)? {
         let defaults = UserDefaults.standard
         switch AssistantProvider(rawValue: defaults.string(forKey: AssistantSettings.providerKey) ?? "") {
         case .ollama:
@@ -158,20 +190,22 @@ public final class ChatModel {
             return LocalProvider(address: address ?? LocalProvider.defaultAddress, constrainCalls: true)
         case .hybrid:
             guard let key = Keychain.read(Keychain.anthropic), !key.isEmpty else { return nil }
-            return hybrid(key: key, defaults: defaults)
+            return hybrid(key: key, defaults: defaults, meter: meter)
         case .claude, nil:
             guard let key = Keychain.read(Keychain.anthropic), !key.isEmpty else { return nil }
-            let model = defaults.string(forKey: AssistantSettings.modelKey) ?? ""
-            return ClaudeProvider(model: model.isEmpty ? ClaudeProvider.defaultModel : model, key: key)
+            let chosen = defaults.string(forKey: AssistantSettings.modelKey) ?? ""
+            let model = chosen.isEmpty ? ClaudeProvider.defaultModel : chosen
+            return ClaudeProvider(model: model, key: key, onUsage: { meter.add($0, model: model) })
         }
     }
 
     /// Haiku and Opus on one key, Opus as far as the policy in `defaults` lets it be used, and, when it is switched on, Local's node
     /// first for the commands that set one number; Haiku sorts each request, and Opus writes the worksheets of the calculations.
-    public nonisolated static func hybrid(key: String, defaults: UserDefaults) -> RoutedProvider {
-        let cheap = ClaudeProvider(model: ClaudeProvider.defaultModel, key: key)
-        let model = defaults.string(forKey: AssistantSettings.opusModelKey) ?? ""
-        let strong = ClaudeProvider(model: model.isEmpty ? AssistantSettings.defaultOpusModel : model, key: key)
+    public nonisolated static func hybrid(key: String, defaults: UserDefaults, meter: SpendMeter = SpendMeter()) -> RoutedProvider {
+        let cheapModel = ClaudeProvider.defaultModel, chosen = defaults.string(forKey: AssistantSettings.opusModelKey) ?? ""
+        let strongModel = chosen.isEmpty ? AssistantSettings.defaultOpusModel : chosen
+        let cheap = ClaudeProvider(model: cheapModel, key: key, onUsage: { meter.add($0, model: cheapModel) })
+        let strong = ClaudeProvider(model: strongModel, key: key, onUsage: { meter.add($0, model: strongModel) })
         var tiers = [Tier(name: "haiku", provider: cheap, rank: 1), Tier(name: "opus", provider: strong, rank: 2)]
         if defaults.bool(forKey: AssistantSettings.hybridLocalKey) {
             let address = URL(string: defaults.string(forKey: AssistantSettings.localAddressKey) ?? "") ?? LocalProvider.defaultAddress

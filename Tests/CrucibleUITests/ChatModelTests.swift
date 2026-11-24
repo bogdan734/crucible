@@ -16,7 +16,7 @@ import Testing
     private func chat(_ provider: ScriptedProvider?) throws -> (ProjectStore, ChatModel) {
         let store = ProjectStore(registry: ShapeKinds.registry)
         try store.apply(.add(Component(id: "body", kind: "box", name: "Кузов")), origin: .user)
-        return (store, ChatModel(store: store, runner: nil, library: nil, makeProvider: { provider }))
+        return (store, ChatModel(store: store, runner: nil, library: nil, makeProvider: { _ in provider }))
     }
 
     @Test func sendShowsWordsToolsAndChanges() async throws {
@@ -59,7 +59,7 @@ import Testing
         let build = AssistantEvent.call(
             ToolCall(id: "b1", name: "build", arguments: ["parts": [["id": "slab", "kind": "box", "place": ["on": "floor"]]]]))
         let scene = AssistantEvent.call(ToolCall(id: "s1", name: "scene", arguments: [:]))
-        let chat = ChatModel(store: store, runner: nil, library: nil, makeProvider: { ScriptedProvider(turns: [[build], [scene], [.text("Готово.")]]) })
+        let chat = ChatModel(store: store, runner: nil, library: nil, makeProvider: { _ in ScriptedProvider(turns: [[build], [scene], [.text("Готово.")]]) })
         chat.draft = "Собери плиту на полу"
         await chat.send()
         #expect(chat.error == nil)
@@ -102,6 +102,74 @@ import Testing
         #expect((ChatModel.fromSettings() as? LocalProvider)?.address.port == 9009)
         defaults.set("claude", forKey: AssistantSettings.providerKey)
         #expect(ChatModel.fromSettings() is OllamaProvider == false && ChatModel.fromSettings() is LocalProvider == false)
+    }
+
+    /// A model that spends `usage` of its own and says its name.
+    private struct Spender: LLMProvider {
+        let name: String
+        let model: String
+        let usage: ClaudeUsage
+        let meter: SpendMeter
+        func respond(_ conversation: Conversation, tools: [ToolSpec]) -> AsyncThrowingStream<AssistantEvent, any Error> {
+            meter.add(usage, model: model)
+            return AsyncThrowingStream { continuation in
+                continuation.yield(.text("Готово."))
+                continuation.finish()
+            }
+        }
+    }
+
+    @Test func aMessageShowsWhoAnsweredItAndWhatItCost() async throws {
+        // Haiku answers on 10 000 input and 2 000 output tokens, at 0.10 and 0.50 dollars a million: $0.002 by list price, under the
+        // answer, once, for that message; a message that cost nothing (a model on this Mac) shows nothing.
+        let store = ProjectStore(registry: ShapeKinds.registry)
+        let chat = ChatModel(store: store, runner: nil, library: nil) { meter in
+            let spender = Spender(name: "haiku", model: "claude-haiku-5-5", usage: ClaudeUsage(input: 10_000, output: 2_000), meter: meter)
+            return RoutedProvider(tiers: [Tier(name: "haiku", provider: spender, rank: 1), Tier(name: "opus", provider: spender, rank: 2)]) { _ in .ask }
+        }
+        chat.draft = "Сколько весит брусок?"
+        await chat.send()
+        let costs = chat.rows.compactMap { row -> String? in if case .cost(_, let text) = row { text } else { nil } }
+        #expect(costs == ["Haiku · $0,0020"], "\(chat.rows)")
+        if case .cost = chat.rows.last { } else { Issue.record("the cost stands last, under the answer: \(chat.rows)") }
+        let free = ChatModel(store: store, runner: nil, library: nil, makeProvider: { _ in ScriptedProvider(turns: [[.text("Готово.")]]) })
+        free.draft = "Привет"
+        await free.send()
+        #expect(!free.rows.contains { if case .cost = $0 { true } else { false } })
+    }
+
+    @Test func eachMessageNamesOnlyWhoAnsweredIt() async throws {
+        // The first message is a question, Haiku's; the second a build that Haiku's rung does not start, Opus's: the second's words name
+        // Opus alone, and each costs what it cost.
+        let store = ProjectStore(registry: ShapeKinds.registry)
+        let kinds = KindsInTurn([.ask, .build])
+        let chat = ChatModel(store: store, runner: nil, library: nil) { meter in
+            let haiku = Spender(name: "haiku", model: "claude-haiku-5-5", usage: ClaudeUsage(input: 10_000), meter: meter)
+            let opus = Spender(name: "opus", model: "claude-opus-5-5", usage: ClaudeUsage(input: 1_000), meter: meter)
+            return RoutedProvider(
+                tiers: [Tier(name: "haiku", provider: haiku, rank: 1, starts: [.ask]), Tier(name: "opus", provider: opus, rank: 2, starts: [.build])]
+            ) { _ in kinds.next() }
+        }
+        chat.draft = "Что это?"
+        await chat.send()
+        chat.draft = "Собери крыло"
+        await chat.send()
+        let costs = chat.rows.compactMap { row -> String? in if case .cost(_, let text) = row { text } else { nil } }
+        #expect(costs == ["Haiku · $0,0010", "Opus · $0,0040"], "\(costs)")
+    }
+
+    /// The kinds a classifier gives, one for each message.
+    private final class KindsInTurn: @unchecked Sendable {
+        private let lock = NSLock()
+        private var left: [RequestKind]
+        init(_ kinds: [RequestKind]) { left = kinds }
+        func next() -> RequestKind { lock.withLock { left.isEmpty ? .build : left.removeFirst() } }
+    }
+
+    @Test func theLabelNamesEachTierInTheOrderItAnsweredAndTheSpend() {
+        #expect(ChatModel.costLabel(models: ["haiku", "haiku", "opus", "haiku"], dollars: 0.01234) == "Haiku → Opus → Haiku · $0,0123")
+        #expect(ChatModel.costLabel(models: ["claude-opus-5-5"], dollars: 1.5) == "Opus 5.5 · $1,5000")
+        #expect(ChatModel.costLabel(models: [], dollars: 0.0004) == "$0,0004")
     }
 
     @Test func autoModeBuildsTheLadder() throws {

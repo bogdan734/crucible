@@ -32,6 +32,10 @@ public final class RoutedProvider: LLMProvider, @unchecked Sendable {
     private let classify: @Sendable (String) async throws -> RequestKind
     private let lock = NSLock()
     private var kinds: [UUID: RequestKind] = [:]
+    private var answered: [String] = []
+
+    /// The tiers that answered the rounds so far, in order, for the chat to say who answered a message.
+    public var answers: [String] { lock.withLock { answered } }
 
     /// `tiers` in any order, cheapest by rank first.
     public init(
@@ -52,6 +56,7 @@ public final class RoutedProvider: LLMProvider, @unchecked Sendable {
                     let kind = try await kind(of: conversation.messages[asked])
                     let index = tier(for: kind, turn: conversation.messages[(asked + 1)...])
                     let tier = tiers[index]
+                    lock.withLock { answered.append(tier.name) }
                     var shown = history(conversation, for: tier)
                     if kind == .calc, asked == conversation.messages.count - 1, index < tiers.count - 1, policy != .never, let writer = sheetWriter {
                         let sheet = try await Worksheet.write(for: conversation, using: writer)

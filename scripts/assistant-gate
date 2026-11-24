@@ -1,0 +1,14 @@
+#!/bin/sh
+# The gate runs of the hybrid assistant (T3b.5), paid: the hard set on Haiku alone, on Auto and on Opus alone, then the commands set on
+# Haiku and on Auto, each with its tokens and its list price. About $1-3 in all. macOS asks leave to read the Claude key from the keychain
+# (Allow, or Always Allow): run it where someone can answer. Usage: scripts/assistant-gate [--skip-build]
+set -eu
+cd "$(dirname "$0")/.."
+[ "${1:-}" = "--skip-build" ] || swift build
+tool="$(swift build --show-bin-path)/crucible"
+echo "=== haiku, hard set";    "$tool" assistant-eval --provider claude --file Validation/assistant/hard.json
+echo "=== auto, hard set";     "$tool" assistant-eval --provider hybrid --file Validation/assistant/hard.json
+echo "=== opus, hard set";     "$tool" assistant-eval --provider claude --model claude-opus-5-5 --file Validation/assistant/hard.json
+echo "=== haiku, commands";    "$tool" assistant-eval --provider claude
+echo "=== auto, commands";     "$tool" assistant-eval --provider hybrid
+echo "=== done"
