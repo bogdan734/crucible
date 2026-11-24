@@ -156,11 +156,29 @@ public final class ChatModel {
         case .local:
             let address = URL(string: defaults.string(forKey: AssistantSettings.localAddressKey) ?? "")
             return LocalProvider(address: address ?? LocalProvider.defaultAddress, constrainCalls: true)
+        case .hybrid:
+            guard let key = Keychain.read(Keychain.anthropic), !key.isEmpty else { return nil }
+            return hybrid(key: key, defaults: defaults)
         case .claude, nil:
             guard let key = Keychain.read(Keychain.anthropic), !key.isEmpty else { return nil }
             let model = defaults.string(forKey: AssistantSettings.modelKey) ?? ""
             return ClaudeProvider(model: model.isEmpty ? ClaudeProvider.defaultModel : model, key: key)
         }
+    }
+
+    /// Haiku and Opus on one key, Opus as far as the policy in `defaults` lets it be used, and, when it is switched on, Local's node
+    /// first for the commands that set one number; Haiku sorts each request, and Opus writes the worksheets of the calculations.
+    public nonisolated static func hybrid(key: String, defaults: UserDefaults) -> RoutedProvider {
+        let cheap = ClaudeProvider(model: ClaudeProvider.defaultModel, key: key)
+        let model = defaults.string(forKey: AssistantSettings.opusModelKey) ?? ""
+        let strong = ClaudeProvider(model: model.isEmpty ? AssistantSettings.defaultOpusModel : model, key: key)
+        var tiers = [Tier(name: "haiku", provider: cheap, rank: 1), Tier(name: "opus", provider: strong, rank: 2)]
+        if defaults.bool(forKey: AssistantSettings.hybridLocalKey) {
+            let address = URL(string: defaults.string(forKey: AssistantSettings.localAddressKey) ?? "") ?? LocalProvider.defaultAddress
+            tiers.append(Tier(name: "local", provider: LocalProvider(address: address, constrainCalls: true), rank: 0, starts: [.edit1], strict: true))
+        }
+        let policy = OpusPolicy(rawValue: defaults.string(forKey: AssistantSettings.opusPolicyKey) ?? "") ?? .whenNeeded
+        return RoutedProvider(tiers: tiers, policy: policy, sheetWriter: strong, classify: RequestKind.classifier(by: cheap))
     }
 
     private static func describe(_ error: any Error) -> String {

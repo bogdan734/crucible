@@ -104,6 +104,24 @@ import Testing
         #expect(ChatModel.fromSettings() is OllamaProvider == false && ChatModel.fromSettings() is LocalProvider == false)
     }
 
+    @Test func autoModeBuildsTheLadder() throws {
+        // Haiku below Opus, on the policy the settings say (by need when they say none), the same key for both; Local's node below
+        // them, strict and taking only the single-number commands, when it is switched on.
+        let suite = try #require(UserDefaults(suiteName: "crucible-ladder-\(UUID().uuidString)"))
+        let plain = ChatModel.hybrid(key: "k", defaults: suite)
+        #expect(plain.tiers.map(\.name) == ["haiku", "opus"] && plain.policy == .whenNeeded)
+        #expect((plain.tiers[0].provider as? ClaudeProvider)?.model == ClaudeProvider.defaultModel)
+        #expect((plain.tiers[1].provider as? ClaudeProvider)?.model == AssistantSettings.defaultOpusModel)
+        suite.set("claude-opus-5", forKey: AssistantSettings.opusModelKey)
+        suite.set("never", forKey: AssistantSettings.opusPolicyKey)
+        suite.set(true, forKey: AssistantSettings.hybridLocalKey)
+        suite.set("http://127.0.0.1:9009", forKey: AssistantSettings.localAddressKey)
+        let local = ChatModel.hybrid(key: "k", defaults: suite)
+        #expect(local.tiers.map(\.name) == ["local", "haiku", "opus"] && local.policy == .never)
+        #expect((local.tiers[2].provider as? ClaudeProvider)?.model == "claude-opus-5" && local.tiers[0].strict && local.tiers[0].starts == [.edit1])
+        #expect((local.tiers[0].provider as? LocalProvider)?.address.port == 9009)
+    }
+
     /// The conversation after one exchange, drawn off screen; kept as PNG when CRUCIBLE_SNAPSHOT_DIR is set.
     @Test func transcriptDraws() async throws {
         let (_, chat) = try chat(ScriptedProvider(turns: [[.text("Ставлю длину 2 м."), Self.setLength], [.text("Готово: **2 м**.")]]))

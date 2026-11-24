@@ -11,6 +11,7 @@ struct ChatPanel: View {
     private var title: String {
         switch provider {
         case .claude: "Claude \(ClaudeProvider.choices.first { $0.id == claudeModel }?.title.components(separatedBy: " · ")[0] ?? claudeModel)"
+        case .hybrid: "Авто · Haiku + Opus"
         case .ollama: "Ollama · локально"
         case .local: "Local · свой движок"
         }
@@ -28,13 +29,15 @@ struct ChatPanel: View {
                                 claudeModel = choice.id
                             }))
                     }
+                    Toggle("Авто · Haiku, Opus по необходимости · платно", isOn: Binding(
+                        get: { provider == .hybrid }, set: { _ in provider = .hybrid }))
                     Divider()
                     Toggle("Ollama \(ollamaModel) · локально, бесплатно", isOn: Binding(
                         get: { provider == .ollama }, set: { _ in provider = .ollama }))
                     Toggle("Local · свой движок, бесплатно", isOn: Binding(
                         get: { provider == .local }, set: { _ in provider = .local }))
                 } label: {
-                    Label(title, systemImage: provider == .claude ? "cloud" : "desktopcomputer")
+                    Label(title, systemImage: provider == .claude || provider == .hybrid ? "cloud" : "desktopcomputer")
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
