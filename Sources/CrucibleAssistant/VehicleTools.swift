@@ -14,7 +14,8 @@ extension ToolBox {
                 Drive a car the way a magazine tests one, on Project Chrono's vehicle dynamics (Chrono::Vehicle, TMeasy tyres, an \
                 antilock system): test acceleration (full throttle from rest; speedsKmh: the speeds to time), braking (from fromKmh to \
                 a stop) or skidpad (a circle of radiusM, 45.72 m when left out, driven faster and faster until the car runs wide; the \
-                answer is the most lateral g it held). car: "bmw_e90" (Chrono's own approximate E90) or "sedan", or a car of its own as \
+                answer is the most lateral g it held). car: "bmw_335i" (a real BMW 335i Coupé E92 from its published numbers, each with its \
+                source: the car to prefer), "bmw_e90" (Chrono's own approximate E90) or "sedan", or a car of its own as \
                 an object {name, mass kg as tested, frontShare, centreHeight m, wheelbase m, frontTrack, rearTrack, torque: [[rpm, Nm], \
                 …], maxRPM, gears (as published, 3.77 for a first gear of 3.77:1), finalDrive, shiftUp, shiftDown rpm, drive: front or \
                 rear, tire: {width mm, aspect %, rim inches, loadIndex, friction on dry asphalt, rollingResistance}, frontBrake, \
@@ -28,7 +29,7 @@ extension ToolBox {
                 required: ["car", "test"],
                 extra: [
                     "car": [
-                        "description": "bmw_e90, sedan, or a car of its own as an object of its published numbers",
+                        "description": "bmw_335i, bmw_e90, sedan, or a car of its own as an object of its published numbers",
                         "anyOf": [["type": "string"], ["type": "object"]],
                     ],
                     "speedsKmh": ["type": "array", "items": ["type": "number"], "description": "acceleration: the speeds to time, km/h"],
@@ -60,8 +61,12 @@ extension ToolBox {
         let vehicle = ChronoVehicle(), answer: ChronoVehicle.Answer, trust: String
         do {
             switch arguments["car"] {
+            case .string("bmw_335i")?:
+                answer = try await vehicle.run(.bmw335iE92, test, speeds: speeds, from: from, on: surface, profile: profile, antilock: antilock, radius: radius, timeout: 600)
+                trust = "A BMW 335i Coupé (E92) from its published numbers (the sources are in the car's spec), the tyre's grip the 0.87 g Car and Driver measured on the skidpad. "
+                    + "Chrono drives it to 60 mph in 6.0 s (BMW says 5.5, MotorWeek measured 5.3), stops it from 70 mph in 52 m (Car and Driver 48.8) and holds 0.83 g on the skidpad (0.87)."
             case .string(let model)?:
-                guard ["bmw_e90", "sedan"].contains(model) else { throw Failure("car \(model) is none of bmw_e90, sedan, or a car of its own") }
+                guard ["bmw_e90", "sedan"].contains(model) else { throw Failure("car \(model) is none of bmw_335i, bmw_e90, sedan, or a car of its own") }
                 // Chrono's own cars keep their own tyres; the ground's grip carries the surface.
                 let grip = 0.9 * surface.friction / WorldSurface.asphalt.friction
                 let request = ChronoVehicle.Request(
@@ -75,7 +80,7 @@ extension ToolBox {
                 answer = try await vehicle.run(spec, test, speeds: speeds, from: from, on: surface, profile: profile, antilock: antilock, radius: radius, timeout: 600)
                 trust = "As true as the car's numbers and the TMeasy tyre fitted to its load index; the suspension is Chrono's sedan's, set to ride at 1.3 and 1.5 Hz."
             default:
-                throw Failure("car is bmw_e90, sedan, or a car of its own as an object")
+                throw Failure("car is bmw_335i, bmw_e90, sedan, or a car of its own as an object")
             }
         } catch let failure as ChronoVehicle.Failure {
             throw Failure(failure.description)

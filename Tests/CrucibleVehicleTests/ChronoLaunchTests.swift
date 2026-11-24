@@ -16,6 +16,11 @@ import Testing
         try JSONDecoder().decode(Reference.self, from: try Data(contentsOf: Self.root.appendingPathComponent("Validation/refs/bmw_335i_e92.json"))).spec
     }
 
+    @Test func theBuiltIn335iIsTheOneInTheReferenceFile() throws {
+        // The car the chat offers by name is the car whose numbers and sources the reference file keeps and every check above used.
+        #expect(try spec() == VehicleSpec.bmw335iE92)
+    }
+
     @Test(.enabled(if: ChronoVehicle.isAvailable(), "vendor/chrono/bridge/crucible_vehicle is not built"))
     func aTorqueyCarLaunchesWithoutSpinningItsWayThroughTheGears() async throws {
         // The 335i makes 400 N·m from 1400 rpm, 5.0 kN at the wheels in first gear where its rear tyres hold some 4.1: at full throttle

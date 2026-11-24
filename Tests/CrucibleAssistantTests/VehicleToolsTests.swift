@@ -36,6 +36,22 @@ import Testing
         #expect(abs(number(skidpad["skidpad"]?["lateralG"]) - 0.914) < 0.03 && number(skidpad["skidpad"]?["radiusM"]) == 45.72, "\(skidpad)")
     }
 
+    @Test func theBuiltIn335iIsTheCarCheckedAgainstTheMagazines() async throws {
+        // The 335i Coupé from its published numbers: 60 mph (96.56 km/h) in 6.0 s (BMW 5.5, MotorWeek 5.3), 70 mph (112.65 km/h) to a stop
+        // in 52 m (Car and Driver 48.8), 0.83 g on the skidpad (0.87), and it says where its numbers are from.
+        let accelerating = await call(["car": "bmw_335i", "test": "acceleration", "speedsKmh": [96.56]])
+        guard case .array(let reached)? = accelerating["reached"], let first = reached.first else {
+            Issue.record("no speed reached: \(accelerating)")
+            return
+        }
+        #expect(abs(number(first["seconds"]) - 6.0) < 0.3 && abs(number(accelerating["massKg"]) - 1677) < 5, "\(accelerating)")
+        let braking = await call(["car": "bmw_335i", "test": "braking", "fromKmh": 112.65])
+        #expect(abs(number(braking["stop"]?["metres"]) - 52.2) < 1.5, "\(braking)")
+        let skidpad = await call(["car": "bmw_335i", "test": "skidpad"])
+        #expect(abs(number(skidpad["skidpad"]?["lateralG"]) - 0.83) < 0.03, "\(skidpad)")
+        #expect(skidpad["trust"]?.string?.contains("Car and Driver") == true && skidpad["trust"]?.string?.contains("published numbers") == true, "\(skidpad)")
+    }
+
     @Test func aCarOfItsOwnRunsOnTheSurfaceAndSlopeAsked() async throws {
         // The sedan to 100 km/h on the level within 6-9 s; braking from 100 on gravel 1.27 times as far as on asphalt; downhill 10 %
         // farther still.
@@ -53,7 +69,7 @@ import Testing
     }
 
     @Test func whatIsWrongIsSaid() async throws {
-        #expect(await call(["car": "trabant", "test": "braking", "fromKmh": 100])["error"]?.string?.contains("bmw_e90, sedan") == true)
+        #expect(await call(["car": "trabant", "test": "braking", "fromKmh": 100])["error"]?.string?.contains("bmw_335i, bmw_e90, sedan") == true)
         #expect(await call(["car": "bmw_e90", "test": "braking"])["error"]?.string?.contains("fromKmh") == true)
         #expect(await call(["car": "bmw_e90", "test": "braking", "fromKmh": 100, "surface": "lava"])["error"]?.string?.contains("asphalt") == true)
         guard case .object(var broken) = sedan else { return }
