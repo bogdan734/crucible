@@ -42,6 +42,47 @@ private let foamIsThere = FoamEngine.isAvailable()
         #expect(turbulent["0/domain0/k"] != nil && turbulent["0/domain0/omega"] != nil && turbulent["0/domain0/nut"] != nil)
     }
 
+    @Test func inTurbulentAirTheBodysFacesGetFlatCellsThinEnoughForTheHeat() throws {
+        // The ball of 20 mm at Re 50 000 (36.5 m/s), surface cells of 0.3125 mm (level 5): the laminar layer the heat crosses is some
+        // L / √Re, so the first cell is L / (10 √Re) = 8.9 µm; cells 1.3 times thicker each fill one surface cell: 9 of them, the
+        // outermost 0.233 of a surface cell. At level 4 (0.625 mm) a face snapped to the ball bulges h² / (4 L) = 4.9 µm, and the first
+        // cell is three bulges, 14.6 µm, in 10 layers; at Re 100 000 on level 3 it is no flatter than 1 to 100; and a first cell that
+        // would be thick is 0.3 of a surface cell in the least number of layers, 3.
+        func layers(_ reynolds: Double, _ level: Int) -> (count: Int, expansion: Double, outermost: Double)? {
+            FoamHeatedBodies.wallLayers(
+                FoamCases.heatedBall(speed: reynolds * 1.789e-5 / 1.225 / 0.02, power: 1, level: level, flow: .turbulent(intensity: 0.002, viscosityRatio: 10)).setup)
+        }
+        let fine = try #require(layers(5e4, 5)), coarse = try #require(layers(5e4, 4))
+        #expect(fine.count == 9 && fine.expansion == 1.3 && abs(fine.outermost - 0.2334) < 5e-4, "\(fine)")
+        #expect(coarse.count == 10 && abs(coarse.outermost * 0.625e-3 / pow(1.3, 9) - 14.65e-6) < 0.05e-6, "\(coarse)")
+        let flat = try #require(layers(1e5, 3))
+        #expect(abs(flat.outermost * 1.25e-3 / pow(1.3, Double(flat.count - 1)) - 0.75 * 1.25e-3 * 1.25e-3 / 0.02) < 1e-9, "the bulge rules at level 3: \(flat)")
+        // At Re 4 000 000 on level 6 (0.156 mm) the heat's layer would ask for 1 µm: the first cell is a hundredth of a surface cell.
+        let thin = try #require(layers(4e6, 6))
+        #expect(abs(thin.outermost / pow(1.3, Double(thin.count - 1)) - 0.01) < 1e-12, "no flatter than 1 to 100: \(thin)")
+        let slow = try #require(layers(50, 5))
+        #expect(slow.count == 3 && abs(slow.outermost - 0.3 * 1.69) < 1e-9, "\(slow)")
+        // In laminar air there are none, and the mesh is checked as before.
+        let laminar = FoamCases.heatedBall(speed: 0.075, power: 0.01, level: 4)
+        #expect(FoamHeatedBodies.wallLayers(laminar.setup) == nil && laminar.zoneLayers.isEmpty)
+        let plain = try #require(laminar.caseFiles().files["system/snappyHexMeshDict"])
+        #expect(plain.contains("addLayers false;") && plain.contains("minTetQuality 1e-15;") && plain.contains("minVol 1e-13;"))
+    }
+
+    @Test func theLayersAreLaidOnBothSidesOfTheBodysFaces() throws {
+        // The same layers under the zone's name (one side of its faces) and with _slave (the other): on the air's side alone
+        // snappyHexMesh gives them all up. The check of the cells' tetrahedra is off for them: a cell as thin as its face is warped
+        // fails it, and with it on two fifths of the faces kept their layers.
+        let ball = FoamCases.heatedBall(speed: 36.5, power: 1, level: 5, flow: .turbulent(intensity: 0.002, viscosityRatio: 10))
+        let snappy = try #require(ball.caseFiles().files["system/snappyHexMeshDict"])
+        let entry = "{ nSurfaceLayers 9; expansionRatio 1.3; finalLayerThickness "
+        #expect(snappy.contains("ball \(entry)") && snappy.contains("ball_slave \(entry)") && snappy.contains("addLayers true;"), "\(ball.zoneLayers)")
+        #expect(snappy.contains("minTetQuality -1e30;") && snappy.contains("minVol 1e-20;") && !snappy.contains("body { nSurfaceLayers"))
+        // The air's temperature is held within half and ten times the far air's while the flow starts.
+        let limits = try #require(ball.caseFiles().files["system/domain0/fvOptions"])
+        #expect(limits.contains("type limitTemperature;") && limits.contains("min 144.075; max 2881.5;"), "\(limits)")
+    }
+
     @Test func threeSetsOfMeasurementsMeetInTheirMean() {
         // At Re 10 000: Yuge 59.16, Raithby and Eckert 59.84, Will, Kruyt and Venner 62.40, so 60.47; at 50 000: 145.1, 156.4 and 167.7,
         // so 156.4.

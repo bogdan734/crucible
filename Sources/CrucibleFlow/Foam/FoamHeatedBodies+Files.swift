@@ -5,7 +5,7 @@ extension FoamHeatedBodies {
     /// tables the run writes: the coefficients on every wall, and for each body the heat through its surface, its surface's mean
     /// temperature and its hottest. The fields wait for the regions (`regionFiles`).
     func caseFiles() -> FoamCase {
-        var files = FoamExternal(setup).meshFiles(zones: bodies.map(\.name))
+        var files = FoamExternal(setup).meshFiles(zones: bodies.map(\.name), zoneLayers: zoneLayers)
         for body in bodies { files.addFile("constant/triSurface/\(body.name).stl", body.surface) }
         let names = bodies.map(\.name).joined(separator: " ")
         files.add("constant/regionProperties", "regions ( fluid (domain0) solid (\(names)) );")
@@ -27,6 +27,10 @@ extension FoamHeatedBodies {
         files.add("system/fvSolution", "solvers {}")
         files.add("system/decomposeParDict", "numberOfSubdomains \(setup.processes);\nmethod scotch;")
         files.add("system/domain0/decomposeParDict", "numberOfSubdomains \(setup.processes);\nmethod scotch;")
+        // The first iterations from air at full speed everywhere, the thin cells at the wall included, can throw the temperature far
+        // below zero and stop the solver ("Negative initial temperature"): it is held within half and ten times the far air's until
+        // the flow settles, and at the end nothing is near the limits.
+        files.add("system/domain0/fvOptions", "limitT { type limitTemperature; active yes; selectionMode all; min \(air.temperature / 2); max \(air.temperature * 10); }")
         files.add("system/domain0/fvSchemes", """
             ddtSchemes { default steadyState; }
             gradSchemes { default cellLimited Gauss linear 1; grad(U) cellLimited Gauss linear 0.5; }

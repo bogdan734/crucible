@@ -51,6 +51,34 @@ public struct FoamHeatedBodies: Sendable {
 
     public init(_ setup: FoamExternal.Setup, bodies: [Body], air: Air) { (self.setup, self.bodies, self.air) = (setup, bodies, air) }
 
+    /// The flat cells laid on a heated body's faces, on the air's side, when the air is turbulent: how many, each `expansion` times as
+    /// thick as the one below, and the outermost's thickness over a surface cell's. On a body in a stream the heat crosses a laminar
+    /// layer of air some L / √Re thick however turbulent the stream (at a ball's front L / (1.15 √Re)), and no wall function stands
+    /// for it: the first cell is a tenth of that, L / (10 √Re), so the layer has cells enough across it, and the stack is as many
+    /// cells as fit in one surface cell's thickness (a thicker stack squeezes the mesh round it until snappyHexMesh gives the layers
+    /// up). In laminar air (low Re) the surface cells do.
+    static func wallLayers(_ setup: FoamExternal.Setup) -> (count: Int, expansion: Double, outermost: Double)? {
+        guard case .turbulent = setup.flow else { return nil }
+        let expansion = 1.3, reynolds = setup.speed * setup.length / setup.viscosity, cell = setup.cell / pow(2, Double(setup.surfaceLevel))
+        // No flatter than 1 to 100: snappyHexMesh's own check of a cell's shape (minDeterminant 0.001) gives up layers past some 1 to 160.
+        // Nor thinner than the faces under it are warped: a square face of side h snapped to a surface curved with radius L / 2 bulges
+        // h² / (4 L), and a cell thinner than three bulges folds through itself (its face-decomposition tetrahedra turn inside out).
+        let warped = 0.75 * cell * cell / setup.length
+        let first = min(max(setup.length / (10 * reynolds.squareRoot()), cell / 100, warped), 0.3 * cell)
+        let count = min(20, max(3, Int((log(1 + cell * (expansion - 1) / first) / log(expansion)).rounded(.down))))
+        return (count, expansion, first * pow(expansion, Double(count - 1)) / cell)
+    }
+
+    /// The layers' entries for snappyHexMesh, on both sides of each body's faces (the zone's name, and the name with `_slave`). The
+    /// air's side is the one that needs them; laid on that side alone they are all given up, since across the zone's faces a cell 9 µm
+    /// thick would then meet a whole cell of the body, and snappyHexMesh counts a face that far from the middle of its two cells
+    /// (minFaceWeight 0.05) as broken. With the same layers inside the body the faces lie midway.
+    var zoneLayers: String {
+        guard let layers = Self.wallLayers(setup) else { return "" }
+        let entry = "nSurfaceLayers \(layers.count); expansionRatio \(layers.expansion); finalLayerThickness \(layers.outermost); minThickness 0.01;"
+        return bodies.map { "\($0.name) { \(entry) } \($0.name)_slave { \(entry) }" }.joined(separator: " ")
+    }
+
     /// Meshes, splits and solves the case in `directory`; `progress` hears 0 to 0.3 while it is meshed and on to 1 with the
     /// solver's iterations.
     public func solve(

@@ -306,8 +306,9 @@ public struct FoamExternal: Sendable {
     /// The mesh's files: the box of cubes, the surface's feature edges and snappyHexMesh's cutting and refining, with the surface
     /// when there is one. Each of `zones` is a surface of its own, `constant/triSurface/<zone>.stl` written by the caller, cut as
     /// finely as the surface, whose inside is kept as a cell zone of that name for splitMeshRegions to make a region of.
-    func meshFiles(zones: [String] = []) -> FoamCase {
+    func meshFiles(zones: [String] = [], zoneLayers: String = "") -> FoamCase {
         var files = FoamCase()
+        let bodyLayers = setup.surface.isEmpty || setup.layers == 0 ? "" : "body { nSurfaceLayers \(setup.layers); }"
         let surfaces = (setup.surface.isEmpty ? [] : ["body"]) + zones, level = setup.surfaceLevel
         let size = setup.high - setup.low
         let counts = (size / setup.cell).rounded(.up)
@@ -338,7 +339,7 @@ public struct FoamExternal: Sendable {
         files.add("system/snappyHexMeshDict", """
             castellatedMesh true;
             snap true;
-            addLayers \(setup.layers > 0 ? "true" : "false");
+            addLayers \(bodyLayers.isEmpty && zoneLayers.isEmpty ? "false" : "true");
             geometry
             {
                 \(surfaces.map { "\($0).stl { type triSurfaceMesh; name \($0); }" }.joined(separator: " "))
@@ -376,7 +377,7 @@ public struct FoamExternal: Sendable {
             addLayersControls
             {
                 relativeSizes true;
-                layers { body { nSurfaceLayers \(setup.layers); } }
+                layers { \(bodyLayers) \(zoneLayers) }
                 expansionRatio 1.2;
                 finalLayerThickness 0.5;
                 minThickness 0.1;
@@ -399,8 +400,8 @@ public struct FoamExternal: Sendable {
                 maxBoundarySkewness 20;
                 maxInternalSkewness 4;
                 maxConcave 80;
-                minVol 1e-13;
-                minTetQuality 1e-15;
+                minVol \(zoneLayers.isEmpty ? "1e-13" : "1e-20");
+                minTetQuality \(zoneLayers.isEmpty ? "1e-15" : "-1e30");
                 minArea -1;
                 minTwist 0.02;
                 minDeterminant 0.001;

@@ -95,8 +95,8 @@ extension ToolBox {
         fidelity == .reference
             ? "OpenFOAM, k-omega SST on a mesh fitted to the body: the NACA 0012 at 10 degrees within 2 % of Ladson's lift and drag, "
                 + "the Ahmed body's drag 10 % high at 25 degrees and 19 % high at 35 degrees, where its wake separates wholly. Heat: a "
-                + "heated ball at Re 100 within 0.4 % of Yuge's measured Nusselt number; in turbulent air 3 % above the mean of three sets "
-                + "of measurements at Re 10 000 but 29 % below at Re 50 000, where the air's layer on the body is thinner than the first cells."
+                + "heated ball at Re 100 within 0.4 % of Yuge's measured Nusselt number; in turbulent air, with thin cells laid on the body's "
+                + "faces, 3 % below the mean of three sets of measurements at Re 10 000 and 7 % above at Re 50 000."
             : "Lattice draft, fast: right for slow flows that stay on the body (the cavity, a cylinder at Re 20), but a body whose "
                 + "flow separates drags 2-3 times too much (the Ahmed body 0.67-0.71 against 0.29 and 0.26 measured). Compare drafts "
                 + "with each other; for numbers to rely on, run fidelity reference (OpenFOAM)."

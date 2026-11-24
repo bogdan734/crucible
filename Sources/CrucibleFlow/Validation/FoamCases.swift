@@ -176,20 +176,23 @@ enum FoamCases {
     /// The heated aluminium ball in turbulent air (Menter's SST, Jayatilleke's wall function for its heat) at `reynolds`, on cubes of a
     /// 64th of the diameter at its surface, 1500 iterations on four processes: its Nusselt number within 10 % of the measurements' mean,
     /// and its 1 W into the air within 1 %.
-    static func turbulentBallHeat(reynolds: Double) -> ValidationCase {
-        ValidationCase(name: "OpenFOAM heated ball Re \(Int(reynolds))") { _ in
+    static func turbulentBallHeat(reynolds: Double, level: Int = 5) -> ValidationCase {
+        // 10 W, so that the ball is some 40 K above the air at Re 50 000: at 36.5 m/s the air stopped on the ball is itself 0.7 K warmer
+        // (U² / 2 cp), which against the 4 K of 1 W would pass for a tenth less heat transfer.
+        let power = 10.0
+        return ValidationCase(name: "OpenFOAM heated ball Re \(Int(reynolds))") { _ in
             let directory = FileManager.default.temporaryDirectory.appendingPathComponent("crucible-foam-ball-\(UUID().uuidString)")
             defer { try? FileManager.default.removeItem(at: directory) }
             let ball = heatedBall(
-                speed: reynolds * 1.789e-5 / 1.225 / 0.02, power: 1, level: 5, flow: .turbulent(intensity: 0.002, viscosityRatio: 10), processes: 4,
+                speed: reynolds * 1.789e-5 / 1.225 / 0.02, power: power, level: level, flow: .turbulent(intensity: 0.002, viscosityRatio: 10), processes: 4,
                 iterations: 1500)
             let found = try await ball.solve(engine: FoamEngine(), in: directory, timeout: 6 * 3600)
             guard let heat = found.heat["ball"] else { throw FoamEngine.Failure("the ball's heat was not read") }
             let conductivity = 1.789e-5 * 1005 / 0.71
             return [
                 ValidationResult(
-                    "Nu", value: 1 / (Double.pi * 0.02 * conductivity * (heat.surface - 288.15)), reference: measuredBallNusselt(reynolds: reynolds), rule: .relative(0.10)),
-                ValidationResult("heat into the air, W", value: heat.toAir, reference: 1, rule: .relative(0.01)),
+                    "Nu", value: power / (Double.pi * 0.02 * conductivity * (heat.surface - 288.15)), reference: measuredBallNusselt(reynolds: reynolds), rule: .relative(0.10)),
+                ValidationResult("heat into the air, W", value: heat.toAir, reference: power, rule: .relative(0.01)),
             ]
         }
     }
