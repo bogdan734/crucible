@@ -29,6 +29,32 @@ enum StudyCases {
         ]
     }
 
+    /// The lightest steel cantilever, 10 mm wide with 300 N at its tip, 200–300 mm long and 8–30 mm deep, that sags at most half what a
+    /// stiffness limit of 2 mm allows (a safety factor of 2 on the sag: the stress at the clamped root grows with the mesh and is no
+    /// number to design to), found by `Screening` in a third of the CalculiX runs of a Latin hypercube of 60, and as light as its best
+    /// within 2 %.
+    static let screening = ValidationCase(name: "screening of a CalculiX cantilever") { _ in
+        guard let steel = CADMaterials.named("steel") else { throw CADError.failed("the material table has no steel") }
+        let engine = CADEngine()
+        let study = CADStudy(material: steel, supports: [CADRegion(face: "left")], loads: [CADLoad(region: CADRegion(face: "right"), force: [0, 0, -300])])
+        // The inputs are the length and the depth in mm; a run's result is the safety factor of the sag, 2 mm over the tip's.
+        func safety(_ x: [Double]) async throws -> Double {
+            let stress = try await engine.stress(CADRecipe(features: [.box("beam", size: [.number(x[0]), 10, .number(x[1])])]), study: study)
+            return 0.002 / stress.maxDisplacement
+        }
+        func cost(_ x: [Double], _ safety: Double) -> Double { 7850 * (x[0] / 1000) * 0.010 * (x[1] / 1000) + 100 * max(0, 2 - safety) }
+        let bounds = [200.0...300.0, 8.0...30.0]
+        var sweep = Double.infinity
+        for point in LatinHypercube.points(count: 60, bounds: bounds, seed: 1) { sweep = min(sweep, cost(point, try await safety(point))) }
+        let found = try await Screening(bounds: bounds, seed: 1).minimize(initial: 6, rounds: 4, picks: 3, cost: cost, measure: safety)
+        await engine.stop()
+        return [
+            ValidationResult("lightest found within 2 % of the sweep's (ratio)", value: 1.02 * sweep / found.cost, reference: 1, rule: .atLeast),
+            ValidationResult("runs short of a third of the sweep's", value: 20 - Double(found.runs), reference: 0, rule: .atLeast),
+            ValidationResult("safety of the lightest", value: found.result, reference: 2, rule: .atLeast),
+        ]
+    }
+
     /// A ball in the lattice tunnel without a floor, 40 draft runs over its radius 0.1–0.3 m and the wind 10–30 m/s, each kept as the app
     /// keeps a run (the model and its numbers) and read back as a family by `RunDataset`: Cd guessed within 5 % on average and within two
     /// spreads at 90 % of the runs.

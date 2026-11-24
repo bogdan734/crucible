@@ -76,6 +76,7 @@ public enum ValidationSuite: String, CaseIterable, Sendable {
     case foamFluids = "foam-fluids"
     case foamHeat = "foam-heat"
     case study
+    case screening
 
     public var cases: [ValidationCase] {
         switch self {
@@ -100,6 +101,7 @@ public enum ValidationSuite: String, CaseIterable, Sendable {
                 + [FoamCases.tunnelBallHeat]
         case .foamHeat: [FoamCases.turbulentBallHeat(reynolds: 1e4), FoamCases.turbulentBallHeat(reynolds: 5e4)]
         case .study: [StudyCases.cantilever, StudyCases.tunnelBalls]
+        case .screening: [StudyCases.screening]
         case .ahmedFine:
             [25, 35].flatMap { degrees in
                 [ShapeCases.ahmed(degrees: degrees, fidelity: .fine, tolerance: 0.15), ShapeCases.ahmed(degrees: degrees, fidelity: .reference, tolerance: 0.15)]
