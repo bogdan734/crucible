@@ -27,16 +27,23 @@ public struct LapSimulation: Sendable {
 
     private let spec: VehicleSpec
     private let grip: Double
+    private let brakingGrip: Double
     private let rolling: Double
     private let atmosphere: WorldAtmosphere
     private let efficiency: Double
 
-    /// The car on `surface` in `atmosphere`, `efficiency` of its engine's torque reaching the wheels.
-    public init(_ spec: VehicleSpec, on surface: WorldSurface = .asphalt, atmosphere: WorldAtmosphere = .standard, efficiency: Double = 0.9) {
+    /// The car on `surface` in `atmosphere`, `efficiency` of its engine's torque reaching the wheels; `braking` the g the tyres hold when
+    /// it stops in a straight line on asphalt (what its stopping distance says), where the bends alone use the tyres' own grip.
+    public init(
+        _ spec: VehicleSpec, on surface: WorldSurface = .asphalt, atmosphere: WorldAtmosphere = .standard, efficiency: Double = 0.9, braking: Double? = nil
+    ) {
         self.spec = spec
         self.atmosphere = atmosphere
         self.efficiency = efficiency
         grip = ChronoVehicle.grip(spec, on: surface)
+        var stopping = spec
+        stopping.tire.friction = braking ?? spec.tire.friction
+        brakingGrip = ChronoVehicle.grip(stopping, on: surface)
         rolling = ChronoVehicle.rolling(spec, on: surface).tire.rollingResistance
     }
 
@@ -139,11 +146,11 @@ public struct LapSimulation: Sendable {
         return (min(drive(at: speed), max(hold, 0)) - against) / spec.mass
     }
 
-    /// m/s² the brakes take off the speed: all four tyres holding what the bend leaves of their grip, within what the brakes
-    /// themselves bear, the resistance helping.
+    /// m/s² the brakes take off the speed: all four tyres holding what share of their braking grip the bend leaves them, within what
+    /// the brakes themselves bear, the resistance helping.
     private func deceleration(at speed: Double, on stretch: Stretch) -> Double {
-        let friction = Self.longitudinalGrip(friction: grip, speed: speed, curvature: stretch.curvature, cosine: stretch.cosine)
-        let tyres = friction * spec.mass * Self.gravity * stretch.cosine, brakes = 2 * (spec.frontBrake + spec.rearBrake) / spec.tire.radius
+        let left = Self.longitudinalGrip(friction: grip, speed: speed, curvature: stretch.curvature, cosine: stretch.cosine) / grip
+        let tyres = left * brakingGrip * spec.mass * Self.gravity * stretch.cosine, brakes = 2 * (spec.frontBrake + spec.rearBrake) / spec.tire.radius
         return max(min(tyres, brakes) + resistance(at: speed, on: stretch), 0) / spec.mass
     }
 

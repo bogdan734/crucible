@@ -1,0 +1,50 @@
+{
+ "name": "BMW 335i Coupé (E92), as its makers and testers publish it, with its lap of the Nordschleife in sport auto's test",
+ "source": "auto-data.net (2006 BMW 3 Series Coupe E92 335i), en.wikipedia.org (BMW N54; List of Nürburgring Nordschleife lap times), BMW Technical Training ST709 4th Generation M3, Drivetrain (archive.org), Car and Driver 2007 BMW 335i Coupe road test, November 2006 (web.archive.org)",
+ "accessed": "2026-11-24",
+ "kind": "secondary throughout (a parts database, an archived magazine test, an encyclopaedia, BMW's own training document for the gearbox); each number says where it is from, and `estimate` where nothing was published",
+ "lap": {
+  "car": "BMW 335i Coupé (E92), Bridgestone Potenza RE050A run-flat tyres, driver Horst von Saurma",
+  "time": "8:26",
+  "seconds": 506,
+  "lengthM": 20600,
+  "source": "sport auto 10/2006 as listed in en.wikipedia.org, List of Nürburgring Nordschleife lap times; the length is the one sport auto gives its laps (osm_nordschleife.json: sportAutoLapM)"
+ },
+ "skidpadG": 0.87,
+ "skidpadSource": "Car and Driver, 2007 BMW 335i Coupe road test, November 2006 (web.archive.org/web/20121002134225/http://www.caranddriver.com/reviews/2007-bmw-335i-coupe-road-test): the Sport package's run-flat Bridgestone Potenza RE050A (225/40R-18 front, 255/35R-18 rear) stick to the skidpad at 0.87 g",
+ "brakingG": 1.02,
+ "brakingSource": "the same road test: 160-foot stops from 70 mph, v² / (2 d g) with v = 31.29 m/s and d = 48.77 m",
+ "spec": {
+  "name": "BMW 335i Coupé (E92), 6-speed manual",
+  "mass": 1675,
+  "frontShare": 0.52,
+  "centreHeight": 0.52,
+  "wheelbase": 2.76,
+  "frontTrack": 1.5,
+  "rearTrack": 1.513,
+  "torque": [[1000, 200], [1400, 400], [5000, 400], [5800, 370.5], [7000, 290]],
+  "maxRPM": 7000,
+  "gears": [4.055, 2.396, 1.582, 1.192, 1.0, 0.872],
+  "finalDrive": 3.077,
+  "shiftUp": 6500,
+  "shiftDown": 2500,
+  "drive": "rear",
+  "tire": {"width": 225, "aspect": 45, "rim": 17, "loadIndex": 91, "friction": 0.87, "rollingResistance": 0.0125},
+  "frontBrake": 3000,
+  "rearBrake": 1500,
+  "dragCoefficient": 0.3,
+  "frontalArea": 2.09,
+  "sources": [
+   "mass 1675 kg: 1600 kg kerb weight (auto-data.net, 2006 BMW 3 Series Coupe E92 335i, accessed 2026-11-24) and 75 kg for the driver; sport auto's test weight was not found: estimate",
+   "frontShare 0.52, centreHeight 0.52 m: estimate (Car and Driver says only that the 335i carries a larger share of its weight over the front wheels than the 330i)",
+   "wheelbase 2760 mm, front track 1500 mm, rear track 1513 mm, drag coefficient 0.30, tyres 225/45 R17 91W run-flat, rear drive, six-speed manual: auto-data.net, same page",
+   "torque: 400 N·m from 1400 to 5000 rpm, 225 kW at 5800 rpm (= 370.5 N·m), redline 7000 rpm: en.wikipedia.org, BMW N54 (auto-data.net gives the plateau from 1300 rpm); 200 N·m at 1000 rpm and 290 N·m at 7000 rpm (213 kW): estimate, nothing published",
+   "gears 4.055 / 2.396 / 1.582 / 1.192 / 1 / 0.872: BMW Technical Training, ST709 4th Generation M3, Drivetrain (archive.org, BMWTechnicalTrainingDocuments), the table row E92 335i GS6-53BZ",
+   "final drive 3.077: BMW press kit for the 2009 3 Series Coupé as a web search quoted it, not opened; Bimmerworld's product page gives 3.08 for the stock 335i: не проверено",
+   "tyre friction 0.87: the skidpad figure above, used for pushing and braking too (the car stops at 1.02 g)",
+   "tyre rolling resistance 0.0125: the surfaces' table for asphalt (WorldSurface)",
+   "frontal area 2.09 m²: 0.84 × width 1.782 m × height 1.395 m, the usual estimate for a car's frontal area from its outline: estimate",
+   "brakes 3000 and 1500 N·m a wheel: chosen so that the tyres, not the brakes, set the braking, as in the road test's 1.02 g: estimate"
+  ]
+ }
+}

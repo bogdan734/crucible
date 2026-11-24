@@ -97,6 +97,25 @@ import Testing
         #expect(abs(lap.speeds[600] - 16.984_886) < 1e-5, "\(lap.speeds[600]) m/s")
     }
 
+    @Test func theCarBrakesAsItsStopsSayAndCornersAsItsBendsHold() throws {
+        // Tyres that hold 0.8 g in a bend but stop the car at 1.3 g: 100 m before a bend of 30 m radius (15.34 m/s) the speed is
+        // √(v² + 2 · 1.3 g · 100); on gravel, where grip is 0.55 / 0.7 of that, all of it scaled so; and in a bend the brakes have their g
+        // times what the bend leaves of the grip, √(1 − (v² k / (0.8 g))²): the speed 20 and 30 m before the tight bend, after 400 m of
+        // a bend of 100 m radius, is the square's integral back from the tight bend's 12.5 m/s.
+        let spec = car(force: 8000, friction: 0.8)
+        for (surface, scale) in [(WorldSurface.asphalt, 1.0), (.gravel, 0.55 / 0.7)] {
+            let lap = try LapSimulation(spec, on: surface, efficiency: 1, braking: 1.3).run(try track([600, 20], bends: [0, 1.0 / 30]))
+            let bend = (0.8 * scale * gravity * 30).squareRoot()
+            #expect(abs(lap.speeds[500] / (bend * bend + 2 * 1.3 * scale * gravity * 100).squareRoot() - 1) < 1e-9, "\(surface): \(lap.speeds[500]) m/s")
+        }
+        let lap = try LapSimulation(spec, efficiency: 1, braking: 1.3).run(try track([80, 4], bends: [0.01, 0.05], length: 5))
+        let tight = (0.8 * gravity * 20).squareRoot()
+        for back in [20, 30] {
+            let before = integrate(from: tight * tight, over: Double(back)) { 2 * self.gravity * 1.3 * max(1 - pow($0 * 0.01 / (0.8 * self.gravity), 2), 0).squareRoot() }.squareRoot()
+            #expect(abs(lap.speeds[80 - back / 5] / before - 1) < 0.003, "\(lap.speeds[80 - back / 5]) m/s \(back) m before, against \(before)")
+        }
+    }
+
     @Test func theBrakesThemselvesCanLimitTheBraking() throws {
         // Brakes of 200 N·m a wheel, 4 · 200 / 0.2905 = 2754 N on 1000 kg, hold the car to 2.754 m/s² though the tyres could give g.
         let weak = car(force: 8000, friction: 1, brake: 200)
