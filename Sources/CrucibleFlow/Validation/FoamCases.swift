@@ -4,7 +4,7 @@ import Foundation
 /// The OpenFOAM checks against measurement: a sphere at Re 100, fast; the NACA 0012 at 0° and 10°, half an hour each; the Ahmed body
 /// at 25° and 35°, an hour or more each; the heated cavity against its benchmark, the power-law fluid against its exact profile, the
 /// collapsing water column against Martin and Moyce, the channel heated through its wall against the exact Nusselt number and the
-/// heated ball, alone and in the app's tunnel, against Yuge's measurements, minutes (S8).
+/// heated ball, alone and in the app's tunnel, in air against Yuge's measurements and in water, minutes (S8).
 enum FoamCases {
     /// D 0.1 m at 1 m/s in air of ν 1e-3 m²/s: Re 100, Cd 1.093 by Schiller and Naumann's fit to the standard drag curve.
     static let sphereRe100 = ValidationCase(name: "OpenFOAM sphere Re 100") { _ in
@@ -163,6 +163,34 @@ enum FoamCases {
         return [
             ValidationResult("Nu", value: 0.01 / (Double.pi * 0.02 * air.conductivity * (hottest - 288.15)), reference: 2 + 0.493 * reynolds.squareRoot(), rule: .relative(0.05)),
             ValidationResult("heat into the air, W", value: heat, reference: 0.01, rule: .relative(0.01)),
+        ]
+    }
+
+    /// The same ball in the tunnel filled with water at 20 °C, at the 5.15 mm/s that keep Re 102.7, giving off 1 W: the flow knows
+    /// only the Reynolds number, so its drag coefficient is within 5 % of Schiller and Naumann's fit as in air, and the drag in newtons
+    /// is that at water's density; the heat into the water within 1 %; Nu within 15 % of Whitaker's 2 + (0.4 √Re + 0.06 Re^⅔) Pr^0.4
+    /// (as Will, Kruyt and Venner 2017 give it), a fit whose own scatter is 30 %.
+    static let tunnelBallInWater = ValidationCase(name: "OpenFOAM heated ball in the tunnel's water") { context in
+        let water = try TunnelMedium.water.fluid(temperature: 293.15, pressure: 101_325)
+        let speed = 102.7 * water.kinematicViscosity / 0.02
+        var graph = ModelGraph()
+        for component in [
+            Component(
+                id: "tunnel", kind: "wind_tunnel", name: "tunnel",
+                values: ["speed": .number(speed), "road": .choice("none"), "medium": .choice("water"), "temperature": .number(293.15)]),
+            Component(id: "ball", kind: "sphere", name: "ball", parent: "tunnel", values: ["radius": .number(0.01), "heat": .number(1), "conductivity": .number(200)]),
+        ] { graph = try graph.applying(.add(component), registry: FlowKinds.registry).graph }
+        let result = try await FoamTunnelSimulation(context: context.gpu, processes: 4).run(graph, target: "tunnel", fidelity: .reference) { _ in }
+        guard let hottest = result.metrics["hottest"]?.value, let heat = result.metrics["heat"]?.value, let reynolds = result.metrics["reynolds"]?.value,
+            let cd = result.metrics["cd"]?.value, let drag = result.metrics["drag"]?.value, let area = result.metrics["frontalArea"]?.value
+        else { throw FoamEngine.Failure("the tunnel told no heat or drag: \(result.metrics.keys.sorted())") }
+        let whitaker = 2 + (0.4 * reynolds.squareRoot() + 0.06 * pow(reynolds, 2.0 / 3)) * pow(water.prandtl, 0.4)
+        return [
+            ValidationResult("Re", value: reynolds, reference: 102.7, rule: .relative(0.005)),
+            ValidationResult("cd", value: cd, reference: 24 / reynolds * (1 + 0.15 * pow(reynolds, 0.687)), rule: .relative(0.05)),
+            ValidationResult("drag, N", value: drag, reference: cd * 0.5 * water.density * speed * speed * area, rule: .relative(1e-6)),
+            ValidationResult("heat into the water, W", value: heat, reference: 1, rule: .relative(0.01)),
+            ValidationResult("Nu", value: 1 / (Double.pi * 0.02 * water.conductivity * (hottest - 293.15)), reference: whitaker, rule: .relative(0.15)),
         ]
     }
 

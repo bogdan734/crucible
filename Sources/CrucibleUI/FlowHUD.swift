@@ -93,7 +93,7 @@ private struct ResultCard: View {
             row("Сопротивление", "drag", .force)
             row("Подъёмная сила", "lift", .force)
             row("Лобовая площадь", "frontalArea", .area)
-            row("Тепло в воздух", "heat", .power)
+            row("Тепло в поток", "heat", .power)
             row("Горячее всего", "hottest", .temperature)
             row("Тепловое сопротивление", "thermalResistance", .thermalResistance)
             if let cells = result.metrics["cells"], let speed = result.metrics["throughput"] {

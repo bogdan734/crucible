@@ -10,7 +10,7 @@ setvbuf(stdout, nil, _IOLBF, 0)
 let usage = """
     usage: crucible version
            crucible new <path.crucible>
-           crucible validate --suite quick|full|perf|accuracy|shapes|walls|ahmed-fine|foam|foam-airfoil|foam-fluids|foam-heat|study|screening [--refs <folder>]
+           crucible validate --suite quick|full|perf|accuracy|shapes|walls|ahmed-fine|foam|foam-airfoil|foam-fluids|foam-heat|study|screening [--only <part of a case's name>] [--refs <folder>]
            crucible assistant-eval [--provider scripted|claude|hybrid|ollama|local] [--split tune|hidden] [--model <id>] [--tools native|hermes] [--only <case id>] [--trace] [--constrain] [--rounds <n>] [--keep <folder>] [--file <json>] [--opus never|whenNeeded|always] (hybrid)
 
     """
@@ -43,7 +43,7 @@ case "validate":
     let references = URL(fileURLWithPath: option("--refs") ?? "Validation/refs")
     do {
         let context = ValidationContext(gpu: try GPUContext(), references: references)
-        if await !runValidation(suite, context) { exit(1) }
+        if await !runValidation(suite, only: option("--only"), context) { exit(1) }
     } catch {
         fail("validation could not start: \(error)", code: 1)
     }

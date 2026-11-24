@@ -19,17 +19,24 @@ public enum FlowKinds {
                     .uk: ["швидкість потоку", "швидкість вітру", "швидкість"],
                     .en: ["flow speed", "wind speed", "speed", "velocity"],
                 ],
-                doc: [.ru: "Скорость набегающего воздуха далеко от тела."], group: "Поток"),
+                doc: [.ru: "Скорость набегающего потока далеко от тела."], group: "Поток"),
+            ParameterSpec(
+                key: "medium", domain: .choice(TunnelMedium.all.map(\.option)), defaultValue: .choice(TunnelMedium.air.id),
+                names: [
+                    .ru: ["среда", "жидкость", "чем заполнена труба"], .uk: ["середовище", "рідина"], .en: ["medium", "fluid", "liquid"],
+                ],
+                doc: [.ru: "Чем заполнена труба: воздух или жидкость. Плотность и вязкость берутся при температуре трубы: вода — по IAPWS (0–100 °C), глицерин — по Cheng 2008 (0–100 °C), масла — по классу SAE."],
+                group: "Среда"),
             ParameterSpec(
                 key: "temperature",
                 domain: .number(dimension: .temperature, display: "degC", hard: 233.15...333.15, typical: 273.15...308.15),
                 defaultValue: .number(288.15),
                 names: [
-                    .ru: ["температура воздуха", "температура"],
-                    .uk: ["температура повітря", "температура"],
-                    .en: ["air temperature", "temperature"],
+                    .ru: ["температура воздуха", "температура среды", "температура жидкости", "температура"],
+                    .uk: ["температура повітря", "температура середовища", "температура"],
+                    .en: ["air temperature", "medium temperature", "temperature"],
                 ],
-                doc: [.ru: "От температуры зависят плотность и вязкость воздуха."], group: "Воздух"),
+                doc: [.ru: "От температуры зависят плотность и вязкость среды."], group: "Среда"),
             ParameterSpec(
                 key: "pressure",
                 domain: .number(dimension: .pressure, display: "kPa", hard: 30_000...200_000, typical: 90_000...105_000),
@@ -39,7 +46,7 @@ public enum FlowKinds {
                     .uk: ["тиск повітря", "атмосферний тиск", "тиск"],
                     .en: ["air pressure", "ambient pressure", "pressure"],
                 ],
-                doc: [.ru: "Давление воздуха на высоте трубы: на уровне моря около 101 кПа."], group: "Воздух"),
+                doc: [.ru: "Давление воздуха на высоте трубы: на уровне моря около 101 кПа. Жидкости оно безразлично."], group: "Среда"),
             ParameterSpec(
                 key: "road",
                 domain: .choice([

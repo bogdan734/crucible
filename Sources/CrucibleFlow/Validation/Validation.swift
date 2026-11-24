@@ -67,7 +67,7 @@ public enum ValidationSuite: String, CaseIterable, Sendable {
     /// `accuracy` holds the hardest small cases; `shapes` the S2 gates in minutes; `walls` the turbulent channel of
     /// the wall model; `ahmed-fine` the Ahmed body at the fine and reference fidelities, which take hours; `foam` the same
     /// checks on OpenFOAM (S7b), hours; `foam-airfoil` only its NACA 0012, an hour; `foam-fluids` the heated cavity, the power-law
-    /// fluid, the collapsing water column, the channel heated through its wall and the heated ball, alone and in the tunnel, on OpenFOAM (S8), minutes;
+    /// fluid, the collapsing water column, the channel heated through its wall and the heated ball, alone and in the tunnel, in air and in water, on OpenFOAM (S8), minutes;
     /// `foam-heat` the heated ball in turbulent air at Re 10 000 and 50 000 against measurements, an hour or more each; `study` the fast
     /// models (S13) against our own solvers, minutes.
     case quick, full, perf, accuracy, shapes, walls, foam
@@ -77,6 +77,12 @@ public enum ValidationSuite: String, CaseIterable, Sendable {
     case foamHeat = "foam-heat"
     case study
     case screening
+
+    /// The suite's cases whose name has `text` in it, whatever its case; all of them when none is given.
+    public func cases(named text: String?) -> [ValidationCase] {
+        guard let text else { return cases }
+        return cases.filter { $0.name.localizedCaseInsensitiveContains(text) }
+    }
 
     public var cases: [ValidationCase] {
         switch self {
@@ -98,7 +104,7 @@ public enum ValidationSuite: String, CaseIterable, Sendable {
             [FoamCases.convection(rayleigh: 1e3, cells: 32), FoamCases.convection(rayleigh: 1e4, cells: 64), FoamCases.convection(rayleigh: 1e5, cells: 128)]
                 + [FoamCases.convection(rayleigh: 1e6, cells: 128), FoamCases.powerLaw(index: 0.5, cells: 80), FoamCases.powerLaw(index: 1.5, cells: 80)]
                 + [FoamCases.damBreak(cellsPerA: 20), FoamCases.heatedChannel(cellsAcross: 20), FoamCases.ballHeat(level: 4)]
-                + [FoamCases.tunnelBallHeat]
+                + [FoamCases.tunnelBallHeat, FoamCases.tunnelBallInWater]
         case .foamHeat: [FoamCases.turbulentBallHeat(reynolds: 1e4), FoamCases.turbulentBallHeat(reynolds: 5e4)]
         case .study: [StudyCases.cantilever, StudyCases.tunnelBalls]
         case .screening: [StudyCases.screening]

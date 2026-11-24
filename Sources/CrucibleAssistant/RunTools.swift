@@ -15,9 +15,10 @@ extension ToolBox {
             description: "Blow the wind tunnel over the model and wait for its numbers. Fidelity look takes about half a "
                 + "minute, work several minutes, fine far longer; reference runs OpenFOAM (a mesh fitted to the body, k-omega SST), "
                 + "the most trustworthy numbers with the mesh's cells, the residuals and the seconds, and takes an hour or more "
-                + "for a car: use look unless asked otherwise. A body with heat (W) and conductivity gives off heat in a reference "
-                + "run, which then also tells heat (W into the air), hottest (its hottest point) and thermalResistance (K/W from that "
-                + "point to the air).",
+                + "for a car: use look unless asked otherwise. The tunnel is full of air unless its medium is set to water, glycerin "
+                + "or an engine oil (oil_5w30): the flow then has the liquid's density and viscosity at the tunnel's temperature. A "
+                + "body with heat (W) and conductivity gives off heat in a reference run, which then also tells heat (W into the "
+                + "flow), hottest (its hottest point) and thermalResistance (K/W from that point to the flow).",
             parameters: schema(
                 ["target": "tunnel id; the first tunnel when not given", "fidelity": "look, work, fine or reference"],
                 required: []))

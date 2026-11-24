@@ -19,6 +19,7 @@ public struct TunnelFrame: Sendable {
 final class TunnelRig: @unchecked Sendable {
     struct Conditions: Equatable {
         let speed: Double
+        let medium: TunnelMedium
         let temperature: Double
         let pressure: Double
         let road: RoadMode
@@ -28,7 +29,7 @@ final class TunnelRig: @unchecked Sendable {
     let setup: TunnelSetup
     let solver: LBMSolver
     let conditions: Conditions
-    let air: Air
+    let fluid: TunnelFluid
     private let context: GPUContext
     /// The body box the domain was sized for.
     private let sizedFor: AABB
@@ -38,11 +39,11 @@ final class TunnelRig: @unchecked Sendable {
     init(context: GPUContext, graph: ModelGraph, tunnel: ComponentID, cells: Int) throws {
         guard graph.components[tunnel]?.kind == "wind_tunnel" else { throw TunnelError.notATunnel(tunnel) }
         conditions = Self.conditions(graph, tunnel)
-        air = Air(temperature: conditions.temperature, pressure: conditions.pressure)
+        fluid = try conditions.medium.fluid(temperature: conditions.temperature, pressure: conditions.pressure)
         let (bodies, program) = try Self.shapes(graph, tunnel)
         var budget = context.defaultBudget()
         setup = try TunnelSizing.setup(
-            body: program.bounds, speed: conditions.speed, kinematicViscosity: air.kinematicViscosity, soundSpeed: air.soundSpeed,
+            body: program.bounds, speed: conditions.speed, kinematicViscosity: fluid.kinematicViscosity, soundSpeed: fluid.soundSpeed,
             cells: cells, budget: budget, road: conditions.road)
         let grid = setup.grid
         // Regularized, not TRT: with the magic parameter fixed, TRT's second rate goes to zero as tau nears 1/2 and
@@ -64,7 +65,7 @@ final class TunnelRig: @unchecked Sendable {
         shadows = Self.shadows(solver, bodies: bodies.count)
     }
 
-    /// New shapes in the same domain: cells and walls change, the flow goes on. False when the air or the road
+    /// New shapes in the same domain: cells and walls change, the flow goes on. False when the medium or the road
     /// changed, or the bodies grew out of the room the domain was sized for; then a new rig is needed.
     func reshape(_ graph: ModelGraph, tunnel: ComponentID) throws -> Bool {
         guard Self.conditions(graph, tunnel) == conditions else { return false }
@@ -112,10 +113,11 @@ final class TunnelRig: @unchecked Sendable {
         }
         guard case .choice(let roadID) = graph.value(of: tunnel, key: "road", registry: registry),
             let road = RoadMode(rawValue: roadID),
-            case .flag(let spin) = graph.value(of: tunnel, key: "spinWheels", registry: registry)
-        else { preconditionFailure("the tunnel has no road mode") }
+            case .flag(let spin) = graph.value(of: tunnel, key: "spinWheels", registry: registry),
+            case .choice(let mediumID) = graph.value(of: tunnel, key: "medium", registry: registry), let medium = TunnelMedium(id: mediumID)
+        else { preconditionFailure("the tunnel has no road mode or medium") }
         return Conditions(
-            speed: number("speed"), temperature: number("temperature"), pressure: number("pressure"), road: road, spinWheels: spin)
+            speed: number("speed"), medium: medium, temperature: number("temperature"), pressure: number("pressure"), road: road, spinWheels: spin)
     }
 
     private static func shapes(_ graph: ModelGraph, _ tunnel: ComponentID) throws -> ([ComponentID], ShapeProgram) {

@@ -12,10 +12,12 @@ public enum TunnelError: Error, Equatable, Sendable {
     case missingMesh(ComponentID)
     /// This body gives off heat but has no conductivity to carry it to its surface.
     case heatedWithoutConductivity(ComponentID)
+    /// The tunnel's medium has its numbers as a liquid only between these temperatures, K: colder it freezes, hotter it boils.
+    case notLiquid(medium: String, from: Double, to: Double)
 }
 
-/// Air flow around the shapes inside a wind-tunnel component: drag, lift and side force with their uncertainty,
-/// for all bodies together and drag for each. Each shape node right under the tunnel is one body.
+/// The flow of the tunnel's medium, air or a liquid, around the shapes inside a wind-tunnel component: drag, lift and side force with
+/// their uncertainty, for all bodies together and drag for each. Each shape node right under the tunnel is one body.
 public struct TunnelSimulation: Simulation {
     public static let kind = "tunnel"
     public let version = "s7-wall-2"
@@ -85,8 +87,8 @@ public struct TunnelSimulation: Simulation {
             }
         }
 
-        let air = rig.air
-        let newtons = { (lattice: Double) in setup.units.newtons(lattice, density: air.density) }
+        let fluid = rig.fluid
+        let newtons = { (lattice: Double) in setup.units.newtons(lattice, density: fluid.density) }
         func averaged(_ pick: ([SIMD3<Double>]) -> SIMD3<Double>) -> (mean: SIMD3<Double>, spread: SIMD3<Double>) {
             let values = samples.map(pick)
             let half = values.count / 2
@@ -104,7 +106,7 @@ public struct TunnelSimulation: Simulation {
             "drag": Measured(newtons(sum.mean.x), "N", uncertainty: newtons(sum.spread.x)),
             "lift": Measured(newtons(sum.mean.z), "N", uncertainty: newtons(sum.spread.z)),
             "frontalArea": Measured(Double(rig.shadows.all) * area, "m2"),
-            "reynolds": Measured(rig.conditions.speed * span / air.kinematicViscosity, "1"),
+            "reynolds": Measured(rig.conditions.speed * span / fluid.kinematicViscosity, "1"),
             "cellSize": Measured(setup.units.dx, "m"),
             "cells": Measured(Double(grid.cells), "1"),
             "throughput": Measured(solver.throughput, "1"),

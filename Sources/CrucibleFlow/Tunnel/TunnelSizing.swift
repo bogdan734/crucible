@@ -47,7 +47,8 @@ public enum TunnelSizing {
         return cbrt(air.length * air.width * air.height / Double(cells))
     }
 
-    /// Lattice speed follows the physical Mach number, kept between 0.02 and 0.08.
+    /// Lattice speed follows the physical Mach number, kept between 0.02 and 0.08, and goes lower for a flow so thick that the lattice
+    /// would not relax in a step: the relaxation time 3 ν u / (U dx) + ½ stays at 1 or under.
     public static func setup(
         body: AABB, speed: Double, kinematicViscosity: Double, soundSpeed: Double, cells: Int, budget: GPUBudget,
         road: RoadMode, storage: Storage = .fp16s
@@ -61,7 +62,7 @@ public enum TunnelSizing {
         guard needed <= budget.capBytes - budget.reserved else {
             throw BudgetError.exceedsCap(requested: needed, available: budget.capBytes - budget.reserved)
         }
-        let latticeSpeed = Swift.min(Swift.max(speed / soundSpeed / 3.0.squareRoot(), 0.02), 0.08)
+        let latticeSpeed = Swift.min(Swift.max(speed / soundSpeed / 3.0.squareRoot(), 0.02), 0.08, speed * dx / (6 * kinematicViscosity))
         let units = LatticeUnits(dx: dx, uLattice: latticeSpeed, uPhys: speed, nuPhys: kinematicViscosity)
         let originX = body.min.x - upstream
         let originY = body.center.y - width / 2

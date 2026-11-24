@@ -4,8 +4,8 @@ import CrucibleGeometry
 import Foundation
 import simd
 
-/// The wind tunnel's reference runs, on OpenFOAM: the bodies' surface (`BodySurface`) in a box of air with the tunnel's speed,
-/// air and floor, meshed by snappyHexMesh and solved by simpleFoam (`FoamExternal`), laminar below Re 1000 and with Menter's
+/// The wind tunnel's reference runs, on OpenFOAM: the bodies' surface (`BodySurface`) in a box of the tunnel's medium, air or a
+/// liquid, with its speed and floor, meshed by snappyHexMesh and solved by simpleFoam (`FoamExternal`), laminar below Re 1000 and with Menter's
 /// k-ω SST above. The numbers are the lattice runs' and, besides, the mesh's cells, the residuals the solver ended with and the
 /// seconds it took. A body that gives off heat is a region of its own, solved with the air by chtMultiRegionSimpleFoam
 /// (`FoamHeatedBodies`); the run then tells the heat that left the bodies, the hottest point and the bodies' thermal resistance.
@@ -26,13 +26,13 @@ public struct FoamTunnelSimulation: Simulation {
     ) async throws -> RunResult {
         guard graph.components[target]?.kind == "wind_tunnel" else { throw TunnelError.notATunnel(target) }
         let conditions = TunnelRig.conditions(graph, target)
-        let air = Air(temperature: conditions.temperature, pressure: conditions.pressure)
+        let fluid = try conditions.medium.fluid(temperature: conditions.temperature, pressure: conditions.pressure)
         let bodies = ShapeCompiler.shapes(under: target, in: graph)
         guard !bodies.isEmpty else { throw TunnelError.noBodies }
         let program = try ShapeCompiler.compile(graph, bodies: bodies, registry: FlowKinds.registry)
         if let missing = program.missingMeshes.first { throw TunnelError.missingMesh(missing) }
         let box = program.bounds, length = box.size.x
-        let reynolds = conditions.speed * length / air.kinematicViscosity
+        let reynolds = conditions.speed * length / fluid.kinematicViscosity
         let heated = try Self.heated(bodies, in: graph)
         // The surface a little finer than snappyHexMesh's finest cells: S/64 laminar, S/320 turbulent.
         let cells = reynolds < Self.laminarBelow ? 128 : 320
@@ -41,7 +41,7 @@ public struct FoamTunnelSimulation: Simulation {
         let plain = bodies.filter { id in !heated.contains { $0.id == id } }
         let walls = heated.isEmpty ? surface.mesh.asciiSTL : plain.isEmpty ? "" : try stl(of: plain, in: graph, cells: cells)
         let setup = Self.setup(
-            surface: walls, area: surface.frontalArea, bounds: box, speed: conditions.speed, viscosity: air.kinematicViscosity,
+            surface: walls, area: surface.frontalArea, bounds: box, speed: conditions.speed, viscosity: fluid.kinematicViscosity,
             road: conditions.road, reynolds: reynolds, processes: processes)
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("crucible-tunnel-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -55,13 +55,13 @@ public struct FoamTunnelSimulation: Simulation {
                 FoamHeatedBodies.Body(
                     name: "heated\(index)", surface: try stl(of: [body.id], in: graph, cells: cells), conductivity: body.conductivity, power: body.power)
             }
-            let gas = FoamHeatedBodies.Air(temperature: conditions.temperature, density: air.density, heatCapacity: Air.heatCapacity, prandtl: air.prandtl)
-            let solved = try await FoamHeatedBodies(setup, bodies: parts, air: gas).solve(engine: engine, in: directory, timeout: 24 * 3600, progress: progress)
+            let around = FoamHeatedBodies.Air(temperature: conditions.temperature, density: fluid.density, heatCapacity: fluid.heatCapacity, prandtl: fluid.prandtl)
+            let solved = try await FoamHeatedBodies(setup, bodies: parts, air: around).solve(engine: engine, in: directory, timeout: 24 * 3600, progress: progress)
             found = solved.flow
             metrics = Self.heatMetrics(Array(solved.heat.values), power: heated.map(\.power).reduce(0, +), air: conditions.temperature)
         }
         try Task.checkCancellation()
-        let pressure = 0.5 * air.density * conditions.speed * conditions.speed * surface.frontalArea
+        let pressure = 0.5 * fluid.density * conditions.speed * conditions.speed * surface.frontalArea
         let swing = found.dragSwing / 2
         metrics.merge([
             "cd": Measured(found.drag, "1", uncertainty: swing), "cl": Measured(found.lift, "1"), "cs": Measured(found.side, "1"),
