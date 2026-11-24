@@ -6,7 +6,7 @@ import CrucibleWorld
 
 /// The tools that work out a rocket's engine, a solid motor and a flight from what the chat gives; the project is not changed.
 extension ToolBox {
-    static var rocketTools: [Tool] { [rocketEngineTool, rocketMotorTool, rocketFlightTool] }
+    static var rocketTools: [Tool] { [rocketEngineTool, rocketMotorTool, rocketFlightTool, rocketWaveDragTool] }
 
     static let rocketEngineTool = Tool(
         spec: ToolSpec(

@@ -79,6 +79,20 @@ import CrucibleWorld
         #expect(abs(above / below - 1) < 0.03, "\(below), \(above)")
     }
 
+    @Test func theBodysRadiusFollowsTheNoseAndTheTube() {
+        // 70 mm of nose to a body of 25 mm: a cone is half way out half way along; a tangent ogive is an arc of radius (R² + L²) / 2R
+        // that meets the tube level, 9.45 mm out half way; a parabola 9.375 mm. All start at nought and end at 12.5 mm, which the tube keeps.
+        for (shape, half) in [(RocketAirframe.NoseShape.cone, 0.00625), (.ogive, 0.00944855), (.parabola, 0.009375)] {
+            let frame = model(shape)
+            #expect(frame.radius(at: 0) == 0 && abs(frame.radius(at: 0.035) - half) < 1e-8 && abs(frame.radius(at: 0.07) - 0.0125) < 1e-12, "\(shape): \(frame.radius(at: 0.035))")
+            #expect(frame.radius(at: 0.2) == 0.0125 && frame.radius(at: 0.37) == 0.0125)
+        }
+        // Behind a transition to 40 mm the body is 20 mm out, and half way along it 16.25 mm.
+        var flared = model()
+        flared.sections = [.tube(length: 0.1), .transition(length: 0.05, aftDiameter: 0.04), .tube(length: 0.1)]
+        #expect(abs(flared.radius(at: 0.195) - 0.01625) < 1e-12 && flared.radius(at: 0.3) == 0.02)
+    }
+
     @Test func aboveSoundTheNoseDragsAsItsConeDoes() {
         // A conical nose of 10° half angle: Taylor and Maccoll's cone has its shock on from Mach 1.1 up, and the pressure on it drags
         // 0.1792 of the dynamic pressure on its base at Mach 1.1, 0.1045 at Mach 2, 0.0941 at 2.5, 0.0667 at 10. Between the table's

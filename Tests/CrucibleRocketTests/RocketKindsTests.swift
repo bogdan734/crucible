@@ -18,6 +18,20 @@ import Testing
         return try RocketKinds.vehicle(of: "rocket1", in: graph, registry: registry)
     }
 
+    @Test func aRocketKeepsTheWaveDragARunFound() throws {
+        // The words "1.5 0.11; 2 0.10" are the drag at Mach 1.5 and 2 and reach the airframe; no words, no table, and the cone's
+        // stands in. Mach numbers that do not rise, one at or under 1, or words that are no numbers are refused.
+        let points = [RocketAirframe.WavePoint(mach: 1.5, coefficient: 0.11), .init(mach: 2, coefficient: 0.1)]
+        #expect(try RocketKinds.wavePoints("1.5 0.11; 2 0.10") == points && (try RocketKinds.wavePoints("")) == nil && (try RocketKinds.wavePoints("  ")) == nil)
+        #expect(RocketKinds.waveText(points) == "1.5 0.11; 2 0.1" && RocketKinds.waveText([.init(mach: 3, coefficient: 0.091416917)]) == "3 0.09142")
+        #expect(try vehicle(["waveDrag": .text("1.5 0.11; 2 0.10")]).stage.airframe.waveDrag == points && (try vehicle([:]).stage.airframe.waveDrag) == nil)
+        for words in ["2 0.1; 1.5 0.2", "2 0.1; 2 0.2", "1 0.1", "0.9 0.1; 2 0.1", "fast 0.1", "2", "2 0.1 0.2"] {
+            #expect(throws: RocketKinds.Problem("waveDrag is pairs of a Mach number above 1 and a coefficient, the Mach numbers rising, as \"1.5 0.11; 2 0.10\": \(words)")) {
+                try vehicle(["waveDrag": .text(words)])
+            }
+        }
+    }
+
     @Test func aRocketComponentFliesAsItsParts() throws {
         // The kind's own rocket on a D12: a 25 mm body, a 70 mm ogive and 300 mm of tube, three fins of 50 and 25 mm chord, 40 mm span
         // and 25 mm of sweep at the tail, 40 g without its motor at 200 mm, and a parachute of 0.1 m².

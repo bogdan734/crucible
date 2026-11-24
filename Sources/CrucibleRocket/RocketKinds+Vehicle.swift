@@ -7,6 +7,26 @@ extension RocketKinds {
         public init(_ description: String) { self.description = description }
     }
 
+    /// The pressure drag above Mach 1 a rocket keeps as words, pairs of a Mach number and a coefficient parted by semicolons; nil for
+    /// none. The Mach numbers are above 1 and rise.
+    public static func wavePoints(_ text: String) throws(Problem) -> [RocketAirframe.WavePoint]? {
+        let pairs = text.split(separator: ";").filter { !$0.allSatisfy(\.isWhitespace) }.map { $0.split(whereSeparator: \.isWhitespace).map { Double($0) } }
+        guard !pairs.isEmpty else { return nil }
+        let points = pairs.compactMap { pair -> RocketAirframe.WavePoint? in
+            guard pair.count == 2, let mach = pair[0], let coefficient = pair[1], mach > 1 else { return nil }
+            return .init(mach: mach, coefficient: coefficient)
+        }
+        guard points.count == pairs.count, zip(points, points.dropFirst()).allSatisfy({ $0.mach < $1.mach }) else {
+            throw Problem("waveDrag is pairs of a Mach number above 1 and a coefficient, the Mach numbers rising, as \"1.5 0.11; 2 0.10\": \(text)")
+        }
+        return points
+    }
+
+    /// The words a rocket keeps `points` as.
+    public static func waveText(_ points: [RocketAirframe.WavePoint]) -> String {
+        points.map { String(format: "%g %.4g", $0.mach, $0.coefficient) }.joined(separator: "; ")
+    }
+
     /// What flies of a rocket component: its stage, the motor in it, and where its mass is centred at liftoff, m from the nose's tip.
     public struct Vehicle: Equatable, Sendable {
         public var stage: RocketStage
@@ -44,7 +64,8 @@ extension RocketKinds {
                     position: nose + body - root, thickness: read.number("finThickness"))
             ]
         let airframe = RocketAirframe(
-            nose: .init(shape: shape, length: nose, diameter: diameter), sections: [.tube(length: body)], fins: fins, roughness: read.number("roughness"))
+            nose: .init(shape: shape, length: nose, diameter: diameter), sections: [.tube(length: body)], fins: fins, roughness: read.number("roughness"),
+            waveDrag: try wavePoints(read.text("waveDrag")))
         let length = nose + body, motorCentre = length - motor.length / 2
         let (empty, casing) = (read.number("dryMass"), motor.totalMass - motor.propellantMass)
         let dry = empty + casing, area = read.number("parachuteArea")

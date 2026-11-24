@@ -42,6 +42,10 @@ public enum RocketKinds {
         number(
             "roughness", .length, "um", hard: 0...1e-3, typical: 2e-6...100e-6, 20e-6, ru: ["шероховатость"], en: ["surface roughness"],
             doc: "Высота неровностей поверхности: 2–5 мкм гладкая краска, 20–60 мкм обычная, 100 мкм грубая.", group: "Корпус", level: .engineer),
+        ParameterSpec(
+            key: "waveDrag", domain: .words, defaultValue: .text(""), names: [.ru: ["волновое сопротивление"], .en: ["wave drag"]],
+            doc: [.ru: "Сопротивление давления на обтекатель выше Маха 1 из расчёта потока (rocket_wave_drag): пары «Мах коэффициент» через точку с запятой, например «1.5 0.11; 2 0.10». Пусто — как у конуса длины и диаметра обтекателя."],
+            group: "Корпус", level: .expert),
     ]
 
     private static let fins: [ParameterSpec] = [

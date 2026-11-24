@@ -100,6 +100,25 @@ public struct RocketAirframe: Equatable, Sendable {
         }
     }
 
+    /// The body's radius `position` m from the nose's tip: the nose's own profile, and behind it the tubes' and the transitions'.
+    public func radius(at position: Double) -> Double {
+        position < nose.length ? noseRadius(at: position) : diameter(at: position) / 2
+    }
+
+    /// The nose's radius `x` m from its tip: a cone's straight line, a tangent ogive's arc, or a parabola that meets the body level.
+    private func noseRadius(at x: Double) -> Double {
+        let radius = nose.diameter / 2, length = nose.length
+        switch nose.shape {
+        case .cone: return radius * x / length
+        case .ogive:
+            let arc = (radius * radius + length * length) / (2 * radius)
+            return (arc * arc - (length - x) * (length - x)).squareRoot() + radius - arc
+        case .parabola:
+            let t = x / length
+            return radius * (2 * t - t * t)
+        }
+    }
+
     /// The diameter at `position` m from the nose's tip, behind the nose.
     func diameter(at position: Double) -> Double {
         var (start, diameter) = (nose.length, nose.diameter)
@@ -233,22 +252,11 @@ public struct RocketAirframe: Equatable, Sendable {
 
     /// m² of the nose's and the sections' outer surface.
     private var bodyWettedArea: Double {
-        let radius = nose.diameter / 2, length = nose.length, slices = 200
-        func profile(_ x: Double) -> Double {
-            switch nose.shape {
-            case .cone: return radius * x / length
-            case .ogive:
-                let arc = (radius * radius + length * length) / (2 * radius)
-                return (arc * arc - (length - x) * (length - x)).squareRoot() + radius - arc
-            case .parabola:
-                let t = x / length
-                return radius * (2 * t - t * t)
-            }
-        }
+        let length = nose.length, slices = 200
         var area = 0.0
         for index in 0..<slices {
             let (a, b) = (Double(index) * length / Double(slices), Double(index + 1) * length / Double(slices))
-            let (ra, rb) = (profile(a), profile(b))
+            let (ra, rb) = (noseRadius(at: a), noseRadius(at: b))
             area += .pi * (ra + rb) * ((rb - ra) * (rb - ra) + (b - a) * (b - a)).squareRoot()
         }
         var diameter = nose.diameter

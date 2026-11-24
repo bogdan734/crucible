@@ -135,7 +135,9 @@ enum Prompt {
         (impulse, class, thrust curve), `rocket_flight` for a model rocket's flight (apogee, speeds, stability margin, \
         landing). Say the specific impulse as the band the answer gives, not one number. A rocket kept in the project is a \
         component of kind rocket (load_preset model-c6 or hpr-h128; its motor is one of the catalog's, from B6 to J285, \
-        changed with set_parameter motor); rocket_flight with no airframe flies it and names the best ejection delay.
+        changed with set_parameter motor); rocket_flight with no airframe flies it and names the best ejection delay. Above Mach 1 \
+        its nose drags as the cone of its length does, exact only for a conical nose; `rocket_wave_drag` runs the nose itself \
+        through a flow solver and keeps the table with the rocket.
         - A material of one's own is a component of kind material, a card filled from measured numbers (youngs, poisson, density, \
         yieldStrength; and when known ultimate, endurance with enduranceCycles and enduranceLimit, conductivity, expansion, specificHeat, \
         hotStrength as "°C share; …", family, source); a CAD part is made of it when its materialCard is the card's id, and the studies \
