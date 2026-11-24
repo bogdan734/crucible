@@ -1,7 +1,7 @@
 import Foundation
 
-/// A Laval nozzle of revolution fed from a tank of air, on OpenFOAM's rhoCentralFoam without viscosity: a wedge of 5° of it, one
-/// column of cells between each two stations of its wall, marched to a steady flow with a time step of each cell's own. The answer,
+/// A Laval nozzle of revolution fed from a tank of air, on OpenFOAM's rhoCentralFoam without viscosity: a wedge of 5° of it
+/// (`FoamAxialMesh`), marched to a steady flow with a time step of each cell's own. The answer,
 /// section by section: the mean Mach number and pressure; and the mass that leaves.
 public struct FoamNozzle: Sendable, Equatable {
     public struct Setup: Sendable, Equatable {
@@ -33,8 +33,6 @@ public struct FoamNozzle: Sendable, Equatable {
     }
 
     static let gamma = 1.4, molarMass = 28.96
-    /// Half the wedge's angle, rad.
-    static let half = 2.5 * Double.pi / 180
 
     public let setup: Setup
 
@@ -97,33 +95,28 @@ public struct FoamNozzle: Sendable, Equatable {
     /// The case. The gas comes in at the tank's total pressure and temperature; the wall lets it slip; the axis is an edge, the two
     /// faces of the wedge its symmetry. It starts slow, at Mach 0.2 at the entry rising to 0.6 at the exit.
     func caseFiles() -> FoamCase {
-        let (columns, rows, half) = (setup.stations.count - 1, setup.radialCells, Self.half)
+        let (columns, rows) = (setup.stations.count - 1, setup.radialCells)
         let gas = FoamCompressible.gasConstant(molarMass: Self.molarMass), gamma = Self.gamma
         var files = FoamCase()
-        // Three points to a station: on the axis, and on the wall at the wedge's two faces.
-        let vertices = zip(setup.stations, setup.radii).map { x, radius in
-            String(format: "(%1$.12g 0 0) (%1$.12g %2$.12g %3$.12g) (%1$.12g %2$.12g %4$.12g)", x, radius * cos(half), -radius * sin(half), radius * sin(half))
-        }
-        func faces(_ face: (Int) -> String) -> String { (0..<columns).map { face(3 * $0) }.joined(separator: " ") }
-        let end = 3 * columns
+        let mesh = FoamAxialMesh(stations: setup.stations, inner: [Double](repeating: 0, count: setup.stations.count), outer: setup.radii, radialCells: rows)
         files.add("system/blockMeshDict", """
             scale 1;
             vertices
             (
-            \(vertices.joined(separator: "\n"))
+            \(mesh.vertices)
             );
             blocks
             (
-            \((0..<columns).map { "hex (\(3 * $0) \(3 * $0 + 3) \(3 * $0 + 4) \(3 * $0 + 1) \(3 * $0) \(3 * $0 + 3) \(3 * $0 + 5) \(3 * $0 + 2)) (1 \(rows) 1) simpleGrading (1 1 1)" }.joined(separator: "\n"))
+            \(mesh.blocks)
             );
             boundary
             (
-                inlet { type patch; faces ((0 0 2 1)); }
-                outlet { type patch; faces ((\(end) \(end + 1) \(end + 2) \(end))); }
-                wall { type wall; faces (\(faces { "(\($0 + 1) \($0 + 2) \($0 + 5) \($0 + 4))" })); }
-                axis { type empty; faces (\(faces { "(\($0) \($0 + 3) \($0 + 3) \($0))" })); }
-                front { type wedge; faces (\(faces { "(\($0) \($0 + 1) \($0 + 4) \($0 + 3))" })); }
-                back { type wedge; faces (\(faces { "(\($0) \($0 + 3) \($0 + 5) \($0 + 2))" })); }
+                inlet { type patch; faces (\(mesh.inlet)); }
+                outlet { type patch; faces (\(mesh.outlet)); }
+                wall { type wall; faces (\(mesh.outerFaces)); }
+                axis { type empty; faces (\(mesh.axisFaces)); }
+                front { type wedge; faces (\(mesh.front)); }
+                back { type wedge; faces (\(mesh.back)); }
             );
             """)
         files.add("system/controlDict", """

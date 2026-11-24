@@ -2,6 +2,27 @@ import Foundation
 
 /// The supersonic checks: OpenFOAM's rhoCentralFoam against the exact relations of a perfect gas (S15).
 enum GasCases {
+    /// A cone of `degrees` nose-on at `mach`, a metre long on 80 columns of 80 cells, against Taylor and Maccoll's solution: the
+    /// shock's angle within 1 %, and the drag coefficient of the pressure on it, which is that pressure's own coefficient, within 2 %.
+    static func cone(mach: Double, degrees: Double) -> ValidationCase {
+        ValidationCase(name: "OpenFOAM cone of \(Int(degrees))° at Mach \(Int(mach))") { _ in
+            let halfAngle = degrees * .pi / 180, gamma = FoamAxialBody.gamma
+            let shape = FoamAxialBody.cone(halfAngle: halfAngle, length: 1, columns: 80)
+            let body = FoamAxialBody(.init(stations: shape.stations, radii: shape.radii, mach: mach, ahead: 0.25, reach: 1, aheadCells: 20, radialCells: 80, iterations: 10_000))
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent("crucible-cone-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let found = try await body.solve(engine: FoamEngine(), in: directory, timeout: 3600)
+            let exact = try GasDynamics.cone(mach: mach, halfAngle: halfAngle, gamma: gamma)
+            // The shock itself jumps less than the surface's pressure: the gas is squeezed further on its way in.
+            let behind = try GasDynamics.normalShock(mach: mach * sin(exact.shockAngle), gamma: gamma).pressure
+            guard let shock = body.shockAngle(found, middle: 1e5 * (1 + behind) / 2) else { throw FoamEngine.Failure("no shock stands on the cone") }
+            return [
+                ValidationResult("shock angle, °", value: shock * 180 / .pi, reference: exact.shockAngle * 180 / .pi, rule: .relative(0.01)),
+                ValidationResult("pressure drag coefficient", value: found.pressureDrag, reference: (exact.surfacePressure - 1) / (0.5 * gamma * mach * mach), rule: .relative(0.02)),
+            ]
+        }
+    }
+
     /// The cosine nozzle of revolution, a metre long with a throat of 0.05 m, on 100 columns of 12 cells, fed from 100 kPa and 300 K,
     /// against the quasi-one-dimensional flow (`GasNozzle`). Drawn for: away from the throat every section's mean Mach number within
     /// 1 % of its area's, and the choked flow within 1 %. With `back` of the tank's pressure behind it, 0.75, a shock stands inside:

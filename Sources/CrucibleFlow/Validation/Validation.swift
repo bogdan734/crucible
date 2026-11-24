@@ -110,7 +110,7 @@ public enum ValidationSuite: String, CaseIterable, Sendable {
         case .foamHeat: [FoamCases.turbulentBallHeat(reynolds: 1e4), FoamCases.turbulentBallHeat(reynolds: 5e4)]
         case .foamGas:
             [GasCases.shockTube(cells: 400), GasCases.wedge(mach: 2, degrees: 10), GasCases.wedge(mach: 3, degrees: 20)]
-                + [GasCases.nozzle(back: nil), GasCases.nozzle(back: 0.75)]
+                + [GasCases.nozzle(back: nil), GasCases.nozzle(back: 0.75), GasCases.cone(mach: 2, degrees: 10), GasCases.cone(mach: 3, degrees: 20)]
         case .study: [StudyCases.cantilever, StudyCases.tunnelBalls]
         case .screening: [StudyCases.screening]
         case .ahmedFine:
