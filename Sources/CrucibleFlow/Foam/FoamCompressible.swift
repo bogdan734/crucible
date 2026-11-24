@@ -16,6 +16,9 @@ enum FoamCompressible {
         snGradSchemes { default corrected; }
         """
 
+    /// The same with a time step of each cell's own, for a flow marched until it stands still.
+    static let steadySchemes = schemes.replacingOccurrences(of: "ddtSchemes { default Euler; }", with: "ddtSchemes { default localEuler; }")
+
     static let solution = """
         solvers
         {
