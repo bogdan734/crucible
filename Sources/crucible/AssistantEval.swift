@@ -39,11 +39,11 @@ enum AssistantEval {
     /// node run the cases on a local model, free of charge; the node always gets the tools as Hermes text.
     static func run(
         _ file: URL, provider name: String, split: String?, model: String?, style: OllamaProvider.ToolStyle, only: String?, trace: Bool,
-        constrain: Bool, rounds: Int, keep: URL?
+        constrain: Bool, rounds: Int, keep: URL?, policy: OpusPolicy = .whenNeeded
     ) async throws -> Bool {
         let cases = try JSONDecoder().decode(Cases.self, from: Data(contentsOf: file)).cases.filter { (split == nil || $0.split == split) && (only == nil || $0.id == only) }
         var tally: [String: (passed: Int, total: Int)] = [:]
-        let meter = UsageMeter()
+        let meter = UsageMeter(), ladder = [ClaudeProvider.defaultModel: UsageMeter(), "claude-opus-5-5": UsageMeter()]
         // The chat in the window measures what it builds; so does the one under test. Without a GPU it cannot.
         let probe = try? SceneProbe()
         let cad = CADPartBuilder()
@@ -54,6 +54,7 @@ enum AssistantEval {
             case "scripted": provider = scripted(item)
             case "ollama": provider = OllamaProvider(model: model ?? OllamaProvider.defaultModel, style: style)
             case "local": provider = LocalProvider(userID: "crucible-eval", constrainCalls: constrain)
+            case "hybrid": provider = try hybrid(meters: ladder, policy: policy)
             default: provider = try claude(model, meter: meter)
             }
             let started = Date()
@@ -70,6 +71,10 @@ enum AssistantEval {
         }
         await cad.stop()
         if name == "claude" { print(meter.report(model: model ?? ClaudeProvider.defaultModel)) }
+        if name == "hybrid" {
+            for (model, meter) in ladder.sorted(by: { $0.key < $1.key }) { print(meter.report(model: model)) }
+            print(String(format: "about $%.3f by list price, both together", ladder.reduce(0) { $0 + $1.value.dollars(model: $1.key) }))
+        }
         if name == "scripted" { return tally.values.allSatisfy { $0.passed == $0.total } }
         guard let hidden = tally["hidden"] else { return true }
         return Double(hidden.passed) >= 0.9 * Double(hidden.total)
@@ -80,6 +85,17 @@ enum AssistantEval {
         ScriptedProvider(turns: item.solution.flatMap { calls in
             [calls.enumerated().map { .call(ToolCall(id: "call\($0.offset)", name: $0.element.name, arguments: $0.element.arguments)) }, [.text("Готово.")]]
         })
+    }
+
+    /// Haiku and Opus on the account's key, each counted by its own meter, as the window's Auto mode builds them (without Local's node).
+    private static func hybrid(meters: [String: UsageMeter], policy: OpusPolicy) throws -> RoutedProvider {
+        guard let key = Keychain.read(Keychain.anthropic) ?? ProcessInfo.processInfo.environment["ANTHROPIC_API_KEY"] else { throw EvalError.noKey }
+        let (cheapModel, strongModel) = (ClaudeProvider.defaultModel, "claude-opus-5-5")
+        let cheap = ClaudeProvider(model: cheapModel, key: key, onUsage: { meters[cheapModel]?.add($0) })
+        let strong = ClaudeProvider(model: strongModel, key: key, onUsage: { meters[strongModel]?.add($0) })
+        return RoutedProvider(
+            tiers: [Tier(name: "haiku", provider: cheap, rank: 1), Tier(name: "opus", provider: strong, rank: 2)], policy: policy, sheetWriter: strong,
+            classify: RequestKind.classifier(by: cheap))
     }
 
     private static func claude(_ model: String?, meter: UsageMeter) throws -> ClaudeProvider {
@@ -417,14 +433,18 @@ private final class UsageMeter: @unchecked Sendable {
         }
     }
 
+    /// Dollars by the list price; 0 for a model without one.
+    func dollars(model: String) -> Double {
+        let usage = lock.withLock { total }
+        guard let price = Self.prices[model] else { return 0 }
+        return (Double(usage.input) * price.input + Double(usage.cacheWrite) * 1.25 * price.input
+            + Double(usage.cacheRead) * price.read + Double(usage.output) * price.output) / 1_000_000
+    }
+
     func report(model: String) -> String {
         let (usage, turns) = lock.withLock { (total, self.turns) }
         var line = "tokens in \(turns) requests: input \(usage.input), cache write \(usage.cacheWrite), cache read \(usage.cacheRead), output \(usage.output)"
-        if let price = Self.prices[model] {
-            let dollars = (Double(usage.input) * price.input + Double(usage.cacheWrite) * 1.25 * price.input
-                + Double(usage.cacheRead) * price.read + Double(usage.output) * price.output) / 1_000_000
-            line += String(format: "\nabout $%.3f by list price (%@)", dollars, model)
-        }
+        if Self.prices[model] != nil { line += String(format: "\nabout $%.3f by list price (%@)", dollars(model: model), model) }
         return line
     }
 }
