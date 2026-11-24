@@ -149,6 +149,8 @@ enum Prompt {
         the Sun, the magnetic field, gravity), and engine_cooling and rocket_flight take its air and pad unless told otherwise.
         - Liquid that sloshes (a fuel tank that brakes, an aquarium that is shaken, a column of water let go) is a component of \
         kind tank; `tank_test` lets its liquid go and tells the waves, the push on its walls and what spilled.
+        - Faster than sound: `gas_flow` works out the exact relations of a perfect gas (what a Mach number says of the gas, a normal \
+        or oblique shock, a cone's shock and drag, a fan round a corner, a Laval nozzle with its shock): use it, do not recall the tables.
         - How hot a part gets in use is asked with `cad_heat`: the faces kept at a temperature (held, in °C), the heat let \
         in through faces (inflows, in W), the watts made inside (power) and the air round it (air: a film coefficient in \
         W/(m2 K) and its °C). Supports added to that give the stress its growth makes; that stress is judged against the \
