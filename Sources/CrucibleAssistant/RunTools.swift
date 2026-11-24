@@ -7,7 +7,7 @@ extension ToolBox {
     /// in the window while it goes.
     public typealias Runner = @MainActor (_ target: ComponentID, _ fidelity: Fidelity) async throws -> RunRecord
 
-    static var runTools: [Tool] { [run, getRun, compareRuns, estimate] }
+    static var runTools: [Tool] { [run, getRun, compareRuns, estimate, optimize] }
 
     private static let run = Tool(
         spec: ToolSpec(
@@ -26,14 +26,7 @@ extension ToolBox {
         guard let fidelity = Fidelity(rawValue: arguments["fidelity"]?.string ?? "look") else {
             throw Failure("fidelity is look, work, fine or reference")
         }
-        let target: ComponentID
-        if arguments["target"]?.string != nil {
-            target = try box.component(arguments, "target").id
-        } else if let tunnel = box.store.graph.components.values.filter({ $0.kind == "wind_tunnel" }).map(\.id).min() {
-            target = tunnel
-        } else {
-            throw Failure("there is no wind tunnel; give target")
-        }
+        let target = try box.tunnel(arguments)
         let record: RunRecord
         do { record = try await runner(target, fidelity) } catch { throw Failure("the run failed: \(error)") }
         return box.summary(of: record)
@@ -65,6 +58,15 @@ extension ToolBox {
             metrics[name] = .object(row)
         }
         return ["metrics": .object(metrics), "changes": .array(box.changes(from: a.model, to: b.model).map { .string($0) })]
+    }
+
+    /// The tunnel an argument `target` names, or the first tunnel when it is not given.
+    func tunnel(_ arguments: JSONValue) throws -> ComponentID {
+        if arguments["target"]?.string != nil { return try component(arguments, "target").id }
+        guard let tunnel = store.graph.components.values.filter({ $0.kind == "wind_tunnel" }).map(\.id).min() else {
+            throw Failure("there is no wind tunnel; give target")
+        }
+        return tunnel
     }
 
     /// The run `number` (1 is the oldest), or the latest when the argument is missing.

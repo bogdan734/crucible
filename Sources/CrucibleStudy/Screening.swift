@@ -20,9 +20,11 @@ public struct Screening: Sendable {
     public init(bounds: [ClosedRange<Double>], seed: UInt64) { (self.bounds, self.seed) = (bounds, seed) }
 
     /// The cheapest run of `rounds` rounds of `picks` runs after `initial`, `cost` what a design is worth from its inputs and the one
-    /// result a run (`measure`) gives, to be as small as it can; a run that fails ends the search with its error.
+    /// result a run (`measure`) gives, to be as small as it can; a run that fails ends the search with its error. It goes on the actor
+    /// that calls it, so that what it measures may be that actor's.
     public func minimize(
-        initial: Int, rounds: Int, picks: Int, cost: ([Double], Double) -> Double, measure: ([Double]) async throws -> Double
+        isolation: isolated (any Actor)? = #isolation, initial: Int, rounds: Int, picks: Int, cost: ([Double], Double) -> Double,
+        measure: ([Double]) async throws -> Double
     ) async throws -> Outcome {
         guard initial > bounds.count, picks >= 1 else {
             throw RunDataset.Failure(description: "a search needs more first runs than inputs to fit a model to, and at least one run a round")
@@ -39,9 +41,12 @@ public struct Screening: Sendable {
                 guesses.append((point, guess))
                 return guess
             }
+            // The cheapest guess may lie close to a run (an optimum on an edge is only reached so) but not on it; the rest of the
+            // round's runs lie apart from every run, to teach the model more than one corner.
             var chosen: [[Double]] = []
             for guess in guesses.sorted(by: { $0.cost < $1.cost }) where chosen.count < picks {
-                if (runs.map(\.point) + chosen).allSatisfy({ distance(guess.point, $0) > 0.02 }) { chosen.append(guess.point) }
+                let apart = chosen.isEmpty ? 0.001 : 0.02
+                if (runs.map(\.point) + chosen).allSatisfy({ distance(guess.point, $0) > apart }) { chosen.append(guess.point) }
             }
             if chosen.isEmpty { break }
             for point in chosen { runs.append((point, try await measure(point))) }

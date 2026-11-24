@@ -20,14 +20,7 @@ extension ToolBox {
                 required: ["metric"]))
     ) { box, arguments, _ in
         guard let metric = arguments["metric"]?.string else { throw Failure("give metric, as cd") }
-        let target: ComponentID
-        if arguments["target"]?.string != nil {
-            target = try box.component(arguments, "target").id
-        } else if let tunnel = box.store.graph.components.values.filter({ $0.kind == "wind_tunnel" }).map(\.id).min() {
-            target = tunnel
-        } else {
-            throw Failure("there is no wind tunnel; give target")
-        }
+        let target = try box.tunnel(arguments)
         let measured = box.store.runs.filter { $0.target == target && $0.result.metrics[metric] != nil }
         let fidelity: Fidelity
         if let asked = arguments["fidelity"]?.string {

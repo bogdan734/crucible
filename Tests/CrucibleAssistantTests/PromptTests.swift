@@ -16,6 +16,7 @@ import Testing
         let system = Prompt.system(for: try store())
         #expect(system.contains(ToolBox.worldFrame))
         #expect(system.contains("`estimate` guesses one from the project's runs"), "the fast model is offered as a guess, not a run")
+        #expect(system.contains("use `optimize`") && system.contains("about 18 runs"), "a search is offered for the best values, with its cost")
         #expect(system.contains("z = 0.5"), "a worked example of standing on the floor")
     }
 

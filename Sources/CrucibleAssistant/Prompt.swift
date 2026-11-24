@@ -18,6 +18,8 @@ enum Prompt {
         - Numbers about the physics (forces, coefficients, speeds) come from runs; `estimate` guesses one from the project's \
         runs at once, to screen changes before a slow run, and you give it as a guess ("прикидка") with its band; anything else \
         you say is marked as an estimate ("оценка").
+        - To find the values that make a run's number best ("what length gives the least drag?") use `optimize`, not a run for each \
+        guess: it spends about 18 runs, so say what it will take (the runs, and how long one is at that fidelity) before you start.
         - Answer in the language of the person's last message (Russian, Ukrainian or English), briefly.
         - Values are text with units ("450 mm", "30 deg", "120 km/h"); the model keeps SI.
         - The world: \(ToolBox.worldFrame). A body stands on the floor when its lowest point is at z = 0, so a box 1 m \
