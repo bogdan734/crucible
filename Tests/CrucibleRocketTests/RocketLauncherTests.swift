@@ -52,13 +52,14 @@ import CrucibleWorld
         #expect(light.events.contains { $0.name == "cutoff" } && !heavy.events.contains { $0.name == "cutoff" }, "\(light.events.map(\.name)), \(heavy.events.map(\.name))")
         let orbit = RocketOrbit(position: light.burnoutPosition, velocity: light.burnoutVelocity)
         #expect(abs(orbit.perigeeAltitude - 200_000) < 15_000 && abs(orbit.apogeeAltitude - 200_000) < 15_000, "\(orbit.perigeeAltitude) to \(orbit.apogeeAltitude) m")
-        // As computed with the published 22.8 t, held so a change to the masses, the engines or the steering shows: 30.52 t in orbit,
-        // 3.72 t of it propellant the second stage did not need; its burn 361.0 s of the 374 s it has; the orbit 199.9 by 213.0 km.
+        // As computed with the published 22.8 t, held so a change to the masses, the engines or the steering shows: 29.80 t in orbit,
+        // 3.0 t of it propellant the second stage did not need; its burn 363.5 s of the 374 s it has; the orbit 199.5 by 214.1 km.
+        // (Before the nose had its wave drag above Mach 1, 24.11.2026: 30.52 t, 361.0 s, 199.9 by 213.0 km.)
         let full = try flown(1)
         let ignition = try #require(full.events.first { $0.name == "separation" }).time, cutoff = try #require(full.events.first { $0.name == "cutoff" }).time
         let inOrbit = try #require(full.samples.last).mass, circle = RocketOrbit(position: full.burnoutPosition, velocity: full.burnoutVelocity)
-        #expect(abs(inOrbit - 30_520) < 150 && abs(cutoff - ignition - 361.0) < 1, "\(inOrbit) kg, \(cutoff - ignition) s")
-        #expect(abs(circle.perigeeAltitude - 199_920) < 1000 && abs(circle.apogeeAltitude - 212_960) < 1000, "\(circle.perigeeAltitude) to \(circle.apogeeAltitude) m")
+        #expect(abs(inOrbit - 29_796) < 150 && abs(cutoff - ignition - 363.55) < 1, "\(inOrbit) kg, \(cutoff - ignition) s")
+        #expect(abs(circle.perigeeAltitude - 199_480) < 1000 && abs(circle.apogeeAltitude - 214_090) < 1000, "\(circle.perigeeAltitude) to \(circle.apogeeAltitude) m")
     }
 
     @Test func anElectronClassCarriesAboutItsPublishedPayload() throws {
@@ -69,12 +70,13 @@ import CrucibleWorld
         }
         let (light, heavy) = (try flown(0.85), try flown(1.15))
         #expect(light.events.contains { $0.name == "cutoff" } && !heavy.events.contains { $0.name == "cutoff" }, "\(light.events.map(\.name)), \(heavy.events.map(\.name))")
-        // As computed with the published 300 kg, held so a change shows: staged at 121.6 s and 75.7 km, cut off at 385.9 s with 572.6 kg in
-        // orbit (22.6 kg of it propellant left), the orbit 195.5 by 200.6 km.
+        // As computed with the published 300 kg, held so a change shows: staged at 121.6 s and 72.2 km, cut off at 385.5 s with 575.4 kg in
+        // orbit (25.4 kg of it propellant left), the orbit 193.4 by 202.0 km. (Before the nose had its wave drag above Mach 1,
+        // 24.11.2026: staged at 75.7 km, 572.6 kg, 195.5 by 200.6 km.)
         let full = try flown(1)
         let staging = try #require(full.events.first { $0.name == "separation" }), cutoff = try #require(full.events.first { $0.name == "cutoff" })
         let inOrbit = try #require(full.samples.last).mass, orbit = RocketOrbit(position: full.burnoutPosition, velocity: full.burnoutVelocity)
-        #expect(abs(staging.time - 121.56) < 0.1 && abs(staging.altitude - 75_713) < 300 && abs(cutoff.time - 385.88) < 1, "\(staging) \(cutoff)")
-        #expect(abs(inOrbit - 572.6) < 3 && abs(orbit.perigeeAltitude - 195_490) < 1000 && abs(orbit.apogeeAltitude - 200_600) < 1000, "\(inOrbit) kg, \(orbit.perigeeAltitude) to \(orbit.apogeeAltitude) m")
+        #expect(abs(staging.time - 121.56) < 0.1 && abs(staging.altitude - 72_162) < 300 && abs(cutoff.time - 385.52) < 1, "\(staging) \(cutoff)")
+        #expect(abs(inOrbit - 575.4) < 3 && abs(orbit.perigeeAltitude - 193_390) < 1000 && abs(orbit.apogeeAltitude - 202_040) < 1000, "\(inOrbit) kg, \(orbit.perigeeAltitude) to \(orbit.apogeeAltitude) m")
     }
 }

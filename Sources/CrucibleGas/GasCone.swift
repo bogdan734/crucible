@@ -33,7 +33,7 @@ extension GasDynamics {
     public static func largestCone(mach: Double, gamma: Double) -> (halfAngle: Double, shockAngle: Double) {
         var (low, high) = (asin(1 / mach), Double.pi / 2)
         func size(_ angle: Double) -> Double { cone(behind: angle, mach: mach, gamma: gamma)?.halfAngle ?? 0 }
-        for _ in 0..<80 {
+        for _ in 0..<50 {
             let (first, second) = (low + (high - low) * 0.382, low + (high - low) * 0.618)
             if size(first) < size(second) { low = first } else { high = second }
         }
@@ -54,7 +54,7 @@ extension GasDynamics {
             let a = (gamma - 1) / 2 * (1 - v * v - w * w)
             return (w, (v * w * w - a * (2 * v + w / tan(angle))) / (a - w * w))
         }
-        let step = -shockAngle / 2000
+        let step = -shockAngle / 500
         while angle > -step {
             let first = slopes(angle, v, w), second = slopes(angle + step / 2, v + step / 2 * first.0, w + step / 2 * first.1)
             let third = slopes(angle + step / 2, v + step / 2 * second.0, w + step / 2 * second.1), fourth = slopes(angle + step, v + step * third.0, w + step * third.1)

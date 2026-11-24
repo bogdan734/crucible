@@ -78,4 +78,35 @@ import CrucibleWorld
         let below = frame.drag(speed: 0.999 * air.speedOfSound, air: air), above = frame.drag(speed: 1.001 * air.speedOfSound, air: air)
         #expect(abs(above / below - 1) < 0.03, "\(below), \(above)")
     }
+
+    @Test func aboveSoundTheNoseDragsAsItsConeDoes() {
+        // A conical nose of 10° half angle: Taylor and Maccoll's cone has its shock on from Mach 1.1 up, and the pressure on it drags
+        // 0.1792 of the dynamic pressure on its base at Mach 1.1, 0.1045 at Mach 2, 0.0941 at 2.5, 0.0667 at 10. Between the table's
+        // points the drag goes by straight lines, from the 0.8 sin² 10° = 0.0241 it has below sound; past Mach 10 it stays.
+        var frame = model(.cone)
+        frame.nose.length = 0.0125 / tan(10 * Double.pi / 180)
+        let drag = frame.dragModel()
+        for (mach, wave) in [(1.1, 0.179189), (2.0, 0.104471), (2.25, (0.104471 + 0.094139) / 2), (10.0, 0.066705), (25.0, 0.066705), (1.05, (0.024123 + 0.179189) / 2), (1.0, 0.024123)] {
+            #expect(abs(drag.wave(at: mach) - wave) < 1e-5, "Mach \(mach): \(drag.wave(at: mach))")
+        }
+        // In the drag as a whole: at Mach 2 near the ground it is the build-up without the nose, and the nose's 0.1045.
+        let air = WorldAtmosphere.standard.at(0)
+        var bare = frame
+        bare.waveDrag = []
+        let (with, without) = (frame.drag(speed: 2 * air.speedOfSound, air: air), bare.drag(speed: 2 * air.speedOfSound, air: air))
+        #expect(abs(with - without - (0.104471 - 0.024123)) < 1e-5 && without > 0.3, "\(with) against \(without)")
+        // An ogive of that length is taken as the cone above sound, from nought at Mach 1: half the cone's 0.1792 at Mach 1.05.
+        var ogive = frame
+        ogive.nose.shape = .ogive
+        #expect(abs(ogive.dragModel().wave(at: 2) - 0.104471) < 1e-5 && abs(ogive.dragModel().wave(at: 1.05) - 0.179189 / 2) < 1e-5)
+    }
+
+    @Test func aTableFromARunTakesTheConesPlace() {
+        // The airframe's own pressure drag as a flow solver found it, 0.2 at Mach 1.5 and 0.1 at Mach 3: used as given, by straight
+        // lines between and from the nose's drag below sound, an ogive's nought, at Mach 1.
+        var frame = model()
+        frame.waveDrag = [.init(mach: 1.5, coefficient: 0.2), .init(mach: 3, coefficient: 0.1)]
+        let drag = frame.dragModel()
+        #expect(abs(drag.wave(at: 1.5) - 0.2) < 1e-12 && abs(drag.wave(at: 2.25) - 0.15) < 1e-12 && abs(drag.wave(at: 1.25) - 0.1) < 1e-12 && drag.wave(at: 5) == 0.1)
+    }
 }

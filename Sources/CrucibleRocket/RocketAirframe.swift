@@ -1,5 +1,6 @@
-import Foundation
+import CrucibleGas
 import CrucibleWorld
+import Foundation
 
 /// A rocket's airframe from its nose back: the nose, tubes and conical transitions one after another, and sets of trapezoidal fins.
 /// Its normal force and centre of pressure are Barrowman's (J. S. and J. A. Barrowman, "The Theoretical Prediction of the Center of
@@ -7,7 +8,10 @@ import CrucibleWorld
 /// fins, the body tube lifting nothing. Its drag is OpenRocket's build-up (Niskanen, 2013), checked against OpenRocket 22.02 within 3 %
 /// from 20 to 240 m/s (`Validation/refs/openrocket.json`): skin friction with its compressibility, base drag, a conical nose's pressure
 /// drag, and the fins' square edges, the leading one stopping the flow as a blunt face does (less by the square of its sweep's cosine)
-/// and the trailing one a base; above Mach 1 the nose's pressure drag is left out until S15.
+/// and the trailing one a base. Above Mach 1 the nose's pressure drag is a cone's by Taylor and Maccoll's solution (`GasDynamics.cone`),
+/// the cone of the nose's own length and diameter: exact for a conical nose; an ogive's or a parabola's of three calibers was 5 % under
+/// it at Mach 1.5 and 6 and 15 % over it at Mach 2 and 3 by our own runs on rhoCentralFoam (0.108, 0.101, 0.091 and 0.107, 0.100, 0.091
+/// against the cone's 0.113, 0.096, 0.080). A table from such a run of the airframe itself (`waveDrag`) takes its place.
 public struct RocketAirframe: Equatable, Sendable {
     public enum NoseShape: String, CaseIterable, Sendable {
         case cone, ogive, parabola
@@ -53,17 +57,28 @@ public struct RocketAirframe: Equatable, Sendable {
         }
     }
 
+    /// The pressure drag of the body's forward-facing surface at one Mach number above 1, on the reference area.
+    public struct WavePoint: Equatable, Sendable {
+        public var mach: Double
+        public var coefficient: Double
+
+        public init(mach: Double, coefficient: Double) { (self.mach, self.coefficient) = (mach, coefficient) }
+    }
+
     public var nose: Nose
     public var sections: [Section]
     public var fins: [Fins]
     /// m: the height of the surface's roughness.
     public var roughness: Double
+    /// The pressure drag above Mach 1 as a flow solver found it for this airframe, by rising Mach number; nil for the cone's.
+    public var waveDrag: [WavePoint]?
 
-    public init(nose: Nose, sections: [Section], fins: [Fins], roughness: Double) {
+    public init(nose: Nose, sections: [Section], fins: [Fins], roughness: Double, waveDrag: [WavePoint]? = nil) {
         self.nose = nose
         self.sections = sections
         self.fins = fins
         self.roughness = roughness
+        self.waveDrag = waveDrag
     }
 
     /// What a part adds: its normal force slope per radian on the nose's base area, and where it acts, m from the nose's tip.
@@ -163,6 +178,8 @@ public struct RocketAirframe: Equatable, Sendable {
         let finTrailing: Double
         /// The pressure drag of a conical nose below Mach 1.
         let nosePressure: Double
+        /// The nose's pressure drag from Mach 1 up, by rising Mach number, the first point at Mach 1.
+        let noseWave: [WavePoint]
 
         /// The drag coefficient at `speed` m/s through `air`.
         public func coefficient(speed: Double, air: WorldAir) -> Double {
@@ -176,7 +193,23 @@ public struct RocketAirframe: Equatable, Sendable {
             let squared = mach * mach
             let stagnation = 0.85 * (mach <= 1 ? 1 + squared / 4 + squared * squared / 40 : 1.84 - 0.76 / squared + 0.166 / (squared * squared) + 0.035 / (squared * squared * squared))
             return friction * wetted / referenceArea + base * .pi * aftDiameter * aftDiameter / 4 / referenceArea
-                + (stagnation * finLeading + base * finTrailing) / referenceArea + (mach < 1 ? nosePressure : 0)
+                + (stagnation * finLeading + base * finTrailing) / referenceArea + (mach < 1 ? nosePressure : wave(at: mach))
+        }
+
+        /// The nose's pressure drag at `mach` above 1: on the straight lines between the table's points, and its last point's beyond it.
+        func wave(at mach: Double) -> Double {
+            guard let above = noseWave.firstIndex(where: { $0.mach >= mach }) else { return noseWave.last?.coefficient ?? 0 }
+            guard above > 0 else { return noseWave[0].coefficient }
+            let (low, high) = (noseWave[above - 1], noseWave[above])
+            return low.coefficient + (high.coefficient - low.coefficient) * (mach - low.mach) / (high.mach - low.mach)
+        }
+    }
+
+    /// The pressure drag of a cone of `halfAngle` rad on its base, in air, at the Mach numbers where it keeps its shock: its surface's
+    /// pressure coefficient by Taylor and Maccoll's solution.
+    static func coneWave(halfAngle: Double) -> [WavePoint] {
+        [1.05, 1.1, 1.2, 1.3, 1.5, 1.75, 2, 2.5, 3, 4, 5, 7, 10].compactMap { mach in
+            (try? GasDynamics.cone(mach: mach, halfAngle: halfAngle, gamma: 1.4)).map { WavePoint(mach: mach, coefficient: ($0.surfacePressure - 1) / (0.7 * mach * mach)) }
         }
     }
 
@@ -191,10 +224,11 @@ public struct RocketAirframe: Equatable, Sendable {
             finTrailing += edges
         }
         let half = atan(nose.diameter / 2 / nose.length)
+        let subsonic = nose.shape == .cone ? 0.8 * sin(half) * sin(half) : 0
         return Drag(
             length: total, diameter: nose.diameter, aftDiameter: diameter(at: total), roughness: roughness, referenceArea: referenceArea,
             wetted: (1 + 1 / (2 * fineness)) * bodyWettedArea + finWetted, finLeading: finLeading, finTrailing: finTrailing,
-            nosePressure: nose.shape == .cone ? 0.8 * sin(half) * sin(half) : 0)
+            nosePressure: subsonic, noseWave: [WavePoint(mach: 1, coefficient: subsonic)] + (waveDrag ?? Self.coneWave(halfAngle: half)))
     }
 
     /// m² of the nose's and the sections' outer surface.

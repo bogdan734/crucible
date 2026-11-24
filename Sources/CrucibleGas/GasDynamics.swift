@@ -98,10 +98,10 @@ public enum GasDynamics {
         return root(between: 1, and: high) { prandtlMeyer(mach: $0, gamma: gamma) < angle }
     }
 
-    /// The point between `low` and `high` where `below` turns from true to false, by halving.
+    /// The point between `low` and `high` where `below` turns from true to false, by halving 64 times: as close as the numbers go.
     static func root(between low: Double, and high: Double, below: (Double) -> Bool) -> Double {
         var (low, high) = (low, high)
-        for _ in 0..<200 {
+        for _ in 0..<64 {
             let middle = (low + high) / 2
             if below(middle) { low = middle } else { high = middle }
         }
