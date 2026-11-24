@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable import CrucibleFlow
+@testable import CrucibleGas
 
 /// A converging-diverging nozzle fed from a tank, its exit twice its throat, in air: what flows in it as the pressure behind it falls.
 @Suite struct GasNozzleTests {

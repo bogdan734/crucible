@@ -1,3 +1,4 @@
+import CrucibleGas
 import Foundation
 
 /// A body of revolution nose-on in a supersonic stream of air, on OpenFOAM's rhoCentralFoam without viscosity: a wedge of the stream

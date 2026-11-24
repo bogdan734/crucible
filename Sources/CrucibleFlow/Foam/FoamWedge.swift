@@ -1,3 +1,4 @@
+import CrucibleGas
 import Foundation
 
 /// A ramp in a supersonic stream of air, two-dimensional: the stream, at 100 kPa and 300 K, runs a quarter of a metre over a flat

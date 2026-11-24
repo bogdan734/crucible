@@ -48,6 +48,11 @@ public struct GasRiemann: Equatable, Sendable {
         velocity = (left.velocity + right.velocity) / 2 + (wave(pressure, right, soundRight).value - wave(pressure, left, soundLeft).value) / 2
     }
 
+    /// m/s of the front of the wave that runs right into the right gas, and of the one that runs left: a shock's own speed, or the
+    /// head of a fan.
+    public var rightFront: Double { -front(of: State(density: right.density, velocity: -right.velocity, pressure: right.pressure)) }
+    public var leftFront: Double { front(of: left) }
+
     /// The gas on the ray that leaves the plane where the states met at `speed`, m/s: x / t.
     public func state(at speed: Double) -> State {
         // The right side is the left one seen in a mirror.
@@ -73,6 +78,12 @@ public struct GasRiemann: Equatable, Sendable {
         return State(
             density: state.density * pow(fan, 2 / (gamma - 1)), velocity: 2 / (gamma + 1) * (sound + (gamma - 1) / 2 * state.velocity + speed),
             pressure: state.pressure * pow(fan, 2 * gamma / (gamma - 1)))
+    }
+
+    /// The speed of the front of the wave that runs left into `state`.
+    private func front(of state: State) -> Double {
+        let (sound, ratio) = (Self.sound(state, gamma), pressure / state.pressure)
+        return state.velocity - sound * (pressure > state.pressure ? ((gamma + 1) / (2 * gamma) * ratio + (gamma - 1) / (2 * gamma)).squareRoot() : 1)
     }
 
     private static func sound(_ state: State, _ gamma: Double) -> Double { (gamma * state.pressure / state.density).squareRoot() }

@@ -1,3 +1,4 @@
+import CrucibleGas
 import Foundation
 
 /// A Laval nozzle of revolution fed from a tank of air, on OpenFOAM's rhoCentralFoam without viscosity: a wedge of 5° of it

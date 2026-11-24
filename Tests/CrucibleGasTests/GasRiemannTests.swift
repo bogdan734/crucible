@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable import CrucibleFlow
+@testable import CrucibleGas
 
 /// Two gases let go against each other, against the solutions in Toro's book (his table 4.3), γ 1.4.
 @Suite struct GasRiemannTests {
@@ -21,6 +21,7 @@ import Testing
         // −1.18322 to −0.07027, the density is 0.42632; behind the shock, which runs at 1.75216, 0.26557.
         let sod = try tube((1, 0, 1), (0.125, 0, 0.1))
         #expect(abs(sod.pressure - 0.303130) < 1e-6 && abs(sod.velocity - 0.927453) < 1e-6)
+        #expect(abs(sod.rightFront - 1.752156) < 1e-6 && abs(sod.leftFront + 1.183216) < 1e-6, "\(sod.rightFront) \(sod.leftFront)")
         #expect(sod.state(at: -1.184) == sod.left && sod.state(at: 1.753) == sod.right)
         #expect(close(sod.state(at: -1.183), 1, 0, 1, within: 1e-3) && sod.state(at: -1.183) != sod.left, "the fan's head")
         // Inside the fan, on the ray −0.5: 0.60294, 0.56935, 0.49247.
@@ -47,6 +48,7 @@ import Testing
         // Sod's tube turned round: the same pressure, the velocity the other way, each ray's gas on the ray opposite.
         let (sod, turned) = (try tube((1, 0, 1), (0.125, 0, 0.1)), try tube((0.125, 0, 0.1), (1, 0, 1)))
         #expect(abs(turned.pressure - sod.pressure) < 1e-12 && abs(turned.velocity + sod.velocity) < 1e-12)
+        #expect(abs(turned.leftFront + sod.rightFront) < 1e-12 && abs(turned.rightFront + sod.leftFront) < 1e-12)
         for ray in [-1.5, -1.0, -0.5, 0.3, 0.95, 1.2, 1.8] {
             let (here, there) = (sod.state(at: ray), turned.state(at: -ray))
             #expect(abs(here.density - there.density) < 1e-12 && abs(here.velocity + there.velocity) < 1e-12 && abs(here.pressure - there.pressure) < 1e-12, "\(ray)")

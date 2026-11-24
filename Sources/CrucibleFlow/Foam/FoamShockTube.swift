@@ -1,3 +1,4 @@
+import CrucibleGas
 import Foundation
 
 /// Sod's shock tube (1978): air at 1 kg/m³ and 100 kPa against air at 0.125 kg/m³ and 10 kPa, at rest in a tube of 10 m, let go

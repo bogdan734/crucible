@@ -1,3 +1,4 @@
+import CrucibleGas
 import Foundation
 
 /// The supersonic checks: OpenFOAM's rhoCentralFoam against the exact relations of a perfect gas (S15).
@@ -80,13 +81,9 @@ enum GasCases {
             let density = try await FoamShockTube.solve(engine: FoamEngine(), cells: cells, in: directory)
             guard let shock = try FoamShockTube.shockPlace(density) else { throw FoamEngine.Failure("the tube has no shock") }
             let exact = try GasRiemann(left: FoamShockTube.left, right: FoamShockTube.right, gamma: FoamShockTube.gamma)
-            // The shock runs at the speed where the gas behind it gives way to the gas ahead: found on the exact rays by halving.
-            let speed = GasDynamics.root(between: exact.velocity, and: exact.velocity + 10 * (FoamShockTube.gamma * FoamShockTube.right.pressure / FoamShockTube.right.density).squareRoot()) {
-                exact.state(at: $0) != FoamShockTube.right
-            }
             return [
                 ValidationResult("mean density error", value: try FoamShockTube.error(density), reference: 0, rule: .absolute(0.004)),
-                ValidationResult("shock, m", value: shock, reference: FoamShockTube.length / 2 + speed * FoamShockTube.end, rule: .absolute(2 * FoamShockTube.length / Double(cells))),
+                ValidationResult("shock, m", value: shock, reference: FoamShockTube.length / 2 + exact.rightFront * FoamShockTube.end, rule: .absolute(2 * FoamShockTube.length / Double(cells))),
             ]
         }
     }

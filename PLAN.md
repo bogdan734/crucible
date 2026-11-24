@@ -1405,7 +1405,8 @@ OpenFOAM, запущенный как внешний процесс (как Free
 **Раскладка 24.11, по повороту 17.11 — точность важнее своего кода.** Свой решатель Эйлера на Metal не пишем: в OpenFOAM
 v2606 есть `rhoCentralFoam` (центральные схемы Курганова–Тадмора, по плотности, явный) — он и считает. Своё — только точные
 соотношения и чтение ответа. Отвергнуто: свой HLLC/MUSCL на Metal (месяцы на то, что уже проверено другими); `sonicFoam` (по
-давлению, размазывает скачки). Модуль — `CrucibleFlow/Gas`.
+давлению, размазывает скачки). Соотношения газа — отдельный модуль `CrucibleGas` (только Foundation; с 24.11, чтобы ими
+пользовалась и ракета), счёт на OpenFOAM — в `CrucibleFlow`.
 - T15.1 Соотношения совершенного газа — **готово 24.11** (мутанты 39/39). `GasDynamics` (NACA Report 1135): `stagnation(mach:gamma:)`
   → T0/T, p0/p, ρ0/ρ; `areaRatio(mach:gamma:)` и обратная `mach(areaRatio:gamma:supersonic:)`; `normalShock(mach:gamma:) -> Jump
   { machAfter, pressure, density, temperature, totalPressure }`; `deflection(mach:shockAngle:gamma:)` (θ-β-M),

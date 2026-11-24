@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable import CrucibleFlow
+@testable import CrucibleGas
 
 /// A perfect gas in steady flow, against the tables of NACA Report 1135 for air, γ 1.4.
 @Suite struct GasDynamicsTests {

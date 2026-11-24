@@ -1,3 +1,4 @@
+import CrucibleGas
 import Foundation
 import Testing
 

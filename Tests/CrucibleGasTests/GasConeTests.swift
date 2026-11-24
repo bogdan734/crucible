@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable import CrucibleFlow
+@testable import CrucibleGas
 
 /// A cone in a supersonic stream by Taylor and Maccoll's solution, air, γ 1.4.
 @Suite struct GasConeTests {
