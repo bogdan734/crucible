@@ -27,11 +27,15 @@ public struct WorldRoad: Sendable {
     public var name: String?
     public var surface: WorldSurface
     public var points: [Point]
+    /// m across, from the way's `width` tag; of a loop joined from several ways, the mean of those that have one, by their length; nil
+    /// where none says.
+    public var width: Double?
 
-    public init(name: String?, surface: WorldSurface, points: [Point]) {
+    public init(name: String?, surface: WorldSurface, points: [Point], width: Double? = nil) {
         self.name = name
         self.surface = surface
         self.points = points
+        self.width = width
     }
 
     public var isClosed: Bool { points.count > 2 && points.first == points.last }
@@ -76,18 +80,23 @@ public struct WorldRoad: Sendable {
         var left = roads.filter { road in !leaving.contains { road.name?.contains($0) == true } }
         guard let first = left.firstIndex(where: { $0.name == start }) else { throw .loop("no road is named \(start)") }
         let opening = left.remove(at: first)
-        var points = opening.points, last = opening.name ?? "a way without a name"
+        var points = opening.points, last = opening.name ?? "a way without a name", joined = [opening]
         while let end = points.last, end != points.first {
             let next = left.indices.filter { left[$0].points.first == end || left[$0].points.last == end }
             guard next.count == 1 else {
                 throw .loop(next.isEmpty ? "the loop breaks after \(last)" : "after \(last) the loop could go on along \(next.map { left[$0].name ?? "a way without a name" }.joined(separator: " or "))")
             }
             let road = left.remove(at: next[0])
+            joined.append(road)
             guard road.surface == opening.surface else { throw .loop("\(road.name ?? "a way without a name") is \(road.surface), the loop \(opening.surface)") }
             points += (road.points.first == end ? road.points : road.points.reversed()).dropFirst()
             last = road.name ?? "a way without a name"
         }
-        return WorldRoad(name: name, surface: opening.surface, points: points)
+        let widths = joined.compactMap { road in road.width.map { (width: $0, length: road.length) } }
+        let covered = widths.reduce(0) { $0 + $1.length }
+        return WorldRoad(
+            name: name, surface: opening.surface, points: points,
+            width: covered > 0 ? widths.reduce(0) { $0 + $1.width * $1.length } / covered : nil)
     }
 
     /// The ways of an Overpass API answer in JSON with their geometry (`out body geom`): each one a road, named by its `name`, made of what
@@ -116,7 +125,7 @@ public struct WorldRoad: Sendable {
                 let loose = ["track", "path", "bridleway"].contains(tags["highway"] ?? "") || tags["sport"] == "motocross"
                 surface = loose ? .dirt : .asphalt
             }
-            roads.append(WorldRoad(name: tags["name"], surface: surface, points: points))
+            roads.append(WorldRoad(name: tags["name"], surface: surface, points: points, width: tags["width"].flatMap { Double($0) }))
         }
         return roads
     }

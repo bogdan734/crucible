@@ -24,23 +24,14 @@ public struct LapTrack: Sendable, Equatable {
         (self.lengths, self.curvatures, self.gradients, self.altitudes, self.isClosed) = (lengths, curvatures, gradients, altitudes, isClosed)
     }
 
-    /// The road cut into stretches of its length over the number of `step` m it holds: the bend at each point read over `window` m
-    /// (`WorldRoad.curvatures`), the gradient the central difference of `heights`, one for each step along the road as
-    /// `WorldRoad.heights` gives them (one-sided at the two ends of an open road), the altitude the height itself.
-    public init(road: WorldRoad, heights: [Double], step: Double, window: Double) throws(LapSimulation.Failure) {
-        let bends: [Double]
-        do { bends = try road.curvatures(step: step, window: window) } catch { throw LapSimulation.Failure("the road cannot be read: \(error)") }
-        guard bends.count == heights.count else {
-            throw LapSimulation.Failure("\(heights.count) heights for \(bends.count) points of the road: read them with the same step")
+    /// The stretches of a line down a closed road, each climbing the central difference of the `heights` (one for each stretch, as
+    /// `WorldRoad.heights` gives them every `step` m of the road's middle) either side of it, at the height itself.
+    public init(line: WorldLine, heights: [Double], step: Double) throws(LapSimulation.Failure) {
+        let count = line.lengths.count
+        guard heights.count == count else {
+            throw LapSimulation.Failure("\(heights.count) heights for \(count) stretches of the line: read them with the same step")
         }
-        let count = bends.count, closed = road.isClosed
-        let climbs = heights.indices.map { index -> Double in
-            guard count > 1 else { return 0 }
-            let (before, after) = closed ? ((index + count - 1) % count, (index + 1) % count) : (max(index - 1, 0), min(index + 1, count - 1))
-            return (heights[after] - heights[before]) / (closed ? 2 : Double(after - before)) / step
-        }
-        try self.init(
-            lengths: Array(repeating: count > 0 ? road.length / Double(count) : 0, count: count), curvatures: bends, gradients: climbs,
-            altitudes: heights, isClosed: closed)
+        let climbs = heights.indices.map { (heights[($0 + 1) % count] - heights[($0 + count - 1) % count]) / (2 * step) }
+        try self.init(lengths: line.lengths, curvatures: line.curvatures, gradients: climbs, altitudes: heights, isClosed: true)
     }
 }

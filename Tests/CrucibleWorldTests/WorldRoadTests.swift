@@ -88,6 +88,10 @@ import simd
         // Of several values the first counts: the Karussell's asphalt with its concrete gutter is asphalt.
         #expect(try WorldRoad.read(overpass: way("\"surface\": \"asphalt;concrete\""))[0].surface == .asphalt)
         #expect(try WorldRoad.read(overpass: way("\"surface\": \"concrete;asphalt\""))[0].surface == .concrete)
+        // A way says how wide it is by a number of metres; anything else is no width.
+        #expect(try WorldRoad.read(overpass: way("\"width\": \"7.5\""))[0].width == 7.5)
+        #expect(try WorldRoad.read(overpass: way("\"width\": \"wide\""))[0].width == nil)
+        #expect(try WorldRoad.read(overpass: way("\"highway\": \"raceway\""))[0].width == nil)
     }
 
     private struct Lap: Decodable {
@@ -112,6 +116,7 @@ import simd
             leaving: ["Boxengasse", "Anbindung", "Sprintstrecke", "Rallycross", "Müllenbach", "Variante"])
         let published = try JSONDecoder().decode(Lap.self, from: data).fullLapM
         #expect(loop.isClosed && loop.surface == .asphalt && loop.name == "Nürburgring Nordschleife")
+        #expect(abs((loop.width ?? 0) - 8.66) < 0.05, "mean width \(loop.width ?? 0) m")
         #expect(abs(loop.length / published - 1) < 0.01 && abs(loop.length - 20_785.7) < 0.1, "\(loop.length) m against \(published)")
     }
 
@@ -192,13 +197,17 @@ import simd
         // Three sides of a triangle, the second drawn backwards, join into one closed loop of four points; a pit lane from the same
         // corner is left as asked. A fourth way from that corner is a fork, without the third side there is a gap, and a third side of
         // gravel is another road.
-        func road(_ name: String, _ points: [(Double, Double)]) -> WorldRoad {
-            WorldRoad(name: name, surface: .asphalt, points: points.map { WorldRoad.Point(latitude: $0.0 * .pi / 180, longitude: $0.1 * .pi / 180) })
+        func road(_ name: String, _ points: [(Double, Double)], width: Double? = nil) -> WorldRoad {
+            WorldRoad(name: name, surface: .asphalt, points: points.map { WorldRoad.Point(latitude: $0.0 * .pi / 180, longitude: $0.1 * .pi / 180) }, width: width)
         }
         let (a, b, c) = (road("a", [(50, 7), (50, 7.001)]), road("b", [(50.001, 7), (50, 7.001)]), road("c", [(50.001, 7), (50, 7)]))
         let pit = road("pit lane", [(50, 7.001), (50.002, 7.002)]), spur = road("spur", [(50, 7.001), (50.002, 7.002)])
         let loop = try WorldRoad.loop(of: [a, b, c, pit], named: "triangle", from: "a", leaving: ["pit"])
-        #expect(loop.isClosed && loop.points.count == 4 && loop.points[2] == b.points[0], "\(loop.points)")
+        #expect(loop.isClosed && loop.points.count == 4 && loop.points[2] == b.points[0] && loop.width == nil, "\(loop.points)")
+        // A loop is as wide as the ways that say, 8 m for 71 m of side a and 10 m for 111 m of side c, weighed by their length.
+        let (wideA, wideC) = (road("a", [(50, 7), (50, 7.001)], width: 8), road("c", [(50.001, 7), (50, 7)], width: 10))
+        let wide = try WorldRoad.loop(of: [wideA, b, wideC], named: "triangle", from: "a", leaving: [])
+        #expect(abs((wide.width ?? 0) - (8 * wideA.length + 10 * wideC.length) / (wideA.length + wideC.length)) < 1e-9, "\(wide.width ?? 0) m")
         #expect(throws: WorldRoad.Problem.loop("after a the loop could go on along b or spur")) {
             try WorldRoad.loop(of: [a, b, c, spur], named: "triangle", from: "a", leaving: [])
         }
