@@ -1,5 +1,6 @@
 // The bridge between Crucible and Project Chrono's vehicles: one request in JSON on standard input, one answer in JSON on standard
-// output. A test drives a vehicle on flat rigid ground and says what it measured: acceleration at full throttle from rest;
+// output. A test drives a vehicle on flat rigid ground and says what it measured: acceleration at full throttle from rest (the
+// throttle eased while a wheel spins);
 // braking as a magazine does it, full throttle to `from` and then the brake held down to a stop, an antilock system easing each
 // wheel's brake as it starts to lock (unless "antilock": false); the skidpad, a circle of `radius` (300 ft when left out) driven
 // faster and faster until the car runs wide of it.
@@ -108,6 +109,32 @@ struct Antilock {
                 vehicle.GetBrake(axle, side)->Synchronize(time, pressed);
             }
         }
+    }
+};
+
+// The traction control: the throttle let off in proportion to how far the slip of a driven axle's wheels (how much faster they turn
+// than they roll along) is above 12 %, at 40 of its full travel a second for each tenth, and given back at half that rate when it
+// is below, never under a tenth, so that a quick car at full throttle starts on the peak of its tyres' grip instead of spinning them:
+// the engine's speed runs up with a spinning wheel's, and the automatic gearbox shifts on it. The 12 % and the rates are the best
+// of a few tried on the 335i's start: lower slips and slower rates start slower, faster rates chatter.
+struct Traction {
+    double allowed = 1.0;
+    double Limit(ChWheeledVehicle& vehicle, double step) {
+        const ChVector3d forward = vehicle.GetRot().GetAxisX();
+        double slip = 0;
+        for (unsigned int axle = 0; axle < vehicle.GetNumberAxles(); axle++) {
+            double mean = 0;
+            for (auto side : {LEFT, RIGHT}) {
+                auto wheel = vehicle.GetWheel(axle, side);
+                const auto state = wheel->GetState();
+                const double ground = std::abs(Vdot(state.lin_vel, forward)), rolling = std::abs(state.omega) * wheel->GetTire()->GetRadius();
+                mean += (rolling - ground) / std::max(ground, 1.0) / 2;
+            }
+            slip = std::max(slip, mean);
+        }
+        const double error = slip - 0.12;
+        allowed = std::min(1.0, std::max(0.1, allowed - (error > 0 ? 400 : 200) * error * step));
+        return allowed;
     }
 };
 
@@ -254,6 +281,7 @@ int main() {
     double top = 0, next = 0, stopTime = -1, stopDistance = -1, brakeTime = -1, brakeAt = 0;
     double held = 0, heldSpeed = 0;  // the skidpad's best v²/R within half a metre of the circle
     size_t pending = 0;
+    Traction traction;
     while (true) {
         double time = vehicle.GetSystem()->GetChTime();
         double speed = vehicle.GetSpeed(), distance = travelled;
@@ -290,6 +318,7 @@ int main() {
         }
         if (time >= duration || (test == "acceleration" && !speeds.empty() && pending == speeds.size())) break;
         DriverInputs inputs = driver.GetInputs();
+        if (!skidpad) inputs.m_throttle = std::min(inputs.m_throttle, traction.Limit(vehicle, step));
         if (brakeTime >= 0) {
             inputs.m_throttle = 0;
             inputs.m_braking = 1;
