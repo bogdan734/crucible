@@ -41,6 +41,12 @@ import Testing
         #expect(abs(try si("3000 об/мин", .angularVelocity) - 314.159_265) < 1e-5)
     }
 
+    @Test func accelerationAndHertz() throws {
+        // A swing a second is a turn a second: 2π rad/s.
+        let (braking, plain, cycles) = (try si("3,5 м/с²", .acceleration), try si("3.5 m/s2", .acceleration), try si("2 Гц", .angularVelocity))
+        #expect(abs(braking - 3.5) < 1e-12 && abs(plain - 3.5) < 1e-12 && abs(cycles - 4 * .pi) < 1e-12)
+    }
+
     @Test func bareNumberUsesDefaultUnit() throws {
         #expect(try si("1,2", .pressure, default: "bar") == 120_000)
     }

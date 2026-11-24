@@ -44,6 +44,36 @@ public enum FoamDamBreak {
         return zs.compactMap { z in time(at: z).map { (z, ($0 - start) * scale + 1.19) } }
     }
 
+    /// How interFoam carries a liquid under air, here and in the tank (`FoamTank`): the liquid's share by van Leer's scheme with the
+    /// interface's compression, the momentum upwind to second order, Euler in time.
+    static let schemes = """
+        ddtSchemes { default Euler; }
+        gradSchemes { default Gauss linear; }
+        divSchemes
+        {
+            div(rhoPhi,U) Gauss linearUpwind grad(U);
+            div(phi,alpha) Gauss vanLeer;
+            div(phirb,alpha) Gauss linear;
+            div(((rho*nuEff)*dev2(T(grad(U))))) Gauss linear;
+        }
+        laplacianSchemes { default Gauss linear corrected; }
+        interpolationSchemes { default linear; }
+        snGradSchemes { default corrected; }
+        """
+
+    static let solution = """
+        solvers
+        {
+            "alpha.water.*" { nAlphaCorr 2; nAlphaSubCycles 1; cAlpha 1; MULESCorr yes; nLimiterIter 5; solver smoothSolver; smoother symGaussSeidel; tolerance 1e-8; relTol 0; }
+            "pcorr.*" { solver PCG; preconditioner DIC; tolerance 1e-5; relTol 0; }
+            p_rgh { solver PCG; preconditioner DIC; tolerance 1e-7; relTol 0.05; }
+            p_rghFinal { $p_rgh; relTol 0; }
+            U { solver smoothSolver; smoother symGaussSeidel; tolerance 1e-6; relTol 0; }
+        }
+        PIMPLE { momentumPredictor no; nOuterCorrectors 1; nCorrectors 3; nNonOrthogonalCorrectors 0; }
+        relaxationFactors { equations { ".*" 1; } }
+        """
+
     /// The case: one layer of cells between empty faces, so the flow is two-dimensional; walls at the sides and the floor, the
     /// atmosphere above. The run lasts to T 5.5, the front then past Z 7, with a time step at a Courant number of ½, written 90 times.
     static func caseFiles(cellsPerA: Int) -> FoamCase {
@@ -81,32 +111,8 @@ public enum FoamDamBreak {
             maxAlphaCo 0.5;
             maxDeltaT 1;
             """, end, end / 90))
-        files.add("system/fvSchemes", """
-            ddtSchemes { default Euler; }
-            gradSchemes { default Gauss linear; }
-            divSchemes
-            {
-                div(rhoPhi,U) Gauss linearUpwind grad(U);
-                div(phi,alpha) Gauss vanLeer;
-                div(phirb,alpha) Gauss linear;
-                div(((rho*nuEff)*dev2(T(grad(U))))) Gauss linear;
-            }
-            laplacianSchemes { default Gauss linear corrected; }
-            interpolationSchemes { default linear; }
-            snGradSchemes { default corrected; }
-            """)
-        files.add("system/fvSolution", """
-            solvers
-            {
-                "alpha.water.*" { nAlphaCorr 2; nAlphaSubCycles 1; cAlpha 1; MULESCorr yes; nLimiterIter 5; solver smoothSolver; smoother symGaussSeidel; tolerance 1e-8; relTol 0; }
-                "pcorr.*" { solver PCG; preconditioner DIC; tolerance 1e-5; relTol 0; }
-                p_rgh { solver PCG; preconditioner DIC; tolerance 1e-7; relTol 0.05; }
-                p_rghFinal { $p_rgh; relTol 0; }
-                U { solver smoothSolver; smoother symGaussSeidel; tolerance 1e-6; relTol 0; }
-            }
-            PIMPLE { momentumPredictor no; nOuterCorrectors 1; nCorrectors 3; nNonOrthogonalCorrectors 0; }
-            relaxationFactors { equations { ".*" 1; } }
-            """)
+        files.add("system/fvSchemes", schemes)
+        files.add("system/fvSolution", solution)
         files.add("constant/transportProperties", """
             phases (water air);
             water { transportModel Newtonian; nu 1e-06; rho 1000; }

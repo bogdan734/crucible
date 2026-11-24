@@ -4,7 +4,8 @@ import Foundation
 /// The OpenFOAM checks against measurement: a sphere at Re 100, fast; the NACA 0012 at 0° and 10°, half an hour each; the Ahmed body
 /// at 25° and 35°, an hour or more each; the heated cavity against its benchmark, the power-law fluid against its exact profile, the
 /// collapsing water column against Martin and Moyce, the channel heated through its wall against the exact Nusselt number and the
-/// heated ball, alone and in the app's tunnel, in air against Yuge's measurements and in water, minutes (S8).
+/// heated ball, alone and in the app's tunnel, in air against Yuge's measurements and in water, and a braked tank of water against
+/// the linear theory of waves, minutes (S8).
 enum FoamCases {
     /// D 0.1 m at 1 m/s in air of ν 1e-3 m²/s: Re 100, Cd 1.093 by Schiller and Naumann's fit to the standard drag curve.
     static let sphereRe100 = ValidationCase(name: "OpenFOAM sphere Re 100") { _ in
@@ -164,6 +165,35 @@ enum FoamCases {
             ValidationResult("Nu", value: 0.01 / (Double.pi * 0.02 * air.conductivity * (hottest - 288.15)), reference: 2 + 0.493 * reynolds.squareRoot(), rule: .relative(0.05)),
             ValidationResult("heat into the air, W", value: heat, reference: 0.01, rule: .relative(0.01)),
         ]
+    }
+
+    /// Water 0.5 m deep in a tank 1 m long and 0.8 m high, braked at a fiftieth of g for 6 s, on `cells` cells along it (`FoamTank`):
+    /// the first standing wave takes the 1.182 s of the linear theory of waves, ω² = g k tanh(k h), and swings about the slope the
+    /// braking sets, whose share of that wave is −4 L a / (π² g); the walls are pushed, on average over whole swings, by the water's
+    /// mass times the braking. Each within 1 %.
+    static func brakedTank(cells: Int) -> ValidationCase {
+        ValidationCase(name: "OpenFOAM braked tank") { _ in
+            let (gravity, braking) = (9.80665, 9.80665 / 50)
+            let setup = FoamTank.Setup(
+                length: 1, height: 0.8, level: 0.5, liquid: .init(density: 998.2, viscosity: 1.0034e-6), air: .init(density: 1.204, viscosity: 1.516e-5),
+                gravity: gravity, motion: .brake(braking), duration: 6, cells: cells, writes: 240)
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent("crucible-tank-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let found = try await FoamTank(setup).solve(engine: FoamEngine(), in: directory, timeout: 1800)
+            let wave = found.depths.map { FoamTank.mode($0, number: 1) }
+            guard let period = FoamTank.period(times: found.times, values: wave) else { throw FoamEngine.Failure("the tank's surface did not swing twice") }
+            // Whole swings only, so the means are the middles of the swings.
+            let end = Double(Int(6 / period)) * period
+            let swung = zip(found.times, wave).filter { $0.0 <= end }.map(\.1)
+            let pushes = found.force.filter { $0.time <= end }
+            guard let first = pushes.first, let last = pushes.last, last.time > first.time else { throw FoamEngine.Failure("the tank's run wrote no forces") }
+            let push = zip(pushes, pushes.dropFirst()).reduce(0) { $0 + ($1.0.value + $1.1.value) / 2 * ($1.1.time - $1.0.time) } / (last.time - first.time)
+            return [
+                ValidationResult("first wave, s", value: period, reference: FoamTank.wavePeriod(number: 1, length: 1, depth: 0.5, gravity: gravity), rule: .relative(0.01)),
+                ValidationResult("wave's middle, m", value: swung.reduce(0, +) / Double(swung.count), reference: -4 * braking / (Double.pi * Double.pi * gravity), rule: .relative(0.01)),
+                ValidationResult("mean push, N/m", value: push, reference: 998.2 * 0.5 * braking, rule: .relative(0.01)),
+            ]
+        }
     }
 
     /// The same ball in the tunnel filled with water at 20 °C, at the 5.15 mm/s that keep Re 102.7, giving off 1 W: the flow knows

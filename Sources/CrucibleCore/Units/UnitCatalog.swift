@@ -77,6 +77,7 @@ enum UnitCatalog {
         unit("ms", .time, 1e-3, en: "ms", ru: "мс"),
         unit("m/s", .velocity, 1, en: "m/s", ru: "м/с"),
         unit("km/h", .velocity, 1 / 3.6, en: "km/h", ru: "км/ч", uk: "км/год", aliases: ["kph", "kmh"]),
+        unit("m/s2", .acceleration, 1, en: "m/s²", ru: "м/с²", aliases: ["m/s2", "м/с2", "m/s^2"]),
         unit("N", .force, 1, en: "N", ru: "Н"),
         unit("kN", .force, 1000, en: "kN", ru: "кН"),
         unit("Pa", .pressure, 1, en: "Pa", ru: "Па"),
@@ -97,6 +98,7 @@ enum UnitCatalog {
         unit("degC", .temperature, 1, offset: 273.15, en: "°C", aliases: ["°С", "degC", "C", "С"]),
         unit("rpm", .angularVelocity, 2 * Double.pi / 60, en: "rpm", ru: "об/мин", uk: "об/хв", aliases: ["RPM"]),
         unit("rad/s", .angularVelocity, 1, en: "rad/s", ru: "рад/с"),
+        unit("Hz", .angularVelocity, 2 * Double.pi, en: "Hz", ru: "Гц"),
     ]
 
     /// Every exact spelling with its unit, longest first, for units written after a number in a formula.
