@@ -1,0 +1,15 @@
+{
+  "name": "The self-similar round turbulent jet in still air: how its axis speed falls and its half-width grows",
+  "formula": "U_axis / U_nozzle = B d / (x - x0), r_half = S (x - x0); r_half is where the speed is half the axis's",
+  "source": "Hussein, Capp and George, Velocity measurements in a high-Reynolds-number, momentum-conserving, axisymmetric, turbulent jet, J. Fluid Mech. 258, 31-75 (1994); Panchapakesan and Lumley, Turbulence measurements in axisymmetric jets of air and helium, part 1, J. Fluid Mech. 246, 197-223 (1993)",
+  "kind": "the papers' numbers as later papers' comparison tables quote them (web search 2026-11-25): the table of 'Centreline velocity decay measurements in low-velocity axisymmetric jets' (J. Fluid Mech., 1997) gives all four pairs; the table of arXiv:2101.08749 gives B 5.8 and 6.06. The two papers themselves were not re-read",
+  "accessed": "2026-11-25",
+  "measurements": [
+    { "by": "Hussein, Capp and George 1994, laser Doppler", "B": 5.8, "S": 0.094 },
+    { "by": "Hussein, Capp and George 1994, stationary hot wire", "B": 5.9, "S": 0.102 },
+    { "by": "Panchapakesan and Lumley 1993", "B": 6.06, "S": 0.096 }
+  ],
+  "decay": 5.8,
+  "spread": 0.094,
+  "note": "The stationary hot wire reads too wide a jet where the air at the jet's edge flows back (Hussein et al.); the laser Doppler pair is the one the formulas take. The virtual origin x0 differs from nozzle to nozzle and is left at the nozzle."
+}

@@ -99,7 +99,7 @@ public enum GasDynamics {
     }
 
     /// The point between `low` and `high` where `below` turns from true to false, by halving 64 times: as close as the numbers go.
-    static func root(between low: Double, and high: Double, below: (Double) -> Bool) -> Double {
+    public static func root(between low: Double, and high: Double, below: (Double) -> Bool) -> Double {
         var (low, high) = (low, high)
         for _ in 0..<64 {
             let middle = (low + high) / 2
