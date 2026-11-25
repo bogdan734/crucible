@@ -69,14 +69,15 @@ public enum ValidationSuite: String, CaseIterable, Sendable {
     /// checks on OpenFOAM (S7b), hours; `foam-airfoil` only its NACA 0012, an hour; `foam-fluids` the heated cavity, the power-law
     /// fluid, the collapsing water column, the channel heated through its wall and the heated ball, alone and in the tunnel, in air and in water, and the braked tank, on OpenFOAM (S8), minutes;
     /// `foam-heat` the heated ball in turbulent air at Re 10 000 and 50 000 against measurements, an hour or more each; `foam-gas` the
-    /// supersonic checks on OpenFOAM's rhoCentralFoam against the exact relations (S15), minutes; `study` the fast models (S13) against
-    /// our own solvers, minutes.
+    /// supersonic checks on OpenFOAM's rhoCentralFoam against the exact relations (S15), minutes; `foam-wind` the wind and what makes
+    /// it, on OpenFOAM against the formulas (S18), minutes; `study` the fast models (S13) against our own solvers, minutes.
     case quick, full, perf, accuracy, shapes, walls, foam
     case ahmedFine = "ahmed-fine"
     case foamAirfoil = "foam-airfoil"
     case foamFluids = "foam-fluids"
     case foamHeat = "foam-heat"
     case foamGas = "foam-gas"
+    case foamWind = "foam-wind"
     case study
     case screening
 
@@ -111,6 +112,7 @@ public enum ValidationSuite: String, CaseIterable, Sendable {
         case .foamGas:
             [GasCases.shockTube(cells: 400), GasCases.wedge(mach: 2, degrees: 10), GasCases.wedge(mach: 3, degrees: 20)]
                 + [GasCases.nozzle(back: nil), GasCases.nozzle(back: 0.75), GasCases.cone(mach: 2, degrees: 10), GasCases.cone(mach: 3, degrees: 20)]
+        case .foamWind: [WindCases.disk(loading: 1), WindCases.disk(loading: 3)]
         case .study: [StudyCases.cantilever, StudyCases.tunnelBalls]
         case .screening: [StudyCases.screening]
         case .ahmedFine:

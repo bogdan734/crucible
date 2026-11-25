@@ -1734,11 +1734,14 @@ EGM2008 вместо J2 — для наших скоростей J2 хватае
   Тесты `WindFormulasTests`: `aDiskInAStreamSpeedsTheAirByHalfItsWakesGain`, `aDiskInStillAirPullsTheAirThroughItself`,
   `aFanSettlesWhereItsCurveMeetsTheDucts`, `aCurveOutsideItsPointsIsRefused`, `aRoundJetSlowsAsTheDistanceGrows`,
   `theWindGrowsWithTheLogOfTheHeight`.
-- T18.2 Диск в потоке на OpenFOAM. `FoamAxialMesh.radialGrading` (строка для blockMesh, по умолчанию «1»);
-  `FoamDisk(Setup { radius, speed, pressureJump, density, cellsPerRadius, ahead, behind, reach, iterations })` →
-  `Result { through, wake, thrust }`; `Sources/CrucibleFlow/Foam/FoamDisk.swift`, `FoamIncompressible` (схемы и решатели
-  simpleFoam для клина). Набор `foam-wind` (`WindCases.disk(loading:)`), C_T 1 и 3: расход через диск ±3 %, скорость следа ±1 %,
-  тяга по балансу импульса ±1 %. Тесты `FoamDiskTests`: файлы случая (зона, грани, `fvOptions`), чтение расхода и баланса.
+- T18.2 Диск в потоке на OpenFOAM — **готово 25.11** (мутанты 49/50: выжила лишняя ветка округления, убрана). `FoamAxialMesh`:
+  `radialGrading`, `Radial` (две полосы ячеек: ровные и растущие), `stretched(from:first:ratio:to:)`, `zone(_:from:to:radius:slack:)`,
+  `sector = 72`; `FoamFanSource` (запись `fvOptions` и чтение расхода с давлением из `uniform/<имя>Properties`);
+  `FoamIncompressible` (прогон, схемы и решатели simpleFoam); `FoamDisk(Setup { radius, speed, pressureJump, density,
+  cellsPerRadius, iterations })` → `Result { through, wake, thrust }` — область 20 радиусов вперёд и вбок, 40 назад, ламинарно.
+  Набор `foam-wind` (25.11, по 2,3 мин): C_T 1 — расход через диск 11,943 против 12,071 м/с (−1,1 %), след 14,134 против 14,142
+  (−0,06 %), тяга по балансу импульса 47,124 Н из 47,124; C_T 3 — 14,713 против 15 (−1,9 %), 19,986 против 20, 141,37 Н из 141,37.
+  Ворота: расход ±3 %, след ±1 %, тяга ±1 %. Быстрый тест на 8 ячейках на радиус (14 с): расход в 4 %.
 - T18.3 Вентилятор по кривой в канале. `FoamFanDuct(Setup { radius, length, curve: FanCurve, loss, density, … })` → `Result
   { flow, pressureRise }`: труба со скользящими стенками, вход при полном давлении 0, выход при статическом 0, решётка потерь K
   (`explicitPorositySource`, Дарси–Форхгеймер); рабочая точка против `FanCurve.operatingPoint` ±10 % (ждём ≈ 1 %); кривая в
