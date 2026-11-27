@@ -92,6 +92,8 @@ public struct FoamHeatedBodies: Sendable {
         let check = try await engine.run("checkMesh", in: directory, timeout: 300)
         _ = try await engine.run("splitMeshRegions", ["-cellZones", "-overwrite"], in: directory, timeout: 600)
         try regionFiles().write(to: directory)
+        // The fans stand in the air's region, whose solver carries the density itself; their sources go beside the air's limits.
+        let sources = try await FoamExternal(setup).placeFans(engine: engine, in: directory, region: "domain0", beside: airLimits, density: 1)
         progress(0.3)
         let solver = "chtMultiRegionSimpleFoam", iterations = Double(setup.iterations)
         let log = directory.appendingPathComponent(setup.processes > 1 ? "log.mpirun" : "log.\(solver)")
@@ -119,7 +121,8 @@ public struct FoamHeatedBodies: Sendable {
             guard let file else { throw FoamEngine.Failure("the solver wrote no table in \(path)") }
             return try String(contentsOf: folder.appendingPathComponent(file), encoding: .utf8)
         }
-        let flow = try FoamExternal.result(coefficients: try table("domain0/coefficients"), check: check, log: said, pressure: "p_rgh")
+        var flow = try FoamExternal.result(coefficients: try table("domain0/coefficients"), check: check, log: said, pressure: "p_rgh")
+        flow.fans = try FoamExternal.fanResults(sources, in: directory, processes: setup.processes, region: "domain0")
         var heat: [String: Heat] = [:]
         for body in bodies {
             heat[body.name] = Heat(
@@ -127,6 +130,13 @@ public struct FoamHeatedBodies: Sendable {
                 surface: try Self.last(try table("\(body.name)/surface\(body.name)")), hottest: try Self.last(try table("\(body.name)/hottest\(body.name)")))
         }
         return Result(flow: flow, heat: heat)
+    }
+
+    /// The first iterations from air at full speed everywhere, the thin cells at the wall included, can throw the temperature far
+    /// below zero and stop the solver ("Negative initial temperature"): it is held within half and ten times the far air's until
+    /// the flow settles, and at the end nothing is near the limits.
+    var airLimits: String {
+        "limitT { type limitTemperature; active yes; selectionMode all; min \(air.temperature / 2); max \(air.temperature * 10); }"
     }
 
     /// The last number of the last row of a table a function object wrote.

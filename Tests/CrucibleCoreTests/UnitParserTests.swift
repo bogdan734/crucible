@@ -47,6 +47,12 @@ import Testing
         #expect(abs(braking - 3.5) < 1e-12 && abs(plain - 3.5) < 1e-12 && abs(cycles - 4 * .pi) < 1e-12)
     }
 
+    @Test func airByTheHourAndByTheMinute() throws {
+        // A fan's passport: cubic metres an hour, or cubic feet a minute, a foot being 0.3048 m.
+        let (hourly, plain, feet) = (try si("108 м³/ч", .volumeFlow), try si("60 m3/h", .volumeFlow), try si("50 cfm", .volumeFlow))
+        #expect(abs(hourly - 0.03) < 1e-12 && abs(plain - 1.0 / 60) < 1e-12 && abs(feet - 50 * 0.3048 * 0.3048 * 0.3048 / 60) < 1e-12)
+    }
+
     @Test func bareNumberUsesDefaultUnit() throws {
         #expect(try si("1,2", .pressure, default: "bar") == 120_000)
     }

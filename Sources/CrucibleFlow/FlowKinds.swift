@@ -99,6 +99,7 @@ public enum FlowKinds {
     public static func register(in registry: inout ComponentRegistry) throws(SchemaError) {
         try registry.register(windTunnel)
         try TankKinds.register(in: &registry)
+        try FanKinds.register(in: &registry)
         try ShapeKinds.register(in: &registry)
         try MaterialKinds.register(in: &registry)
         try EngineKinds.register(in: &registry)

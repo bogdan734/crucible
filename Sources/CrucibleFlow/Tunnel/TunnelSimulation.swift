@@ -20,6 +20,10 @@ public enum TunnelError: Error, Equatable, Sendable {
     case profileNeedsReference
     /// And not yet round bodies that give off heat.
     case profileWithHeat
+    /// A fan whose numbers make no fan, with the reason.
+    case fan(String)
+    /// A fan in air that stands still: the reference run needs a stream to carry what the fan blows out of its box of air.
+    case fanInStillAir
 }
 
 /// The flow of the tunnel's medium, air or a liquid, around the shapes inside a wind-tunnel component: drag, lift and side force with
@@ -118,6 +122,9 @@ public struct TunnelSimulation: Simulation {
             "throughput": Measured(solver.throughput, "1"),
         ]
         metrics.merge(TunnelWind.metrics(along: newtons(sum.mean.x), across: newtons(sum.mean.y), angle: rig.conditions.windAngle)) { ours, _ in ours }
+        // The lattice does not blow: the fans in the tunnel are the reference run's, and the run says how many it left out.
+        let fans = graph.components.values.filter { $0.parent == target && $0.kind == FanKinds.fan.kind }.count
+        if fans > 0 { metrics["fansLeftOut"] = Measured(Double(fans), "1") }
         for (index, id) in rig.bodies.enumerated() {
             let body = averaged { $0[index] }
             metrics["drag:\(id.raw)"] = Measured(newtons(body.mean.x), "N", uncertainty: newtons(body.spread.x))

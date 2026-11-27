@@ -58,6 +58,8 @@ enum UnitCatalog {
         unit("m3/s", .volumeFlow, 1, en: "m³/s", ru: "м³/с", aliases: ["m3/s", "м3/с"]),
         unit("L/s", .volumeFlow, 1e-3, en: "L/s", ru: "л/с", aliases: ["l/s"]),
         unit("L/min", .volumeFlow, 1e-3 / 60, en: "L/min", ru: "л/мин", aliases: ["l/min"]),
+        unit("m3/h", .volumeFlow, 1.0 / 3600, en: "m³/h", ru: "м³/ч", aliases: ["m3/h", "м3/ч"]),
+        unit("cfm", .volumeFlow, 0.028316846592 / 60, en: "CFM", ru: "CFM", aliases: ["cfm", "ft3/min"]),
         unit("kg/m3", .density, 1, en: "kg/m³", ru: "кг/м³", aliases: ["kg/m3", "кг/м3"]),
         unit("J/kg", .specificEnergy, 1, en: "J/kg", ru: "Дж/кг"),
         unit("kJ/kg", .specificEnergy, 1e3, en: "kJ/kg", ru: "кДж/кг"),

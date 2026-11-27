@@ -43,7 +43,8 @@ enum FoamIncompressible {
         """
 
     /// The solvers, and how fast the flow is let to change between iterations: at once for a stream that is there from the start,
-    /// `gently` for one that a jet has to set going in still air, which else blows up in its first iterations.
+    /// `gently` for one that a jet has to set going in still air, which else blows up in its first iterations. The run is not let
+    /// to stop before its last iteration, however settled: a fan's source tells its flow only with the last one.
     static func solution(gently: Bool) -> String {
         """
         solvers
@@ -51,7 +52,7 @@ enum FoamIncompressible {
             p { solver GAMG; smoother GaussSeidel; tolerance 1e-9; relTol 0.01; }
             "(U|k|epsilon|omega)" { solver smoothSolver; smoother symGaussSeidel; tolerance 1e-10; relTol 0.1; }
         }
-        SIMPLE { nNonOrthogonalCorrectors 0; consistent \(gently ? "no" : "yes"); residualControl { p 1e-7; U 1e-8; } }
+        SIMPLE { nNonOrthogonalCorrectors 0; consistent \(gently ? "no" : "yes"); }
         relaxationFactors { \(gently ? "fields { p 0.3; } equations { U 0.6; \".*\" 0.5; }" : "equations { U 0.9; \".*\" 0.8; }") }
         """
     }

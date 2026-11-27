@@ -43,6 +43,10 @@ public struct FoamExternal: Sendable {
         public var wind: WindProfile?
         /// m/s of a moving floor; nil for the stream's own.
         public var roadVelocity: SIMD3<Double>?
+        /// Fans that stand in the air and blow; and the air's density, kg/m³, which their pressures need: the flow itself is
+        /// solved per unit of density.
+        public var fans: [Fan] = []
+        public var density = 1.2
         /// Cells grown out of the surface, 0 for none.
         public var layers: Int
         /// m² and m that the coefficients are taken on.
@@ -76,6 +80,8 @@ public struct FoamExternal: Sendable {
         /// The last initial residuals of the pressure and of the velocity (its largest component).
         public var residualP: Double
         public var residualU: Double
+        /// What each fan settled at, by its name.
+        public var fans: [String: FanResult] = [:]
     }
 
     public let setup: Setup
@@ -92,6 +98,7 @@ public struct FoamExternal: Sendable {
         _ = try await engine.run("surfaceFeatureExtract", in: directory, timeout: 300)
         progress(0.05)
         _ = try await engine.run("snappyHexMesh", ["-overwrite"], in: directory, timeout: timeout)
+        let sources = try await placeFans(engine: engine, in: directory, density: setup.density)
         let check = try await engine.run("checkMesh", in: directory, timeout: 300)
         progress(0.3)
         let log = directory.appendingPathComponent(setup.processes > 1 ? "log.mpirun" : "log.simpleFoam"), iterations = Double(setup.iterations)
@@ -107,8 +114,12 @@ public struct FoamExternal: Sendable {
         watching.cancel()
         await watching.value
         progress(1)
-        let table = try String(contentsOf: directory.appendingPathComponent("postProcessing/coefficients/0/coefficient.dat"), encoding: .utf8)
-        return try Self.result(coefficients: table, check: check, log: said)
+        // Air with no solid in it, as round a fan alone, has no forces to tell: noughts stand for the coefficients.
+        let table = setup.surface.isEmpty
+            ? "# Time Cd Cs Cl\n0 0 0 0\n" : try String(contentsOf: directory.appendingPathComponent("postProcessing/coefficients/0/coefficient.dat"), encoding: .utf8)
+        var result = try Self.result(coefficients: table, check: check, log: said)
+        result.fans = try Self.fanResults(sources, in: directory, processes: setup.processes)
+        return result
     }
 
     /// The last iteration a solver's log has begun, from its last few kilobytes.
@@ -166,6 +177,26 @@ public struct FoamExternal: Sendable {
         var files = meshFiles()
         let turbulent: Bool
         if case .turbulent = setup.flow { turbulent = true } else { turbulent = false }
+        // The forces on the solid; air with no solid in it, as round a fan alone, has none to tell.
+        let forces = setup.surface.isEmpty ? "" : """
+            coefficients
+            {
+                type forceCoeffs;
+                libs (forces);
+                patches (body);
+                rho rhoInf;
+                rhoInf 1;
+                CofR (0 0 0);
+                liftDir (0 0 1);
+                dragDir (1 0 0);
+                pitchAxis (0 1 0);
+                magUInf \(setup.speed);
+                lRef \(setup.length);
+                Aref \(setup.area);
+                writeControl timeStep;
+                writeInterval 1;
+            }
+            """
         files.add("system/controlDict", """
             application simpleFoam;
             \(setup.wind == nil ? "" : "libs (atmosphericModels);")
@@ -181,23 +212,7 @@ public struct FoamExternal: Sendable {
             runTimeModifiable false;
             functions
             {
-                coefficients
-                {
-                    type forceCoeffs;
-                    libs (forces);
-                    patches (body);
-                    rho rhoInf;
-                    rhoInf 1;
-                    CofR (0 0 0);
-                    liftDir (0 0 1);
-                    dragDir (1 0 0);
-                    pitchAxis (0 1 0);
-                    magUInf \(setup.speed);
-                    lRef \(setup.length);
-                    Aref \(setup.area);
-                    writeControl timeStep;
-                    writeInterval 1;
-                }
+            \(forces)
             }
             """)
         // A gradient limited in full, with k and ω carried upwind, smears a shear layer: off the Ahmed body's 35° slant it
@@ -218,6 +233,8 @@ public struct FoamExternal: Sendable {
             snGradSchemes { default limited corrected 0.5; }
             wallDist { method meshWave; }
             """)
+        // A settled flow ends the run before its last iteration; not with fans, whose sources tell their flow only with the last.
+        let settled = setup.fans.isEmpty ? "residualControl { p 1e-5; U 1e-6; \"(k|omega)\" 1e-6; }" : ""
         files.add("system/fvSolution", """
             solvers
             {
@@ -228,7 +245,7 @@ public struct FoamExternal: Sendable {
             {
                 nNonOrthogonalCorrectors 0;
                 consistent yes;
-                residualControl { p 1e-5; U 1e-6; "(k|omega)" 1e-6; }
+                \(settled)
             }
             relaxationFactors { equations { U 0.7; ".*" 0.7; } }
             """)
@@ -360,6 +377,7 @@ public struct FoamExternal: Sendable {
                 \(surfaces.map { "\($0).stl { type triSurfaceMesh; name \($0); }" }.joined(separator: " "))
                 near { type searchableBox; min \(vector(setup.near.low)); max \(vector(setup.near.high)); }
                 \(setup.wake.map { "wake { type searchableBox; min \(vector($0.low)); max \(vector($0.high)); }" } ?? "")
+                \(fanGeometry)
             }
             castellatedMeshControls
             {
@@ -375,7 +393,7 @@ public struct FoamExternal: Sendable {
                     \(zones.map { "\($0) { level (\(level) \(level)); faceZone \($0); cellZone \($0); cellZoneInside inside; }" }.joined(separator: " "))
                 }
                 resolveFeatureAngle 30;
-                refinementRegions { near { mode inside; levels ((1e15 \(setup.near.level))); }\(setup.wake.map { " wake { mode inside; levels ((1e15 \($0.level))); }" } ?? "") }
+                refinementRegions { near { mode inside; levels ((1e15 \(setup.near.level))); }\(setup.wake.map { " wake { mode inside; levels ((1e15 \($0.level))); }" } ?? "")\(setup.fans.isEmpty ? "" : " " + fanRefinement) }
                 locationInMesh \(vector(setup.air));
                 allowFreeStandingZoneFaces true;
             }

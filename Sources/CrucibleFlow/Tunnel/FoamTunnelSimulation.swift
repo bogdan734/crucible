@@ -10,7 +10,8 @@ import simd
 /// seconds it took. A body that gives off heat is a region of its own, solved with the air by chtMultiRegionSimpleFoam
 /// (`FoamHeatedBodies`); the run then tells the heat that left the bodies, the hottest point and the bodies' thermal resistance.
 /// A wind at an angle to the model turns the bodies in the tunnel (`TunnelWind`); a wind with a profile over the ground comes in by
-/// OpenFOAM's atmospheric conditions, over the fixed floor, and is always solved with turbulence.
+/// OpenFOAM's atmospheric conditions, over the fixed floor, and is always solved with turbulence. The fans in the tunnel (`FanKinds`)
+/// blow in it, each by its curve; the run tells the flow through each, the pressure it adds there and its thrust.
 public struct FoamTunnelSimulation: Simulation {
     public static let kind = TunnelSimulation.kind
     public let version = "openfoam-1"
@@ -56,6 +57,8 @@ public struct FoamTunnelSimulation: Simulation {
         let frontalArea: Double
         let setup: FoamExternal.Setup
         let heated: [FoamHeatedBodies.Body]
+        /// The tunnel's fans as the model has them; the case names them fan0, fan1 and on in this order.
+        let fans: [FanKinds.Fan]
     }
 
     func plan(_ graph: ModelGraph, target: ComponentID) throws -> Plan {
@@ -70,6 +73,9 @@ public struct FoamTunnelSimulation: Simulation {
         let box = program.bounds, reynolds = conditions.speed * box.size.x / fluid.kinematicViscosity
         let heated = try Self.heated(bodies, in: graph)
         if conditions.profile != nil, !heated.isEmpty { throw TunnelError.profileWithHeat }
+        let fans: [FanKinds.Fan]
+        do { fans = try FanKinds.fans(under: target, in: graph) } catch { throw TunnelError.fan(error.description) }
+        if !fans.isEmpty, conditions.speed == 0 { throw TunnelError.fanInStillAir }
         // The surface a little finer than snappyHexMesh's finest cells: S/64 laminar, S/320 turbulent.
         let cells = Self.laminar(reynolds: reynolds, wind: conditions.profile) ? 128 : 320
         let surface = try BodySurface.make(program: program, context: context, cells: cells)
@@ -80,11 +86,34 @@ public struct FoamTunnelSimulation: Simulation {
             surface: walls, area: surface.frontalArea, bounds: box, speed: conditions.speed, viscosity: fluid.kinematicViscosity,
             road: conditions.road, reynolds: reynolds, wind: conditions.profile, processes: processes)
         setup.roadVelocity = TunnelWind.road(speed: conditions.speed, angle: turn)
+        setup.density = fluid.density
+        setup.fans = Self.seen(fans, turn: turn)
+        Self.makeRoom(for: setup.fans, in: &setup)
         let parts = try heated.enumerated().map { index, body in
             FoamHeatedBodies.Body(
                 name: "heated\(index)", surface: try stl(of: [body.id], in: graph, cells: cells, turn: turn), conductivity: body.conductivity, power: body.power)
         }
-        return Plan(conditions: conditions, fluid: fluid, reynolds: reynolds, frontalArea: surface.frontalArea, setup: setup, heated: parts)
+        return Plan(conditions: conditions, fluid: fluid, reynolds: reynolds, frontalArea: surface.frontalArea, setup: setup, heated: parts, fans: fans)
+    }
+
+    /// The fans as the tunnel sees them under a wind at `turn` to the model: turned back about the vertical with the bodies.
+    static func seen(_ fans: [FanKinds.Fan], turn: Double) -> [FoamExternal.Fan] {
+        let frame = ShapeFrame(rotation: ShapeFrame.rotation(rx: 0, ry: 0, rz: -turn), translation: .zero, scale: 1)
+        return fans.enumerated().map { index, fan in
+            FoamExternal.Fan(
+                name: "fan\(index)", centre: frame.apply(fan.centre), direction: frame.rotation * fan.direction, radius: fan.radius, hub: fan.hub, depth: fan.depth,
+                curve: fan.curve)
+        }
+    }
+
+    /// Widens the tunnel's air to hold the fans: four diameters of each all round it, and no lower than the floor.
+    static func makeRoom(for fans: [FoamExternal.Fan], in setup: inout FoamExternal.Setup) {
+        for fan in fans {
+            setup.low = simd_min(setup.low, fan.centre - 8 * fan.radius)
+            setup.high = simd_max(setup.high, fan.centre + 8 * fan.radius)
+        }
+        if setup.floor != .none { setup.low.z = 0 }
+        setup.air = setup.low + setup.cell / 2
     }
 
     /// The run's numbers from what the solver found: the coefficients, the forces at the stream's dynamic pressure on the bodies'
@@ -98,7 +127,15 @@ public struct FoamTunnelSimulation: Simulation {
             "frontalArea": Measured(plan.frontalArea, "m2"), "reynolds": Measured(plan.reynolds, "1"),
             "cells": Measured(Double(found.cells), "1"), "residualP": Measured(found.residualP, "1"), "residualU": Measured(found.residualU, "1"),
         ]
+        var fans: [String: Measured] = [:]
+        for (index, fan) in plan.fans.enumerated() {
+            guard let settled = found.fans["fan\(index)"] else { continue }
+            fans["fanFlow:\(fan.id.raw)"] = Measured(settled.flow, "m3/s")
+            fans["fanPressure:\(fan.id.raw)"] = Measured(settled.pressure, "Pa")
+            fans["fanThrust:\(fan.id.raw)"] = Measured(settled.pressure * fan.area, "N")
+        }
         return numbers.merging(TunnelWind.metrics(along: found.drag * pressure, across: found.side * pressure, angle: plan.conditions.windAngle)) { ours, _ in ours }
+            .merging(fans) { ours, _ in ours }
     }
 
     /// The heated bodies' numbers together: the heat that left them for the air, W; the hottest point of any, shown in °C; and the

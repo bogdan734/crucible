@@ -101,6 +101,9 @@ private struct ResultCard: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             if let solved = FlowHUD.solved(result) { Text(solved).font(.caption).foregroundStyle(.secondary) }
+            if result.metrics["fansLeftOut"] != nil {
+                Text("Вентиляторы не учтены: их считает только точность «эталон»").font(.caption).foregroundStyle(.orange)
+            }
             Text(FlowHUD.trust(result.fidelity)).font(.caption).foregroundStyle(.secondary).frame(maxWidth: 280, alignment: .leading)
             // An OpenFOAM run has no picture of the flow to read the colours off.
             if result.fidelity != .reference { SpeedLegend() }
