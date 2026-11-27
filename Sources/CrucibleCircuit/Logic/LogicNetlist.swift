@@ -35,15 +35,35 @@ public struct LogicNetlist: Sendable {
         }
     }
 
-    /// A flip-flop takes `d` to `q` on the clock's rising edge, if its enable is not low; its reset, while high, holds `q` low.
+    /// A flip-flop takes `d` to `q` on the clock's rising edge, if its enable is not low; its reset, while high, holds `q` low. A
+    /// constant holds its level from the start. A memory's output wire is one bit of the word its address picks.
     enum Element: Sendable {
         case gate(Gate, inputs: [Int])
         case flipFlop(d: Int, clock: Int, reset: Int?, enable: Int?)
+        case constant(LogicLevel)
+        case rom(memory: Int, bit: Int)
+        case ram(memory: Int, bit: Int)
+    }
+
+    /// A memory that is only read: its address wires, lowest bit first, and its words.
+    struct ROM: Sendable {
+        let address: [Int]
+        let words: [UInt64]
+    }
+
+    /// A memory that is read at once and written on its clock's rising edge while `write` is high.
+    struct RAM: Sendable {
+        let address: [Int]
+        let dataIn: [Int]
+        let write: Int
+        let clock: Int
     }
 
     public private(set) var wires: [String] = []
     /// What drives each wire and how long after its inputs it answers; nil for an input of the circuit.
     private(set) var drivers: [(element: Element, delay: Double)?] = []
+    private(set) var roms: [ROM] = []
+    private(set) var rams: [RAM] = []
     private var indices: [String: Int] = [:]
 
     public init() {}
@@ -59,6 +79,52 @@ public struct LogicNetlist: Sendable {
 
     public mutating func flipFlop(d: String, clock: String, q: String, reset: String? = nil, enable: String? = nil, delay: Double = 1) throws(Problem) {
         try drive(q, by: .flipFlop(d: wire(d), clock: wire(clock), reset: reset.map { wire($0) }, enable: enable.map { wire($0) }), delay: delay)
+    }
+
+    /// Holds a wire at a level from the start: a tie to the supply or to the ground.
+    public mutating func constant(_ wire: String, _ level: LogicLevel) throws(Problem) { try drive(wire, by: .constant(level), delay: 1) }
+
+    /// A memory of `words` that is only read: `data` shows, lowest bit first, the word `address` picks, `delay` after the address
+    /// settles; past the last word it shows nought.
+    public mutating func rom(address: [String], data: [String], words: [UInt64], delay: Double = 1) throws(Problem) {
+        roms.append(ROM(address: address.map { wire($0) }, words: words))
+        for (bit, name) in data.enumerated() { try drive(name, by: .rom(memory: roms.count - 1, bit: bit), delay: delay) }
+    }
+
+    /// A memory of 2 to the address's width words: `dataOut` shows the word `address` picks; on the clock's rising edge, while
+    /// `write` is high, that word takes `dataIn`. A word nothing has written is not known.
+    public mutating func ram(address: [String], dataIn: [String], dataOut: [String], write: String, clock: String, delay: Double = 1) throws(Problem) {
+        guard dataIn.count == dataOut.count else { throw Problem("a memory takes words as wide as it gives: \(dataIn.count) bits in, \(dataOut.count) out") }
+        rams.append(RAM(address: address.map { wire($0) }, dataIn: dataIn.map { wire($0) }, write: wire(write), clock: wire(clock)))
+        for (bit, name) in dataOut.enumerated() { try drive(name, by: .ram(memory: rams.count - 1, bit: bit), delay: delay) }
+    }
+
+    /// The longest way a change takes from an input, a flip-flop or a memory's clock to any wire, through gates and memories' reads:
+    /// the delay a clock's period must be longer than. A loop of gates has no longest way and is refused.
+    public func longestPath() throws(Problem) -> Double {
+        var arrival = [Double?](repeating: nil, count: wires.count), visiting = Set<Int>()
+        func settle(_ wire: Int) throws(Problem) -> Double {
+            if let known = arrival[wire] { return known }
+            guard visiting.insert(wire).inserted else { throw Problem("the gates make a loop through the wire \(wires[wire])") }
+            defer { visiting.remove(wire) }
+            var latest = 0.0
+            if let driver = drivers[wire] {
+                let inputs: [Int]
+                switch driver.element {
+                case .gate(_, let fed): inputs = fed
+                case .rom(let memory, _): inputs = roms[memory].address
+                case .ram(let memory, _): inputs = rams[memory].address
+                case .flipFlop, .constant: inputs = []
+                }
+                for input in inputs { latest = max(latest, try settle(input)) }
+                if case .constant = driver.element {} else { latest += driver.delay }
+            }
+            arrival[wire] = latest
+            return latest
+        }
+        var longest = 0.0
+        for wire in wires.indices { longest = max(longest, try settle(wire)) }
+        return longest
     }
 
     /// The wire's place among the wires; a wire no gate has named is not there.
