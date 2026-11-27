@@ -20,4 +20,22 @@ enum WindCases {
             ]
         }
     }
+
+    /// A fan of 120 mm, 30 Pa shut off and 0.03 m³/s with nothing in its way, in a duct of its size behind a screen that takes
+    /// `screen` dynamic pressures: the flow it settles at and the pressure it adds there within 2 % of the crossing of its curve
+    /// with the duct's losses.
+    static func fanDuct(screen: Double) -> ValidationCase {
+        ValidationCase(name: "OpenFOAM fan in a duct behind a screen of \(Int(screen))") { _ in
+            let radius = 0.06
+            let duct = FoamFanDuct(.init(radius: radius, length: 1.2, curve: try FanCurve.linear(freeFlow: 0.03, shutOff: 30), screenLoss: screen))
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent("crucible-fanduct-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let found = try await duct.solve(engine: FoamEngine(), in: directory, timeout: 3600)
+            let theory = try duct.setup.curve.operatingPoint(loss: duct.loss, area: .pi * radius * radius, density: duct.setup.density)
+            return [
+                ValidationResult("flow, m3/s", value: found.flow, reference: theory.flow, rule: .relative(0.02)),
+                ValidationResult("pressure the fan adds, Pa", value: found.pressure, reference: theory.pressure, rule: .relative(0.02)),
+            ]
+        }
+    }
 }
