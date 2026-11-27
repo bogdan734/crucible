@@ -82,5 +82,35 @@ private let foamIsThere = FoamEngine.isAvailable()
         #expect(try floor(.moving).contains("floor { type fixedValue; value uniform (60.0 0.0 0.0); }"))
         #expect(try floor(.fixed).contains("floor { type noSlip; }"))
         #expect(try !floor(.none).contains("floor"))
+        // Told the road's own velocity, as under a car in a crosswind, the floor goes with that.
+        var crosswind = FoamAhmed.setup(surface: FoamSurface.sphere(radius: 0.1, subdivisions: 1), processes: 1, iterations: 1)
+        (crosswind.floor, crosswind.roadVelocity) = (.moving, [2.5, -4.25, 0])
+        #expect(try #require(FoamExternal(crosswind).caseFiles().files["0/U"]).contains("floor { type fixedValue; value uniform (2.5 -4.25 0.0); }"))
+    }
+
+    @Test func aWindWithAProfileComesInByTheAtmospheresConditions() throws {
+        // 8 m/s at 10 m over grass of z₀ = 0.03 m: the velocity, k and ω come in by OpenFOAM's atmospheric boundary layer, the floor
+        // is rough by its roughness length, and the case loads the atmosphere's library. The air starts with the wind's own
+        // turbulence: u* = 8 · 0.4 / ln(10.03 / 0.03) = 0.5506 m/s, k = u*² / 0.3 = 1.0104 m²/s², ω at 10 m = u* / (0.3 · 0.4 · 10.03).
+        var setup = FoamAhmed.setup(surface: FoamSurface.sphere(radius: 0.1, subdivisions: 1), processes: 1, iterations: 1)
+        (setup.floor, setup.wind) = (.fixed, WindProfile(speed: 8, height: 10, roughness: 0.03))
+        let files = FoamExternal(setup).caseFiles().files
+        let profile = "flowDir (1 0 0); zDir (0 0 1); Uref 8.0; Zref 10.0; z0 uniform 0.03; d uniform 0; kappa 0.4; Cmu 0.09;"
+        #expect(try #require(files["0/U"]).contains("inlet { type atmBoundaryLayerInletVelocity; \(profile) value uniform (0 0 0); }"), "\(files["0/U"] ?? "")")
+        let (energy, rate) = (try #require(files["0/k"]), try #require(files["0/omega"]))
+        #expect(energy.contains("inlet { type atmBoundaryLayerInletK; \(profile) value uniform 0; }") && rate.contains("inlet { type atmBoundaryLayerInletOmega; \(profile) value uniform 0; }"))
+        func inside(_ text: String) throws -> Double {
+            let line = try #require(text.split(separator: "\n").first { $0.contains("internalField") })
+            return try #require(Double(line.split(separator: " ").last?.dropLast() ?? ""))
+        }
+        let (k, omega) = (try inside(energy), try inside(rate))
+        #expect(abs(k - 1.010431303954239) < 1e-12 && abs(omega - 0.4574375843254685) < 1e-12, "k \(k), omega \(omega)")
+        #expect(try #require(files["0/nut"]).contains("floor { type atmNutkWallFunction; kappa 0.4; Cmu 0.09; z0 uniform 0.03; value uniform 0; }"))
+        #expect(try #require(files["system/controlDict"]).contains("libs (atmosphericModels);"))
+        // The same stream at every height: none of that.
+        setup.wind = nil
+        let plain = FoamExternal(setup).caseFiles().files
+        #expect(try #require(plain["0/U"]).contains("inlet { type fixedValue; value uniform (60.0 0.0 0.0); }") && plain["0/k"]?.contains("atmBoundaryLayer") == false)
+        #expect(plain["0/nut"]?.contains("atmNutkWallFunction") == false && plain["system/controlDict"]?.contains("atmosphericModels") == false)
     }
 }

@@ -24,6 +24,9 @@ final class TunnelRig: @unchecked Sendable {
         let pressure: Double
         let road: RoadMode
         let spinWheels: Bool
+        /// rad between the wind and the model's x; and the wind's profile over the ground, nil for the same stream at every height.
+        let windAngle: Double
+        let profile: WindProfile?
     }
 
     let setup: TunnelSetup
@@ -39,12 +42,15 @@ final class TunnelRig: @unchecked Sendable {
     init(context: GPUContext, graph: ModelGraph, tunnel: ComponentID, cells: Int) throws {
         guard graph.components[tunnel]?.kind == "wind_tunnel" else { throw TunnelError.notATunnel(tunnel) }
         conditions = Self.conditions(graph, tunnel)
+        guard conditions.profile == nil else { throw conditions.road == .fixed ? TunnelError.profileNeedsReference : TunnelError.profileNeedsGround }
         fluid = try conditions.medium.fluid(temperature: conditions.temperature, pressure: conditions.pressure)
-        let (bodies, program) = try Self.shapes(graph, tunnel)
+        let (bodies, program) = try Self.shapes(graph, tunnel, turn: conditions.windAngle)
         var budget = context.defaultBudget()
-        setup = try TunnelSizing.setup(
+        var sized = try TunnelSizing.setup(
             body: program.bounds, speed: conditions.speed, kinematicViscosity: fluid.kinematicViscosity, soundSpeed: fluid.soundSpeed,
             cells: cells, budget: budget, road: conditions.road)
+        sized.turn = conditions.windAngle
+        setup = sized
         let grid = setup.grid
         // Regularized, not TRT: with the magic parameter fixed, TRT's second rate goes to zero as tau nears 1/2 and
         // the antisymmetric modes stop relaxing (the Ahmed body at 35° turned to NaN); SRT keeps a grid-scale density
@@ -69,7 +75,7 @@ final class TunnelRig: @unchecked Sendable {
     /// changed, or the bodies grew out of the room the domain was sized for; then a new rig is needed.
     func reshape(_ graph: ModelGraph, tunnel: ComponentID) throws -> Bool {
         guard Self.conditions(graph, tunnel) == conditions else { return false }
-        let (bodies, program) = try Self.shapes(graph, tunnel)
+        let (bodies, program) = try Self.shapes(graph, tunnel, turn: conditions.windAngle)
         let room = sizedFor.expanded(by: 0.25 * simd_length(sizedFor.size))
         guard room.contains(program.bounds.min), room.contains(program.bounds.max) else { return false }
         self.bodies = bodies
@@ -114,17 +120,20 @@ final class TunnelRig: @unchecked Sendable {
         guard case .choice(let roadID) = graph.value(of: tunnel, key: "road", registry: registry),
             let road = RoadMode(rawValue: roadID),
             case .flag(let spin) = graph.value(of: tunnel, key: "spinWheels", registry: registry),
-            case .choice(let mediumID) = graph.value(of: tunnel, key: "medium", registry: registry), let medium = TunnelMedium(id: mediumID)
-        else { preconditionFailure("the tunnel has no road mode or medium") }
+            case .choice(let mediumID) = graph.value(of: tunnel, key: "medium", registry: registry), let medium = TunnelMedium(id: mediumID),
+            case .choice(let profile) = graph.value(of: tunnel, key: "windProfile", registry: registry)
+        else { preconditionFailure("the tunnel has no road mode, medium or wind profile") }
         return Conditions(
-            speed: number("speed"), medium: medium, temperature: number("temperature"), pressure: number("pressure"), road: road, spinWheels: spin)
+            speed: number("speed"), medium: medium, temperature: number("temperature"), pressure: number("pressure"), road: road, spinWheels: spin,
+            windAngle: number("windAngle"),
+            profile: profile == "log" ? WindProfile(speed: number("speed"), height: number("windHeight"), roughness: number("roughness")) : nil)
     }
 
-    private static func shapes(_ graph: ModelGraph, _ tunnel: ComponentID) throws -> ([ComponentID], ShapeProgram) {
+    private static func shapes(_ graph: ModelGraph, _ tunnel: ComponentID, turn: Double) throws -> ([ComponentID], ShapeProgram) {
         let bodies = ShapeCompiler.shapes(under: tunnel, in: graph)
         guard !bodies.isEmpty else { throw TunnelError.noBodies }
         guard bodies.count <= TunnelSimulation.maxBodies else { throw TunnelError.tooManyBodies(bodies.count) }
-        let program = try ShapeCompiler.compile(graph, bodies: bodies, registry: FlowKinds.registry)
+        let program = try ShapeCompiler.compile(graph, bodies: bodies, registry: FlowKinds.registry, turn: turn)
         if let missing = program.missingMeshes.first { throw TunnelError.missingMesh(missing) }
         return (bodies, program)
     }

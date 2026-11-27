@@ -50,6 +50,29 @@ import simd
         expectClose(got, [0.5, -0.5, -0.5, 0.5, Float(0.75).squareRoot(), 0.25, 0.5, 0.5, -0.12, 0.28, 0.4, 0.5])
     }
 
+    @Test func aSceneTurnedToTheWindIsTheModelSeenAlongIt() throws {
+        // A box 2 m long and half a metre across, from the origin along the model's x. Turned by 90° the tunnel's x is the model's
+        // y: the box lies along the tunnel's y from 0 down to −2, and what the tunnel has at (0, −1, 0) is the box's middle.
+        let scene = try graph([node("box", "box", ["x": .number(1), "sizeX": .number(2), "sizeY": .number(0.5), "sizeZ": .number(0.5)])])
+        let turned = try ShapeCompiler.compile(scene, bodies: ["box"], registry: registry, turn: .pi / 2)
+        let sampler = try ShapeSampler(context: context, program: turned)
+        let points: [SIMD3<Float>] = [[0, -1, 0], [0, -2.5, 0], [0.75, -1, 0], [1, 0, 0]]
+        expectClose(sampler.distances(points), [-0.25, 0.5, 0.5, 0.75])
+        expectClose(sampler.distances(ofNode: 0, points), [-0.25, 0.5, 0.5, 0.75])
+        for box in [turned.bounds, turned.bodies[0].bounds, turned.nodeBounds[0]] {
+            #expect(simd_length(box.min - [-0.25, -2, -0.25]) < 1e-6 && simd_length(box.max - [0.25, 0, 0.25]) < 1e-6, "\(box)")
+        }
+        // Turned by 30°, the point a metre down the wind's own line from the origin is the model's (cos 30°, sin 30°, 0): 0.25 m
+        // off the box's side, which is at y = 0.25.
+        let slanted = try ShapeCompiler.compile(scene, bodies: ["box"], registry: registry, turn: .pi / 6)
+        expectClose(try ShapeSampler(context: context, program: slanted).distances([[1, 0, 0]]), [0.25])
+        // Not turned, the program is the one it was.
+        let plain = try ShapeCompiler.compile(scene, bodies: ["box"], registry: registry)
+        #expect(try ShapeCompiler.compile(scene, bodies: ["box"], registry: registry, turn: 0) == plain && turned.source != plain.source)
+        #expect(plain.source.contains("float2 scene(float3 p, const device float* P) {\n    float2 r = float2(1e9f, -1.0f);") && !plain.source.contains("p = float3("))
+        #expect(turned.source.contains("float2 scene(float3 p, const device float* P) {\n    p = float3("))
+    }
+
     @Test func cutAndIntersect() throws {
         let scene = try graph([
             node("block", "box", ["sizeX": .number(1), "sizeY": .number(1), "sizeZ": .number(1)]),

@@ -9,10 +9,15 @@ public enum ShapeCompiler {
     /// Floats in a node's block before its own numbers; see `ShapeMSL`.
     static let header = 18
 
+    /// `turn` rad sees the scene from a frame turned about the vertical through the origin: what the program has at a point is
+    /// what the model has at that point turned by `turn`, so a wind that blows across the model at that angle to its x blows along
+    /// the program's x.
     public static func compile(
-        _ graph: ModelGraph, bodies: [ComponentID], registry: ComponentRegistry
+        _ graph: ModelGraph, bodies: [ComponentID], registry: ComponentRegistry, turn: Double = 0
     ) throws(ShapeError) -> ShapeProgram {
         var builder = Builder(graph: graph, registry: registry)
+        let seen = ShapeFrame(rotation: ShapeFrame.rotation(rx: 0, ry: 0, rz: -turn), translation: .zero, scale: 1)
+        let turned = turn == 0 ? "" : "    p = float3(\(Float(cos(turn)))f * p.x - \(Float(sin(turn)))f * p.y, \(Float(sin(turn)))f * p.x + \(Float(cos(turn)))f * p.y, p.z);\n"
         var shapeBodies: [ShapeBody] = []
         var calls = ""
         for (index, id) in bodies.enumerated() {
@@ -20,15 +25,15 @@ public enum ShapeCompiler {
             guard ShapeKinds.isShape(component.kind) else { throw .notAShape(id) }
             guard registry.spec(component.kind) != nil else { throw .unknownKind(component.kind) }
             let node = builder.emit(id, ancestors: [])
-            shapeBodies.append(ShapeBody(id: id, kind: component.kind, bounds: node.bounds))
+            shapeBodies.append(ShapeBody(id: id, kind: component.kind, bounds: seen.apply(to: node.bounds)))
             calls += "    { const float d = n\(node.index)(p, P); if (d < r.x) r = float2(d, \(index).0f); }\n"
         }
-        let scene = "float2 scene(float3 p, const device float* P) {\n    float2 r = float2(1e9f, -1.0f);\n\(calls)    return r;\n}\n\n"
+        let scene = "float2 scene(float3 p, const device float* P) {\n\(turned)    float2 r = float2(1e9f, -1.0f);\n\(calls)    return r;\n}\n\n"
         let nodeBounds = builder.nodes.indices.map { index in
-            ShapeFrame.parent(of: builder.nodes[index], in: graph, registry: registry).apply(to: builder.bounds[index])
+            seen.apply(to: ShapeFrame.parent(of: builder.nodes[index], in: graph, registry: registry).apply(to: builder.bounds[index]))
         }
         return ShapeProgram(
-            source: ShapeMSL.library + Generators.source + builder.code + scene + builder.nodeDistance(), parameters: builder.parameters,
+            source: ShapeMSL.library + Generators.source + builder.code + scene + builder.nodeDistance(turned: turned), parameters: builder.parameters,
             bodies: shapeBodies, nodes: builder.nodes, nodeBounds: nodeBounds, leaves: builder.leaves, missingMeshes: builder.missing)
     }
 
@@ -139,14 +144,14 @@ private struct Builder {
     }
 
     /// The world distance of any node: walk into each ancestor's frame, then scale back.
-    func nodeDistance() -> String {
+    func nodeDistance(turned: String) -> String {
         var cases = ""
         for (index, chain) in chains.enumerated() {
             let enter = chain.map { "q = enter\($0)(q, P); " }.joined()
             let scale = chain.map { " * P[\(bases[$0] + 12)]" }.joined()
             cases += "    case \(index): { float3 q = p; \(enter)return n\(index)(q, P)\(scale); }\n"
         }
-        return "float node_distance(uint node, float3 p, const device float* P) {\n    switch (node) {\n"
+        return "float node_distance(uint node, float3 p, const device float* P) {\n\(turned)    switch (node) {\n"
             + cases + "    default: return 1e9f;\n    }\n}\n"
     }
 

@@ -12,6 +12,9 @@ public struct TunnelSetup: Sendable {
     public let origin: SIMD3<Double>
     /// With a floor, its surface is at z = 0: the first row of cells lies below it, centred half a cell down.
     public let road: RoadMode
+    /// rad: the tunnel's frame, in which the stream runs along x and `origin` is given, is the model's turned back by this much
+    /// about the vertical through the model's origin, for a wind that blows at this angle to the model's x.
+    public var turn = 0.0
 
     public var layout: TunnelLayout { TunnelLayout(origin: origin, dx: units.dx, road: road) }
 

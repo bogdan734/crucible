@@ -14,6 +14,12 @@ public enum TunnelError: Error, Equatable, Sendable {
     case heatedWithoutConductivity(ComponentID)
     /// The tunnel's medium has its numbers as a liquid only between these temperatures, K: colder it freezes, hotter it boils.
     case notLiquid(medium: String, from: Double, to: Double)
+    /// A wind that grows with the height blows over ground that stands still: the tunnel needs its fixed floor.
+    case profileNeedsGround
+    /// Such a wind is solved by the reference run alone; the lattice has the same stream at every height.
+    case profileNeedsReference
+    /// And not yet round bodies that give off heat.
+    case profileWithHeat
 }
 
 /// The flow of the tunnel's medium, air or a liquid, around the shapes inside a wind-tunnel component: drag, lift and side force with
@@ -98,7 +104,7 @@ public struct TunnelSimulation: Simulation {
         }
         let sum = averaged { $0.reduce(.zero, +) }
         let area = setup.units.dx * setup.units.dx
-        let span = try ShapeCompiler.compile(graph, bodies: rig.bodies, registry: FlowKinds.registry).bounds.size.x
+        let span = try ShapeCompiler.compile(graph, bodies: rig.bodies, registry: FlowKinds.registry, turn: rig.conditions.windAngle).bounds.size.x
         var metrics: [String: Measured] = [
             "cd": Measured(sum.mean.x * scale, "1", uncertainty: sum.spread.x * scale),
             "cl": Measured(sum.mean.z * scale, "1", uncertainty: sum.spread.z * scale),
@@ -111,6 +117,7 @@ public struct TunnelSimulation: Simulation {
             "cells": Measured(Double(grid.cells), "1"),
             "throughput": Measured(solver.throughput, "1"),
         ]
+        metrics.merge(TunnelWind.metrics(along: newtons(sum.mean.x), across: newtons(sum.mean.y), angle: rig.conditions.windAngle)) { ours, _ in ours }
         for (index, id) in rig.bodies.enumerated() {
             let body = averaged { $0[index] }
             metrics["drag:\(id.raw)"] = Measured(newtons(body.mean.x), "N", uncertainty: newtons(body.spread.x))
@@ -120,22 +127,24 @@ public struct TunnelSimulation: Simulation {
         return Outcome(result: result, setup: setup, field: rig.frame(series: series, progress: 1).field)
     }
 
-    /// The road moves with the air; on a moving road each wheel turns about its axle so its contact patch keeps
-    /// pace with the road. Lattice units: velocities in cells per step, centres in cells.
+    /// The road moves with the air, or under a wind at an angle along the model with the part of the wind that is along it
+    /// (`TunnelWind.road`); on a moving road each wheel turns about its axle so its contact patch keeps pace with the road. Lattice
+    /// units: velocities in cells per step, centres in cells, both in the tunnel's frame.
     static func motions(bodies: [ComponentID], graph: ModelGraph, setup: TunnelSetup, spinWheels: Bool) -> [UInt8: BodyMotion] {
         guard setup.road == .moving else { return [:] }
         let registry = FlowKinds.registry
-        let u = setup.units.uLattice
-        var motions: [UInt8: BodyMotion] = [VoxelKernels.roadBody: BodyMotion(velocity: [u, 0, 0])]
+        let road = TunnelWind.road(speed: setup.units.uLattice, angle: setup.turn)
+        var motions: [UInt8: BodyMotion] = [VoxelKernels.roadBody: BodyMotion(velocity: road)]
         guard spinWheels else { return motions }
+        let seen = ShapeFrame(rotation: ShapeFrame.rotation(rx: 0, ry: 0, rz: -setup.turn), translation: .zero, scale: 1)
         for (index, id) in bodies.enumerated() where graph.components[id]?.kind == "wheel" {
-            let frame = ShapeFrame.parent(of: id, in: graph, registry: registry)
+            let frame = seen.composed(with: ShapeFrame.parent(of: id, in: graph, registry: registry))
                 .composed(with: ShapeFrame.local(of: id, in: graph, registry: registry))
             guard case .number(let radius) = graph.value(of: id, key: "radius", registry: registry) else { continue }
             let axle = simd_normalize(frame.rotation.columns.1)
             let cells = radius * frame.scale / setup.units.dx
             motions[UInt8(index + 1)] = BodyMotion(
-                angularVelocity: -u / cells * axle, center: (frame.translation - setup.origin) / setup.units.dx)
+                angularVelocity: -simd_length(road) / cells * axle, center: (frame.translation - setup.origin) / setup.units.dx)
         }
         return motions
     }

@@ -38,6 +38,11 @@ public struct FoamExternal: Sendable {
         public var near: (low: SIMD3<Double>, high: SIMD3<Double>, level: Int)
         /// A box of the wake cut finer still, for a body whose drag is its wake's.
         public var wake: (low: SIMD3<Double>, high: SIMD3<Double>, level: Int)?
+        /// A wind that grows with the height over a fixed floor rough by its roughness length, the tunnel's speed at its height;
+        /// nil for the same stream at every height. It is solved with turbulence, by OpenFOAM's atmospheric conditions.
+        public var wind: WindProfile?
+        /// m/s of a moving floor; nil for the stream's own.
+        public var roadVelocity: SIMD3<Double>?
         /// Cells grown out of the surface, 0 for none.
         public var layers: Int
         /// m² and m that the coefficients are taken on.
@@ -163,6 +168,7 @@ public struct FoamExternal: Sendable {
         if case .turbulent = setup.flow { turbulent = true } else { turbulent = false }
         files.add("system/controlDict", """
             application simpleFoam;
+            \(setup.wind == nil ? "" : "libs (atmosphericModels);")
             startFrom startTime;
             startTime 0;
             stopAt endTime;
@@ -240,14 +246,18 @@ public struct FoamExternal: Sendable {
         let floor = switch setup.floor {
         case .none: ""
         case .fixed: "floor { type noSlip; }"
-        case .moving: "floor { type fixedValue; value uniform \(inflow); }"
+        case .moving: "floor { type fixedValue; value uniform \(vector(setup.roadVelocity ?? SIMD3(setup.speed, 0, 0))); }"
+        }
+        // The wind's profile as OpenFOAM's atmosphere has it: the same entries for the velocity, k and ω.
+        let profile = setup.wind.map {
+            "flowDir (1 0 0); zDir (0 0 1); Uref \($0.speed); Zref \($0.height); z0 uniform \($0.roughness); d uniform 0; kappa \(WindProfile.kappa); Cmu \(WindProfile.cMu);"
         }
         files.add("0/U", kind: "volVectorField", """
             dimensions [0 1 -1 0 0 0 0];
             internalField uniform \(inflow);
             boundaryField
             {
-                inlet { type fixedValue; value uniform \(inflow); }
+                inlet { \(profile.map { "type atmBoundaryLayerInletVelocity; \($0) value uniform (0 0 0);" } ?? "type fixedValue; value uniform \(inflow);") }
                 outlet { type inletOutlet; inletValue uniform (0 0 0); value uniform \(inflow); }
                 sides { type slip; }
                 body { type noSlip; }
@@ -266,14 +276,16 @@ public struct FoamExternal: Sendable {
             }
             """)
         if case .turbulent(let intensity, let ratio) = setup.flow {
-            // k from the intensity, ω so that the eddy viscosity k / ω is `ratio` times the air's.
-            let k = 1.5 * pow(intensity * setup.speed, 2), omega = k / (ratio * setup.viscosity)
+            // k from the intensity, ω so that the eddy viscosity k / ω is `ratio` times the air's; under a wind with a profile, the
+            // wind's own k, and its ω at the height its speed is given at.
+            let k = setup.wind?.energy ?? 1.5 * pow(intensity * setup.speed, 2)
+            let omega = setup.wind.map { $0.dissipation(at: $0.height) / (WindProfile.cMu * $0.energy) } ?? k / (ratio * setup.viscosity)
             files.add("0/k", kind: "volScalarField", """
                 dimensions [0 2 -2 0 0 0 0];
                 internalField uniform \(k);
                 boundaryField
                 {
-                    inlet { type fixedValue; value uniform \(k); }
+                    inlet { \(profile.map { "type atmBoundaryLayerInletK; \($0) value uniform 0;" } ?? "type fixedValue; value uniform \(k);") }
                     outlet { type inletOutlet; inletValue uniform \(k); value uniform \(k); }
                     sides { type slip; }
                     "(body|floor)" { type kqRWallFunction; value uniform \(k); }
@@ -284,7 +296,7 @@ public struct FoamExternal: Sendable {
                 internalField uniform \(omega);
                 boundaryField
                 {
-                    inlet { type fixedValue; value uniform \(omega); }
+                    inlet { \(profile.map { "type atmBoundaryLayerInletOmega; \($0) value uniform 0;" } ?? "type fixedValue; value uniform \(omega);") }
                     outlet { type inletOutlet; inletValue uniform \(omega); value uniform \(omega); }
                     sides { type slip; }
                     "(body|floor)" { type omegaWallFunction; value uniform \(omega); }
@@ -298,6 +310,7 @@ public struct FoamExternal: Sendable {
                     inlet { type calculated; value uniform 0; }
                     outlet { type calculated; value uniform 0; }
                     sides { type calculated; value uniform 0; }
+                    \(setup.wind.map { "floor { type atmNutkWallFunction; kappa \(WindProfile.kappa); Cmu \(WindProfile.cMu); z0 uniform \($0.roughness); value uniform 0; }" } ?? "")
                     "(body|floor)" { type nutUSpaldingWallFunction; value uniform 0; }
                 }
                 """)

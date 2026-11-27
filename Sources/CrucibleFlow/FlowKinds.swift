@@ -21,6 +21,37 @@ public enum FlowKinds {
                 ],
                 doc: [.ru: "Скорость набегающего потока далеко от тела."], group: "Поток"),
             ParameterSpec(
+                key: "windAngle",
+                domain: .number(dimension: .dimensionless, display: "deg", hard: -Double.pi...Double.pi, typical: -Double.pi / 2...Double.pi / 2),
+                defaultValue: .number(0),
+                names: [
+                    .ru: ["угол ветра", "направление ветра", "боковой ветер", "откуда дует"], .uk: ["кут вітру", "напрям вітру", "боковий вітер"],
+                    .en: ["wind angle", "wind direction", "yaw", "crosswind"],
+                ],
+                doc: [.ru: "Угол между ветром и осью x модели, против часовой стрелки, если смотреть сверху: 0° — поток идёт вдоль +x, 90° — вдоль +y, −90° — вдоль −y. Силы по ветру (Cd, сопротивление, боковая) и в осях модели (forceX, forceY). Бегущая дорога идёт вдоль модели со скоростью V·cos угла."],
+                group: "Поток"),
+            ParameterSpec(
+                key: "windProfile",
+                domain: .choice([
+                    ChoiceOption(id: "uniform", names: [.ru: ["ровный", "одинаковый по высоте"], .uk: ["рівний"], .en: ["uniform"]]),
+                    ChoiceOption(id: "log", names: [.ru: ["логарифмический", "приземный", "по высоте"], .uk: ["логарифмічний", "приземний"], .en: ["log", "atmospheric"]]),
+                ]),
+                defaultValue: .choice("uniform"),
+                names: [.ru: ["профиль ветра", "ветер по высоте"], .uk: ["профіль вітру"], .en: ["wind profile"]],
+                doc: [.ru: "Ровный поток, как в трубе, или приземный ветер, который растёт с высотой по логарифму (Richards и Hoxey 1993). Приземный — только с неподвижным полом и на точности «эталон» (OpenFOAM); скорость трубы тогда — скорость на высоте замера."],
+                group: "Поток"),
+            ParameterSpec(
+                key: "roughness",
+                domain: .number(dimension: .length, display: "m", hard: 1e-5...2, typical: 0.0002...1), defaultValue: .number(0.03),
+                names: [.ru: ["шероховатость земли", "z0"], .uk: ["шорсткість землі"], .en: ["ground roughness", "roughness length", "z0"]],
+                doc: [.ru: "Длина шероховатости земли для приземного ветра: вода 0,0002 м, трава 0,03 м, посевы 0,1 м, пригород 0,5–1 м (не проверено: порядки величин по памяти)."],
+                group: "Поток", level: .engineer),
+            ParameterSpec(
+                key: "windHeight",
+                domain: .number(dimension: .length, display: "m", hard: 0.1...500, typical: 1...20), defaultValue: .number(10),
+                names: [.ru: ["высота замера ветра", "высота ветра"], .uk: ["висота вимірювання вітру"], .en: ["wind reference height"]],
+                doc: [.ru: "Высота, на которой приземный ветер имеет скорость трубы; у метеостанций — 10 м."], group: "Поток", level: .engineer),
+            ParameterSpec(
                 key: "medium", domain: .choice(TunnelMedium.all.map(\.option)), defaultValue: .choice(TunnelMedium.air.id),
                 names: [
                     .ru: ["среда", "жидкость", "чем заполнена труба"], .uk: ["середовище", "рідина"], .en: ["medium", "fluid", "liquid"],

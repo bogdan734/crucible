@@ -129,7 +129,7 @@ extension FoamHeatedBodies {
         let floor = switch setup.floor {
         case .none: ""
         case .fixed: "floor { type noSlip; }"
-        case .moving: "floor { type fixedValue; value uniform \(inflow); }"
+        case .moving: "floor { type fixedValue; value uniform \(setup.roadVelocity.map { "(\($0.x) \($0.y) \($0.z))" } ?? inflow); }"
         }
         let joint = "type compressible::turbulentTemperatureCoupledBaffleMixed; Tnbr T; kappaMethod %@; value uniform \(temperature);"
         files.add("0/domain0/U", kind: "volVectorField", """

@@ -1,3 +1,4 @@
+import CrucibleCore
 import Foundation
 
 /// The checks of the wind and of what makes it (S18): OpenFOAM against the formulas of `Wind`.
@@ -88,5 +89,29 @@ enum WindCases {
             ValidationResult("decay constant B", value: fitted.decay, reference: decay, rule: .relative(0.20)),
             ValidationResult("spread S", value: fitted.spread, reference: spread, rule: .relative(0.35)),
         ]
+    }
+
+    /// A cube of a metre standing on the ground, through the app's reference tunnel: in a wind of 8 m/s at 10 m over grass
+    /// (z₀ 0.03 m) and in a stream of 8 m/s at every height. The cube stands in the slow air by the ground, where the wind has 4.9 m/s
+    /// at its top: its drag in the wind over its drag in the stream is the wind's dynamic pressure, averaged over the cube's height,
+    /// over the stream's — within 25 %, for the air does not pass a body in a sheared wind as it does one in a stream.
+    static let cubeInWind = ValidationCase(name: "OpenFOAM cube on the ground in a wind with a profile") { context in
+        func drag(profile: String) async throws -> Double {
+            let tunnel = Component(
+                id: "tunnel", kind: "wind_tunnel", name: "tunnel", values: ["speed": .number(8), "road": .choice("fixed"), "windProfile": .choice(profile)])
+            // A tenth of a metre of it is under the ground, so that the ground cuts it cleanly.
+            let cube = Component(
+                id: "cube", kind: "box", name: "cube", parent: "tunnel",
+                values: ["sizeX": .number(1), "sizeY": .number(1), "sizeZ": .number(1.1), "z": .number(0.45)])
+            var graph = ModelGraph()
+            for part in [tunnel, cube] { graph = try graph.applying(.add(part), registry: FlowKinds.registry).graph }
+            let result = try await FoamTunnelSimulation(context: context.gpu).run(graph, target: "tunnel", fidelity: .reference) { _ in }
+            guard let drag = result.metrics["drag"]?.value else { throw FoamEngine.Failure("the run names no drag") }
+            return drag
+        }
+        let wind = WindProfile(speed: 8, height: 10, roughness: 0.03)
+        let pressure = (0..<1000).map { pow(wind.speed(at: (Double($0) + 0.5) / 1000) / wind.speed, 2) }.reduce(0, +) / 1000
+        let (sheared, even) = (try await drag(profile: "log"), try await drag(profile: "uniform"))
+        return [ValidationResult("drag in the wind over drag in the stream", value: sheared / even, reference: pressure, rule: .relative(0.25))]
     }
 }

@@ -9,6 +9,8 @@ import simd
 /// k-ω SST above. The numbers are the lattice runs' and, besides, the mesh's cells, the residuals the solver ended with and the
 /// seconds it took. A body that gives off heat is a region of its own, solved with the air by chtMultiRegionSimpleFoam
 /// (`FoamHeatedBodies`); the run then tells the heat that left the bodies, the hottest point and the bodies' thermal resistance.
+/// A wind at an angle to the model turns the bodies in the tunnel (`TunnelWind`); a wind with a profile over the ground comes in by
+/// OpenFOAM's atmospheric conditions, over the fixed floor, and is always solved with turbulence.
 public struct FoamTunnelSimulation: Simulation {
     public static let kind = TunnelSimulation.kind
     public let version = "openfoam-1"
@@ -24,53 +26,79 @@ public struct FoamTunnelSimulation: Simulation {
     public func run(
         _ graph: ModelGraph, target: ComponentID, fidelity: Fidelity, progress: @escaping @Sendable (Double) -> Void
     ) async throws -> RunResult {
-        guard graph.components[target]?.kind == "wind_tunnel" else { throw TunnelError.notATunnel(target) }
-        let conditions = TunnelRig.conditions(graph, target)
-        let fluid = try conditions.medium.fluid(temperature: conditions.temperature, pressure: conditions.pressure)
-        let bodies = ShapeCompiler.shapes(under: target, in: graph)
-        guard !bodies.isEmpty else { throw TunnelError.noBodies }
-        let program = try ShapeCompiler.compile(graph, bodies: bodies, registry: FlowKinds.registry)
-        if let missing = program.missingMeshes.first { throw TunnelError.missingMesh(missing) }
-        let box = program.bounds, length = box.size.x
-        let reynolds = conditions.speed * length / fluid.kinematicViscosity
-        let heated = try Self.heated(bodies, in: graph)
-        // The surface a little finer than snappyHexMesh's finest cells: S/64 laminar, S/320 turbulent.
-        let cells = reynolds < Self.laminarBelow ? 128 : 320
-        let surface = try BodySurface.make(program: program, context: context, cells: cells)
-        // A heated body is a surface and a region of its own; the others stay one surface of walls.
-        let plain = bodies.filter { id in !heated.contains { $0.id == id } }
-        let walls = heated.isEmpty ? surface.mesh.asciiSTL : plain.isEmpty ? "" : try stl(of: plain, in: graph, cells: cells)
-        let setup = Self.setup(
-            surface: walls, area: surface.frontalArea, bounds: box, speed: conditions.speed, viscosity: fluid.kinematicViscosity,
-            road: conditions.road, reynolds: reynolds, processes: processes)
+        let plan = try plan(graph, target: target)
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("crucible-tunnel-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
         let started = Date()
         var metrics: [String: Measured] = [:]
         let found: FoamExternal.Result
-        if heated.isEmpty {
-            found = try await FoamExternal(setup).solve(engine: engine, in: directory, timeout: 24 * 3600, progress: progress)
+        if plan.heated.isEmpty {
+            found = try await FoamExternal(plan.setup).solve(engine: engine, in: directory, timeout: 24 * 3600, progress: progress)
         } else {
-            let parts = try heated.enumerated().map { index, body in
-                FoamHeatedBodies.Body(
-                    name: "heated\(index)", surface: try stl(of: [body.id], in: graph, cells: cells), conductivity: body.conductivity, power: body.power)
-            }
+            let (conditions, fluid) = (plan.conditions, plan.fluid)
             let around = FoamHeatedBodies.Air(temperature: conditions.temperature, density: fluid.density, heatCapacity: fluid.heatCapacity, prandtl: fluid.prandtl)
-            let solved = try await FoamHeatedBodies(setup, bodies: parts, air: around).solve(engine: engine, in: directory, timeout: 24 * 3600, progress: progress)
+            let solved = try await FoamHeatedBodies(plan.setup, bodies: plan.heated, air: around).solve(engine: engine, in: directory, timeout: 24 * 3600, progress: progress)
             found = solved.flow
-            metrics = Self.heatMetrics(Array(solved.heat.values), power: heated.map(\.power).reduce(0, +), air: conditions.temperature)
+            metrics = Self.heatMetrics(Array(solved.heat.values), power: plan.heated.map(\.power).reduce(0, +), air: conditions.temperature)
         }
         try Task.checkCancellation()
-        let pressure = 0.5 * fluid.density * conditions.speed * conditions.speed * surface.frontalArea
+        metrics.merge(Self.metrics(found, plan: plan)) { ours, _ in ours }
+        metrics["seconds"] = Measured(Date().timeIntervalSince(started), "s")
+        return RunResult(kind: Self.kind, fidelity: fidelity, metrics: metrics, series: [:])
+    }
+
+    /// What a run solves, worked out before any of it is solved: the tunnel's conditions and medium, the Reynolds number by the
+    /// bodies' length along the wind, their shadow, the case, and the bodies that give off heat, each a region of its own.
+    struct Plan {
+        let conditions: TunnelRig.Conditions
+        let fluid: TunnelFluid
+        let reynolds: Double
+        let frontalArea: Double
+        let setup: FoamExternal.Setup
+        let heated: [FoamHeatedBodies.Body]
+    }
+
+    func plan(_ graph: ModelGraph, target: ComponentID) throws -> Plan {
+        guard graph.components[target]?.kind == "wind_tunnel" else { throw TunnelError.notATunnel(target) }
+        let conditions = TunnelRig.conditions(graph, target), turn = conditions.windAngle
+        if conditions.profile != nil, conditions.road != .fixed { throw TunnelError.profileNeedsGround }
+        let fluid = try conditions.medium.fluid(temperature: conditions.temperature, pressure: conditions.pressure)
+        let bodies = ShapeCompiler.shapes(under: target, in: graph)
+        guard !bodies.isEmpty else { throw TunnelError.noBodies }
+        let program = try ShapeCompiler.compile(graph, bodies: bodies, registry: FlowKinds.registry, turn: turn)
+        if let missing = program.missingMeshes.first { throw TunnelError.missingMesh(missing) }
+        let box = program.bounds, reynolds = conditions.speed * box.size.x / fluid.kinematicViscosity
+        let heated = try Self.heated(bodies, in: graph)
+        if conditions.profile != nil, !heated.isEmpty { throw TunnelError.profileWithHeat }
+        // The surface a little finer than snappyHexMesh's finest cells: S/64 laminar, S/320 turbulent.
+        let cells = Self.laminar(reynolds: reynolds, wind: conditions.profile) ? 128 : 320
+        let surface = try BodySurface.make(program: program, context: context, cells: cells)
+        // A heated body is a surface and a region of its own; the others stay one surface of walls.
+        let plain = bodies.filter { id in !heated.contains { $0.id == id } }
+        let walls = heated.isEmpty ? surface.mesh.asciiSTL : plain.isEmpty ? "" : try stl(of: plain, in: graph, cells: cells, turn: turn)
+        var setup = Self.setup(
+            surface: walls, area: surface.frontalArea, bounds: box, speed: conditions.speed, viscosity: fluid.kinematicViscosity,
+            road: conditions.road, reynolds: reynolds, wind: conditions.profile, processes: processes)
+        setup.roadVelocity = TunnelWind.road(speed: conditions.speed, angle: turn)
+        let parts = try heated.enumerated().map { index, body in
+            FoamHeatedBodies.Body(
+                name: "heated\(index)", surface: try stl(of: [body.id], in: graph, cells: cells, turn: turn), conductivity: body.conductivity, power: body.power)
+        }
+        return Plan(conditions: conditions, fluid: fluid, reynolds: reynolds, frontalArea: surface.frontalArea, setup: setup, heated: parts)
+    }
+
+    /// The run's numbers from what the solver found: the coefficients, the forces at the stream's dynamic pressure on the bodies'
+    /// shadow, along the wind and, under a wind at an angle, in the model's axes too; the mesh and the residuals.
+    static func metrics(_ found: FoamExternal.Result, plan: Plan) -> [String: Measured] {
+        let pressure = 0.5 * plan.fluid.density * plan.conditions.speed * plan.conditions.speed * plan.frontalArea
         let swing = found.dragSwing / 2
-        metrics.merge([
+        let numbers: [String: Measured] = [
             "cd": Measured(found.drag, "1", uncertainty: swing), "cl": Measured(found.lift, "1"), "cs": Measured(found.side, "1"),
             "drag": Measured(found.drag * pressure, "N", uncertainty: swing * pressure), "lift": Measured(found.lift * pressure, "N"),
-            "frontalArea": Measured(surface.frontalArea, "m2"), "reynolds": Measured(reynolds, "1"),
-            "cells": Measured(Double(found.cells), "1"), "residualP": Measured(found.residualP, "1"),
-            "residualU": Measured(found.residualU, "1"), "seconds": Measured(Date().timeIntervalSince(started), "s"),
-        ]) { ours, _ in ours }
-        return RunResult(kind: Self.kind, fidelity: fidelity, metrics: metrics, series: [:])
+            "frontalArea": Measured(plan.frontalArea, "m2"), "reynolds": Measured(plan.reynolds, "1"),
+            "cells": Measured(Double(found.cells), "1"), "residualP": Measured(found.residualP, "1"), "residualU": Measured(found.residualU, "1"),
+        ]
+        return numbers.merging(TunnelWind.metrics(along: found.drag * pressure, across: found.side * pressure, angle: plan.conditions.windAngle)) { ours, _ in ours }
     }
 
     /// The heated bodies' numbers together: the heat that left them for the air, W; the hottest point of any, shown in °C; and the
@@ -95,22 +123,27 @@ public struct FoamTunnelSimulation: Simulation {
         }
     }
 
-    /// The surface of `bodies` alone as an ASCII STL.
-    private func stl(of bodies: [ComponentID], in graph: ModelGraph, cells: Int) throws -> String {
-        try BodySurface.make(program: ShapeCompiler.compile(graph, bodies: bodies, registry: FlowKinds.registry), context: context, cells: cells).mesh.asciiSTL
+    /// The surface of `bodies` alone as an ASCII STL, turned to the wind with the rest.
+    private func stl(of bodies: [ComponentID], in graph: ModelGraph, cells: Int, turn: Double) throws -> String {
+        try BodySurface.make(program: ShapeCompiler.compile(graph, bodies: bodies, registry: FlowKinds.registry, turn: turn), context: context, cells: cells).mesh.asciiSTL
     }
 
     /// The Reynolds number by the bodies' length below which the flow is solved laminar.
     static let laminarBelow = 1000.0
+
+    /// Whether the flow is meshed and solved as a laminar one: below that Reynolds number, unless the wind has a profile over the
+    /// ground, which carries its turbulence with it however slow.
+    static func laminar(reynolds: Double, wind: WindProfile?) -> Bool { reynolds < laminarBelow && wind == nil }
 
     /// The air round bodies in `bounds` whose surface is the STL `surface` and whose shadow is `area`, S their largest size: 3 S
     /// ahead, 6 S behind, 2.5 S to the sides and up (and down without a floor), or farther where the shadow would block more than a
     /// hundredth of the section. Turbulent: cubes of S/10 halved five times on the surface and three times round the bodies and their
     /// wake, three layers, 2500 iterations; laminar (below Re 1000): cubes of S/4 halved four and two times, no layers, 600 iterations.
     static func setup(
-        surface: String, area: Double, bounds: AABB, speed: Double, viscosity: Double, road: RoadMode, reynolds: Double, processes: Int
+        surface: String, area: Double, bounds: AABB, speed: Double, viscosity: Double, road: RoadMode, reynolds: Double, wind: WindProfile? = nil,
+        processes: Int
     ) -> FoamExternal.Setup {
-        let size = bounds.size, largest = size.max(), laminar = reynolds < laminarBelow
+        let size = bounds.size, largest = size.max(), laminar = laminar(reynolds: reynolds, wind: wind)
         let floor: FoamExternal.Floor = road == .moving ? .moving : road == .fixed ? .fixed : .none
         // The walls slip, and air squeezed past bodies that block much of the tunnel drags them harder: the Ahmed body, blocking 2.5 %,
         // dragged 2.5 % more than at 0.9 %. The side d where (width + 2d)(height + 2d), or (width + 2d)(top + d) over a floor, is 100 times
@@ -125,10 +158,12 @@ public struct FoamTunnelSimulation: Simulation {
         let near = (
             low: SIMD3(bounds.min.x - 0.2 * largest, bounds.min.y - 0.2 * largest, floor == .none ? bounds.min.z - 0.2 * largest : 0),
             high: SIMD3(bounds.max.x + 1.5 * size.x, bounds.max.y + 0.2 * largest, bounds.max.z + 0.2 * largest), level: laminar ? 2 : 3)
-        return FoamExternal.Setup(
+        var setup = FoamExternal.Setup(
             surface: surface, speed: speed, viscosity: viscosity,
             flow: laminar ? .laminar : .turbulent(intensity: 0.002, viscosityRatio: 10), floor: floor, low: low, high: high,
             air: low + cell / 2, cell: cell, surfaceLevel: laminar ? 4 : 5, near: near, layers: laminar ? 0 : 3, area: area,
             length: size.x, iterations: laminar ? 600 : 2500, processes: processes)
+        setup.wind = wind
+        return setup
     }
 }

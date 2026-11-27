@@ -40,6 +40,13 @@ private let foamIsThere = FoamEngine.isAvailable()
         let turbulent = FoamCases.heatedBall(speed: 7.3, power: 0.5, level: 5, flow: .turbulent(intensity: 0.002, viscosityRatio: 10)).regionFiles().files
         #expect(try #require(turbulent["0/domain0/alphat"]).contains("compressible::alphatJayatillekeWallFunction; Prt 0.85;"))
         #expect(turbulent["0/domain0/k"] != nil && turbulent["0/domain0/omega"] != nil && turbulent["0/domain0/nut"] != nil)
+        // On a moving road the floor goes with the air; told the road's own velocity, as under a wind at an angle, with that.
+        let ball = FoamCases.heatedBall(speed: 0.075, power: 0.01, level: 4)
+        var road = ball.setup
+        road.floor = .moving
+        #expect(try #require(FoamHeatedBodies(road, bodies: ball.bodies, air: ball.air).regionFiles().files["0/domain0/U"]).contains("floor { type fixedValue; value uniform (0.075 0 0); }"))
+        road.roadVelocity = [0.05, -0.02, 0]
+        #expect(try #require(FoamHeatedBodies(road, bodies: ball.bodies, air: ball.air).regionFiles().files["0/domain0/U"]).contains("floor { type fixedValue; value uniform (0.05 -0.02 0.0); }"))
     }
 
     @Test func inTurbulentAirTheBodysFacesGetFlatCellsThinEnoughForTheHeat() throws {

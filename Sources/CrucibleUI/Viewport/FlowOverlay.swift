@@ -26,9 +26,12 @@ public struct FlowOverlay: Sendable {
 
     public init(frame: TunnelFrame) { self.init(field: frame.field, setup: frame.setup) }
 
+    /// The field is the tunnel's, whose x is along the wind; the picture is turned back by the wind's angle to lie over the model.
     public init(field: FieldSnapshot, setup: TunnelSetup) {
         let step = Float(setup.units.dx) * Float(field.stride)
         let origin = SIMD3<Float>(setup.origin)
+        let (along, across) = (Float(cos(setup.turn)), Float(sin(setup.turn)))
+        func model(_ p: SIMD3<Float>) -> SIMD3<Float> { [along * p.x - across * p.y, across * p.x + along * p.y, p.z] }
         let free = Float(setup.units.uLattice)
         let g = field.grid
         let middle = g.ny / 2
@@ -47,14 +50,14 @@ public struct FlowOverlay: Sendable {
             }
         }
         slice = Slice(
-            width: g.nx, height: g.nz, pixels: pixels, origin: origin + [0, Float(middle) * step, 0],
-            across: [Float(g.nx - 1) * step, 0, 0], up: [0, 0, Float(g.nz - 1) * step])
+            width: g.nx, height: g.nz, pixels: pixels, origin: model(origin + [0, Float(middle) * step, 0]),
+            across: model([Float(g.nx - 1) * step, 0, 0]), up: [0, 0, Float(g.nz - 1) * step])
 
         let seeds = (0..<14).map { i in SIMD3<Float>(1, Float(middle), Float(g.nz - 1) * (0.06 + 0.88 * Float(i) / 13)) }
         streamlines = Streamlines.trace(field, from: seeds).map { line in
             line.map { p in
                 let speed = (Streamlines.velocity(field, at: p).map { simd_length($0) } ?? 0) / free
-                return (origin + p * step, speed)
+                return (model(origin + p * step), speed)
             }
         }
     }

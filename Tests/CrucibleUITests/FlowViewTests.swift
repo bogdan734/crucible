@@ -1,5 +1,6 @@
 import CrucibleCore
 import CrucibleGPU
+import CrucibleGeometry
 import MetalKit
 import Testing
 import simd
@@ -48,6 +49,27 @@ import simd
 }
 
 @MainActor @Suite(.serialized) struct FlowOverlayRenderTests {
+    @Test func thePictureIsTurnedBackToLieOverTheModel() throws {
+        // The field is the tunnel's, along the wind. Under a wind at 90° the tunnel's x is the model's y: the slice, which runs along
+        // the stream through the tunnel's middle, runs along the model's y, and stands where the tunnel's points turn back to.
+        let grid = GridSize(nx: 20, ny: 5, nz: 5)
+        let field = FieldSnapshot(grid: grid, stride: 1, rho: [Float](repeating: 1, count: grid.cells), u: Array(repeating: [0.05, 0, 0], count: grid.cells))
+        var setup = try TunnelSizing.setup(
+            body: AABB(min: [-0.5, -0.5, 0.25], max: [0.5, 0.5, 1.25]), speed: 30, kinematicViscosity: 1.5e-5, soundSpeed: 340, cells: 150_000,
+            budget: GPUBudget(capBytes: 17_000_000_000), road: .none)
+        let straight = FlowOverlay(field: field, setup: setup)
+        setup.turn = .pi / 2
+        let turned = FlowOverlay(field: field, setup: setup)
+        let (step, origin) = (Float(setup.units.dx), SIMD3<Float>(setup.origin))
+        #expect(simd_length(straight.slice.across - [19 * step, 0, 0]) < 1e-5 && simd_length(turned.slice.across - [0, 19 * step, 0]) < 1e-5, "\(turned.slice.across)")
+        #expect(simd_length(straight.slice.origin - (origin + [0, 2 * step, 0])) < 1e-5)
+        #expect(simd_length(turned.slice.origin - [-(origin.y + 2 * step), origin.x, origin.z]) < 1e-5 && turned.slice.up == straight.slice.up, "\(turned.slice.origin)")
+        // A streamline that runs along the tunnel's x runs along the model's y.
+        let (plain, line) = (try #require(straight.streamlines.first), try #require(turned.streamlines.first))
+        #expect(plain.count > 5 && line.count == plain.count)
+        #expect(zip(plain, line).allSatisfy { simd_length($1.position - [-$0.position.y, $0.position.x, $0.position.z]) < 1e-4 })
+    }
+
     @Test func overlayShowsSliceAndStreamlines() async throws {
         let simulation = TunnelSimulation(context: try GPUContext(), cells: [.look: 120_000])
         let outcome = try await simulation.outcome(FlowKinds.starterGraph(), target: "tunnel", fidelity: .look) { _ in }
