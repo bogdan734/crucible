@@ -70,4 +70,23 @@ enum WindCases {
             ValidationResult("cd in the stream", value: drags[0], reference: 2.05, rule: .relative(0.03)),
         ]
     }
+
+    /// A round jet of 0.1 m at 20 m/s out of a wall, on 20 cells to the nozzle's radius, against Hussein, Capp and George's
+    /// measurements (`round_jet.json`), between 20 and 40 diameters from the wall. The model spreads a round jet too fast, as its
+    /// family does: the decay's constant comes 16 % low and the spread 30 % high, and the rules are as wide as that: 20 % and 35 %.
+    static let jet = ValidationCase(name: "OpenFOAM round jet into still air") { context in
+        let reference = try context.reference("round_jet.json")
+        guard let decay = reference["decay"] as? Double, let spread = reference["spread"] as? Double else {
+            throw FoamEngine.Failure("round_jet.json has no decay and spread")
+        }
+        let jet = FoamJet(.init(diameter: 0.1, speed: 20))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("crucible-jet-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let found = try await jet.solve(engine: FoamEngine(), in: directory, timeout: 3600)
+        guard let fitted = jet.constants(found, from: 20, to: 40) else { throw FoamEngine.Failure("the jet did not reach 40 diameters") }
+        return [
+            ValidationResult("decay constant B", value: fitted.decay, reference: decay, rule: .relative(0.20)),
+            ValidationResult("spread S", value: fitted.spread, reference: spread, rule: .relative(0.35)),
+        ]
+    }
 }

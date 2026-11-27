@@ -33,6 +33,7 @@ enum FoamIncompressible {
             div(phi,U) bounded Gauss linearUpwind grad(U);
             div(phi,k) bounded Gauss limitedLinear 1;
             div(phi,epsilon) bounded Gauss limitedLinear 1;
+            div(phi,omega) bounded Gauss limitedLinear 1;
             div((nuEff*dev2(T(grad(U))))) Gauss linear;
         }
         laplacianSchemes { default Gauss linear corrected; }
@@ -48,7 +49,7 @@ enum FoamIncompressible {
         solvers
         {
             p { solver GAMG; smoother GaussSeidel; tolerance 1e-9; relTol 0.01; }
-            "(U|k|epsilon)" { solver smoothSolver; smoother symGaussSeidel; tolerance 1e-10; relTol 0.1; }
+            "(U|k|epsilon|omega)" { solver smoothSolver; smoother symGaussSeidel; tolerance 1e-10; relTol 0.1; }
         }
         SIMPLE { nNonOrthogonalCorrectors 0; consistent \(gently ? "no" : "yes"); residualControl { p 1e-7; U 1e-8; } }
         relaxationFactors { \(gently ? "fields { p 0.3; } equations { U 0.6; \".*\" 0.5; }" : "equations { U 0.9; \".*\" 0.8; }") }
