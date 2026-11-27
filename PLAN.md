@@ -1758,8 +1758,12 @@ EGM2008 вместо J2 — для наших скоростей J2 хватае
   `atmNutkWallFunction` с z₀, верх тянется напряжением u*² (`fixedShearStress`). Набор `foam-wind` (27.11, 179 с): пробег
   Hargreaves и Wright (10 м/с на 6 м, z₀ = 0,01 м, 5 км × 500 м, 500 × 50 ячеек) — за 50 м до конца скорость ниже 100 м отличается
   от входной не больше чем на 2,57 % (на 1,5 м), турбулентная энергия — на 5,9 %. Ворота: 5 % и 15 %.
-- T18.6 Галилей. Цилиндр при Re 20: в потоке (simpleFoam) и едущий в неподвижном воздухе (pimpleFoam, сетка едет целиком,
-  `solidBody`) — Cd ±2 %. `WindCases.galilean`.
+- T18.6 Галилей — **готово 27.11** (мутанты 17/17). `FoamCylinder(Setup { radius, speed, viscosity, frame: .stream | .moving,
+  around, outward, duration })` → Cd: кольцо из четырёх блоков до 40 радиусов, pimpleFoam; `.moving` — жидкость стоит, вся сетка
+  едет (`dynamicMotionSolverFvMesh`, `solidBody`, `linearMotion`), стенка — `movingWallVelocity`. Набор `foam-wind` (27.11, 135 с):
+  Re 20, 60 с от покоя — Cd 2,07555 в потоке и 2,07545 у едущего (отношение 0,99995; ворота ±2 %); против 2,05 стационарного
+  обтекания при Re 20 (Tritton 1959, Dennis и Chang 1970 — по памяти, не проверено) +1,2 %. Найдено: `freestreamVelocity` с нулевой
+  скоростью делит на ноль — дальняя граница задана парой `inletOutlet` / `outletInlet`.
 - T18.7 Ветер в трубе приложения. Параметры трубы `windAngle` (рад, 0 — вдоль +x модели, поворот против часовой, если смотреть
   сверху), `windProfile` (`uniform | log`), `roughness` (z₀), `windHeight`. `ShapeCompiler.compile(…, turn:)` поворачивает сцену;
   силы — по ветру (`cd`, `cs`, `cl`) и в осях модели (`forceX`, `forceY`); бегущая дорога при угле идёт вдоль модели со

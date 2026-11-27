@@ -53,4 +53,21 @@ enum WindCases {
             ValidationResult("worst turbulence error up to 100 m", value: energy, reference: 0, rule: .absolute(0.15)),
         ]
     }
+
+    /// Galileo's check: a cylinder at Re 20 in a stream, and the same cylinder moving through still fluid with the whole mesh, both
+    /// followed for 60 s from rest. The two drag coefficients within 2 % of each other; and the stream's within 3 % of 2.05, the
+    /// steady flow's at Re 20 by Tritton's measurements (1959) and Dennis and Chang's solution (1970) — numbers from memory of the
+    /// literature, не проверено.
+    static let galilean = ValidationCase(name: "OpenFOAM cylinder: in a stream and moving through still fluid") { _ in
+        var drags: [Double] = []
+        for frame in [FoamCylinder.Frame.stream, .moving] {
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent("crucible-cylinder-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: directory) }
+            drags.append(try await FoamCylinder(.init(radius: 0.5, speed: 1, viscosity: 0.05, frame: frame, duration: 60)).solve(engine: FoamEngine(), in: directory, timeout: 3600))
+        }
+        return [
+            ValidationResult("cd moving over cd in the stream", value: drags[1] / drags[0], reference: 1, rule: .relative(0.02)),
+            ValidationResult("cd in the stream", value: drags[0], reference: 2.05, rule: .relative(0.03)),
+        ]
+    }
 }
