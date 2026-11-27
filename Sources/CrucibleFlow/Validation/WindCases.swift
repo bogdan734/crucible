@@ -38,4 +38,19 @@ enum WindCases {
             ]
         }
     }
+
+    /// Hargreaves and Wright's empty fetch (2007, their table 1): 10 m/s at 6 m over a roughness of 0.01 m, 5 km long and 500 m
+    /// high on 500 × 50 cells. Fifty metres before its end the speeds up to 100 m are still the entry's within 5 %, and the
+    /// turbulence within 15 %.
+    static let fetch = ValidationCase(name: "OpenFOAM wind over 5 km of level ground") { _ in
+        let wind = WindProfile(speed: 10, height: 6, roughness: 0.01), fetch = FoamWindFetch(.init(wind: wind))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("crucible-fetch-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let found = try await fetch.solve(engine: FoamEngine(), in: directory, timeout: 3600)
+        let energy = zip(found.heights, found.energies).filter { $0.0 <= 100 }.map { abs($0.1 / wind.energy - 1) }.max() ?? 0
+        return [
+            ValidationResult("worst speed error up to 100 m", value: fetch.worstSpeedError(found, below: 100), reference: 0, rule: .absolute(0.05)),
+            ValidationResult("worst turbulence error up to 100 m", value: energy, reference: 0, rule: .absolute(0.15)),
+        ]
+    }
 }
