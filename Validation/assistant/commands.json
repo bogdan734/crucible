@@ -241,6 +241,18 @@
      "expect": [{"called": "substance"}, {"unchanged": true}]},
     {"id": "ru-chem-02", "lang": "ru", "split": "hidden", "start": "engine", "say": ["Залей в этот мотор топливо: 80 процентов изооктана и 20 процентов изобутанола"],
      "solution": [[{"name": "add_component", "arguments": {"kind": "fuel", "parent": "engine1", "values": {"part1": "isooctane", "share1": "80 %"}}}, {"name": "substance", "arguments": {"smiles": "CC(C)CO", "name": "Изобутанол", "fuel": "fuel1", "share": 0.2}}]],
-     "expect": [{"added": {"kind": "substance", "parentKind": "fuel", "values": {"structure": "CC(C)CO", "share": 0.2}}}, {"called": "substance"}]}
+     "expect": [{"added": {"kind": "substance", "parentKind": "fuel", "values": {"structure": "CC(C)CO", "share": 0.2}}}, {"called": "substance"}]},
+    {"id": "ru-wind-01", "lang": "ru", "split": "tune", "start": "car", "say": ["Пусть ветер дует на машину сбоку, под углом 15 градусов"],
+     "solution": [[{"name": "set_parameter", "arguments": {"component": "tunnel", "key": "windAngle", "value": "15 deg"}}]],
+     "expect": [{"value": ["tunnel", "windAngle", 0.261799]}]},
+    {"id": "ru-wind-02", "lang": "ru", "split": "hidden", "start": "box", "say": ["Поставь за метр перед бруском вентилятор 120 мм на 108 кубов в час и 30 паскалей, пусть дует на брусок"],
+     "solution": [[{"name": "add_component", "arguments": {"kind": "fan", "parent": "tunnel", "values": {"x": "-1 m", "z": "0.75 m", "diameter": "120 mm", "freeFlow": "108 m3/h", "shutOff": "30 Pa"}}}]],
+     "expect": [{"added": {"kind": "fan", "parent": "tunnel", "values": {"diameter": 0.12, "freeFlow": 0.03, "shutOff": 30}}}]},
+    {"id": "uk-wind-01", "lang": "uk", "split": "hidden", "start": "box", "say": ["Зроби приземний вітер над травою: 8 м/с на висоті 10 метрів"],
+     "solution": [[{"name": "set_parameter", "arguments": {"component": "tunnel", "key": "speed", "value": "8 m/s"}}, {"name": "set_parameter", "arguments": {"component": "tunnel", "key": "road", "value": "fixed"}}, {"name": "set_parameter", "arguments": {"component": "tunnel", "key": "windProfile", "value": "log"}}]],
+     "expect": [{"value": ["tunnel", "windProfile", "log"]}, {"value": ["tunnel", "road", "fixed"]}, {"value": ["tunnel", "speed", 8]}]},
+    {"id": "en-wind-01", "lang": "en", "split": "tune", "start": "tunnel", "say": ["How fast is the air behind a 25 cm propeller that pushes 5 N in still air?"],
+     "solution": [[{"name": "air_mover", "arguments": {"ask": "disk", "thrustN": 5, "diameterM": 0.25}}]],
+     "expect": [{"called": "air_mover"}, {"unchanged": true}]}
   ]
 }

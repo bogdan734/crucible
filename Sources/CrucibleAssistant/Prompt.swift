@@ -153,6 +153,14 @@ enum Prompt {
         kind tank; `tank_test` lets its liquid go and tells the waves, the push on its walls and what spilled.
         - Faster than sound: `gas_flow` works out the exact relations of a perfect gas (what a Mach number says of the gas, a normal \
         or oblique shock, a cone's shock and drag, a fan round a corner, a Laval nozzle with its shock): use it, do not recall the tables.
+        - Wind and what blows. The tunnel's wind can come at an angle to the model (windAngle, degrees from the model's x, \
+        anticlockwise seen from above: 90 blows along +y; the run then tells the side force and the forces along the model's x \
+        and y) and can grow with the height as it does over the ground (windProfile log, with roughness and windHeight, where \
+        its speed is the tunnel's; it needs the fixed floor and the reference run). A fan or a propeller is a component of \
+        kind fan under the tunnel: x, y, z, the azimuth and elevation it blows along, diameter, and its drive: passport \
+        (freeFlow, shutOff), curve ("m3/h Pa; m3/h Pa") or thrust. Only the reference run blows the fans, and tells each one's \
+        fanFlow, fanPressure and fanThrust; the quicker runs leave them out and say so (fansLeftOut). `air_mover` answers by \
+        formulas what a propeller's disk, a fan in a duct, a round jet or the wind over the ground does: use it, do not recall.
         - How hot a part gets in use is asked with `cad_heat`: the faces kept at a temperature (held, in °C), the heat let \
         in through faces (inflows, in W), the watts made inside (power) and the air round it (air: a film coefficient in \
         W/(m2 K) and its °C). Supports added to that give the stress its growth makes; that stress is judged against the \

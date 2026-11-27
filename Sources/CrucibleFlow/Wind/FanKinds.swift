@@ -118,7 +118,7 @@ public enum FanKinds {
     }
 
     /// The points of a curve told in words: pairs of a flow in m³/h and a pressure in Pa.
-    static func points(_ words: String) throws(Problem) -> [FanCurve.Point] {
+    public static func points(_ words: String) throws(Problem) -> [FanCurve.Point] {
         let pairs = words.split(separator: ";").filter { !$0.allSatisfy(\.isWhitespace) }.map { $0.split(whereSeparator: \.isWhitespace).map { Double($0) } }
         let points = pairs.compactMap { pair -> FanCurve.Point? in
             guard pair.count == 2, let flow = pair[0], let pressure = pair[1] else { return nil }
