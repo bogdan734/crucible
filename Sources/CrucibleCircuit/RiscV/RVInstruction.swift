@@ -1,7 +1,7 @@
 import Foundation
 
-/// One instruction of RISC-V's base set of 32 bits, RV32I (version 2.1 of the unprivileged specification: 40 instructions), as its
-/// word says it and as a word again.
+/// One instruction of RISC-V's base set of 32 bits, RV32I (version 2.1 of the unprivileged specification: 40 instructions), or
+/// Zifencei's fence.i, which the official tests of the base set use, as its word says it and as a word again.
 public struct RVInstruction: Sendable, Equatable {
     public struct Problem: Error, Equatable, CustomStringConvertible {
         public let description: String
@@ -16,6 +16,7 @@ public struct RVInstruction: Sendable, Equatable {
         case addi, slti, sltiu, xori, ori, andi, slli, srli, srai
         case add, sub, sll, slt, sltu, xor, srl, sra, or, and
         case fence, ecall, ebreak
+        case fenceI = "fence.i"
     }
 
     /// How an instruction's word is laid out: which fields it has and where its immediate's bits lie.
@@ -74,6 +75,7 @@ public struct RVInstruction: Sendable, Equatable {
         case .or: (.register, 0x33, 6, 0)
         case .and: (.register, 0x33, 7, 0)
         case .fence: (.immediate, 0x0F, 0, 0)
+        case .fenceI: (.immediate, 0x0F, 1, 0)
         case .ecall, .ebreak: (.immediate, 0x73, 0, 0)
         }
     }
@@ -108,7 +110,8 @@ public struct RVInstruction: Sendable, Equatable {
         case .register: self.init(operation, rd: rd, rs1: rs1, rs2: rs2)
         case .immediate:
             switch operation {
-            case .ecall, .ebreak: self.init(operation)
+            // fence.i's fields are kept for finer fences to come: the base takes no notice of them.
+            case .ecall, .ebreak, .fenceI: self.init(operation)
             // A fence's two register fields are kept for later use: the base set is told to take no notice of them.
             case .fence: self.init(operation, immediate: signed >> 20)
             case .slli, .srli, .srai: self.init(operation, rd: rd, rs1: rs1, immediate: Int32(rs2))

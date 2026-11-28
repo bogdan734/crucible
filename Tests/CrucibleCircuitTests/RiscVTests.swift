@@ -38,14 +38,14 @@ import Testing
     }
 
     @Test func everyInstructionComesBackFromItsWord() throws {
-        // Each of the forty with registers 7, 13 and 21 and the widest immediate its fields hold comes back as it went in.
-        #expect(RVInstruction.Operation.allCases.count == 40)
+        // Each of the forty and fence.i with registers 7, 13 and 21 and the widest immediate its fields hold comes back as it went in.
+        #expect(RVInstruction.Operation.allCases.count == 41)
         for operation in RVInstruction.Operation.allCases {
             let immediates: [Int32]
             let instruction: (Int32) -> RVInstruction
             switch RVInstruction.code(operation).format {
             case .register: (immediates, instruction) = ([0], { _ in RVInstruction(operation, rd: 7, rs1: 13, rs2: 21) })
-            case .immediate where [.ecall, .ebreak].contains(operation): (immediates, instruction) = ([0], { _ in RVInstruction(operation) })
+            case .immediate where [.ecall, .ebreak, .fenceI].contains(operation): (immediates, instruction) = ([0], { _ in RVInstruction(operation) })
             case .immediate where operation == .fence: (immediates, instruction) = ([0, 1, -1, 2047, -2048], { RVInstruction(operation, immediate: $0) })
             case .immediate where RVInstruction(operation).shiftsByAmount: (immediates, instruction) = ([0, 1, 31], { RVInstruction(operation, rd: 7, rs1: 13, immediate: $0) })
             case .immediate: (immediates, instruction) = ([0, 1, -1, 2047, -2048], { RVInstruction(operation, rd: 7, rs1: 13, immediate: $0) })
@@ -59,14 +59,17 @@ import Testing
                 #expect(try RVInstruction(word: try made.encoded()) == made, "\(operation) \(immediate)")
             }
         }
+        // fence.i is 0x0000100F, its other fields kept for later too; the assembler writes it by its name.
+        #expect(try RVInstruction(.fenceI).encoded() == 0x0000_100F && RVInstruction(word: 0x0007_908F) == RVInstruction(.fenceI))
+        #expect(try RVAssembler.assemble("fence.i\nfence") == [0x0000_100F, 0x0000_000F])
         // A fence's word may name registers 7 and 13 in fields kept for later use: it is read as a fence without them.
         #expect(try RVInstruction(word: 0x0006_838F) == RVInstruction(.fence) && RVInstruction(.fence, rd: 7, rs1: 13).encoded() == 0x0006_838F)
     }
 
     @Test func aWordThatIsNoInstructionIsRefused() throws {
-        // Noughts, ones, a multiply (not in the base set), a shift with a function code no shift has, a cache flush, and a system
-        // call with a register named in it.
-        for word: UInt32 in [0x0000_0000, 0xFFFF_FFFF, 0x0220_8033, 0x4020_9093, 0x0000_100F, 0x0000_00F3, 0x0000_3003] {
+        // Noughts, ones, a multiply (not in the base set), a shift with a function code no shift has, a cache block's clean
+        // (Zicbom, not in the base set), and a system call with a register named in it.
+        for word: UInt32 in [0x0000_0000, 0xFFFF_FFFF, 0x0220_8033, 0x4020_9093, 0x0010_200F, 0x0000_00F3, 0x0000_3003] {
             #expect(throws: RVInstruction.Problem(String(format: "no instruction of RV32I is the word 0x%08X", word))) { try RVInstruction(word: word) }
         }
         // Immediates that do not fit their fields, or are odd where the field has no lowest bit.

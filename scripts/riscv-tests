@@ -1,0 +1,27 @@
+#!/bin/sh
+# Builds the official riscv-tests for RV32I (rv32ui) into raw images from address 0, for Crucible's reference machine and its
+# pipeline: vendor/riscv/build/<test>.bin, with each one's disassembly beside it. Needs Docker; the sources are cloned once at the
+# commit given, the toolchain is Ubuntu's (Validation/riscv/Dockerfile). Usage: scripts/riscv-tests
+set -eu
+cd "$(dirname "$0")/.."
+commit=1b3f8bd665d79e5985753a558dae4e3718e2edc8
+sources=vendor/riscv/riscv-tests
+if [ ! -d "$sources" ]; then
+  git clone https://github.com/riscv-software-src/riscv-tests.git "$sources"
+fi
+git -C "$sources" fetch --depth 1 origin "$commit" 2>/dev/null || true
+git -C "$sources" checkout --quiet "$commit"
+docker image inspect crucible-riscv >/dev/null 2>&1 || docker build -t crucible-riscv Validation/riscv
+mkdir -p vendor/riscv/build
+tests=$(sed -n '/^rv32ui_sc_tests/,/^$/p' "$sources/isa/rv32ui/Makefrag" | tr -d '\\' | tr ' \t' '\n\n' | grep -v -e '^rv32ui_sc_tests$' -e '^=$' -e '^$')
+docker run --rm -v "$PWD:/work" -w /work crucible-riscv sh -c "
+  set -e
+  for test in $(echo $tests); do
+    riscv64-unknown-elf-gcc -march=rv32i_zifencei -mabi=ilp32 -static -nostdlib -nostartfiles \
+      -I Validation/riscv -I $sources/isa/macros/scalar -T Validation/riscv/link.ld \
+      $sources/isa/rv32ui/\$test.S -o vendor/riscv/build/\$test.elf
+    riscv64-unknown-elf-objcopy -O binary vendor/riscv/build/\$test.elf vendor/riscv/build/\$test.bin
+    riscv64-unknown-elf-objdump -d vendor/riscv/build/\$test.elf > vendor/riscv/build/\$test.dump
+  done
+"
+ls vendor/riscv/build/*.bin | wc -l

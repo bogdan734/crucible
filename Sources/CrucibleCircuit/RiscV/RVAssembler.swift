@@ -93,7 +93,7 @@ public enum RVAssembler {
             for index in operands.indices { words.append(UInt32(truncatingIfNeeded: try value(index))) }
             return words
         case "nop": made = [RVInstruction(.addi)]
-        case "ecall", "ebreak", "fence": try count(0); made = [RVInstruction(RVInstruction.Operation(rawValue: name) ?? .fence)]
+        case "ecall", "ebreak", "fence", "fence.i": try count(0); made = [RVInstruction(RVInstruction.Operation(rawValue: name) ?? .fence)]
         case "li":
             try count(2)
             let number = try value(1)

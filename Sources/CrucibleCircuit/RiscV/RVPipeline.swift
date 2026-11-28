@@ -24,7 +24,8 @@ public struct RVPipeline: Sendable {
     }
 
     public struct Counts: Sendable, Equatable {
-        /// Clock cycles gone, instructions done, cycles waited for a load, and wrong guesses of the fetch, two cycles lost to each.
+        /// Clock cycles gone, instructions done, cycles waited for a load, and the times the two instructions behind one in the
+        /// execute stage were thrown out, two cycles lost to each: after a wrong guess of the fetch, or after a fence.i.
         public var cycles = 0
         public var instructions = 0
         public var loadStalls = 0
@@ -120,14 +121,15 @@ public struct RVPipeline: Sendable {
             case .lb, .lh, .lw, .lbu, .lhu, .sb, .sh, .sw: result = a &+ immediate
             case .addi, .slti, .sltiu, .xori, .ori, .andi, .slli, .srli, .srai: result = RVInstruction.compute(instruction.operation, a, immediate)
             case .add, .sub, .sll, .slt, .sltu, .xor, .srl, .sra, .or, .and: result = RVInstruction.compute(instruction.operation, a, b)
-            case .fence: break
+            case .fence, .fenceI: break
             case .ecall, .ebreak: stopping = true
             }
             guard next % 4 == 0 else {
                 throw RVInstruction.Problem(String(format: "the jump at 0x%08X goes to 0x%08X, which is no instruction's address", stage.pc, next))
             }
             learn(instruction, at: stage.pc, went: next)
-            if next != stage.predicted {
+            // What fence.i follows may have changed the instructions fetched behind it: they are fetched again.
+            if next != stage.predicted || instruction.operation == .fenceI {
                 redirect = next
                 counts.flushes += 1
             }

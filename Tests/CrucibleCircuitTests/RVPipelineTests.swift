@@ -312,6 +312,22 @@ import Testing
         #expect(try agreed(Self.sum, tight).instructionCache?.misses == 3)
     }
 
+    @Test func codeThatChangesItselfNeedsAFenceI() throws {
+        // A store puts a new instruction where the next but one lies: "addi a0, a0, 5" over "addi a0, a0, 1". The reference does
+        // one instruction at a time and runs the new one. The pipeline has fetched the old one by the time the store writes; fence.i
+        // throws it out and fetches it again, so the pipeline runs the new one too.
+        let patched = try RVInstruction(.addi, rd: 10, rs1: 10, immediate: 5).encoded()
+        let program = { (fence: String) in "la t0, target\nli t1, \(patched)\nsw t1, 0(t0)\n\(fence)\ntarget: addi a0, a0, 1\nebreak" }
+        let fenced = try agreed(program("fence.i"))
+        #expect(fenced.registers[10] == 5 && fenced.counts.flushes == 1)
+        // Without it, the pipeline runs the instruction it fetched before the store: what real processors do, and why fence.i is.
+        var reference = RV32I(), pipeline = RVPipeline()
+        try reference.load(try RVAssembler.assemble(program("nop")))
+        try pipeline.load(try RVAssembler.assemble(program("nop")))
+        #expect(try reference.run(limit: 100) == .breakpoint && pipeline.run(limit: 100) == .breakpoint)
+        #expect(reference.registers[10] == 5 && pipeline.registers[10] == 1)
+    }
+
     @Test func aFaultIsSaidInItsTurn() throws {
         // On the way that is really taken, a word that is no instruction, a load or a store past the memory's end and a jump to
         // between two instructions stop the pipeline with the words the reference has for them; of two faults, the earlier line's.

@@ -27,7 +27,8 @@ public struct RV32I: Sendable, Equatable {
         switch instruction.operation {
         case .ecall: return .call
         case .ebreak: return .breakpoint
-        case .fence: break
+        // With no cache of instructions to bring up to date, fence.i has nothing to do here.
+        case .fence, .fenceI: break
         case .lui: result = immediate
         case .auipc: result = counter &+ immediate
         case .jal: (result, next) = (next, counter &+ immediate)
