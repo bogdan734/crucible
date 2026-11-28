@@ -35,6 +35,7 @@ public struct MainWindow: View {
     @State private var printing: PrintModel
     @State private var parts: CADPartsModel
     @Environment(\.undoManager) private var undoManager
+    @Environment(\.openWindow) private var openWindow
 
     public init(store: ProjectStore) {
         self.store = store
@@ -181,6 +182,8 @@ public struct MainWindow: View {
                     .keyboardShortcut("r")
             }
             Button("История", systemImage: "clock.arrow.circlepath") { showsHistory = true }
+            Button("Езда", systemImage: "car") { openWindow(id: "ride") }
+                .help("Проехать на машине 14 степеней свободы по трассе: стрелки или WASD, геймпад")
             Button("Помощник", systemImage: "bubble.left.and.text.bubble.right") {
                 side = side == .chat ? .parameters : .chat
             }

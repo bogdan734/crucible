@@ -1,3 +1,4 @@
+import CrucibleWorld
 import Foundation
 import simd
 
@@ -46,6 +47,8 @@ public struct RideCar: Sendable {
     public var tractionControl = true
     public var antiLock = true
     public var tire: RideTire
+    /// What each wheel stands on: its tyre grips and rolls as that surface does against asphalt (`WorldSurface`).
+    public var surfaces = [WorldSurface](repeating: .asphalt, count: 4)
     /// N each tyre pressed on the ground with at the last step.
     public private(set) var tireLoads: [Double]
 
@@ -132,7 +135,8 @@ public struct RideCar: Sendable {
             let load = squash > 0 ? Self.tireStiffness * squash : 0
             loads[index] = load
             /// The tyre's pull along and across its heading with the wheel at `spin`.
-            func pull(_ spin: Double) -> SIMD2<Double> { tire.pull(load: load, slip: slip(index, spin), angle: atan(-frame.vy / max(abs(frame.vx), 1))) }
+            let surface = surfaces[index], traction = surface.friction / WorldSurface.asphalt.friction
+            func pull(_ spin: Double) -> SIMD2<Double> { traction * tire.pull(load: load, slip: slip(index, spin), angle: atan(-frame.vy / max(abs(frame.vx), 1))) }
             let radius = s.heights[index], wheelInertia = Self.spinInertia + (driven.contains(index) && engaged ? Self.engineInertia * ratio * ratio / 2 : 0)
             let drive = driven.contains(index) ? torque * ratio * Self.efficiency / 2 : 0
             var braking = brake * (index < 2 ? spec.frontBrake : spec.rearBrake)
@@ -142,7 +146,8 @@ public struct RideCar: Sendable {
             // never past it.
             let now = pull(s.spins[index]), slope = (pull(s.spins[index] + 1e-3).x - now.x) / 1e-3, give = wheelInertia + seconds * radius * max(slope, 0)
             let free = s.spins[index] + seconds * (drive - radius * now.x) / give
-            let held = seconds * (braking + spec.tire.rollingResistance * load * radius) / give
+            let rolling = spec.tire.rollingResistance * surface.rollingResistance / WorldSurface.asphalt.rollingResistance
+            let held = seconds * (braking + rolling * load * radius) / give
             spins[index] = abs(free) <= held ? 0 : free - held * (free > 0 ? 1 : -1)
             let pulled = pull(spins[index]), grip = pulled.x * frame.along + pulled.y * frame.across
             horizontal += grip

@@ -1,3 +1,4 @@
+import CrucibleWorld
 import Foundation
 import Testing
 import simd
@@ -41,6 +42,16 @@ import simd
         let mass = spec.mass + 4 * RideCar.spinInertia / (radius * radius) + RideCar.engineInertia * pow(gearing / radius, 2)
         let expected = (0.5 * 1.225 * spec.dragCoefficient * spec.frontalArea * speed * speed + spec.tire.rollingResistance * spec.mass * RideCar.gravity) / mass
         #expect(abs(slowing / expected - 1) < 0.02, "\(slowing) \(expected)")
+        // On grass, whose tyres roll at 0.08 against asphalt's 0.0125, it slows as much harder.
+        var grass = RideCar(spec: spec)
+        (grass.state.velocity.x, grass.state.spins, grass.state.gear) = (30, (0..<4).map { 30 / car.rollingRadius($0) }, 4)
+        grass.surfaces = [WorldSurface](repeating: .grass, count: 4)
+        run(&grass, 0.2) { _ in RideCar.Controls() }
+        let (fast, rolling) = (grass.speed, spec.tire.rollingResistance * 0.08 / 0.0125)
+        run(&grass, 0.5) { _ in RideCar.Controls() }
+        let grassSpeed = (fast + grass.speed) / 2
+        let grassExpected = (0.5 * 1.225 * spec.dragCoefficient * spec.frontalArea * grassSpeed * grassSpeed + rolling * spec.mass * RideCar.gravity) / mass
+        #expect(abs((fast - grass.speed) / 0.5 / grassExpected - 1) < 0.02, "\((fast - grass.speed) / 0.5) \(grassExpected)")
         var (far, held) = (car, car)
         far.step(0.001, controls: RideCar.Controls(steer: 1))
         held.step(0.001, controls: RideCar.Controls(steer: 25 * .pi / 180))
@@ -119,6 +130,18 @@ import simd
         }
         let skidpad = speed * speed / (2 * VehicleSpec.bmw335iE92.tire.friction * RideCar.gravity)
         #expect(abs(distance / 48.8 - 1) < 0.1 && distance < skidpad, "\(distance) \(skidpad)")
+        // On grass, which grips 0.4 against asphalt's 0.7, the same stop takes 1.75 times as far, within 5 %, the drag and the
+        // grass's harder rolling aside.
+        var grass = RideCar(spec: .bmw335iE92), across = 0.0
+        grass.surfaces = [WorldSurface](repeating: .grass, count: 4)
+        grass.state.velocity.x = speed
+        for index in grass.state.spins.indices { grass.state.spins[index] = speed / grass.rollingRadius(index) }
+        while grass.speed > 0.1 {
+            let before = grass.state.position.x
+            grass.step(0.001, controls: RideCar.Controls(brake: 1))
+            across += grass.state.position.x - before
+        }
+        #expect(abs(across / distance / 1.75 - 1) < 0.05, "\(across) \(distance)")
         // Stopped and still braked, its wheels stand still, and two seconds on its body has stopped rocking on its springs.
         run(&car, 2) { _ in RideCar.Controls(brake: 1) }
         #expect(car.state.spins.allSatisfy { $0 == 0 } && car.speed < 0.005, "\(car.state.spins) \(car.speed)")
