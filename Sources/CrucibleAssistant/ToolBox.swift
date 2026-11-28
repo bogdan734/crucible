@@ -1,3 +1,4 @@
+import CrucibleAudio
 import CrucibleCAD
 import CrucibleCore
 import CrucibleEngine
@@ -49,6 +50,8 @@ public final class ToolBox {
     let cell: (@MainActor (AABB, Fidelity) -> Double?)?
     /// Builds the solids of CAD parts; nil where FreeCAD is not at hand, and then the CAD tools are not offered.
     let cad: CADPartBuilder?
+    /// Plays an engine's note aloud; nil where there is no loudspeaker to play through, as in tests.
+    let speaker: (any EngineSpeaker)?
     /// The language of names and values in what the tools answer.
     let lang: Lang
     /// Hears what the call under way is doing, for a call that takes a while: «Строю деталь 2 из 6: «Корпус»».
@@ -61,7 +64,8 @@ public final class ToolBox {
 
     public init(
         store: ProjectStore, presets: [ShapePreset], library: PartLibrary?, runner: Runner?,
-        scene: SceneProbe? = nil, cell: (@MainActor (AABB, Fidelity) -> Double?)? = nil, cad: CADPartBuilder? = nil, lang: Lang = .ru
+        scene: SceneProbe? = nil, cell: (@MainActor (AABB, Fidelity) -> Double?)? = nil, cad: CADPartBuilder? = nil, lang: Lang = .ru,
+        speaker: (any EngineSpeaker)? = nil
     ) {
         self.store = store
         self.presets = presets
@@ -71,6 +75,7 @@ public final class ToolBox {
         self.cell = cell
         self.cad = cad
         self.lang = lang
+        self.speaker = speaker
         tools = Self.modelTools + Self.buildTools + Self.editTools + Self.shapeTools + Self.sceneTools + Self.runTools + Self.engineTools
             + Self.rocketTools + Self.worldTools + Self.chemTools + Self.materialTools + Self.vehicleTools + [Self.tankTestTool, Self.gasFlowTool, Self.airMoverTool] + Self.circuitTools
             + (cad == nil ? [] : Self.cadTools)

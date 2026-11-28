@@ -5,7 +5,7 @@ import Foundation
 
 /// The tools that run an engine on the bench and say what a fuel is.
 extension ToolBox {
-    static var engineTools: [Tool] { [engineBenchTool, fuelPropertiesTool, engineCoolingTool] }
+    static var engineTools: [Tool] { [engineBenchTool, fuelPropertiesTool, engineCoolingTool, engineSoundTool] }
 
     /// A head's cooling gallery and the wall in front of it, as the bench's answer states them.
     static let gallerySpeed = 1.5, galleryDiameter = 0.010, wallThickness = 0.008, wallConductivity = 150.0

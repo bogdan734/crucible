@@ -1,4 +1,5 @@
 import CrucibleAssistant
+import CrucibleAudio
 import CrucibleCAD
 import CrucibleCore
 import CrucibleFlow
@@ -41,6 +42,8 @@ public final class ChatModel {
     private let library: PartLibrary?
     /// Draws CAD parts with FreeCAD; nil where it is not installed, and then the chat has no CAD tools.
     private let cad: CADPartBuilder?
+    /// The loudspeaker an engine's sound is played through.
+    private let speaker = EnginePlayer()
     /// The provider to send with now, or nil when it is not set up (no key).
     private let makeProvider: @Sendable (SpendMeter) -> (any LLMProvider)?
     private var preparing = false
@@ -135,7 +138,7 @@ public final class ChatModel {
     private func newSession(provider: any LLMProvider) -> AssistantSession {
         let tools = ToolBox(
             store: store, presets: ShapePresets.all, library: library, runner: runner, scene: try? SceneProbe(),
-            cell: { [weak self] body, fidelity in self?.cellSize(of: body, at: fidelity) }, cad: cad)
+            cell: { [weak self] body, fidelity in self?.cellSize(of: body, at: fidelity) }, cad: cad, speaker: speaker)
         return AssistantSession(provider: provider, tools: tools)
     }
 

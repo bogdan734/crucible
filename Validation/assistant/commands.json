@@ -265,6 +265,9 @@
      "expect": [{"called": "riscv_run"}, {"unchanged": true}]},
     {"id": "ru-chip-01", "lang": "ru", "split": "tune", "start": "tunnel", "say": ["Чип греется на 10 Вт. От кристалла до корпуса 0,5 К/Вт, радиатор отдаёт воздуху с 2 К/Вт, воздух 25 градусов. Сколько будет на кристалле?"],
      "solution": [[{"name": "chip_heat", "arguments": {"blocks": [{"name": "chip", "watts": 10, "kelvinsPerWatt": 0.5}], "stages": [{"name": "sink", "kelvinsPerWatt": 2}], "airC": 25}}]],
-     "expect": [{"called": "chip_heat"}, {"unchanged": true}]}
+     "expect": [{"called": "chip_heat"}, {"unchanged": true}]},
+    {"id": "ru-sound-01", "lang": "ru", "split": "hidden", "start": "engine", "say": ["Как звучит этот двигатель на 3000 оборотах? Поставь ему трубы и скажи частоту и громкость в метре"],
+     "solution": [[{"name": "set_parameter", "arguments": {"component": "engine1", "key": "ducts", "value": "tuned"}}, {"name": "engine_sound", "arguments": {"rpm": 3000}}]],
+     "expect": [{"called": "engine_sound"}, {"value": ["engine1", "ducts", "tuned"]}]}
   ]
 }
