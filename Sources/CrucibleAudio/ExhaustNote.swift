@@ -68,11 +68,12 @@ public struct ExhaustNote: Sendable, Equatable {
     /// Decibels above 20 µPa: ten times the logarithm of the pressure's mean square over that pressure's.
     public var level: Double { 10 * log10(harmonics.map { $0.pascals * $0.pascals / 2 }.reduce(0, +) / (20e-6 * 20e-6)) }
 
-    /// Pa through one cycle at `samples` moments evenly spaced.
-    public func wave(samples: Int) -> [Double] {
-        (0..<samples).map { index in
+    /// Pa through one cycle at `samples` moments evenly spaced, of the harmonics below `ceiling` hertz: all of them unless told.
+    public func wave(samples: Int, below ceiling: Double = .infinity) -> [Double] {
+        let heard = harmonics.prefix { $0.frequency < ceiling }
+        return (0..<samples).map { index in
             let turn = 2 * Double.pi * Double(index) / Double(samples)
-            return harmonics.enumerated().reduce(0) { $0 + $1.element.cosine * cos(Double($1.offset + 1) * turn) + $1.element.sine * sin(Double($1.offset + 1) * turn) }
+            return heard.enumerated().reduce(0) { $0 + $1.element.cosine * cos(Double($1.offset + 1) * turn) + $1.element.sine * sin(Double($1.offset + 1) * turn) }
         }
     }
 }
