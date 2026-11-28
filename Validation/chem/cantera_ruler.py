@@ -52,11 +52,21 @@ def main(path):
             "netProduction": dict(zip(gas.species_names, gas.net_production_rates.tolist())),
         })
     ignitions = [{"temperature": t, "atmospheres": p, "equivalence": 1.0, "fuel": "CH4", "delay": ignition_delay(gas, t, p)} for t, p in IGNITIONS]
+    gas.transport_model = "mixture-averaged"
+    transport = []
+    for temperature, pressure, composition in STATES + [(300.0, ct.one_atm, "CH4:1, O2:2, N2:7.52")]:
+        gas.TPX = temperature, pressure, composition
+        transport.append({
+            "temperature": temperature, "pressure": pressure, "moleFractions": {n: x for n, x in zip(gas.species_names, gas.X) if x > 0},
+            "viscosity": gas.viscosity, "conductivity": gas.thermal_conductivity,
+            "speciesViscosities": dict(zip(gas.species_names, gas.species_viscosities.tolist())),
+            "mixtureDiffusion": dict(zip(gas.species_names, gas.mix_diff_coeffs.tolist())),
+        })
     data = {
         "source": f"Cantera {ct.__version__} with its gri30.yaml (GRI-Mech 3.0); ignition: IdealGasConstPressureReactor, rtol 1e-10, delay at the steepest rise of the temperature",
         "kind": "computed by another program with the same mechanism: a ruler, not a measurement",
         "accessed": datetime.date.today().isoformat(),
-        "rates": rates, "ignitions": ignitions,
+        "rates": rates, "ignitions": ignitions, "transport": transport,
     }
     with open(path, "w") as f:
         json.dump(data, f, indent=1)
