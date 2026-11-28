@@ -68,6 +68,19 @@ public struct Multicopter: Sendable {
         return (speed, map.at(speed).thrust)
     }
 
+    /// The throttle at which a rotor settles at `thrust` N, all of them pushing as much: the speed that thrust needs, the current
+    /// its torque needs, I = I₀ + Kv Q, and the voltage both need, as a share of what the battery gives them.
+    public func throttle(forThrust thrust: Double) -> Double {
+        let speed = map.speed(forThrust: thrust), current = motor.noLoadCurrent + motor.velocityConstant * map.at(speed).torque
+        let needed = speed / motor.velocityConstant + current * (motor.resistance + controllerResistance)
+        var share = min(needed / battery.voltage(current: 0), 1)
+        for _ in 0..<3 {
+            let volts = battery.voltage(current: Double(rotors.count) * share * current)
+            share = volts > needed ? needed / volts : 1
+        }
+        return max(share, 0)
+    }
+
     /// The throttle at which the rotors together hold the body up.
     public func hoverThrottle() -> Double {
         var (low, high) = (0.0, 1.0)

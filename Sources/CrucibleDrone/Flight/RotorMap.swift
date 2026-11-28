@@ -17,6 +17,13 @@ public struct RotorMap: Sendable, Equatable {
         torque = [0] + points.map(\.torque)
     }
 
+    /// The speed, rad/s, at which the propeller pushes `thrust` N: the map read the other way, its thrust rising with the speed.
+    public func speed(forThrust wanted: Double) -> Double {
+        guard wanted > 0 else { return 0 }
+        let index = min(max((thrust.firstIndex { $0 >= wanted } ?? thrust.count - 1) - 1, 0), thrust.count - 2)
+        return step * (Double(index) + (wanted - thrust[index]) / (thrust[index + 1] - thrust[index]))
+    }
+
     /// N and N·m at `speed` rad/s; past the map's end, as its last step goes on.
     public func at(_ speed: Double) -> (thrust: Double, torque: Double) {
         let place = max(speed, 0) / step, index = min(Int(place), thrust.count - 2), part = place - Double(index)
