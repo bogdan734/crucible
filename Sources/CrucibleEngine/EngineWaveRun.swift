@@ -235,14 +235,22 @@ struct EngineWaveRun {
     /// takes in, kg/s, at the start of each step.
     mutating func breath(_ rpm: Double) throws -> EngineBreath {
         _ = try point(rpm)
-        var breath = EngineBreath(rpm: rpm, cylinders: cylinders.count, times: [], exhaust: [], intake: []), time = 0.0
+        var breath = EngineBreath(rpm: rpm, cylinders: cylinders.count), time = 0.0
         let end = angle + 4 * .pi
         while angle < end {
             breath.times.append(time)
             // The pipes meet the room at two ends: the one a pipe starts from is the intake's mouth, the one a pipe ends in the tail.
             for link in network.links where network.volumes[link.volume].fixed {
-                let face = EngineBoundary.face(of: network.pipes[link.pipe], at: link.end, against: network.volumes[link.volume].outside, through: link.opening, step: 0)
-                if link.end == .start { breath.intake.append(face.mass) } else { breath.exhaust.append(face.mass) }
+                let (pipe, room) = (network.pipes[link.pipe], network.volumes[link.volume].outside)
+                let mass = EngineBoundary.face(of: pipe, at: link.end, against: room, through: link.opening, step: 0).mass
+                let volume = EngineBoundary.volumeFlow(of: pipe, at: link.end, against: room)
+                if link.end == .start {
+                    breath.intake.append(mass)
+                    breath.intakeVolume.append(volume)
+                } else {
+                    breath.exhaust.append(mass)
+                    breath.exhaustVolume.append(volume)
+                }
             }
             time += try turn(rpm)
         }

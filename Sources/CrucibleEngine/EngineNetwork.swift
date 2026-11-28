@@ -89,6 +89,12 @@ enum EngineBoundary {
         }
     }
 
+    /// m³/s through a pipe's end that is open to `outside`, along the pipe: the gas's speed in the opening times its area.
+    static func volumeFlow(of flow: EnginePipeFlow, at end: EngineNetwork.End, against outside: EngineOutside) -> Double {
+        let gas = flow.state(end == .start ? 0 : flow.pipe.cells - 1)
+        return open(gas, inward: end == .start ? 1 : -1, outside: outside).velocity * flow.pipe.area(at: end == .start ? 0 : flow.pipe.length)
+    }
+
     /// The gas at an end as wide as the pipe, as half a Riemann problem (Toro, chapter 4): on the pipe's side the face's speed into the
     /// pipe is the end cell's plus what a shock or a rarefaction running into the pipe adds, v* = v + f(p*), with the cell's own entropy;
     /// on the outside, gas flowing out leaves at the outside's pressure, and gas flowing in comes from the outside at rest along its

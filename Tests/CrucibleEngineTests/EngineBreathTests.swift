@@ -48,6 +48,12 @@ import Testing
         let air = point.volumetricEfficiency * 1e5 / (287.05 * 300) * swept * 3000 / 120, fuel = point.power * point.specificConsumption
         #expect(abs(mean(breath.exhaust, breath) / (air + fuel) - 1) < 0.01 && abs(mean(breath.intake, breath) / (air + fuel) - 1) < 0.01, "\(mean(breath.exhaust, breath)) \(mean(breath.intake, breath)) \(air + fuel)")
         #expect(breath.rpm == 3000 && breath.cylinders == 4 && breath.period == 0.04)
+        // The same in cubic metres: the kilograms over them are the gas's density in each opening, the cold mixture's 1.21 kg/m³
+        // at the mouth and a quarter of that in the hot gas at the tail; and at no step do the two run opposite ways.
+        let (tail, mouth) = (mean(breath.exhaust, breath) / mean(breath.exhaustVolume, breath), mean(breath.intake, breath) / mean(breath.intakeVolume, breath))
+        #expect(tail > 0.25 && tail < 0.45 && mouth > 1.19 && mouth < 1.24, "\(tail) \(mouth)")
+        #expect(breath.exhaustVolume.count == breath.times.count && breath.intakeVolume.count == breath.times.count)
+        #expect(zip(breath.exhaust, breath.exhaustVolume).allSatisfy { $0 * $1 >= 0 } && zip(breath.intake, breath.intakeVolume).allSatisfy { $0 * $1 >= 0 })
         // A step is no coarser than half a degree of the crank: more than 1440 of them, from nought to just short of the cycle's end.
         #expect(breath.times.count > 1440 && breath.times.count == breath.exhaust.count && breath.times.count == breath.intake.count)
         #expect(breath.times[0] == 0 && zip(breath.times, breath.times.dropFirst()).allSatisfy { $0 < $1 && $1 - $0 <= 0.04 / 1440 * 1.0001 })
