@@ -17,7 +17,7 @@ let package = Package(
         .target(name: "CrucibleAudio", dependencies: ["CrucibleEngine"], swiftSettings: optimised),
         .target(name: "CrucibleDrone", dependencies: ["CrucibleWorld"], swiftSettings: optimised),
         .target(name: "CrucibleFlow", dependencies: ["CrucibleCore", "CrucibleGPU", "CrucibleGeometry", "CrucibleEngine", "CrucibleRocket", "CrucibleWorld", "CrucibleCAD", "CrucibleStudy", "CrucibleGas"]),
-        .target(name: "CrucibleChem", dependencies: ["CrucibleCore"], swiftSettings: optimised),
+        .target(name: "CrucibleChem", dependencies: ["CrucibleCore"], resources: [.copy("Resources/gri30.json")], swiftSettings: optimised),
         .target(name: "CrucibleEngine", dependencies: ["CrucibleCore", "CrucibleChem", "CrucibleWorld"], swiftSettings: optimised),
         .target(name: "CrucibleRocket", dependencies: ["CrucibleCore", "CrucibleChem", "CrucibleWorld", "CrucibleGas"], swiftSettings: optimised),
         .target(name: "CrucibleWorld", dependencies: ["CrucibleCore"], swiftSettings: optimised),
