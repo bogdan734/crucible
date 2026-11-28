@@ -11,13 +11,15 @@ public struct ChemKinetics: Sendable {
     /// J/(kmol K), Cantera's, and the pressure the thermo is standard at, Pa.
     static let gasConstant = 8314.462618, standardPressure = 101_325.0
 
-    /// Each reaction with its species as indices: (species, coefficient) going in and coming out, the coefficients' change, and
-    /// each species' efficiency as a third body.
+    /// Each reaction with its species as indices: (species, coefficient) going in and coming out, the coefficients' change, each
+    /// species' efficiency as a third body, and its rates as ln A, b and Ea / R, the forward or high one first.
     private struct Compiled: Sendable {
         let reactants: [(Int, Double)]
         let products: [(Int, Double)]
         let change: Double
         let efficiencies: [Double]?
+        let rate: SIMD3<Double>
+        let low: SIMD3<Double>?
     }
 
     private let compiled: [Compiled]
@@ -29,7 +31,10 @@ public struct ChemKinetics: Sendable {
             let reactants = reaction.reactants.compactMap { name, coefficient in index[name].map { ($0, coefficient) } }
             let products = reaction.products.compactMap { name, coefficient in index[name].map { ($0, coefficient) } }
             let efficiencies = reaction.kind == .elementary ? nil : mechanism.species.map { reaction.efficiencies?[$0.name] ?? reaction.defaultEfficiency ?? 1 }
-            return Compiled(reactants: reactants, products: products, change: reaction.products.values.reduce(0, +) - reaction.reactants.values.reduce(0, +), efficiencies: efficiencies)
+            func logarithmic(_ rate: [Double]) -> SIMD3<Double> { SIMD3(log(rate[0]), rate[1], rate[2] / Self.gasConstant) }
+            return Compiled(
+                reactants: reactants, products: products, change: reaction.products.values.reduce(0, +) - reaction.reactants.values.reduce(0, +),
+                efficiencies: efficiencies, rate: logarithmic(reaction.rate), low: reaction.low.map(logarithmic))
         }
     }
 
@@ -37,34 +42,43 @@ public struct ChemKinetics: Sendable {
     /// outside a species' thermo it throws.
     public func netProduction(temperature: Double, pressure: Double, moleFractions: [Double]) throws(ChemError) -> [Double] {
         let total = pressure / (Self.gasConstant * temperature), concentrations = moleFractions.map { $0 * total }
+        let (logT, inverse, logStandard) = (log(temperature), 1 / temperature, log(Self.standardPressure / (Self.gasConstant * temperature)))
         // Each species' standard Gibbs energy over RT, for the equilibrium constants.
         let gibbs = try mechanism.species.map { species throws(ChemError) in try species.thermo.gibbs(temperature) / (NASA7.gasConstant * temperature) }
+        /// The product of the concentrations to their coefficients, whole coefficients by multiplying.
+        func product(_ terms: [(Int, Double)]) -> Double {
+            terms.reduce(1) { value, term in
+                let c = concentrations[term.0]
+                return value * (term.1 == 1 ? c : term.1 == 2 ? c * c : pow(c, term.1))
+            }
+        }
         var made = [Double](repeating: 0, count: mechanism.species.count)
         for (reaction, compiled) in zip(mechanism.reactions, compiled) {
-            var forward = Self.arrhenius(reaction.rate, temperature)
-            let third = compiled.efficiencies.map { zip($0, concentrations).map(*).reduce(0, +) }
+            let rate = compiled.rate
+            var forward = exp(rate.x + rate.y * logT - rate.z * inverse)
+            let third = compiled.efficiencies.map { efficiencies in
+                var sum = 0.0
+                for index in efficiencies.indices { sum += efficiencies[index] * concentrations[index] }
+                return sum
+            }
             switch reaction.kind {
             case .elementary: break
             case .threeBody: forward *= third ?? 0
             case .lindemann, .troe:
-                let reduced = Self.arrhenius(reaction.low ?? [], temperature) * (third ?? 0) / forward
+                let low = compiled.low ?? SIMD3()
+                let reduced = exp(low.x + low.y * logT - low.z * inverse) * (third ?? 0) / forward
                 forward *= reduced / (1 + reduced) * (reaction.kind == .troe ? Self.troe(reaction.troe ?? [], temperature, reduced) : 1)
             }
-            var progress = forward * compiled.reactants.reduce(1) { $0 * pow(concentrations[$1.0], $1.1) }
+            var progress = forward * product(compiled.reactants)
             if reaction.reversible {
                 let change = compiled.products.reduce(0) { $0 + $1.1 * gibbs[$1.0] } - compiled.reactants.reduce(0) { $0 + $1.1 * gibbs[$1.0] }
-                let equilibrium = exp(-change) * pow(Self.standardPressure / (Self.gasConstant * temperature), compiled.change)
-                progress -= forward / equilibrium * compiled.products.reduce(1) { $0 * pow(concentrations[$1.0], $1.1) }
+                // Kc = exp(−ΔG°/RT) (p° / RT)^Δν, so the reverse constant is the forward one over it.
+                progress -= forward * exp(change - compiled.change * logStandard) * product(compiled.products)
             }
             for (species, coefficient) in compiled.reactants { made[species] -= coefficient * progress }
             for (species, coefficient) in compiled.products { made[species] += coefficient * progress }
         }
         return made
-    }
-
-    /// A T^b exp(−Ea / RT).
-    static func arrhenius(_ rate: [Double], _ temperature: Double) -> Double {
-        rate[0] * pow(temperature, rate[1]) * exp(-rate[2] / (gasConstant * temperature))
     }
 
     /// Troe's broadening of the falloff at `temperature` and reduced pressure `reduced`: F_cent = (1 − a) e^(−T/T***) + a e^(−T/T*)
