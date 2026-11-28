@@ -152,6 +152,16 @@ public enum EngineBench {
     static let retardLimit = 30 * Double.pi / 180
     static let retardStep = 0.5 * Double.pi / 180
 
+    /// What the engine breathes out of its tail pipe and in at its intake's mouth through one settled cycle at `rpm`: the source of its
+    /// sound. It is followed in the engine's pipes, and without a charger.
+    public static func breath(_ spec: EngineSpec, fuel: ChemFuel, rpm: Double) throws -> EngineBreath {
+        guard spec.intakePressure >= 1e3 else { throw EngineError.noAir }
+        guard let intake = spec.intakeDucts, let exhaust = spec.exhaustDucts else { throw EngineError.noPipes }
+        guard spec.boost == nil else { throw EngineError.boostedPipes }
+        var waves = try EngineWaveRun(try EngineRun(spec, fuel: fuel), intake: intake, exhaust: exhaust, mode: try EngineBurnMode(spec, fuel: fuel))
+        return try waves.breath(rpm)
+    }
+
     /// Each speed (rpm) at the spec's throttle and mixture; the spark is set so that half the charge has burnt 8° after the top, near
     /// the best torque (Heywood §9.3), and put back as far as it takes for the end gas not to knock before the flame has burnt it;
     /// the cycle is run until the charge it traps settles. A liquid fuel takes the heat it evaporates with from the charge:

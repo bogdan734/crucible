@@ -231,35 +231,31 @@ struct EngineWaveRun {
         cylinders[index] = cylinder
     }
 
+    /// One more cycle at `rpm` from where the bench settles there: what leaves the tail pipe's end and what the intake pipe's mouth
+    /// takes in, kg/s, at the start of each step.
+    mutating func breath(_ rpm: Double) throws -> EngineBreath {
+        _ = try point(rpm)
+        var breath = EngineBreath(rpm: rpm, cylinders: cylinders.count, times: [], exhaust: [], intake: []), time = 0.0
+        let end = angle + 4 * .pi
+        while angle < end {
+            breath.times.append(time)
+            // The pipes meet the room at two ends: the one a pipe starts from is the intake's mouth, the one a pipe ends in the tail.
+            for link in network.links where network.volumes[link.volume].fixed {
+                let face = EngineBoundary.face(of: network.pipes[link.pipe], at: link.end, against: network.volumes[link.volume].outside, through: link.opening, step: 0)
+                if link.end == .start { breath.intake.append(face.mass) } else { breath.exhaust.append(face.mass) }
+            }
+            time += try turn(rpm)
+        }
+        return breath
+    }
+
     /// The bench at `rpm`: whole cycles until the charges settle, then the cylinders' last cycles averaged.
     mutating func point(_ rpm: Double) throws -> EnginePoint {
-        let spec = run.spec, omega = rpm * .pi / 30, ending = run.closing + 4 * .pi
+        let spec = run.spec
         var (cycles, previous, changes, check) = (0, [Double](), [Double](), angle + 4 * .pi)
         var unsettled = false
         while true {
-            let dt = min(network.maxStep(cfl: 0.8), Self.largestTurn / omega), turn = omega * dt
-            var faces: [(pipe: Int, end: EngineNetwork.End, face: EnginePipeFlow.Face)] = []
-            for index in cylinders.indices {
-                let at = local(index, at: angle)
-                if cylinders[index].open {
-                    try step(index, at: at, turn: turn, dt: dt, rpm: rpm, faces: &faces)
-                    if at + turn >= ending {
-                        let cylinder = cylinders[index]
-                        var charge: EngineRun.Charge = (cylinder.mass, cylinder.temperature, min(1, max(0, cylinder.burntMass / cylinder.mass)))
-                        if spec.delivery == .direct {
-                            let shut = EngineExchange.End(
-                                mass: charge.mass, temperature: charge.temperature, pressure: cylinder.pressure, burnt: charge.residual, work: 0, pumping: 0,
-                                filmIntegral: 0, filmTemperatureIntegral: 0, exhaustTemperature: charge.temperature, heatLoss: 0)
-                            charge = try EngineBench.injected(shut, spec: spec, fresh: run.fresh, closing: run.closing, evaporation: run.evaporation)
-                        }
-                        try close(index, charge: charge, rpm: rpm)
-                    }
-                } else if at < spec.valves.exhaustOpening && at + turn >= spec.valves.exhaustOpening {
-                    try open(index)
-                }
-            }
-            network.advance(dt, given: faces)
-            angle += turn
+            _ = try turn(rpm)
             guard angle >= check else { continue }
             cycles += 1
             check += 4 * .pi
@@ -304,5 +300,34 @@ struct EngineWaveRun {
         return run.point(
             rpm, sum: sum, duration: duration, delay: finished.map(\.burn.delay).reduce(0, +) / count,
             knock: (finished.map(\.burn.retard).reduce(0, +) / count, finished.contains { $0.burn.limited }, cost, warnings))
+    }
+
+    /// Turns the crank one step at `rpm`, the cylinders and the pipes together, and tells the seconds the step took.
+    private mutating func turn(_ rpm: Double) throws -> Double {
+        let spec = run.spec, omega = rpm * .pi / 30, ending = run.closing + 4 * .pi
+        let dt = min(network.maxStep(cfl: 0.8), Self.largestTurn / omega), turn = omega * dt
+        var faces: [(pipe: Int, end: EngineNetwork.End, face: EnginePipeFlow.Face)] = []
+        for index in cylinders.indices {
+            let at = local(index, at: angle)
+            if cylinders[index].open {
+                try step(index, at: at, turn: turn, dt: dt, rpm: rpm, faces: &faces)
+                if at + turn >= ending {
+                    let cylinder = cylinders[index]
+                    var charge: EngineRun.Charge = (cylinder.mass, cylinder.temperature, min(1, max(0, cylinder.burntMass / cylinder.mass)))
+                    if spec.delivery == .direct {
+                        let shut = EngineExchange.End(
+                            mass: charge.mass, temperature: charge.temperature, pressure: cylinder.pressure, burnt: charge.residual, work: 0, pumping: 0,
+                            filmIntegral: 0, filmTemperatureIntegral: 0, exhaustTemperature: charge.temperature, heatLoss: 0)
+                        charge = try EngineBench.injected(shut, spec: spec, fresh: run.fresh, closing: run.closing, evaporation: run.evaporation)
+                    }
+                    try close(index, charge: charge, rpm: rpm)
+                }
+            } else if at < spec.valves.exhaustOpening && at + turn >= spec.valves.exhaustOpening {
+                try open(index)
+            }
+        }
+        network.advance(dt, given: faces)
+        angle += turn
+        return dt
     }
 }

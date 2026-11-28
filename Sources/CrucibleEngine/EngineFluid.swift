@@ -17,6 +17,8 @@ public enum EngineError: Error, Equatable, Sendable {
     case boostedPipes
     /// An engine that breathes air given next to none to breathe.
     case noAir
+    /// An engine whose breath is asked for and that has no pipes to breathe through.
+    case noPipes
 }
 
 extension EngineError: CustomStringConvertible {
@@ -33,6 +35,7 @@ extension EngineError: CustomStringConvertible {
         case .oneSidedDucts: "give the pipes of both the intake and the exhaust, or of neither"
         case .boostedPipes: "a charger is counted on the bench without pipes; give it without the intake and exhaust ducts"
         case .noAir: "an engine that breathes air does not run without it, in space or above the air: a rocket carries its oxidizer"
+        case .noPipes: "an engine's breath is followed in its pipes: give its intake and exhaust ducts"
         }
     }
 }
