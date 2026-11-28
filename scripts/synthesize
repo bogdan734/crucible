@@ -1,0 +1,22 @@
+#!/bin/sh
+# The teaching processor of eight bits from Crucible's gates to a chip on SkyWater's 130 nm cells: written out as Verilog, checked
+# in Yosys's simulator against what Crucible's simulator says the program does (42 on the output from the 56th clock, halted),
+# then put through OpenROAD-flow-scripts — synthesis, floorplan, placement, clock tree, routing — twice: with the program in its
+# table, and as a core alone whose program comes from a memory outside. Prints each one's cells, area, top clock and power, and
+# whether its routed netlist is the same logic as the synthesized one. Needs Docker. Usage: scripts/synthesize
+set -eu
+cd "$(dirname "$0")/.."
+image=openroad/orfs:26Q4-615-g8ba54e723
+scratch=.build/synthesize
+swift build --scratch-path "$scratch" --product crucible >/dev/null
+tool="$(swift build --scratch-path "$scratch" --show-bin-path)/crucible"
+mkdir -p vendor/synth
+"$tool" eightbit-verilog Validation/synth/multiply.asm > vendor/synth/eightbit.v
+"$tool" eightbit-verilog --core > vendor/synth/eightbit_core.v
+docker run --rm --platform linux/amd64 -v "$PWD:/work" "$image" bash -c '
+  source /OpenROAD-flow-scripts/env.sh >/dev/null 2>&1
+  cd /work/vendor/synth && yosys -q -p "read_verilog eightbit.v; prep -top eightbit; sim -clock clock -reset reset -n 70 -vcd sim.vcd"
+  cd /OpenROAD-flow-scripts/flow
+  for design in config config_core; do make DESIGN_CONFIG=/work/Validation/synth/$design.mk WORK_HOME=/work/vendor/synth/flow > /work/vendor/synth/$design.log 2>&1; done
+'
+python3 -I Validation/synth/report.py vendor/synth

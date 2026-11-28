@@ -1,4 +1,5 @@
 import CrucibleAssistant
+import CrucibleCircuit
 import CrucibleCore
 import CrucibleFlow
 import CrucibleGPU
@@ -10,6 +11,7 @@ setvbuf(stdout, nil, _IOLBF, 0)
 let usage = """
     usage: crucible version
            crucible new <path.crucible>
+           crucible eightbit-verilog <program.asm> | --core
            crucible validate --suite quick|full|perf|accuracy|shapes|walls|ahmed-fine|foam|foam-airfoil|foam-fluids|foam-heat|foam-gas|foam-wind|study|screening [--only <part of a case's name>] [--refs <folder>]
            crucible assistant-eval [--provider scripted|claude|hybrid|ollama|local] [--split tune|hidden] [--model <id>] [--tools native|hermes] [--only <case id>] [--trace] [--constrain] [--rounds <n>] [--keep <folder>] [--file <json>] [--opus never|whenNeeded|always] (hybrid)
 
@@ -38,6 +40,17 @@ case "new" where arguments.count == 2:
         fail("cannot write \(url.path): \(error)", code: 1)
     }
     print(url.path)
+case "eightbit-verilog" where arguments.count == 2:
+    // The teaching processor as Verilog for synthesis, the clock and the reset in, the output out: with the program in its table,
+    // or as a core alone (--core) whose program comes in from a memory outside.
+    do {
+        let core = arguments[1] == "--core", source = core ? "hlt" : try String(contentsOfFile: arguments[1], encoding: .utf8)
+        let processor = try EightBit(program: try EightBit.assemble(source))
+        let outputs = [("out", LogicParts.bus("out.q", 8)), ("halted", ["is.y15"])]
+        print(try processor.netlist.verilog(module: core ? "eightbit_core" : "eightbit", outputs: outputs, outsideTables: core), terminator: "")
+    } catch {
+        fail("eightbit-verilog: \(error)", code: 1)
+    }
 case "validate":
     guard let name = option("--suite"), let suite = ValidationSuite(rawValue: name) else { fail(usage, code: 2) }
     let references = URL(fileURLWithPath: option("--refs") ?? "Validation/refs")
