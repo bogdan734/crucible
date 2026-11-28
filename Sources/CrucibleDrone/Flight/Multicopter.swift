@@ -102,6 +102,24 @@ public struct Multicopter: Sendable {
         return current
     }
 
+    /// Seconds it hovers in still air from the charge its battery now has until `discharge` of the battery's capacity is drawn
+    /// — 85 %, as eCalc's sizing reckons a flight — or its voltage under the hover's load falls to `cutoff` V a cell — 3.5 V,
+    /// a low-battery failsafe's 10.5 V on three cells — or the hover needs the throttle at its stop; in steps of `step` seconds,
+    /// the hover's throttle found again in each as the battery sags.
+    public func hoverTime(discharge: Double = 0.85, cutoff: Double = 3.5, step: Double = 10) -> Double {
+        var (copter, seconds) = (self, 0.0)
+        while true {
+            let throttle = copter.hoverThrottle()
+            copter.state.speeds = [Double](repeating: copter.settle(throttle: throttle).speed, count: rotors.count)
+            let current = copter.batteryCurrent([Double](repeating: throttle, count: rotors.count))
+            guard throttle < 0.999, 1 - copter.battery.charge < discharge, copter.battery.voltage(current: current) > cutoff * Double(battery.cells) else {
+                return seconds
+            }
+            copter.battery.draw(current, for: step)
+            seconds += step
+        }
+    }
+
     /// Advances `seconds` at `throttles`, one to a rotor, nought to one, in a wind of `wind` m/s.
     public mutating func step(_ seconds: Double, throttles: [Double], wind: SIMD3<Double> = SIMD3()) {
         let current = batteryCurrent(throttles), volts = battery.voltage(current: current)
