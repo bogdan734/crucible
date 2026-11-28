@@ -35,6 +35,17 @@ public enum DronePresets {
             motor: Motor(kv: 1750, resistance: 0.06, noLoadCurrent: 0.85), rotorInertia: 2e-5, battery: battery)
     }
 
+    /// A fixed-wing trainer of 2 m span on 0.45 m², 2.5 kg, on APC's 10 × 4.7 Slow Flyer turned by a motor of 920 kV from a 3S
+    /// 3 Ah battery. No maker's sheet stands behind it — none found gives both a wing's area and a propeller the UIUC database
+    /// has — so how long it flies is not checked against one; its derivatives are `Airframe`'s, typical of a light aircraft and
+    /// not checked, and its motor's resistance, 0.1 Ω, and no-load current, 0.5 A, are not checked either.
+    public static func trainer() throws -> FixedWing {
+        let propeller = try Propeller(uiuc: apcSlowFlyer10x47, diameter: 0.254, airfoil: .apcSlowFlyer)
+        let battery = try Battery(cells: 3, capacity: 3, resistance: 0.03, curve: Battery.lithiumPolymer(capacity: 3), ratedCurrent: 3)
+        let map = RotorMap(propeller, upTo: 12000, steps: 60, streams: [0, 5, 10, 15, 20, 25, 30])
+        return FixedWing(motor: Motor(kv: 920, resistance: 0.1, noLoadCurrent: 0.5), map: map, rotorInertia: 1e-4, battery: battery)
+    }
+
     /// APC's 10 × 4.7 Slow Flyer blade as the UIUC propeller database gives it (volume 1, apcsf_10x4.7_geom.txt): r/R, c/R and
     /// the angle in degrees.
     static let apcSlowFlyer10x47 = """

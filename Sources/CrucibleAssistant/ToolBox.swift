@@ -77,7 +77,7 @@ public final class ToolBox {
         self.lang = lang
         self.speaker = speaker
         tools = Self.modelTools + Self.buildTools + Self.editTools + Self.shapeTools + Self.sceneTools + Self.runTools + Self.engineTools
-            + Self.rocketTools + Self.worldTools + Self.chemTools + Self.materialTools + Self.vehicleTools + [Self.tankTestTool, Self.gasFlowTool, Self.airMoverTool] + Self.circuitTools
+            + Self.rocketTools + Self.worldTools + Self.chemTools + Self.materialTools + Self.vehicleTools + [Self.tankTestTool, Self.gasFlowTool, Self.airMoverTool, Self.droneFlyTool] + Self.circuitTools
             + (cad == nil ? [] : Self.cadTools)
     }
 

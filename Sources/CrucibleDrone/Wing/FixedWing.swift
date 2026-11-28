@@ -100,6 +100,22 @@ public struct FixedWing: Sendable {
         return (attack, Controls(elevator: elevator, aileron: aileron, rudder: rudder, throttle: throttle), trimmed)
     }
 
+    /// Seconds it flies level at `speed` m/s in still air from the charge its battery now has, reckoned as a multicopter's hover
+    /// is: until `discharge` of the battery's capacity is drawn, or its voltage under load falls to `cutoff` V a cell, or the trim
+    /// needs the throttle at its stop; in steps of `step` seconds, trimmed again in each as the battery sags.
+    public func cruiseTime(speed: Double, discharge: Double = 0.85, cutoff: Double = 3.5, step: Double = 10) -> Double {
+        var (wing, seconds) = (self, 0.0)
+        while true {
+            let trim = wing.trim(speed: speed), throttle = trim.controls.throttle
+            let current = throttle * wing.motorCurrent(throttle, trim.state.rotor, wing.battery.voltage(current: 0))
+            guard throttle < 0.999, 1 - wing.battery.charge < discharge, wing.battery.voltage(current: current) > cutoff * Double(battery.cells) else {
+                return seconds
+            }
+            wing.battery.draw(current, for: step)
+            seconds += step
+        }
+    }
+
     /// The air's action on the airframe at `s` under `controls`, the wind `wind` m/s in the world.
     public func air(_ s: State, _ controls: Controls, wind: SIMD3<Double> = SIMD3()) -> Air {
         let a = airframe, flow = s.attitude.inverse.act(s.velocity - wind), speed = max(simd_length(flow), 0.1)

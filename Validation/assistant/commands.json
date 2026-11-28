@@ -268,6 +268,12 @@
      "expect": [{"called": "chip_heat"}, {"unchanged": true}]},
     {"id": "ru-sound-01", "lang": "ru", "split": "hidden", "start": "engine", "say": ["Как звучит этот двигатель на 3000 оборотах? Поставь ему трубы и скажи частоту и громкость в метре"],
      "solution": [[{"name": "set_parameter", "arguments": {"component": "engine1", "key": "ducts", "value": "tuned"}}, {"name": "engine_sound", "arguments": {"rpm": 3000}}]],
-     "expect": [{"called": "engine_sound"}, {"value": ["engine1", "ducts", "tuned"]}]}
+     "expect": [{"called": "engine_sound"}, {"value": ["engine1", "ducts", "tuned"]}]},
+    {"id": "ru-drone-01", "lang": "ru", "split": "tune", "start": "tunnel", "say": ["Добавь квадрокоптер для съёмки и скажи, сколько минут он провисит на полной батарее и что обещает паспорт"],
+     "solution": [[{"name": "add_component", "arguments": {"kind": "drone", "values": {"model": "camera_quad"}}}, {"name": "drone_fly", "arguments": {}}]],
+     "expect": [{"called": "drone_fly"}, {"added": {"kind": "drone", "values": {"model": "camera_quad"}}}]},
+    {"id": "en-drone-01", "lang": "en", "split": "hidden", "start": "tunnel", "say": ["Add a fixed-wing drone and fly it east at 15 m/s and 50 m for half a minute: where is it then, and how long can it cruise like that?"],
+     "solution": [[{"name": "add_component", "arguments": {"kind": "drone", "values": {"model": "trainer"}}}, {"name": "drone_fly", "arguments": {"heading": 90, "speedMs": 15, "heightM": 50, "seconds": 30}}]],
+     "expect": [{"called": "drone_fly"}, {"added": {"kind": "drone", "values": {"model": "trainer"}}}]}
   ]
 }

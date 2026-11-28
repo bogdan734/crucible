@@ -20,6 +20,18 @@ import Testing
         #expect(minutes > 16 * 1.25 && minutes < 16 * 1.4, "\(minutes)")
     }
 
+    @Test func theTrainerCruisesUntilTheFirstLimitItMeets() throws {
+        // Level at 15 m/s it starts drawing the current of its trim's throttle, and flown to 85 % of its 3 A·h it lasts less than
+        // that charge over that current but not 15 % less: the power it needs stays, so its current grows as its voltage falls; at
+        // half the discharge, about half as long; asked for a cutoff above its voltage, or at 40 m/s, past what its throttle
+        // gives, it does not start.
+        let wing = try DronePresets.trainer(), trim = wing.trim(speed: 15), throttle = trim.controls.throttle
+        let current = throttle * wing.motor.current(speed: trim.state.rotor, voltage: throttle * wing.battery.voltage(current: 0))
+        let time = wing.cruiseTime(speed: 15), expected = 0.85 * 3 / current * 3600
+        #expect(time < expected && time > 0.85 * expected, "\(time) \(expected)")
+        #expect(abs(wing.cruiseTime(speed: 15, discharge: 0.425) / time - 0.5) < 0.03 && wing.cruiseTime(speed: 15, cutoff: 4.3) == 0 && wing.cruiseTime(speed: 40) == 0)
+    }
+
     @Test func theHoverEndsAtTheFirstLimitItMeets() throws {
         // The test quadcopter's battery is half drawn: asked to stop at half it does not start; at six tenths it hovers for the
         // tenth of 5 A·h its hover current draws, the step's ten seconds aside; asked for a cutoff above its voltage it does not

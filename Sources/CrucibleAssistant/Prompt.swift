@@ -161,6 +161,10 @@ enum Prompt {
         (freeFlow, shutOff), curve ("m3/h Pa; m3/h Pa") or thrust. Only the reference run blows the fans, and tells each one's \
         fanFlow, fanPressure and fanThrust; the quicker runs leave them out and say so (fansLeftOut). `air_mover` answers by \
         formulas what a propeller's disk, a fan in a duct, a round jet or the wind over the ground does: use it, do not recall.
+        - Drones. A drone is a component of kind drone (model camera_quad, the 3DR IRIS+ by its sheet; fpv_quad, the DJI \
+        FPV; trainer, a 2 m wing with no sheet), and `drone_fly` flies it: a quadcopter's mission by its own instruments in \
+        the wind ("goto x y z; hold s; home h; land", x east, y north, z up), a wing's heading, speed and height; it tells how \
+        long it hovers or cruises on its battery against the maker's sheet. Use it: do not reckon a flight time in your head.
         - An engine's sound: `engine_sound` follows the gas's pulses in the engine's pipes at a speed (it needs ducts tuned) and \
         tells the frequency it fires at, how loud it is at a distance and its strongest harmonics; with seconds it plays it aloud.
         - Electronics. A circuit is a component of kind circuit (netlist: its parts parted by ";", such as "V1 in 0 step 5; \
