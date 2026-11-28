@@ -40,6 +40,12 @@ import simd
         #expect(abs(middle.thrust - (at5000.thrust + at5500.thrust) / 2) < 1e-9 && map.at(0) == (0, 0) && map.at(-5) == (0, 0))
         let (last, before) = (map.at(8000 * .pi / 30), map.at(7500 * .pi / 30)), beyond = map.at(8500 * .pi / 30)
         #expect(abs(beyond.thrust - (2 * last.thrust - before.thrust)) < 1e-9 && map.thrust.count == 17 && abs(map.step - 500 * .pi / 30) < 1e-12)
+        // With streams: at each stream the propeller's own numbers, between two straight, and past the last stream the last one's.
+        let streamed = RotorMap(propeller, upTo: 8000, steps: 16, streams: [0, 10])
+        let (still, ten) = (propeller.performance(rpm: 5000, speed: 0), propeller.performance(rpm: 5000, speed: 10))
+        #expect(abs(streamed.at(5000 * .pi / 30, stream: 10).thrust - ten.thrust) < 1e-9 && abs(streamed.at(5000 * .pi / 30).thrust - still.thrust) < 1e-9)
+        #expect(abs(streamed.at(5000 * .pi / 30, stream: 5).thrust - (still.thrust + ten.thrust) / 2) < 1e-9 && streamed.thrusts.count == 2)
+        #expect(streamed.at(5000 * .pi / 30, stream: 20) == streamed.at(5000 * .pi / 30, stream: 10) && streamed.at(5000 * .pi / 30, stream: -3) == streamed.at(5000 * .pi / 30))
     }
 
     @Test func aHoveringQuadcopterStaysWhereItIs() throws {
