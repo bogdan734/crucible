@@ -253,6 +253,18 @@
      "expect": [{"value": ["tunnel", "windProfile", "log"]}, {"value": ["tunnel", "road", "fixed"]}, {"value": ["tunnel", "speed", 8]}]},
     {"id": "en-wind-01", "lang": "en", "split": "tune", "start": "tunnel", "say": ["How fast is the air behind a 25 cm propeller that pushes 5 N in still air?"],
      "solution": [[{"name": "air_mover", "arguments": {"ask": "disk", "thrustN": 5, "diameterM": 0.25}}]],
-     "expect": [{"called": "air_mover"}, {"unchanged": true}]}
+     "expect": [{"called": "air_mover"}, {"unchanged": true}]},
+    {"id": "ru-circuit-01", "lang": "ru", "split": "tune", "start": "tunnel", "say": ["Какое напряжение посередине делителя: 10 вольт на 1 кОм и 3 кОм последовательно, средняя точка над 3 кОм?"],
+     "solution": [[{"name": "circuit_solve", "arguments": {"netlist": "V1 top 0 10; R1 top mid 1k; R2 mid 0 3k"}}]],
+     "expect": [{"called": "circuit_solve"}, {"unchanged": true}]},
+    {"id": "en-circuit-01", "lang": "en", "split": "hidden", "start": "tunnel", "say": ["Add a circuit: 12 V switched onto a 2.2 kΩ resistor that charges a 470 nF capacitor"],
+     "solution": [[{"name": "add_component", "arguments": {"kind": "circuit", "values": {"netlist": "V1 in 0 step 12; R1 in out 2.2k; C1 out 0 470n"}}}]],
+     "expect": [{"added": {"kind": "circuit"}}]},
+    {"id": "uk-riscv-01", "lang": "uk", "split": "hidden", "start": "tunnel", "say": ["Порахуй на процесорі RISC-V суму чисел від 1 до 100 і скажи, скільки тактів це зайняло"],
+     "solution": [[{"name": "riscv_run", "arguments": {"source": "li t0, 100; li a0, 0; loop: add a0, a0, t0; addi t0, t0, -1; bnez t0, loop; ebreak"}}]],
+     "expect": [{"called": "riscv_run"}, {"unchanged": true}]},
+    {"id": "ru-chip-01", "lang": "ru", "split": "tune", "start": "tunnel", "say": ["Чип греется на 10 Вт. От кристалла до корпуса 0,5 К/Вт, радиатор отдаёт воздуху с 2 К/Вт, воздух 25 градусов. Сколько будет на кристалле?"],
+     "solution": [[{"name": "chip_heat", "arguments": {"blocks": [{"name": "chip", "watts": 10, "kelvinsPerWatt": 0.5}], "stages": [{"name": "sink", "kelvinsPerWatt": 2}], "airC": 25}}]],
+     "expect": [{"called": "chip_heat"}, {"unchanged": true}]}
   ]
 }

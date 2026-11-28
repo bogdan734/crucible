@@ -1,16 +1,18 @@
 import Foundation
 
 /// Turns a program's text into RV32I's words. A line holds names ending in colons, an instruction with its operands after commas, and
-/// a comment after `#`. Registers go by number (`x5`) or by their names in the calling convention (`t0`, `a0`, `sp`); a load's or a
-/// store's address is written `8(sp)`; a branch or a jump goes to a name, or by a number of bytes from itself. `.word` puts numbers
-/// or names' addresses in as they are.
+/// a comment after `#`; several instructions on a line are parted by semicolons. Registers go by number (`x5`) or by their names
+/// in the calling convention (`t0`, `a0`, `sp`); a load's or a store's address is written `8(sp)`; a branch or a jump goes to a
+/// name, or by a number of bytes from itself. `.word` puts numbers or names' addresses in as they are.
 ///
 /// Beside the forty instructions it takes the usual shorthands: `nop`, `li` (one instruction for a number of 12 bits, two for a
 /// wider one), `la` (always two), `mv`, `not`, `neg`, `j`, `jr`, `ret`, `call`, `beqz`, `bnez`, `bgt`, `ble`, `bgtu`, `bleu`.
 public enum RVAssembler {
-    /// The registers' names: by number, and as the calling convention calls them.
+    /// What the calling convention calls each register, by its number.
+    public static let names = ["zero", "ra", "sp", "gp", "tp", "t0", "t1", "t2", "s0", "s1"] + (0...7).map { "a\($0)" } + (2...11).map { "s\($0)" } + (3...6).map { "t\($0)" }
+
+    /// The registers by every name they go by: their numbers, and what the calling convention calls them.
     static let registers: [String: Int] = {
-        let names = ["zero", "ra", "sp", "gp", "tp", "t0", "t1", "t2", "s0", "s1"] + (0...7).map { "a\($0)" } + (2...11).map { "s\($0)" } + (3...6).map { "t\($0)" }
         var registers = Dictionary(uniqueKeysWithValues: names.enumerated().map { ($1, $0) })
         for number in 0..<32 { registers["x\(number)"] = number }
         registers["fp"] = 8
@@ -22,8 +24,9 @@ public enum RVAssembler {
         // First the lines' names and sizes, so that every name has its address; then the words.
         var statements: [(name: String, operands: [String], address: UInt32)] = [], places: [String: UInt32] = [:]
         var address = origin
-        for raw in source.split(separator: "\n") {
-            var line = raw.prefix { $0 != "#" }.trimmingCharacters(in: .whitespaces)
+        // A line's comment is left out first; what is left may hold several instructions, parted by semicolons.
+        for raw in source.split(separator: "\n").flatMap({ $0.prefix { $0 != "#" }.split(separator: ";") }) {
+            var line = raw.trimmingCharacters(in: .whitespaces)
             while let colon = line.firstIndex(of: ":") {
                 places[line[..<colon].trimmingCharacters(in: .whitespaces)] = address
                 line = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)

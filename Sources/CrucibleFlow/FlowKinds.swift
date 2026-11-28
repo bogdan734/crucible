@@ -100,6 +100,7 @@ public enum FlowKinds {
         try registry.register(windTunnel)
         try TankKinds.register(in: &registry)
         try FanKinds.register(in: &registry)
+        try CircuitKinds.register(in: &registry)
         try ShapeKinds.register(in: &registry)
         try MaterialKinds.register(in: &registry)
         try EngineKinds.register(in: &registry)

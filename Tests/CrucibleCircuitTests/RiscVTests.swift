@@ -315,6 +315,11 @@ import Testing
         #expect(try RVAssembler.assemble("li a0, 0xABCDEF00") == [0xABCD_F537, 0xF005_0513])
         // A wide `li` is two words: the jump after it goes back 8 bytes to reach it.
         #expect(try RVAssembler.assemble("start: li a0, 0x12345678\nj start")[2] == 0xFF9F_F06F)
+        // The registers' names by their numbers, as the calling convention has them.
+        #expect(RVAssembler.names.count == 32 && RVAssembler.names[0] == "zero" && RVAssembler.names[10] == "a0" && RVAssembler.names[31] == "t6")
+        #expect(RVAssembler.names.enumerated().allSatisfy { RVAssembler.registers[$1] == $0 } && RVAssembler.registers["fp"] == 8)
+        // Several instructions on a line, parted by semicolons; a semicolon in a comment parts nothing.
+        #expect(try RVAssembler.assemble("li a0, 1; loop: addi a0, a0, 1 # one more; and again\n bnez a0, loop;ebreak") == RVAssembler.assemble("li a0, 1\nloop: addi a0, a0, 1\nbnez a0, loop\nebreak"))
         #expect(try RVAssembler.assemble("jr t0\nnot a0, a1\nneg a0, a1\njalr t0\njal 8\nfence") == [0x0002_8067, 0xFFF5_C513, 0x40B0_0533, 0x0002_80E7, 0x0080_00EF, 0x0000_000F])
         #expect(try RVAssembler.assemble("bgtu a0, a1, 8\nbleu a0, a1, 8\nble a0, a1, 8") == [0x00A5_E463, 0x00A5_F463, 0x00A5_D463])
     }

@@ -72,7 +72,7 @@ public final class ToolBox {
         self.cad = cad
         self.lang = lang
         tools = Self.modelTools + Self.buildTools + Self.editTools + Self.shapeTools + Self.sceneTools + Self.runTools + Self.engineTools
-            + Self.rocketTools + Self.worldTools + Self.chemTools + Self.materialTools + Self.vehicleTools + [Self.tankTestTool, Self.gasFlowTool, Self.airMoverTool]
+            + Self.rocketTools + Self.worldTools + Self.chemTools + Self.materialTools + Self.vehicleTools + [Self.tankTestTool, Self.gasFlowTool, Self.airMoverTool] + Self.circuitTools
             + (cad == nil ? [] : Self.cadTools)
     }
 

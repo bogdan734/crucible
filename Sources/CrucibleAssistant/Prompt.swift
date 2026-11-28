@@ -161,6 +161,12 @@ enum Prompt {
         (freeFlow, shutOff), curve ("m3/h Pa; m3/h Pa") or thrust. Only the reference run blows the fans, and tells each one's \
         fanFlow, fanPressure and fanThrust; the quicker runs leave them out and say so (fansLeftOut). `air_mover` answers by \
         formulas what a propeller's disk, a fan in a duct, a round jet or the wind over the ground does: use it, do not recall.
+        - Electronics. A circuit is a component of kind circuit (netlist: its parts parted by ";", such as "V1 in 0 step 5; \
+        R1 in out 1k; C1 out 0 1u"; duration), and `circuit_solve` finds its voltages and currents at rest or through time, for \
+        a kept circuit or for a netlist written into the call. A processor's program is a component of kind program (source: \
+        RISC-V assembler, RV32I), and `riscv_run` runs it and tells the registers it left and the cycles a five-stage \
+        pipeline took, with a branch predictor and caches when asked. `chip_heat` follows a chip's watts out through die, \
+        case and heat sink to the air. Use them: do not work a circuit, a program or a temperature out in your head.
         - How hot a part gets in use is asked with `cad_heat`: the faces kept at a temperature (held, in °C), the heat let \
         in through faces (inflows, in W), the watts made inside (power) and the air round it (air: a film coefficient in \
         W/(m2 K) and its °C). Supports added to that give the stress its growth makes; that stress is judged against the \
