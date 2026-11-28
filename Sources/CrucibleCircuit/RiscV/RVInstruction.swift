@@ -22,7 +22,8 @@ public struct RVInstruction: Sendable, Equatable {
     enum Format: Sendable { case register, immediate, store, branch, upper, jump }
 
     public var operation: Operation
-    /// The registers' numbers, 0 where the instruction has none; and the immediate, sign-extended, a shift's amount for the shifts.
+    /// The registers' numbers, 0 where the instruction has none: one read from a word that leaves no answer has 0 for `rd`. And
+    /// the immediate, sign-extended, a shift's amount for the shifts.
     public var rd: Int
     public var rs1: Int
     public var rs2: Int
@@ -106,8 +107,13 @@ public struct RVInstruction: Sendable, Equatable {
         switch format {
         case .register: self.init(operation, rd: rd, rs1: rs1, rs2: rs2)
         case .immediate:
-            let amount = RVInstruction(operation).shiftsByAmount
-            self.init(operation, rd: [.ecall, .ebreak].contains(operation) ? 0 : rd, rs1: rs1, immediate: amount ? Int32(rs2) : [.ecall, .ebreak].contains(operation) ? 0 : signed >> 20)
+            switch operation {
+            case .ecall, .ebreak: self.init(operation)
+            // A fence's two register fields are kept for later use: the base set is told to take no notice of them.
+            case .fence: self.init(operation, immediate: signed >> 20)
+            case .slli, .srli, .srai: self.init(operation, rd: rd, rs1: rs1, immediate: Int32(rs2))
+            default: self.init(operation, rd: rd, rs1: rs1, immediate: signed >> 20)
+            }
         case .store: self.init(operation, rs1: rs1, rs2: rs2, immediate: (signed >> 25) << 5 | Int32(rd))
         case .branch:
             let low = Int32(word >> 8 & 15) << 1 | Int32(word >> 25 & 63) << 5 | Int32(word >> 7 & 1) << 11
@@ -168,6 +174,28 @@ public struct RVInstruction: Sendable, Equatable {
         case .srli, .srl: a >> (b & 31)
         case .srai, .sra: UInt32(bitPattern: Int32(bitPattern: a) >> Int32(b & 31))
         default: 0
+        }
+    }
+
+    /// How many bytes a load or a store moves; none for the other instructions.
+    var bytesMoved: Int {
+        switch operation {
+        case .lb, .lbu, .sb: 1
+        case .lh, .lhu, .sh: 2
+        case .lw, .sw: 4
+        default: 0
+        }
+    }
+
+    /// Whether the instruction is a load: it takes its answer from the memory, a stage later than the others have theirs.
+    var loads: Bool { [.lb, .lh, .lw, .lbu, .lhu].contains(operation) }
+
+    /// What a load puts in its register for the bytes `raw` it read: `lb` and `lh` fill the top with their sign.
+    static func loaded(_ operation: Operation, _ raw: UInt32) -> UInt32 {
+        switch operation {
+        case .lb: UInt32(bitPattern: Int32(Int8(truncatingIfNeeded: raw)))
+        case .lh: UInt32(bitPattern: Int32(Int16(truncatingIfNeeded: raw)))
+        default: raw
         }
     }
 

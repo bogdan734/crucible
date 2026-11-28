@@ -46,6 +46,7 @@ import Testing
             switch RVInstruction.code(operation).format {
             case .register: (immediates, instruction) = ([0], { _ in RVInstruction(operation, rd: 7, rs1: 13, rs2: 21) })
             case .immediate where [.ecall, .ebreak].contains(operation): (immediates, instruction) = ([0], { _ in RVInstruction(operation) })
+            case .immediate where operation == .fence: (immediates, instruction) = ([0, 1, -1, 2047, -2048], { RVInstruction(operation, immediate: $0) })
             case .immediate where RVInstruction(operation).shiftsByAmount: (immediates, instruction) = ([0, 1, 31], { RVInstruction(operation, rd: 7, rs1: 13, immediate: $0) })
             case .immediate: (immediates, instruction) = ([0, 1, -1, 2047, -2048], { RVInstruction(operation, rd: 7, rs1: 13, immediate: $0) })
             case .store: (immediates, instruction) = ([0, 1, -1, 2047, -2048], { RVInstruction(operation, rs1: 13, rs2: 21, immediate: $0) })
@@ -58,6 +59,8 @@ import Testing
                 #expect(try RVInstruction(word: try made.encoded()) == made, "\(operation) \(immediate)")
             }
         }
+        // A fence's word may name registers 7 and 13 in fields kept for later use: it is read as a fence without them.
+        #expect(try RVInstruction(word: 0x0006_838F) == RVInstruction(.fence) && RVInstruction(.fence, rd: 7, rs1: 13).encoded() == 0x0006_838F)
     }
 
     @Test func aWordThatIsNoInstructionIsRefused() throws {
@@ -128,7 +131,7 @@ import Testing
                 lw a7, 12(a0)
                 ebreak
             """)
-        #expect(Array(machine.memory[256..<260]) == [0xB3, 0xA2, 0x91, 0x80])
+        #expect(Array(machine.memory.bytes[256..<260]) == [0xB3, 0xA2, 0x91, 0x80])
         #expect(machine.registers[11] == 0xFFFF_FFB3 && machine.registers[12] == 0xB3 && machine.registers[13] == 0xFFFF_8091 && machine.registers[14] == 0x8091)
         #expect(machine.registers[15] == 0xFFFF_FFA2 && machine.registers[16] == 0xB3 && machine.registers[17] == 0xA2B3)
     }
@@ -291,8 +294,8 @@ import Testing
             data:   .word 34, -7, 1200, 0, 5, -2000000, 99, 5
             """)
         let data = Int(machine.registers[8])
-        let sorted = try (0..<8).map { Int32(bitPattern: try machine.read(bytes: 4, at: UInt32(data + 4 * $0))) }
-        let copied = try (0..<8).map { Int32(bitPattern: try machine.read(bytes: 4, at: UInt32(data + 64 + 4 * $0))) }
+        let sorted = try (0..<8).map { Int32(bitPattern: try machine.memory.read(bytes: 4, at: UInt32(data + 4 * $0))) }
+        let copied = try (0..<8).map { Int32(bitPattern: try machine.memory.read(bytes: 4, at: UInt32(data + 64 + 4 * $0))) }
         #expect(sorted == numbers.sorted() && copied == sorted, "\(sorted)")
     }
 
