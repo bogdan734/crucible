@@ -31,9 +31,10 @@ public struct Autopilot: Sendable {
 
     public init() {}
 
-    /// The throttles for `drone` as it is now, for the next `seconds`.
-    public mutating func throttles(for drone: Multicopter, seconds: Double) -> [Double] {
-        let state = drone.state, weight = Multicopter.gravity
+    /// The throttles for `drone` for the next `seconds`, flying by `seen`, what its navigation makes of its state: its true state
+    /// unless told.
+    public mutating func throttles(for drone: Multicopter, seen: Multicopter.State? = nil, seconds: Double) -> [Double] {
+        let state = seen ?? drone.state, weight = Multicopter.gravity
         // Position to velocity, held to the speeds allowed.
         var velocity = gains.position * (target - state.position)
         let across = simd_length(SIMD2(velocity.x, velocity.y))

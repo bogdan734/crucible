@@ -46,6 +46,19 @@ import simd
         return atan2(facing.y, facing.x)
     }
 
+    @Test func itFliesWhereItThinksItIs() throws {
+        // Told it stands a metre further along x than it does, it holds the target where it thinks it is: a metre short of it.
+        var (quad, _) = try MulticopterTests.hovering()
+        var (pilot, throttles) = (Autopilot(), [Double]())
+        for step in 0..<6000 {
+            var seen = quad.state
+            seen.position.x += 1
+            if step % 4 == 0 { throttles = pilot.throttles(for: quad, seen: seen, seconds: 0.004) }
+            quad.step(0.001, throttles: throttles)
+        }
+        #expect(simd_length(quad.state.position - [-1, 0, 0]) < 0.02, "\(quad.state.position)")
+    }
+
     @Test func itTurnsToAHeadingWithoutMoving() throws {
         // A quarter turn anticlockwise: 65° of it after half a second, within 2° after four, the position held within 2 cm.
         var (quad, _) = try MulticopterTests.hovering()
