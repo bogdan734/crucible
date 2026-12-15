@@ -18,6 +18,8 @@ public enum ChemError: Error, Equatable, Sendable {
     case warmLiquid(String)
     /// The entropy asked of a fit that has none: an estimated substance's whose groups give no entropy.
     case noEntropy
+    /// A flame whose equations Newton's method and the steps in time found no solution of, with where they gave up.
+    case noFlame(String)
 }
 
 extension ChemError: CustomStringConvertible {
@@ -33,6 +35,7 @@ extension ChemError: CustomStringConvertible {
         case .noEquilibrium: "the search for chemical equilibrium did not settle"
         case .warmLiquid(let name): "\(name) as a liquid is known only at 25 °C"
         case .noEntropy: "this substance's entropy is not known: it can be burnt, but cannot stand among the products of a flame"
+        case .noFlame(let reason): "the flame did not settle: \(reason)"
         }
     }
 }
