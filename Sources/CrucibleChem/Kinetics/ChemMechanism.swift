@@ -12,6 +12,9 @@ public struct ChemMechanism: Sendable, Decodable {
         public let transport: Transport
 
         public var thermo: NASA7 { NASA7(ranges: ranges, coefficients: coefficients) }
+
+        /// Its atoms by element, the argon of Cantera's "Ar" among them.
+        public var formula: [ChemElement: Double] { Dictionary(uniqueKeysWithValues: composition.compactMap { key, count in ChemElement(rawValue: key).map { ($0, count) } }) }
     }
 
     /// A molecule as kinetic theory sees it: its shape ("atom", "linear" or "nonlinear"), its Lennard-Jones diameter, Å, and well
@@ -49,6 +52,11 @@ public struct ChemMechanism: Sendable, Decodable {
     public let source: String
     public let species: [Species]
     public let reactions: [Reaction]
+
+    /// kg/kmol of each species, in the mechanism's order.
+    public var molarMasses: [Double] {
+        species.map { 1000 * ChemElement.molarMass(of: $0.formula) }
+    }
 
     /// GRI-Mech 3.0 (Smith, Golden, Frenklach et al. 1999) as Cantera 3.2.0 ships it, written out by
     /// `Validation/chem/gri30_to_json.py`: natural gas's combustion and its nitrogen oxides, 53 species and 325 reactions.

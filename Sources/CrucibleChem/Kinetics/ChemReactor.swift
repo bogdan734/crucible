@@ -27,9 +27,7 @@ public struct ChemReactor: Sendable {
     private var jacobian: (matrix: [[Double]], temperature: Double, age: Int)?
 
     public init(_ kinetics: ChemKinetics, temperature: Double, pressure: Double, moleFractions: [Double]) {
-        let weights = kinetics.mechanism.species.map { species in
-            1000 * ChemElement.molarMass(of: Dictionary(uniqueKeysWithValues: species.composition.compactMap { key, count in ChemElement(rawValue: key).map { ($0, count) } }))
-        }
+        let weights = kinetics.mechanism.molarMasses
         let masses = zip(moleFractions, weights).map(*), total = masses.reduce(0, +)
         (self.kinetics, self.pressure, self.weights) = (kinetics, pressure, weights)
         state = State(time: 0, temperature: temperature, massFractions: masses.map { $0 / total })

@@ -28,8 +28,9 @@ public struct ChemKinetics: Sendable {
         self.mechanism = mechanism
         let index = Dictionary(uniqueKeysWithValues: mechanism.species.enumerated().map { ($1.name, $0) })
         compiled = mechanism.reactions.map { reaction in
-            let reactants = reaction.reactants.compactMap { name, coefficient in index[name].map { ($0, coefficient) } }
-            let products = reaction.products.compactMap { name, coefficient in index[name].map { ($0, coefficient) } }
+            // In the order of the species, not of the dictionary, which changes from one run to the next and with it the last digit.
+            let reactants = reaction.reactants.compactMap { name, coefficient in index[name].map { ($0, coefficient) } }.sorted { $0.0 < $1.0 }
+            let products = reaction.products.compactMap { name, coefficient in index[name].map { ($0, coefficient) } }.sorted { $0.0 < $1.0 }
             let efficiencies = reaction.kind == .elementary ? nil : mechanism.species.map { reaction.efficiencies?[$0.name] ?? reaction.defaultEfficiency ?? 1 }
             func logarithmic(_ rate: [Double]) -> SIMD3<Double> { SIMD3(log(rate[0]), rate[1], rate[2] / Self.gasConstant) }
             return Compiled(

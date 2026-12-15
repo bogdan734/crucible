@@ -13,6 +13,7 @@ public struct ChemCollisions: Sendable, Decodable {
     /// Each of the 37 temperatures' polynomial in δ*, the constant first; A*'s rows start one temperature on.
     private let omega22Fits: [[Double]]
     private let astarFits: [[Double]]
+    private let logTstar: [Double]
 
     public static let monchickMason: ChemCollisions = {
         guard let url = Bundle.module.url(forResource: "monchick_mason", withExtension: "json") else {
@@ -30,6 +31,7 @@ public struct ChemCollisions: Sendable, Decodable {
         omega22 = try container.decode([Double].self, forKey: .omega22)
         tstar = try container.decode([Double].self, forKey: .tstar)
         astar = try container.decode([Double].self, forKey: .astar)
+        logTstar = tstar.map { log($0) }
         let (omega, a, d) = (omega22, astar, delta)
         omega22Fits = (0..<37).map { Self.fit(Array(omega[(8 * $0)..<(8 * $0 + 8)]), d) }
         astarFits = (0..<37).map { Self.fit(Array(a[(8 * ($0 + 1))..<(8 * ($0 + 1) + 8)]), d) }
@@ -48,12 +50,18 @@ public struct ChemCollisions: Sendable, Decodable {
         let above = tstar22.firstIndex { reduced < $0 } ?? 37
         var first = max(above - 1, 0)
         if first + 3 > 36 { first = 33 }
-        let values = (first..<(first + 3)).map { row in dipole == 0 ? column(row) : fits[row].reversed().reduce(0) { $0 * dipole + $1 } }
-        let x = (first..<(first + 3)).map { log(tstar[$0 + 1]) }
+        func value(_ row: Int) -> Double {
+            if dipole == 0 { return column(row) }
+            var sum = 0.0
+            for coefficient in fits[row].reversed() { sum = sum * dipole + coefficient }
+            return sum
+        }
+        let (y0, y1, y2) = (value(first), value(first + 1), value(first + 2))
+        let (x0, x1, x2) = (logTstar[first + 1], logTstar[first + 2], logTstar[first + 3])
         // The parabola through the three, as Cantera's quadInterp writes it.
-        let (dx21, dx32) = (x[1] - x[0], x[2] - x[1]), (dy21, dy32) = (values[1] - values[0], values[2] - values[1])
+        let (dx21, dx32) = (x1 - x0, x2 - x1), (dy21, dy32) = (y1 - y0, y2 - y1)
         let a = (dx21 * dy32 - dy21 * dx32) / (dx21 * (dx21 + dx32) * dx32), at = log(reduced)
-        return a * (at - x[0]) * (at - x[1]) + dy21 / dx21 * (at - x[1]) + values[1]
+        return a * (at - x0) * (at - x1) + dy21 / dx21 * (at - x1) + y1
     }
 
     /// The least-squares polynomial of degree six through (x, y), its coefficients from the constant up, by the normal equations.
