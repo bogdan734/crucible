@@ -16,6 +16,7 @@
   <img src="https://img.shields.io/badge/GPU-Metal-5E5CE6" alt="Metal">
   <img src="https://img.shields.io/badge/CAD-FreeCAD%201.1-418FDE" alt="FreeCAD 1.1">
   <img src="https://img.shields.io/badge/CFD-LBM%20%2B%20OpenFOAM-2EA44F" alt="LBM и OpenFOAM">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow" alt="Лицензия MIT"></a>
 </p>
 
 <p align="center">
@@ -107,7 +108,7 @@
 Нужны Mac с macOS 26 и Xcode 26 (Swift 6.2). Разрабатывается и замеряется на M3 Max.
 
 ```bash
-git clone <этот репозиторий> crucible && cd crucible
+git clone https://github.com/bogdan734/crucible.git && cd crucible
 ```
 
 ```bash
@@ -183,6 +184,10 @@ scripts/check
 ```
 
 собирает, гоняет тесты и проверки из командной строки — около десяти минут. Одна задача — один коммит, у каждого поведения свой тест.
+
+## Лицензия
+
+Код — под [лицензией MIT](LICENSE). Данные живут по условиям своих источников: выгрузки дорог в `Validation/refs` — данные OpenStreetMap (ODbL), у эталонов и механизмов источник назван в самих файлах ([сторонние лицензии](THIRD_PARTY_NOTICES.md)). Программы, которые Crucible запускает (FreeCAD, CalculiX, OpenFOAM, Chrono), распространяются по своим лицензиям и в репозиторий не входят.
 
 ## Данные и благодарности
 

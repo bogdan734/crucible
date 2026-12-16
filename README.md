@@ -16,6 +16,7 @@
   <img src="https://img.shields.io/badge/GPU-Metal-5E5CE6" alt="Metal">
   <img src="https://img.shields.io/badge/CAD-FreeCAD%201.1-418FDE" alt="FreeCAD 1.1">
   <img src="https://img.shields.io/badge/CFD-LBM%20%2B%20OpenFOAM-2EA44F" alt="LBM and OpenFOAM">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow" alt="MIT licence"></a>
 </p>
 
 <p align="center">
@@ -109,7 +110,7 @@ Numbers from the project's own validation runs. Details and dates are in [PLAN.m
 You need a Mac with macOS 26 and Xcode 26 (Swift 6.2). It is developed and measured on an M3 Max.
 
 ```bash
-git clone <this repository> crucible && cd crucible
+git clone https://github.com/bogdan734/crucible.git && cd crucible
 ```
 
 ```bash
@@ -185,6 +186,10 @@ scripts/check
 ```
 
 builds, runs the tests and the command-line checks; it takes about ten minutes. One commit per task, and a test for every behaviour.
+
+## Licence
+
+The code is under the [MIT licence](LICENSE). Data keeps its sources' terms: the road extracts in `Validation/refs` are OpenStreetMap data (ODbL), and the reference and mechanism files name where they come from ([third-party notices](THIRD_PARTY_NOTICES.md)). The programs Crucible runs (FreeCAD, CalculiX, OpenFOAM, Chrono) have their own licences and are not part of this repository.
 
 ## Data and thanks
 
