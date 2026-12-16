@@ -33,50 +33,6 @@ import Testing
         ])
     }
 
-    /// For a template that knows no tools: no `tools` field, the tools under the app's system prompt, calls written
-    /// into the assistant's words, results and notes as user messages, the window at the 4096 tokens the model knows.
-    @Test func hermesBodyCarriesToolsAsText() throws {
-        let call = ToolCall(id: "call_1", name: "set_parameter", arguments: ["value": "1 m"])
-        let conversation = Conversation(system: "S", messages: [
-            ChatMessage(role: .user, text: "hi"),
-            ChatMessage(role: .assistant, text: "Ставлю.", calls: [call]),
-            ChatMessage(role: .tool, text: "{\"value\":\"1 m\"}", callID: "call_1"),
-            ChatMessage(role: .system, text: "tree"),
-            ChatMessage(role: .assistant, text: "ok"),
-        ])
-        let body = OllamaProvider(model: "local-8b", style: .hermes).body(conversation, tools: [set])
-        #expect(body["tools"] == nil && body["options"]?["num_ctx"] == 4096 && body["options"]?["num_predict"] == 512)
-        guard case .array(let messages)? = body["messages"] else {
-            Issue.record("no messages in \(body)")
-            return
-        }
-        #expect(messages.count == 6)
-        #expect(messages[0]["role"] == "system" && messages[0]["content"]?.string?.hasPrefix("S\n\n# Tools\n") == true)
-        #expect(messages[2] == ["role": "assistant", "content": "Ставлю.\n<tool_call>{\"name\":\"set_parameter\",\"arguments\":{\"value\":\"1 m\"}}</tool_call>"])
-        #expect(messages[3] == ["role": "user", "content": "<tool_result name=\"set_parameter\" ok=\"true\">\n{\"value\":\"1 m\"}\n</tool_result>"])
-        #expect(messages[4] == ["role": "user", "content": "tree"])
-    }
-
-    @Test func hermesStreamIsReadAtTheEnd() async throws {
-        let events = try await collect(style: .hermes, [
-            #"{"message":{"role":"assistant","content":" Ставлю "},"done":false}"#,
-            #"{"message":{"role":"assistant","content":"длину.\n<tool_call>{\"name\":\"set_parameter\","},"done":false}"#,
-            #"{"message":{"role":"assistant","content":"\"arguments\":{\"value\":\"4.5 m\"}}</tool_call>"},"done":false}"#,
-            #"{"message":{"role":"assistant","content":""},"done":true,"done_reason":"stop"}"#,
-        ])
-        guard events.count == 2, case .text("Ставлю длину.") = events[0], case .call(let call) = events[1] else {
-            Issue.record("events \(events)")
-            return
-        }
-        #expect(call.name == "set_parameter" && call.arguments == ["value": "4.5 m"])
-        await #expect(throws: OllamaProvider.Failure.cutOff) {
-            _ = try await collect(style: .hermes, [
-                #"{"message":{"role":"assistant","content":"<tool_call>{\"name\":\"set_par"},"done":false}"#,
-                #"{"message":{"role":"assistant","content":""},"done":true,"done_reason":"length"}"#,
-            ])
-        }
-    }
-
     /// The lines Ollama 0.40 sent for a tool call on 05.11.2026, and a word before it.
     @Test func parsesStreamedToolCall() async throws {
         let events = try await collect([
@@ -118,13 +74,13 @@ import Testing
         }
     }
 
-    private func collect(style: OllamaProvider.ToolStyle = .native, _ lines: [String]) async throws -> [AssistantEvent] {
+    private func collect(_ lines: [String]) async throws -> [AssistantEvent] {
         let stream = AsyncStream<String> { continuation in
             for line in lines { continuation.yield(line) }
             continuation.finish()
         }
         var events: [AssistantEvent] = []
-        for try await event in OllamaProvider.events(stream, style: style) { events.append(event) }
+        for try await event in OllamaProvider.events(stream) { events.append(event) }
         return events
     }
 }

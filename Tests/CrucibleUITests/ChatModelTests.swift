@@ -86,7 +86,7 @@ import Testing
     @Test func theHeaderNamesTheProviderTheEnvFileChooses() throws {
         let empty = try #require(UserDefaults(suiteName: "crucible-tests-nothing-chosen"))
         let service = try #require(ModelServices.all.first)
-        for (name, title) in [("ollama", "Ollama · локально"), ("local", "Local · свой движок"), (service.id, service.title), ("custom", "Свой API")] {
+        for (name, title) in [("ollama", "Ollama · локально"), (service.id, service.title), ("custom", "Свой API")] {
             let chosen = ChatModel.choice(defaults: empty, environment: ["CRUCIBLE_PROVIDER": name], files: [])
             #expect(ChatPanel.title(chosen, claudeModel: ClaudeProvider.defaultModel) == title, "\(name)")
         }
@@ -96,7 +96,7 @@ import Testing
     /// The settings choose who answers; the user defaults are put back as they were.
     @Test func providerFollowsSettings() {
         let defaults = UserDefaults.standard
-        let keys = [AssistantSettings.providerKey, AssistantSettings.ollamaModelKey, AssistantSettings.localAddressKey]
+        let keys = [AssistantSettings.providerKey, AssistantSettings.ollamaModelKey]
         let before = keys.map { defaults.object(forKey: $0) }
         defer { for (key, value) in zip(keys, before) { defaults.set(value, forKey: key) } }
         defaults.set("ollama", forKey: AssistantSettings.providerKey)
@@ -105,14 +105,8 @@ import Testing
         #expect(local?.model == "qwen2.5:14b")
         defaults.set("", forKey: AssistantSettings.ollamaModelKey)
         #expect((ChatModel.fromSettings() as? OllamaProvider)?.model == OllamaProvider.defaultModel)
-        defaults.set("local", forKey: AssistantSettings.providerKey)
-        defaults.set("", forKey: AssistantSettings.localAddressKey)
-        #expect((ChatModel.fromSettings() as? LocalProvider)?.address == LocalProvider.defaultAddress)
-        #expect((ChatModel.fromSettings() as? LocalProvider)?.constrainCalls == true)
-        defaults.set("http://127.0.0.1:9009", forKey: AssistantSettings.localAddressKey)
-        #expect((ChatModel.fromSettings() as? LocalProvider)?.address.port == 9009)
         defaults.set("claude", forKey: AssistantSettings.providerKey)
-        #expect(ChatModel.fromSettings() is OllamaProvider == false && ChatModel.fromSettings() is LocalProvider == false)
+        #expect(ChatModel.fromSettings() is OllamaProvider == false)
     }
 
     /// A model that spends `usage` of its own and says its name.
@@ -184,8 +178,8 @@ import Testing
     }
 
     @Test func autoModeBuildsTheLadder() throws {
-        // Haiku below Opus, on the policy the settings say (by need when they say none), the same key for both; Local's node below
-        // them, strict and taking only the single-number commands, when it is switched on.
+        // Haiku below Opus, on the policy and the Opus model the settings say (by need and the default when they say none), the same key
+        // for both.
         let suite = try #require(UserDefaults(suiteName: "crucible-ladder-\(UUID().uuidString)"))
         let plain = ChatModel.hybrid(key: "k", defaults: suite)
         #expect(plain.tiers.map(\.name) == ["haiku", "opus"] && plain.policy == .whenNeeded)
@@ -193,12 +187,9 @@ import Testing
         #expect((plain.tiers[1].provider as? ClaudeProvider)?.model == AssistantSettings.defaultOpusModel)
         suite.set("claude-opus-5", forKey: AssistantSettings.opusModelKey)
         suite.set("never", forKey: AssistantSettings.opusPolicyKey)
-        suite.set(true, forKey: AssistantSettings.hybridLocalKey)
-        suite.set("http://127.0.0.1:9009", forKey: AssistantSettings.localAddressKey)
-        let local = ChatModel.hybrid(key: "k", defaults: suite)
-        #expect(local.tiers.map(\.name) == ["local", "haiku", "opus"] && local.policy == .never)
-        #expect((local.tiers[2].provider as? ClaudeProvider)?.model == "claude-opus-5" && local.tiers[0].strict && local.tiers[0].starts == [.edit1])
-        #expect((local.tiers[0].provider as? LocalProvider)?.address.port == 9009)
+        let chosen = ChatModel.hybrid(key: "k", defaults: suite)
+        #expect(chosen.tiers.map(\.name) == ["haiku", "opus"] && chosen.policy == .never)
+        #expect((chosen.tiers[1].provider as? ClaudeProvider)?.model == "claude-opus-5")
     }
 
     /// The conversation after one exchange, drawn off screen; kept as PNG when CRUCIBLE_SNAPSHOT_DIR is set.

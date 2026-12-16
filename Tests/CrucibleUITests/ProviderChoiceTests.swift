@@ -25,7 +25,7 @@ import Testing
         #expect(choose(env: ["CRUCIBLE_PROVIDER": "ollama"]) == (.ollama, nil))
         #expect(choose(env: ["CRUCIBLE_PROVIDER": "groq"]) == (.service, "groq"))
         #expect(choose(env: ["CRUCIBLE_PROVIDER": "custom"]) == (.custom, nil) && choose(env: ["CRUCIBLE_PROVIDER": "nonsense"]) == (.claude, nil))
-        #expect(choose([AssistantSettings.providerKey: "local"], env: ["CRUCIBLE_PROVIDER": "groq"]) == (.local, nil))
+        #expect(choose([AssistantSettings.providerKey: "ollama"], env: ["CRUCIBLE_PROVIDER": "groq"]) == (.ollama, nil))
     }
 
     @Test func whenNothingIsNamedTheFirstKeyTheEnvHoldsDecidesAndClaudeKeepsItsPlaceWhenItsKeyIsThere() {
@@ -49,7 +49,7 @@ import Testing
             ChatModel.toolProfile(defaults: defaults(values), environment: env, files: [])
         }
         #expect(profile() == .all && profile(env: ["CRUCIBLE_PROVIDER": "claude"]) == .all)
-        #expect(profile(env: ["CRUCIBLE_PROVIDER": "ollama"]) == .core && profile(env: ["CRUCIBLE_PROVIDER": "local"]) == .core)
+        #expect(profile(env: ["CRUCIBLE_PROVIDER": "ollama"]) == .core)
         #expect(profile(env: ["CRUCIBLE_PROVIDER": "groq"]) == .core && profile(env: ["CRUCIBLE_PROVIDER": "gemini"]) == .all)
         #expect(profile(env: ["CRUCIBLE_PROVIDER": "ollama", "CRUCIBLE_TOOLS": "all"]) == .all)
         #expect(profile(env: ["CRUCIBLE_PROVIDER": "gemini", "CRUCIBLE_TOOLS": "core"]) == .core)

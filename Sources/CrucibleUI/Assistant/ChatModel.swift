@@ -243,8 +243,8 @@ public final class ChatModel {
         return (AssistantProvider(rawValue: name) ?? .claude, nil)
     }
 
-    /// The provider the settings name now: Claude with the key from `.env` or the keychain, a local Ollama model, Local's node, a
-    /// free service with the person's key, or their own API; nil when it needs something that is not there.
+    /// The provider the settings name now: Claude with the key from `.env` or the keychain, a local Ollama model, a free service with
+    /// the person's key, or their own API; nil when it needs something that is not there.
     public nonisolated static func fromSettings(meter: SpendMeter = SpendMeter()) -> (any LLMProvider)? {
         let defaults = UserDefaults.standard
         func setting(_ key: String) -> String? { defaults.string(forKey: key).flatMap { $0.isEmpty ? nil : $0 } }
@@ -253,9 +253,6 @@ public final class ChatModel {
         case .ollama:
             let host = DotEnv.value("OLLAMA_HOST").flatMap { URL(string: $0) } ?? OllamaProvider.defaultAddress
             return OllamaProvider(model: setting(AssistantSettings.ollamaModelKey) ?? DotEnv.value("OLLAMA_MODEL") ?? OllamaProvider.defaultModel, address: host)
-        case .local:
-            let address = URL(string: defaults.string(forKey: AssistantSettings.localAddressKey) ?? "") ?? DotEnv.value("LOCAL_ADDRESS").flatMap { URL(string: $0) }
-            return LocalProvider(address: address ?? LocalProvider.defaultAddress, constrainCalls: true)
         case .hybrid:
             guard let key = ModelServices.anthropicKey(), !key.isEmpty else { return nil }
             return hybrid(key: key, defaults: defaults, meter: meter)
@@ -294,25 +291,21 @@ public final class ChatModel {
         let (provider, service) = choice(defaults: defaults, environment: environment, files: files)
         let suited: ToolProfile
         switch provider {
-        case .ollama, .local: suited = .core
+        case .ollama: suited = .core
         case .service: suited = service?.profile ?? .all
         default: suited = .all
         }
         return DotEnv.value("CRUCIBLE_TOOLS", environment: environment, files: files).flatMap(ToolProfile.init(rawValue:)) ?? suited
     }
 
-    /// Haiku and Opus on one key, Opus as far as the policy in `defaults` lets it be used, and, when it is switched on, Local's node
-    /// first for the commands that set one number; Haiku sorts each request, and Opus writes the worksheets of the calculations.
+    /// Haiku and Opus on one key, Opus as far as the policy in `defaults` lets it be used; Haiku sorts each request, and Opus writes
+    /// the worksheets of the calculations.
     public nonisolated static func hybrid(key: String, defaults: UserDefaults, meter: SpendMeter = SpendMeter()) -> RoutedProvider {
         let cheapModel = ClaudeProvider.defaultModel, chosen = defaults.string(forKey: AssistantSettings.opusModelKey) ?? ""
         let strongModel = chosen.isEmpty ? AssistantSettings.defaultOpusModel : chosen
         let cheap = ClaudeProvider(model: cheapModel, key: key, onUsage: { meter.add($0, model: cheapModel) })
         let strong = ClaudeProvider(model: strongModel, key: key, onUsage: { meter.add($0, model: strongModel) })
-        var tiers = [Tier(name: "haiku", provider: cheap, rank: 1), Tier(name: "opus", provider: strong, rank: 2)]
-        if defaults.bool(forKey: AssistantSettings.hybridLocalKey) {
-            let address = URL(string: defaults.string(forKey: AssistantSettings.localAddressKey) ?? "") ?? LocalProvider.defaultAddress
-            tiers.append(Tier(name: "local", provider: LocalProvider(address: address, constrainCalls: true), rank: 0, starts: [.edit1], strict: true))
-        }
+        let tiers = [Tier(name: "haiku", provider: cheap, rank: 1), Tier(name: "opus", provider: strong, rank: 2)]
         let policy = OpusPolicy(rawValue: defaults.string(forKey: AssistantSettings.opusPolicyKey) ?? "") ?? .whenNeeded
         return RoutedProvider(tiers: tiers, policy: policy, sheetWriter: strong, classify: RequestKind.classifier(by: cheap))
     }
@@ -331,11 +324,6 @@ public final class ChatModel {
         case OllamaProvider.Failure.http(let status, let message): "Ollama ответил \(status): \(message)"
         case OllamaProvider.Failure.cutOff: "Ответ обрезан на полуслове, попробуйте ещё раз"
         case OllamaProvider.Failure.stream(let message): "Ollama оборвал ответ: \(message)"
-        case LocalProvider.Failure.notRunning: "Узел Local не отвечает: запустите его и проверьте адрес в настройках"
-        case LocalProvider.Failure.http(let status, let message): "Узел Local ответил \(status): \(message)"
-        case LocalProvider.Failure.cutOff: "Ответ обрезан на полуслове, попробуйте ещё раз"
-        case LocalProvider.Failure.stopped(let reason): "Узел Local оборвал ответ (\(reason)): попробуйте сказать иначе"
-        case LocalProvider.Failure.badAnswer(let message): "Узел Local ответил непонятно: \(message)"
         case OpenAICompatibleProvider.Failure.http(401, _), OpenAICompatibleProvider.Failure.http(403, _): "Сервис не принял ключ: проверьте его в .env или в настройках"
         case OpenAICompatibleProvider.Failure.http(429, _): "Лимит бесплатного уровня: подождите минуту или выберите другую модель"
         case OpenAICompatibleProvider.Failure.http(let status, let message): "Ошибка сервиса \(status): \(message)"

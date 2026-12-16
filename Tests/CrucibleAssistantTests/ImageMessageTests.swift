@@ -37,7 +37,7 @@ import Testing
 
     @Test func onlyClaudeAndAnyLadderWithAClaudeLookAtPictures() {
         #expect(ClaudeProvider(key: "k").seesImages)
-        #expect(!OllamaProvider(model: "m").seesImages && !LocalProvider(userID: "u").seesImages && !ScriptedProvider(turns: []).seesImages)
+        #expect(!OllamaProvider(model: "m").seesImages && !ScriptedProvider(turns: []).seesImages)
         let ladder = RoutedProvider(tiers: [Tier(name: "a", provider: Model(name: "a", seesImages: false), rank: 0)]) { _ in .build }
         #expect(!ladder.seesImages)
         let sighted = RoutedProvider(

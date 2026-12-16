@@ -3,23 +3,21 @@ import CrucibleAssistant
 import SwiftUI
 
 /// Where the chat's answers come from: Claude over the API (paid), Haiku and Opus together (paid, the dear one only where the cheap one
-/// is not enough), a model on this Mac under Ollama (free), Local's own node on this Mac (free), a free tier of one of the services of
-/// `ModelServices` with the person's own key, or an API of the person's own.
+/// is not enough), a model on this Mac under Ollama (free), a free tier of one of the services of `ModelServices` with the person's own
+/// key, or an API of the person's own.
 public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
-    case claude, hybrid, ollama, local, service, custom
+    case claude, hybrid, ollama, service, custom
     public var id: String { rawValue }
 }
 
 /// Settings of the chat: the provider, Claude's model and API key (the key stays in the macOS keychain), the
-/// local model, and the address of Local's node.
+/// local model, and the free services.
 public struct AssistantSettings: View {
     public static let providerKey = "assistantProvider"
     public static let modelKey = "assistantModel"
     public static let ollamaModelKey = "assistantOllamaModel"
-    public static let localAddressKey = "assistantLocalAddress"
     public static let opusModelKey = "assistantOpusModel"
     public static let opusPolicyKey = "assistantOpusPolicy"
-    public static let hybridLocalKey = "assistantHybridLocal"
     public static let serviceKey = "assistantService"
     /// The service shown, and used, until the person picks another.
     public static let defaultService = "openrouter"
@@ -29,10 +27,8 @@ public struct AssistantSettings: View {
     @AppStorage(Self.providerKey) private var provider = ChatModel.choice().provider
     @AppStorage(Self.modelKey) private var model = ClaudeProvider.defaultModel
     @AppStorage(Self.ollamaModelKey) private var ollamaModel = OllamaProvider.defaultModel
-    @AppStorage(Self.localAddressKey) private var localAddress = ""
     @AppStorage(Self.opusModelKey) private var opusModel = AssistantSettings.defaultOpusModel
     @AppStorage(Self.opusPolicyKey) private var opusPolicy = OpusPolicy.whenNeeded
-    @AppStorage(Self.hybridLocalKey) private var hybridLocal = false
     @AppStorage(Self.serviceKey) private var service = ChatModel.choice().service?.id ?? AssistantSettings.defaultService
     @AppStorage(Self.serviceModelKey) private var serviceModel = ""
     @State private var serviceKeyText = ""
@@ -51,7 +47,6 @@ public struct AssistantSettings: View {
                     Text("Claude API (платно)").tag(AssistantProvider.claude)
                     Text("Авто: Haiku, Opus по необходимости (платно)").tag(AssistantProvider.hybrid)
                     Text("Ollama на этом Mac (бесплатно)").tag(AssistantProvider.ollama)
-                    Text("Local на этом Mac, свой движок (бесплатно)").tag(AssistantProvider.local)
                     Text("Бесплатные и свои API (OpenRouter, Gemini, Groq…)").tag(AssistantProvider.service)
                 }
                 Text("Переключать можно по ходу разговора: он остаётся, отвечает уже другая модель.")
@@ -77,11 +72,6 @@ public struct AssistantSettings: View {
                 Text("Вызывать инструменты умеют не все модели; насколько хорошо — показывает `crucible assistant-eval --provider ollama --model …`.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("Local") {
-                TextField("Адрес узла", text: $localAddress, prompt: Text(LocalProvider.defaultAddress.absoluteString))
-                Text("Узел запускается отдельно (inference_server.py из репозитория Local). Насколько хорошо модель ведёт инструменты — показывает `crucible assistant-eval --provider local`.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
             Section("Авто") {
                 Picker("Opus", selection: $opusPolicy) {
                     Text("Никогда").tag(OpusPolicy.never)
@@ -89,7 +79,6 @@ public struct AssistantSettings: View {
                     Text("Всегда").tag(OpusPolicy.always)
                 }
                 TextField("Модель Opus", text: $opusModel, prompt: Text(AssistantSettings.defaultOpusModel))
-                Toggle("Простые команды сначала узлу Local", isOn: $hybridLocal)
                 Text("Haiku берёт запрос, Opus считает значения и формулы для расчётов и подхватывает, когда Haiku не справляется (две ошибки инструментов подряд, тот же вызов дважды, восемь шагов). Один ключ Claude на обе модели.")
                     .font(.caption).foregroundStyle(.secondary)
             }

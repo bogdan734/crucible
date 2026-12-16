@@ -34,7 +34,7 @@ import Testing
 
     @Test func theExampleNamesTheProvidersThatTheAppCanTurnOn() throws {
         let listed = try String(contentsOf: Self.root.appending(path: ".env.example"), encoding: .utf8)
-        for name in ["ollama", "claude", "hybrid", "local", "custom"] + ModelServices.all.map(\.id) {
+        for name in ["ollama", "claude", "hybrid", "custom"] + ModelServices.all.map(\.id) {
             #expect(listed.contains(name), "\(name) is not named in the example")
         }
     }

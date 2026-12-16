@@ -37,11 +37,11 @@ enum AssistantEval {
     private struct Cases: Decodable { let cases: [Case] }
 
     /// Prints a line per case and the share passed per split. The scripted provider plays each case's solution, so
-    /// there every case must pass; a model passes the gate with 90 % of the hidden cases or more. Ollama and Local's
-    /// node run the cases on a local model, free of charge; the node always gets the tools as Hermes text.
+    /// there every case must pass; a model passes the gate with 90 % of the hidden cases or more. Ollama runs the cases on
+    /// a local model, free of charge.
     static func run(
-        _ file: URL, provider name: String, split: String?, model: String?, style: OllamaProvider.ToolStyle, only: String?, trace: Bool,
-        constrain: Bool, rounds: Int, keep: URL?, policy: OpusPolicy = .whenNeeded, profile: ToolProfile? = nil
+        _ file: URL, provider name: String, split: String?, model: String?, only: String?, trace: Bool,
+        rounds: Int, keep: URL?, policy: OpusPolicy = .whenNeeded, profile: ToolProfile? = nil
     ) async throws -> Bool {
         let cases = try JSONDecoder().decode(Cases.self, from: Data(contentsOf: file)).cases.filter { (split == nil || $0.split == split) && (only == nil || $0.id == only) }
         var tally: [String: (passed: Int, total: Int)] = [:]
@@ -65,8 +65,7 @@ enum AssistantEval {
             case "scripted": provider = scripted(item)
             case "ollama":
                 let host = DotEnv.value("OLLAMA_HOST").flatMap { URL(string: $0) } ?? OllamaProvider.defaultAddress
-                provider = OllamaProvider(model: model ?? DotEnv.value("OLLAMA_MODEL") ?? OllamaProvider.defaultModel, style: style, address: host)
-            case "local": provider = LocalProvider(userID: "crucible-eval", constrainCalls: constrain)
+                provider = OllamaProvider(model: model ?? DotEnv.value("OLLAMA_MODEL") ?? OllamaProvider.defaultModel, address: host)
             case "hybrid": provider = try hybrid(meter: meter, policy: policy)
             case "custom":
                 guard let own = ModelServices.custom(model: model) else { throw EvalError.noCustom }
@@ -108,7 +107,7 @@ enum AssistantEval {
             }, seesImages: item.images != nil)
     }
 
-    /// Haiku and Opus on the account's key, each counted by model, as the window's Auto mode builds them (without Local's node).
+    /// Haiku and Opus on the account's key, each counted by model, as the window's Auto mode builds them.
     private static func hybrid(meter: SpendMeter, policy: OpusPolicy) throws -> RoutedProvider {
         guard let key = ModelServices.anthropicKey() else { throw EvalError.noKey }
         let (cheapModel, strongModel) = (ClaudeProvider.defaultModel, "claude-opus-5-5")
@@ -154,7 +153,7 @@ enum AssistantEval {
     private static func suitedProfile(for provider: String) -> ToolProfile {
         switch provider {
         case "scripted", "claude", "hybrid", "custom": ModelServices.profile(for: nil)
-        case "ollama", "local": DotEnv.value("CRUCIBLE_TOOLS").flatMap(ToolProfile.init(rawValue:)) ?? .core
+        case "ollama": DotEnv.value("CRUCIBLE_TOOLS").flatMap(ToolProfile.init(rawValue:)) ?? .core
         default: ModelServices.profile(for: ModelServices.named(provider))
         }
     }
