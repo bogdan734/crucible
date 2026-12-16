@@ -100,6 +100,29 @@ import simd
         #expect(worst < volume.cell, "largest error \(worst) against a cell of \(volume.cell)")
     }
 
+    /// Shadows and ambient occlusion sample far beyond the three exact cells: a value held there would darken flat faces.
+    @Test func farFromTheSurfaceTheVolumeStillHoldsTheDistance() {
+        func value(_ volume: SDFVolume, at p: SIMD3<Float>) -> (value: Float, centre: SIMD3<Float>) {
+            let i = SIMD3<Int>(((p - volume.origin) / volume.cell).rounded(.toNearestOrAwayFromZero))
+            let n = SIMD3<Int>(Int(volume.size.x), Int(volume.size.y), Int(volume.size.z))
+            return (volume.values[i.x + n.x * (i.y + n.y * i.z)], volume.origin + SIMD3<Float>(i) * volume.cell)
+        }
+        let cube = SDFVolume.build(Self.cube, cells: 48)
+        // Inside, ten cells under the middle of the top face and at the very centre.
+        for depth in [10 * cube.cell, 0.5] {
+            let found = value(cube, at: [0, 0, 0.5 - depth])
+            let exact = -min(0.5 - abs(found.centre.z), 0.5 - abs(found.centre.x), 0.5 - abs(found.centre.y))
+            #expect(abs(found.value - exact) < 0.05 * cube.cell, "\(found.value) against \(exact)")
+        }
+        let sphere = SDFVolume.build(Self.sphere(subdivisions: 4), cells: 48)
+        // The corner of the grid is 18 cells off the sphere; the centre is 24 cells inside it.
+        for p in [SIMD3<Float>(0.49, 0.49, 0.49), SIMD3<Float>(0, 0, 0), SIMD3<Float>(-0.45, 0.45, -0.45)] {
+            let found = value(sphere, at: p)
+            let exact = simd_length(found.centre) - 0.5
+            #expect(abs(found.value - exact) < sphere.cell, "\(found.value) against \(exact)")
+        }
+    }
+
     @Test func stlLoadsAndRunsThroughTheStore() throws {
         let data = Data(Self.cubeSTL.utf8)
         let hash = try MeshStore.shared.add(data: data, name: "cube.stl")
@@ -112,9 +135,9 @@ import simd
         graph = try graph.applying(.add(mesh), registry: ShapeKinds.registry).graph
         let program = try ShapeCompiler.compile(graph, bodies: ["part"], registry: ShapeKinds.registry)
         #expect(program.missingMeshes.isEmpty)
-        // Exact within three cells of the wall, then held at three cells: enough for walls and ray steps.
+        // Exact within three cells of the wall, and the distance carried on from there: the centre is half a side from it.
         let distances = try ShapeSampler(context: GPUContext(), program: program).distances([[0.55, 0, 0], [0.46, 0.1, 0], [0, 0, 0]])
-        #expect(abs(distances[0] - 0.05) < 2e-3 && abs(distances[1] + 0.04) < 2e-3 && distances[2] < -0.07, "\(distances)")
+        #expect(abs(distances[0] - 0.05) < 2e-3 && abs(distances[1] + 0.04) < 2e-3 && abs(distances[2] + 0.5) < 0.03, "\(distances)")
 
         graph = try graph.applying(.set("part", "asset", .text("nothing")), registry: ShapeKinds.registry).graph
         #expect(try ShapeCompiler.compile(graph, bodies: ["part"], registry: ShapeKinds.registry).missingMeshes == ["part"])

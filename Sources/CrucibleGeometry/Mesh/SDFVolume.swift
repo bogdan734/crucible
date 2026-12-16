@@ -2,8 +2,10 @@ import Foundation
 import simd
 
 /// Signed distances of a closed mesh on a grid around it, negative inside. Exact within `band` cells of the surface;
-/// further out the value stays ±band cells, which is still a safe step for a ray. Inside and outside come from
-/// counting where rays along x cross the surface, so the mesh should be closed (see `MeshReport`).
+/// further out it is the distance to the closest surface point carried over from the neighbouring cells: never less than
+/// the true one, the same over a flat face, and otherwise close to it. Shadows and ambient occlusion sample well past the
+/// band, so a value held there would darken flat faces. Inside and outside come from counting where rays along x cross the
+/// surface, so the mesh should be closed (see `MeshReport`).
 public struct SDFVolume: Sendable, Equatable {
     /// Centre of cell (0, 0, 0), metres.
     public let origin: SIMD3<Float>
@@ -21,7 +23,10 @@ public struct SDFVolume: Sendable, Equatable {
         let size = SIMD3<Int32>((extent / cell).rounded(.up)) &+ Int32(2 * (band + 1) + 1)
         let (nx, ny, nz) = (Int(size.x), Int(size.y), Int(size.z))
         let far = Float(band) * cell
-        var values = [Float](repeating: far, count: nx * ny * nz)
+        var values = [Float](repeating: .infinity, count: nx * ny * nz)
+        // The surface point each cell's distance is measured to.
+        var nearest = [SIMD3<Float>](repeating: .zero, count: nx * ny * nz)
+        func centre(_ x: Int, _ y: Int, _ z: Int) -> SIMD3<Float> { origin + SIMD3<Float>(Float(x), Float(y), Float(z)) * cell }
 
         let corners = mesh.triangles.map { (mesh.vertices[Int($0.x)], mesh.vertices[Int($0.y)], mesh.vertices[Int($0.z)]) }
         func index(_ p: SIMD3<Float>) -> SIMD3<Int> { SIMD3<Int>(((p - origin) / cell).rounded(.down)) }
@@ -32,13 +37,16 @@ public struct SDFVolume: Sendable, Equatable {
             for z in low.z...high.z {
                 for y in low.y...high.y {
                     for x in low.x...high.x {
-                        let p = origin + SIMD3<Float>(Float(x), Float(y), Float(z)) * cell
+                        let p = centre(x, y, z)
                         let k = x + nx * (y + ny * z)
-                        values[k] = Swift.min(values[k], simd_distance(p, closestPoint(p, a, b, c)))
+                        let point = closestPoint(p, a, b, c)
+                        let distance = simd_distance(p, point)
+                        if distance < values[k] { (values[k], nearest[k]) = (distance, point) }
                     }
                 }
             }
         }
+        carryOn(&values, &nearest, size: (nx, ny, nz), centre: centre)
 
         // Rows along x, nudged off the grid so they never pass exactly through an edge.
         var rows = [[Float]](repeating: [], count: ny * nz)
@@ -68,6 +76,35 @@ public struct SDFVolume: Sendable, Equatable {
             }
         }
         return SDFVolume(origin: origin, cell: cell, size: size, values: values)
+    }
+
+    /// Sweeps each line of the grid both ways, along x, then y, then z, twice over: a cell takes its neighbour's surface point
+    /// when that is nearer than its own.
+    private static func carryOn(
+        _ values: inout [Float], _ nearest: inout [SIMD3<Float>], size: (Int, Int, Int), centre: (Int, Int, Int) -> SIMD3<Float>
+    ) {
+        let (nx, ny, nz) = size
+        for _ in 0..<2 {
+            for axis in 0..<3 {
+                let (length, stride) = [(nx, 1), (ny, nx), (nz, nx * ny)][axis]
+                for backwards in [false, true] {
+                    for step in 1..<length {
+                        let i = backwards ? length - 1 - step : step
+                        let across = axis == 0 ? (ny, nz) : axis == 1 ? (nx, nz) : (nx, ny)
+                        for v in 0..<across.1 {
+                            for u in 0..<across.0 {
+                                let (x, y, z) = axis == 0 ? (i, u, v) : axis == 1 ? (u, i, v) : (u, v, i)
+                                let k = x + nx * (y + ny * z)
+                                let from = k + (backwards ? stride : -stride)
+                                guard values[from].isFinite else { continue }
+                                let distance = simd_distance(centre(x, y, z), nearest[from])
+                                if distance < values[k] { (values[k], nearest[k]) = (distance, nearest[from]) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /// The volume's numbers as a shape block reads them: size, cell, origin, then the values.
