@@ -76,7 +76,7 @@ struct ViewportStatusBar: View {
         HStack(spacing: 12) {
             Text(selection).lineLimit(1)
             Spacer(minLength: 8)
-            Text(Self.hint(middle)).lineLimit(1).foregroundStyle(.secondary)
+            Text(Self.hint(middle)).lineLimit(1).foregroundStyle(.secondary).help("Двойной щелчок средней кнопкой — показать всё")
             Spacer(minLength: 8)
             Text(Self.distance(navigator.camera.distance)).foregroundStyle(.secondary).monospacedDigit()
             Text("СИ: м, кг, с").foregroundStyle(.secondary)
@@ -90,8 +90,8 @@ struct ViewportStatusBar: View {
     /// How the pointer moves the view, in the words of the bar.
     static func hint(_ style: MiddleButtonStyle) -> String {
         switch style {
-        case .pans: "Вращать: ЛКМ или ⇧ СКМ · сдвиг: СКМ или ПКМ · масштаб: колесо · всё: 2× СКМ"
-        case .turns: "Вращать: ЛКМ или СКМ · сдвиг: ⌃ СКМ или ПКМ · масштаб: колесо · всё: 2× СКМ"
+        case .pans: "ЛКМ, ⇧СКМ — вращать · СКМ, ПКМ — сдвиг · колесо — масштаб"
+        case .turns: "ЛКМ, СКМ — вращать · ⌃СКМ, ПКМ — сдвиг · колесо — масштаб"
         }
     }
 

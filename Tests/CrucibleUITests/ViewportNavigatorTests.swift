@@ -148,6 +148,9 @@ import simd
         let chosen = ViewportStatusBar.selection("body", in: store.graph, registry: store.registry)
         #expect(chosen.hasPrefix("Выбрано: Кузов — ") && !chosen.hasSuffix("box"), "\(chosen)")
         #expect(ViewportStatusBar.distance(7) == "Камера: 7 м" && ViewportStatusBar.distance(12.345) == "Камера: 12,3 м")
+        // Each style's hint names its own buttons and stays short enough for the bar of a window of the usual size.
+        let (pans, turns) = (ViewportStatusBar.hint(.pans), ViewportStatusBar.hint(.turns))
+        #expect(pans.contains("СКМ, ПКМ — сдвиг") && turns.contains("ЛКМ, СКМ — вращать") && max(pans.count, turns.count) <= 60)
     }
 
     @Test func theStripOverTheViewHasAButtonForShowAllTheIsometricViewAndEverySide() throws {
