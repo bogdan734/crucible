@@ -274,6 +274,12 @@
      "expect": [{"called": "drone_fly"}, {"added": {"kind": "drone", "values": {"model": "camera_quad"}}}]},
     {"id": "en-drone-01", "lang": "en", "split": "hidden", "start": "tunnel", "say": ["Add a fixed-wing drone and fly it east at 15 m/s and 50 m for half a minute: where is it then, and how long can it cruise like that?"],
      "solution": [[{"name": "add_component", "arguments": {"kind": "drone", "values": {"model": "trainer"}}}, {"name": "drone_fly", "arguments": {"heading": 90, "speedMs": 15, "heightM": 50, "seconds": 30}}]],
-     "expect": [{"called": "drone_fly"}, {"added": {"kind": "drone", "values": {"model": "trainer"}}}]}
+     "expect": [{"called": "drone_fly"}, {"added": {"kind": "drone", "values": {"model": "trainer"}}}]},
+    {"id": "ru-flame-01", "lang": "ru", "split": "tune", "start": "tunnel", "say": ["Какая скорость пламени у метана с воздухом при стехиометрии, 1 атм и 300 K? Грубой сетки достаточно"],
+     "solution": [[{"name": "flame_speed", "arguments": {"fuel": "methane", "equivalenceRatio": 1, "temperatureK": 300, "pressureBar": 1.01325, "accuracy": "quick"}}]],
+     "expect": [{"called": "flame_speed"}, {"unchanged": true}]},
+    {"id": "en-flame-01", "lang": "en", "split": "hidden", "start": "tunnel", "say": ["How fast does a rich methane and air flame burn, equivalence ratio 1.2? A rough answer is fine."],
+     "solution": [[{"name": "flame_speed", "arguments": {"fuel": "methane", "equivalenceRatio": 1.2, "accuracy": "quick"}}]],
+     "expect": [{"called": "flame_speed"}, {"unchanged": true}]}
   ]
 }

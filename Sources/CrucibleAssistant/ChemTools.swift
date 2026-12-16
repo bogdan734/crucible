@@ -4,7 +4,7 @@ import Foundation
 
 /// The tool that makes a substance of one's own from its structure or its formula and says what it is like, each number with its spread.
 extension ToolBox {
-    static var chemTools: [Tool] { [substanceTool] }
+    static var chemTools: [Tool] { [substanceTool, flameSpeedTool] }
 
     static let substanceTool = Tool(
         spec: ToolSpec(

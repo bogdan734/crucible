@@ -1,6 +1,7 @@
 # Cantera's own answers for the flame of methane and air in GRI-Mech 3.0, the ruler CrucibleChem's flame is checked against: the
-# laminar flame speed at 1 atm and 300 K for a run of equivalence ratios, on a grid refined until the speed stops moving, and one
-# whole flame, its grid with the temperature and mass fractions at each point, to test the equations on.
+# laminar flame speed at 1 atm and 300 K for a run of equivalence ratios, on a grid refined until the speed stops moving, the same
+# for other fuels, pressures and temperatures, and one whole flame, its grid with the temperature and mass fractions at each point,
+# to test the equations on.
 #
 # Run with the Cantera of vendor/cantera: vendor/cantera/venv/bin/python -I Validation/chem/flame_ruler.py Validation/refs/cantera_flames.json
 import datetime
@@ -13,12 +14,17 @@ EQUIVALENCES = [0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4]
 PROFILE_EQUIVALENCE = 1.0
 TEMPERATURE = 300.0
 WIDTH = 0.03
+# label, fuel, equivalence ratio, K, atm
+CONDITIONS = [
+    ("CH4 5 atm", "CH4", 1.0, 300.0, 5.0), ("CH4 400 K", "CH4", 1.0, 400.0, 1.0), ("CH4 lean 0.5", "CH4", 0.5, 300.0, 1.0),
+    ("H2", "H2", 1.0, 300.0, 1.0), ("C2H6", "C2H6", 1.0, 300.0, 1.0), ("C3H8", "C3H8", 1.0, 300.0, 1.0), ("C2H4", "C2H4", 1.0, 300.0, 1.0),
+]
 
 
-def flame(equivalence, ratio, slope, curve):
+def flame(equivalence, ratio, slope, curve, fuel="CH4", temperature=TEMPERATURE, atmospheres=1.0):
     gas = ct.Solution("gri30.yaml", transport_model="mixture-averaged")
-    gas.TP = TEMPERATURE, ct.one_atm
-    gas.set_equivalence_ratio(equivalence, "CH4", "O2:1.0, N2:3.76")
+    gas.TP = temperature, atmospheres * ct.one_atm
+    gas.set_equivalence_ratio(equivalence, fuel, "O2:1.0, N2:3.76")
     free = ct.FreeFlame(gas, width=WIDTH)
     free.set_refine_criteria(ratio=ratio, slope=slope, curve=curve)
     free.solve(loglevel=0, auto=True)
@@ -37,6 +43,14 @@ def main(path):
             "burnedTemperature": float(fine.T[-1]),
         })
         print(speeds[-1], flush=True)
+    conditions = []
+    for label, fuel, equivalence, temperature, atmospheres in CONDITIONS:
+        _, fine = flame(equivalence, 2, 0.02, 0.04, fuel, temperature, atmospheres)
+        conditions.append({
+            "label": label, "fuel": fuel, "equivalence": equivalence, "temperature": temperature, "pressure": atmospheres * ct.one_atm,
+            "speed": float(fine.velocity[0]), "points": len(fine.grid), "burnedTemperature": float(fine.T[-1]),
+        })
+        print(conditions[-1], flush=True)
     gas, free = flame(PROFILE_EQUIVALENCE, 3, 0.06, 0.12)
     unburned = ct.Solution("gri30.yaml")
     unburned.TP = TEMPERATURE, ct.one_atm
@@ -55,6 +69,7 @@ def main(path):
         "kind": "computed by another program with the same mechanism: a ruler, not a measurement",
         "accessed": datetime.date.today().isoformat(),
         "speeds": speeds,
+        "conditions": conditions,
         "profile": profile,
     }
     with open(path, "w") as handle:

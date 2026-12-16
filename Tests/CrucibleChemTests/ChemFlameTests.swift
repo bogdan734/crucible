@@ -5,10 +5,14 @@ import Testing
 
 /// A freely propagating flame of methane and air in GRI-Mech 3.0 against Cantera's, which has the same equations on a grid of its
 /// own: the equations balanced on its flame, the speed and the burned temperature it finds, and what the flame must keep.
-@Suite struct ChemFlameTests {
+@Suite(.serialized) struct ChemFlameTests {
     private struct Ruler: Decodable {
         struct Speed: Decodable {
             let equivalence: Double, speed: Double, burnedTemperature: Double
+        }
+
+        struct Condition: Decodable {
+            let label: String, fuel: String, equivalence: Double, temperature: Double, pressure: Double, speed: Double
         }
 
         struct Profile: Decodable {
@@ -18,6 +22,7 @@ import Testing
         }
 
         let speeds: [Speed]
+        let conditions: [Condition]
         let profile: Profile
     }
 
@@ -26,18 +31,21 @@ import Testing
         return try JSONDecoder().decode(Ruler.self, from: Data(contentsOf: root.appending(path: "Validation/refs/cantera_flames.json")))
     }
 
-    /// The mole fractions of methane burnt with air, O2 and N2 as 1 to 3.76, at the equivalence ratio, in the mechanism's order.
-    private static func methaneAndAir(_ equivalence: Double) -> [Double] {
-        let names = ChemMechanism.gri30.species.map(\.name)
-        var x = [Double](repeating: 0, count: names.count)
-        x[names.firstIndex(of: "CH4")!] = 1
-        x[names.firstIndex(of: "O2")!] = 2 / equivalence
-        x[names.firstIndex(of: "N2")!] = 2 / equivalence * 3.76
+    /// The mole fractions of a fuel of the mechanism burnt with air, O2 and N2 as 1 to 3.76, at the equivalence ratio, in the mechanism's
+    /// order: a carbon takes an O2 and four hydrogens one.
+    private static func airAnd(_ fuel: String, _ equivalence: Double) -> [Double] {
+        let species = ChemMechanism.gri30.species
+        var x = [Double](repeating: 0, count: species.count)
+        let k = species.firstIndex { $0.name == fuel }!
+        let oxygen = (species[k].formula[.C] ?? 0) + (species[k].formula[.H] ?? 0) / 4
+        x[k] = 1
+        x[species.firstIndex { $0.name == "O2" }!] = oxygen / equivalence
+        x[species.firstIndex { $0.name == "N2" }!] = 3.76 * oxygen / equivalence
         return x
     }
 
     private static func flame(_ equivalence: Double, temperature: Double = 300) -> ChemFlame {
-        ChemFlame(ChemKinetics(.gri30), ChemTransport(.gri30), pressure: 101_325, temperature: temperature, moleFractions: methaneAndAir(equivalence))
+        ChemFlame(ChemKinetics(.gri30), ChemTransport(.gri30), pressure: 101_325, temperature: temperature, moleFractions: airAnd("CH4", equivalence))
     }
 
     private static func solution(_ flame: ChemFlame) -> Result<ChemFlame.Solution, ChemError> {
@@ -108,6 +116,15 @@ import Testing
     @Test func aStoichiometricFlameRunsAtCanterasSpeed() throws { try expectCanteras(Self.stoichiometric, equivalence: 1.0) }
 
     @Test func aRichFlameRunsAtCanterasSpeed() throws { try expectCanteras(Self.rich, equivalence: 1.4) }
+
+    @Test(arguments: ["CH4 5 atm", "CH4 400 K", "H2"])
+    func aFlameOffTheBaseConditionsRunsAtCanterasSpeed(label: String) throws {
+        // Methane at five atmospheres, methane preheated to 400 K, hydrogen: the pressure, the temperature and the fuel changed one at a time.
+        let wanted = try #require(Self.ruler().conditions.first { $0.label == label })
+        let flame = ChemFlame(ChemKinetics(.gri30), ChemTransport(.gri30), pressure: wanted.pressure, temperature: wanted.temperature, moleFractions: Self.airAnd(wanted.fuel, wanted.equivalence))
+        let speed = try flame.solve().speed
+        #expect(abs(speed / wanted.speed - 1) < 0.01, "\(label): \(speed) m/s against \(wanted.speed)")
+    }
 
     @Test func theStoichiometricSpeedIsAmongTheMeasuredOnes() throws {
         // Measured at 1 atm and 298 K: 34.1 ± 0.3 cm/s in spherical flames, 36 ± 1.7 cm/s as the targets of the FFCM-1 mechanism take it

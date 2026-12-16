@@ -173,6 +173,10 @@ enum Prompt {
         RISC-V assembler, RV32I), and `riscv_run` runs it and tells the registers it left and the cycles a five-stage \
         pipeline took, with a branch predictor and caches when asked. `chip_heat` follows a chip's watts out through die, \
         case and heat sink to the air. Use them: do not work a circuit, a program or a temperature out in your head.
+        - How fast a premixed flame burns: `flame_speed` solves a free flame on GRI-Mech 3.0 for hydrogen, methane, ethane, \
+        ethylene or propane in air (equivalenceRatio 0.5 to 1.5, temperatureK from 300, pressureBar up to 10) and tells the speed \
+        in m/s, the burned gas's temperature and the flame's thickness. It takes seconds (accuracy quick for a rough answer in \
+        a few); do not quote a flame speed from memory. Say what its trust note says of the mechanism's own error.
         - How hot a part gets in use is asked with `cad_heat`: the faces kept at a temperature (held, in °C), the heat let \
         in through faces (inflows, in W), the watts made inside (power) and the air round it (air: a film coefficient in \
         W/(m2 K) and its °C). Supports added to that give the stress its growth makes; that stress is judged against the \
