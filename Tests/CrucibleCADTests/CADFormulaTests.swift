@@ -59,6 +59,29 @@ private let engineIsThere = CADEngine.isAvailable()
         #expect(abs(resolver.values["b"]! - 2) < 1e-12 && abs(resolver.values["c"]! - 2.0.squareRoot() / 2) < 1e-12)
     }
 
+    @Test func aPowerBindsTighterThanAProductGoesToTheRightAndTakesTheMinusOnlyAfterIt() throws {
+        #expect(try value("2 ^ 10") == 1024 && value("2 * 3 ^ 2") == 18 && value("2 ^ 3 ^ 2") == 512)
+        #expect(try value("-2 ^ 2") == -4 && value("2 ^ -1") == 0.5 && value("(-2) ^ 2") == 4 && value("2 ^ 0.5 * 2 ^ 0.5") > 1.999999)
+        #expect(try abs(value("r ^ 2 * pi", ["r": 10]) - 100 * Double.pi) < 1e-9 && abs(value("sqrt(2) ^ 2") - 2) < 1e-12)
+        #expect(try value("w ^ 3 / 2", ["w": 4]) == 32 && value("8 ^ (1 / 3)") == 2)
+    }
+
+    @Test func aPowerThatHasNoValueIsRefusedWithItsFormula() {
+        // The last one divides by an infinity, which would come out as a zero that looks like a number.
+        for text in ["(-8) ^ 0.5", "0 ^ -1", "10 ^ 400", "1 / (0 ^ -1)"] {
+            let words = problem(text)
+            #expect(words?.contains("\"\(text)\" is not a number") == true, "\(text): \(words ?? "no problem")")
+        }
+    }
+
+    @Test func roundFloorAndCeilTakeOneNumberAndKeepTheirSides() throws {
+        #expect(try value("round(2.4)") == 2 && value("round(2.5)") == 3 && value("round(-2.5)") == -3)
+        #expect(try value("floor(2.9)") == 2 && value("floor(-2.1)") == -3 && value("floor(5)") == 5)
+        #expect(try value("ceil(2.1)") == 3 && value("ceil(-2.9)") == -2 && value("ceil(5)") == 5)
+        #expect(try value("round(w / 3 * 100) / 100", ["w": 10]) == 3.33 && value("ceil(l / p)", ["l": 100, "p": 30]) == 4)
+        #expect(problem("floor(1, 2)")?.contains("floor takes 1 number") == true && problem("round()")?.contains("round takes 1 number") == true)
+    }
+
     @Test func aParameterMayBeCalledByTheNameOfAFunctionOrPi() throws {
         #expect(try value("sin + 1", ["sin": 2]) == 3)
         #expect(try value("pi", ["pi": 3]) == 3, "a part's own pi is the one used")
@@ -75,7 +98,7 @@ private let engineIsThere = CADEngine.isAvailable()
 
     @Test func aFunctionThatIsNotThereOrIsGivenTheWrongNumbersIsRefusedWithTheWayOut() {
         let unknown = problem("cosine(1)") ?? ""
-        #expect(unknown.contains("unknown function cosine") && unknown.contains("sin, cos, tan, asin, acos, atan, atan2, sqrt, abs, min, max"), "\(unknown)")
+        #expect(unknown.contains("unknown function cosine") && unknown.contains("sin, cos, tan, asin, acos, atan, atan2, sqrt, abs, min, max, round, floor, ceil"), "\(unknown)")
         let wanted: [(String, String)] = [
             ("sin(1, 2)", "sin takes 1 number"), ("sqrt()", "sqrt takes 1 number"), ("atan2(1)", "atan2 takes 2 numbers"),
             ("min()", "min takes at least 1 number"),

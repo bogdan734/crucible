@@ -24,8 +24,8 @@ extension ToolBox {
                 themselves).
                 features: the steps, in order, each {kind, id, …}; a later one names an earlier one by its id; the result is \
                 the last one, or `result`. Lengths are in mm, angles in degrees, and any number may be a formula over the \
-                parameters: + - * /, brackets, pi, sin, cos and tan of degrees, asin, acos, atan and atan2 that answer in \
-                degrees, sqrt, abs, min and max ('cx + r * cos(60)'). The kinds:
+                parameters: + - * / and ^ (a power), brackets, pi, sin, cos and tan of degrees, asin, acos, atan and atan2 that \
+                answer in degrees, sqrt, abs, round, floor, ceil, min and max ('cx + r * cos(60)', 'round(w / 3)'). The kinds:
                 - box {size: [x, y, z], at?: [x, y, z]}: a corner at `at`. cylinder {radius or diameter, height, at?}: its \
                 axis along z from `at`. sphere {radius or diameter, at?}: a ball with its centre at `at`.
                 - spring {radius or diameter, wire, height, turns, at?}: a coil spring of round wire, right-handed about the axis \

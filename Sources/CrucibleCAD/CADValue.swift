@@ -95,9 +95,10 @@ public struct CADResolver: Sendable {
     }
 }
 
-/// `+ - * /`, parentheses, unary minus, numbers, parameter names, `pi` and these functions: `sin`, `cos` and `tan` of an angle in
-/// degrees, `asin`, `acos`, `atan` and `atan2(y, x)` that give one, `sqrt`, `abs`, and `min` and `max` of any numbers. Angles are
-/// degrees here because every angle of a recipe is.
+/// `+ - * /` and `^` (a power, which binds tighter than a product and goes to the right: `2 ^ 3 ^ 2` is 2 ^ 9, and `-2 ^ 2` is
+/// -(2 ^ 2)), parentheses, unary minus, numbers, parameter names, `pi` and these functions: `sin`, `cos` and `tan` of an angle in
+/// degrees, `asin`, `acos`, `atan` and `atan2(y, x)` that give one, `sqrt`, `abs`, `round`, `floor` and `ceil`, and `min` and `max`
+/// of any numbers. Angles are degrees here because every angle of a recipe is.
 private struct FormulaParser {
     let characters: [Character]
     let lookup: (String) throws -> Double
@@ -147,6 +148,20 @@ private struct FormulaParser {
 
     private mutating func unary() throws -> Double {
         if accept("-") { return -(try unary()) }
+        return try power()
+    }
+
+    /// A value, and a power of it when a `^` follows: the exponent is itself a power, so a row of them goes to the right.
+    private mutating func power() throws -> Double {
+        let base = try atom()
+        guard accept("^") else { return base }
+        let exponent = try unary()
+        let result = pow(base, exponent)
+        guard result.isFinite else { throw CADError.failed("\"\(text)\" is not a number: \(base) ^ \(exponent) has no value") }
+        return result
+    }
+
+    private mutating func atom() throws -> Double {
         if accept("(") {
             let value = try sum()
             if !accept(")") { throw CADError.failed("missing ) in \"\(text)\"") }
@@ -169,7 +184,7 @@ private struct FormulaParser {
         do { return try lookup(name) } catch where name == "pi" { return Double.pi }
     }
 
-    private static let functions = ["sin", "cos", "tan", "asin", "acos", "atan", "atan2", "sqrt", "abs", "min", "max"]
+    private static let functions = ["sin", "cos", "tan", "asin", "acos", "atan", "atan2", "sqrt", "abs", "min", "max", "round", "floor", "ceil"]
 
     /// The function `name` of the arguments that follow the "(" just read, up to the ")".
     private mutating func call(_ name: String) throws -> Double {
@@ -199,6 +214,9 @@ private struct FormulaParser {
         case "atan2": result = atan2(first, arguments[1]) * 180 / .pi
         case "sqrt": result = first.squareRoot()
         case "abs": result = abs(first)
+        case "round": result = first.rounded()
+        case "floor": result = first.rounded(.down)
+        case "ceil": result = first.rounded(.up)
         case "min": result = arguments.min() ?? first
         default: result = arguments.max() ?? first
         }
