@@ -1,3 +1,4 @@
+import CrucibleCore
 import CrucibleWorld
 import Foundation
 
@@ -98,8 +99,8 @@ public struct ChronoVehicle: Sendable {
         var error: String?
     }
 
-    /// Where the plan builds the bridge.
-    public static let defaultBridge = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Desktop/crucible/vendor/chrono/bridge/crucible_vehicle")
+    /// Where `scripts/build-vehicle` puts the bridge.
+    public static let defaultBridge = Vendor.folder().appending(path: "chrono/bridge/crucible_vehicle")
 
     let bridge: URL
 

@@ -1,3 +1,4 @@
+import CrucibleCore
 import Foundation
 
 /// Runs OpenFOAM's applications as processes of the native macOS build in `vendor/openfoam` (github.com/gerlero/openfoam-app,
@@ -9,8 +10,8 @@ public struct FoamEngine: Sendable {
         public init(_ description: String) { self.description = description }
     }
 
-    /// Where the plan puts the app.
-    public static let defaultApp = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Desktop/crucible/vendor/openfoam/OpenFOAM-v2606.app")
+    /// OpenFOAM in the vendor folder, else the one installed.
+    public static let defaultApp = Vendor.application("openfoam/OpenFOAM-v2606.app")
 
     /// The app's launcher: it mounts the app's disk image and runs a command in OpenFOAM's environment.
     let launcher: URL

@@ -1,3 +1,4 @@
+import CrucibleCore
 import CrucibleGeometry
 import Foundation
 import simd
@@ -67,9 +68,8 @@ public enum CADError: Error, Equatable, CustomStringConvertible {
 /// Builds solids with FreeCAD running without a window. The project keeps the recipe; this actor
 /// turns a recipe into a STEP file, a mesh and numbers, and remembers the answer by hash.
 public actor CADEngine {
-    /// Where `scripts/fetch-freecad` and the plan put FreeCAD.
-    public static let defaultApp = URL(fileURLWithPath: NSHomeDirectory())
-        .appendingPathComponent("Desktop/crucible/vendor/FreeCAD.app")
+    /// FreeCAD in the vendor folder, else the one installed.
+    public static let defaultApp = Vendor.application("FreeCAD.app")
 
     /// The script FreeCAD runs: a resource of this module. An app carries it in its own Resources, where `scripts/bundle` puts
     /// the module's resource bundle; SwiftPM's lookup finds a bundle only beside the executable or at the path of the build,
