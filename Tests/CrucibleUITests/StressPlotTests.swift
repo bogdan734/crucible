@@ -63,6 +63,30 @@ import simd
         return (blue, red)
     }
 
+    @Test func thePartFillsThePictureWithoutLeavingIt() throws {
+        // A flat plate and a long beam, the shapes a view framed round a sphere would leave small.
+        for (name, mesh) in [("plate", TriangleMesh(vertices: beam().vertices.map { [$0.x, $0.y * 6, $0.z * 0.8] }, triangles: beam().triangles)), ("beam", beam())] {
+            let plot = StressPlot.scene(mesh: mesh, values: mesh.vertices.map { _ in 50 }, limit: 100, aspect: 1.5)
+            let renderer = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+            renderer.scene = plot.scene
+            renderer.pointOfView = plot.camera
+            let tiff = try #require(renderer.snapshot(atTime: 0, with: CGSize(width: 300, height: 200), antialiasingMode: .none).tiffRepresentation)
+            let bitmap = try #require(NSBitmapImageRep(data: tiff))
+            var (left, right, top, bottom) = (bitmap.pixelsWide, 0, bitmap.pixelsHigh, 0)
+            for y in 0..<bitmap.pixelsHigh {
+                for x in 0..<bitmap.pixelsWide {
+                    let c = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) ?? .white
+                    // The part is coloured; the background is grey.
+                    let colours = [c.redComponent, c.greenComponent, c.blueComponent]
+                    if colours.max()! - colours.min()! > 0.2 { (left, right, top, bottom) = (min(left, x), max(right, x), min(top, y), max(bottom, y)) }
+                }
+            }
+            let (across, down) = (Float(right - left) / Float(bitmap.pixelsWide), Float(bottom - top) / Float(bitmap.pixelsHigh))
+            #expect(left > 0 && top > 0 && right < bitmap.pixelsWide - 1 && bottom < bitmap.pixelsHigh - 1, "\(name) leaves the picture")
+            #expect(max(across, down) > 0.75, "\(name): \(across) across, \(down) down")
+        }
+    }
+
     @Test func theSceneShowsTheColoursOnTheScreenBlueWhereThereIsNoStressAndRedWhereThereIsMuch() throws {
         let (blue, red) = try seen(limit: 100, name: "stress-plot-beam")
         #expect(blue > 500 && red > 500, "\(blue) bluish pixels, \(red) reddish")
@@ -72,6 +96,24 @@ import simd
         // At 400 MPa the 100 MPa at the far end is a quarter of the way up the ramp: blue and a little green, no red.
         let (blue, red) = try seen(limit: 400, name: "stress-plot-beam-low")
         #expect(blue > 500 && red < 50, "\(blue) bluish pixels, \(red) reddish")
+    }
+
+    @Test func theSurfaceIsSplitUntilNoEdgeIsLongerThanTheSolversElementAndKeepsItsShape() {
+        func area(_ mesh: TriangleMesh) -> Float {
+            mesh.triangles.reduce(0) { total, t in
+                let (a, b, c) = (mesh.vertices[Int(t.x)], mesh.vertices[Int(t.y)], mesh.vertices[Int(t.z)])
+                return total + simd_length(simd_cross(b - a, c - a)) / 2
+            }
+        }
+        let coarse = beam(), fine = StressPlot.refined(coarse, maxEdge: 5)
+        #expect(fine.vertices.count > 200 && fine.bounds == coarse.bounds && abs(area(fine) - area(coarse)) < 0.01 * area(coarse))
+        #expect(fine.triangles.allSatisfy { t in
+            let (a, b, c) = (fine.vertices[Int(t.x)], fine.vertices[Int(t.y)], fine.vertices[Int(t.z)])
+            return max(simd_distance(a, b), simd_distance(b, c), simd_distance(c, a)) <= 5.001
+        })
+        // A point in the middle of the long side is a corner now: the colour there is the field's, not a blend of the ends.
+        #expect(fine.vertices.contains { simd_distance($0, [50, 0, 0]) < 4 })
+        #expect(StressPlot.refined(coarse, maxEdge: 1000).vertices.count == coarse.vertices.count, "nothing to split")
     }
 
     @Test func aPlotIsLoadedFromTheFieldAndTheMeshAndSaysWhyWhenItCannotBe() async throws {
@@ -84,10 +126,10 @@ import simd
         for row in beam().vertices.map({ [$0.x, $0.y, $0.z, $0.x] }) { for value in row { withUnsafeBytes(of: value.bitPattern.littleEndian) { data.append(contentsOf: $0) } } }
         try data.write(to: field)
         let plot = StressPlotModel(limit: 100)
-        await plot.load(field: field) { stl }
+        await plot.load(field: field, maxEdge: 5) { stl }
         guard case .ready = plot.state else { Issue.record("\(plot.state)"); return }
         let broken = StressPlotModel(limit: 100)
-        await broken.load(field: folder.appendingPathComponent("gone.field")) { stl }
+        await broken.load(field: folder.appendingPathComponent("gone.field"), maxEdge: 5) { stl }
         guard case .failed(let why) = broken.state else { Issue.record("\(broken.state)"); return }
         #expect(!why.isEmpty)
     }

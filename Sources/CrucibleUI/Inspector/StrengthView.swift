@@ -107,7 +107,7 @@ struct StrengthView: View {
                 Button("Показать напряжения", systemImage: "cube.transparent") {
                     let shown = StressPlotModel(limit: Float(material.yieldStrength / 1e6))
                     plot = shown
-                    Task { await model.loadPlot(shown, of: part, field: field) }
+                    Task { await model.loadPlot(shown, of: part, field: field, meshSize: stress.meshSize) }
                 }
                 .help("Деталь, раскрашенная напряжением по Мизесу: синее — без нагрузки, красное — на пределе текучести")
             }

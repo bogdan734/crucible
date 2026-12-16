@@ -224,7 +224,7 @@ private let engineIsThere = CADEngine.isAvailable()
             return
         }
         let plot = StressPlotModel(limit: 235)
-        await rig.strength.loadPlot(plot, of: "beam", field: field)
+        await rig.strength.loadPlot(plot, of: "beam", field: field, meshSize: stress.meshSize)
         guard case .ready = plot.state else {
             Issue.record("\(plot.state)")
             return

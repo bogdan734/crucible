@@ -17,7 +17,7 @@ enum StressPlot {
 
     /// The part as a scene to look at: its surface in the part's own millimetres, coloured, and a camera that sees all of it. `values` are
     /// the stress at each vertex of `mesh`, megapascals.
-    @MainActor static func scene(mesh: TriangleMesh, values: [Float], limit: Float) -> (scene: SCNScene, camera: SCNNode) {
+    @MainActor static func scene(mesh: TriangleMesh, values: [Float], limit: Float, aspect: Float = 1.2) -> (scene: SCNScene, camera: SCNNode) {
         let normals = Self.normals(of: mesh)
         let colors = values.map { SIMD4<Float>(color(share: $0 / limit), 1) }
         func source(_ data: [SIMD3<Float>], _ semantic: SCNGeometrySource.Semantic) -> SCNGeometrySource {
@@ -38,16 +38,45 @@ enum StressPlot {
         scene.rootNode.addChildNode(SCNNode(geometry: geometry))
         scene.background.contents = NSColor(white: 0.94, alpha: 1)
 
-        // The camera looks at the middle of the part from a corner, as far as its size asks.
+        // The camera looks from a corner, just far enough off for the part's box to fit the view's `aspect` (width over height)
+        // with a margin, and moved sideways and up so that perspective leaves the box in the middle of the picture.
         let bounds = mesh.bounds
         let middle = SIMD3<Float>((bounds.min + bounds.max) / 2)
         let radius = Float(simd_length(bounds.size) / 2)
+        let toward = simd_normalize(SIMD3<Float>(-1, -1.4, 1.1))
+        let across = simd_normalize(simd_cross(-toward, [0, 0, 1]))
+        let above = simd_cross(across, -toward)
+        // Each corner as (to the right, up, towards the eye), from the middle of the box.
+        let corners = (0..<8).map { index in
+            let corner = SIMD3<Float>(
+                Float(index & 1 == 0 ? bounds.min.x : bounds.max.x), Float(index & 2 == 0 ? bounds.min.y : bounds.max.y),
+                Float(index & 4 == 0 ? bounds.min.z : bounds.max.z)) - middle
+            return SIMD3<Float>(simd_dot(corner, across), simd_dot(corner, above), simd_dot(corner, toward))
+        }
+        // A narrow lens, as a CAD view's: a wide one would bend a flat plate out of shape.
+        let lens: Float = .pi / 6
+        let spread = SIMD2<Float>(aspect, 1) * (tan(lens / 2) * 0.9)
+        /// The least and most sideways the eye may stand at `distance` for every corner to be in the picture, along one axis.
+        func room(_ axis: Int, _ distance: Float) -> (least: Float, most: Float) {
+            let least = corners.map { $0[axis] + $0.z * spread[axis] }.max()! - distance * spread[axis]
+            let most = corners.map { $0[axis] - $0.z * spread[axis] }.min()! + distance * spread[axis]
+            return (least, most)
+        }
+        let distance = (0..<2).map { axis in
+            let at = room(axis, 0)
+            return (at.least - at.most) / (2 * spread[axis])
+        }.max()!
+        let aside = (0..<2).map { axis in (room(axis, distance).least + room(axis, distance).most) / 2 }
+        let looked = middle + across * aside[0] + above * aside[1]
         let camera = SCNNode()
         camera.camera = SCNCamera()
+        camera.camera?.fieldOfView = CGFloat(lens * 180 / .pi)
+        camera.camera?.projectionDirection = .vertical
         camera.camera?.zNear = Double(radius) / 100
-        camera.camera?.zFar = Double(radius) * 20
-        camera.position = SCNVector3(x: CGFloat(middle.x - radius * 1.2), y: CGFloat(middle.y - radius * 1.65), z: CGFloat(middle.z + radius * 1.05))
-        camera.look(at: SCNVector3(x: CGFloat(middle.x), y: CGFloat(middle.y), z: CGFloat(middle.z)), up: SCNVector3(0, 0, 1), localFront: SCNVector3(0, 0, -1))
+        camera.camera?.zFar = Double(distance + radius) * 4
+        let eye = looked + toward * distance
+        camera.position = SCNVector3(x: CGFloat(eye.x), y: CGFloat(eye.y), z: CGFloat(eye.z))
+        camera.look(at: SCNVector3(x: CGFloat(looked.x), y: CGFloat(looked.y), z: CGFloat(looked.z)), up: SCNVector3(0, 0, 1), localFront: SCNVector3(0, 0, -1))
         scene.rootNode.addChildNode(camera)
         let light = SCNNode()
         light.light = SCNLight()
@@ -62,6 +91,34 @@ enum StressPlot {
         sun.look(at: SCNVector3(x: CGFloat(middle.x), y: CGFloat(middle.y), z: CGFloat(middle.z)))
         scene.rootNode.addChildNode(sun)
         return (scene, camera)
+    }
+
+    /// The mesh with its triangles split at the middles of their edges until none is longer than `maxEdge`: a flat face of an STL is a few
+    /// wide triangles, and colours sampled at their corners alone would hide how the stress runs across it. Splits stop at 200 000
+    /// vertices.
+    static func refined(_ mesh: TriangleMesh, maxEdge: Float) -> TriangleMesh {
+        var vertices = mesh.vertices
+        var done: [SIMD3<UInt32>] = []
+        var waiting = mesh.triangles
+        var middles: [UInt64: UInt32] = [:]
+        func middle(_ a: UInt32, _ b: UInt32) -> UInt32 {
+            let key = UInt64(min(a, b)) << 32 | UInt64(max(a, b))
+            if let found = middles[key] { return found }
+            vertices.append((vertices[Int(a)] + vertices[Int(b)]) / 2)
+            middles[key] = UInt32(vertices.count - 1)
+            return middles[key]!
+        }
+        while let face = waiting.popLast() {
+            let (a, b, c) = (vertices[Int(face.x)], vertices[Int(face.y)], vertices[Int(face.z)])
+            let longest = max(simd_distance(a, b), simd_distance(b, c), simd_distance(c, a))
+            guard longest > maxEdge, vertices.count < 200_000 else {
+                done.append(face)
+                continue
+            }
+            let (ab, bc, ca) = (middle(face.x, face.y), middle(face.y, face.z), middle(face.z, face.x))
+            waiting += [[face.x, ab, ca], [ab, face.y, bc], [ca, bc, face.z], [ab, bc, ca]]
+        }
+        return TriangleMesh(vertices: vertices, triangles: done)
     }
 
     /// A smooth normal at each vertex: the faces round it, each by its area.

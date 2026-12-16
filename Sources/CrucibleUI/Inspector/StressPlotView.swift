@@ -21,12 +21,16 @@ final class StressPlotModel: Identifiable {
 
     init(limit: Float) { self.limit = limit }
 
-    /// Reads the field the solver left and the part's mesh, and colours the one by the other.
-    func load(field file: URL, mesh stl: @Sendable () async throws -> URL) async {
+    /// Reads the field the solver left and the part's mesh, splits the mesh down to `maxEdge` millimetres (the solver's element size)
+    /// and colours the one by the other.
+    func load(field file: URL, maxEdge: Float, mesh stl: @Sendable () async throws -> URL) async {
         do {
-            let mesh = try MeshImport.load(try await stl()).welded()
+            let surface = try MeshImport.load(try await stl()).welded()
             let field = try CADStressField(file: file)
-            let values = await Task.detached(priority: .userInitiated) { field.values(at: mesh.vertices) }.value
+            let (mesh, values) = await Task.detached(priority: .userInitiated) {
+                let fine = StressPlot.refined(surface, maxEdge: maxEdge)
+                return (fine, field.values(at: fine.vertices))
+            }.value
             let plot = StressPlot.scene(mesh: mesh, values: values, limit: limit)
             state = .ready(scene: plot.scene, camera: plot.camera)
         } catch {
@@ -77,6 +81,8 @@ private struct SceneKitView: NSViewRepresentable {
         view.scene = scene
         view.pointOfView = camera
         view.allowsCameraControl = true
+        // The mouse turns the part about its own middle, not about the corner the drawing of it starts from.
+        view.defaultCameraController.target = scene.rootNode.boundingSphere.center
         view.antialiasingMode = .multisampling4X
         return view
     }

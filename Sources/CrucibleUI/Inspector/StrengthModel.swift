@@ -182,10 +182,10 @@ public final class StrengthModel {
 
     /// Fills `plot` with the stress at `field` on the mesh of `part` as the model stands now: an answer is shown only while the solid it
     /// was solved on is the one the part has, so the field and the mesh are of the same part.
-    func loadPlot(_ plot: StressPlotModel, of part: ComponentID, field: URL) async {
+    func loadPlot(_ plot: StressPlotModel, of part: ComponentID, field: URL, meshSize: Double) async {
         guard let builder else { return }
         let (graph, registry) = (store.graph, store.registry)
-        await plot.load(field: field) { try await builder.build(part, in: graph, registry: registry).stl }
+        await plot.load(field: field, maxEdge: Float(meshSize)) { try await builder.build(part, in: graph, registry: registry).stl }
     }
 
     /// A material as the window names it.
