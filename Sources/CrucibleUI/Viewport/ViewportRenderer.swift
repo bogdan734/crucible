@@ -45,8 +45,10 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
     private let overlayPipeline: any MTLRenderPipelineState
     private let depthState: any MTLDepthStencilState
     private let onTopState: any MTLDepthStencilState
-    private let lines: any MTLBuffer
-    private let lineCount: Int
+    private let backdropPipeline: any MTLRenderPipelineState
+    private var lines: any MTLBuffer
+    private var lineCount: Int
+    private var linesBackground: ViewportBackground
 
     private static let colorFormat = MTLPixelFormat.bgra8Unorm
     private static let depthFormat = MTLPixelFormat.depth32Float
@@ -58,7 +60,14 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
             do { try shapes.update(scene.shapes) } catch { assertionFailure("the shape shader failed: \(error)") }
         }
     }
-    var camera = OrbitCamera.initial
+    /// Where the view looks from, shared with the controls that move it (the view cube, the standard views).
+    var navigator = ViewportNavigator() {
+        didSet { navigator.boundsProvider = { [weak self] in self?.scene.shapes?.bounds } }
+    }
+    var camera: OrbitCamera {
+        get { navigator.camera }
+        set { navigator.camera = newValue }
+    }
     /// The world round the project's place, drawn in place of the floor while it is on.
     var world: WorldModeModel?
     private var worldRenderer: WorldRenderer?
@@ -106,6 +115,7 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
         linePipeline = try pipeline("line_vertex", "line_fragment")
         slicePipeline = try pipeline("slice_vertex", "slice_fragment")
         overlayPipeline = try pipeline("overlay_vertex", "line_fragment", blended: true)
+        backdropPipeline = try pipeline("backdrop_vertex", "backdrop_fragment")
 
         shapes = ShapeRenderer(
             context: context, colorFormat: Self.colorFormat, depthFormat: Self.depthFormat, sampleCount: Self.sampleCount)
@@ -121,13 +131,16 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
         guard let onTopState = device.makeDepthStencilState(descriptor: onTop) else { throw GPUError.noDevice }
         self.onTopState = onTopState
 
-        let floor = Self.floorLines()
+        let background = ViewportBackground.cad
+        let floor = Self.floorLines(background)
         guard let lineBuffer = device.makeBuffer(
             bytes: floor, length: floor.count * MemoryLayout<LineVertex>.stride, options: .storageModeShared)
         else { throw GPUError.noDevice }
         lines = lineBuffer
         lineCount = floor.count
+        linesBackground = background
         super.init()
+        navigator.boundsProvider = { [weak self] in self?.scene.shapes?.bounds }
         view.delegate = self
     }
 
@@ -199,8 +212,27 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
         return RenderedImage(width: width, height: height, bgra: bytes)
     }
 
+    /// The gradient behind everything, and the grid in colours that show on it.
+    private func drawBackdrop(into encoder: any MTLRenderCommandEncoder) {
+        let background = navigator.background
+        if background != linesBackground {
+            let floor = Self.floorLines(background)
+            if let buffer = context.device.makeBuffer(
+                bytes: floor, length: floor.count * MemoryLayout<LineVertex>.stride, options: .storageModeShared)
+            {
+                (lines, lineCount, linesBackground) = (buffer, floor.count, background)
+            }
+        }
+        var colors = [SIMD4<Float>(background.gradient.top, 1), SIMD4<Float>(background.gradient.bottom, 1)]
+        encoder.setDepthStencilState(onTopState)
+        encoder.setRenderPipelineState(backdropPipeline)
+        encoder.setFragmentBytes(&colors, length: MemoryLayout<SIMD4<Float>>.stride * 2, index: 0)
+        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+    }
+
     /// Draws everything and ends the encoder.
     private func drawScene(into encoder: any MTLRenderCommandEncoder, size: SIMD2<Float>) {
+        drawBackdrop(into: encoder)
         let aspect = size.x / max(size.y, 1)
         var uniforms = SceneUniforms(
             viewProjection: camera.projection(aspect: aspect) * camera.viewMatrix(),
@@ -343,11 +375,11 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
     }
 
     /// A 20 m floor grid with a stronger line every 5 m, and the X, Y and Z axes in red, green and blue.
-    private static func floorLines() -> [LineVertex] {
+    private static func floorLines(_ background: ViewportBackground) -> [LineVertex] {
         var vertices: [LineVertex] = []
         for step in -10...10 {
             let offset = Float(step)
-            let color: SIMD4<Float> = step.isMultiple(of: 5) ? [0.33, 0.36, 0.42, 1] : [0.18, 0.20, 0.24, 1]
+            let color = step.isMultiple(of: 5) ? background.grid.strong : background.grid.fine
             vertices += [LineVertex(position: [-10, offset, 0], color: color), LineVertex(position: [10, offset, 0], color: color)]
             vertices += [LineVertex(position: [offset, -10, 0], color: color), LineVertex(position: [offset, 10, 0], color: color)]
         }

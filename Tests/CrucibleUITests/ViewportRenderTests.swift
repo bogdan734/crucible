@@ -17,14 +17,33 @@ import Testing
         return try ViewportRenderer(context: try GPUContext(), view: view)
     }
 
+    /// True where `pixel` of row `row` is the backdrop: its gradient there, to a shade.
+    private func isBackdrop(_ pixel: (r: Int, g: Int, b: Int), row: Int) -> Bool {
+        let (top, bottom) = ViewportBackground.cad.gradient
+        let t = Float(row) + 0.5
+        let colour = (top + (bottom - top) * (t / Float(height))) * 255
+        return abs(Float(pixel.r) - colour.x) + abs(Float(pixel.g) - colour.y) + abs(Float(pixel.b) - colour.z) < 12
+    }
+
+    @Test func theDarkBackdropAndItsGridAreDrawnWhenAsked() throws {
+        let renderer = try renderer()
+        renderer.scene = ViewportScene(graph: FlowKinds.starterGraph(), registry: FlowKinds.registry, selection: nil)
+        renderer.navigator.background = .dark
+        let image = try #require(renderer.snapshot(width: width, height: height))
+        let corner = image.pixel(3, 3)
+        #expect(corner.r < 40 && corner.g < 45 && corner.b < 55, "\(corner)")
+    }
+
     @Test func drawsTheBodyOverTheBackground() throws {
         let renderer = try renderer()
         renderer.scene = ViewportScene(graph: FlowKinds.starterGraph(), registry: FlowKinds.registry, selection: nil)
         let image = try #require(renderer.snapshot(width: width, height: height))
         dumpSnapshot(image, name: "viewport-starter")
 
-        let corner = image.pixel(3, 3)
-        #expect(abs(corner.r - 14) <= 2 && abs(corner.g - 16) <= 2 && abs(corner.b - 20) <= 2)
+        // The light gradient of a CAD view: bluer and darker at the top than at the bottom.
+        let (top, bottom) = (image.pixel(3, 3), image.pixel(3, height - 4))
+        #expect(isBackdrop(top, row: 3) && isBackdrop(bottom, row: height - 4), "\(top) \(bottom)")
+        #expect(bottom.r > top.r + 25 && top.b > top.r, "\(top) \(bottom)")
 
         let centre = image.pixel(width / 2, height / 2)
         #expect(centre.b > centre.r && centre.b > 80, "the sphere is blue and lit, got \(centre)")
@@ -52,12 +71,11 @@ import Testing
         let image = try #require(renderer.snapshot(width: width, height: height))
         dumpSnapshot(image, name: "viewport-three-shapes")
 
-        let background = (r: 14, g: 16, b: 20)
         var changed = 0
         for y in 0..<height {
             for x in 0..<width {
                 let p = image.pixel(x, y)
-                if abs(p.r - background.r) + abs(p.g - background.g) + abs(p.b - background.b) > 12 { changed += 1 }
+                if !isBackdrop(p, row: y) { changed += 1 }
             }
         }
         #expect(changed > width * height / 20, "bodies and grid cover a visible part of the image: \(changed)")

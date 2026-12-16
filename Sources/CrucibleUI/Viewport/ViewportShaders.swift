@@ -12,6 +12,26 @@ enum ViewportShaders {
 
         struct LineVertex { float3 position; float4 color; };
 
+        struct Backdrop { float4 top; float4 bottom; };
+
+        struct BackdropVarying {
+            float4 position [[position]];
+            float height;
+        };
+
+        // One triangle over the whole target, the top of the picture at 1 and its bottom at 0.
+        vertex BackdropVarying backdrop_vertex(uint vertexID [[vertex_id]]) {
+            float2 corner = float2((vertexID << 1) & 2, vertexID & 2);
+            BackdropVarying out;
+            out.position = float4(corner * 2.0 - 1.0, 0.0, 1.0);
+            out.height = corner.y;
+            return out;
+        }
+
+        fragment float4 backdrop_fragment(BackdropVarying in [[stage_in]], constant Backdrop& backdrop [[buffer(0)]]) {
+            return mix(backdrop.bottom, backdrop.top, clamp(in.height, 0.0, 1.0));
+        }
+
         struct Varying {
             float4 position [[position]];
             float3 normal;

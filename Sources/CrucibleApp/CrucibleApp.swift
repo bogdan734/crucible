@@ -8,6 +8,7 @@ struct CrucibleApp: App {
             MainWindow(store: file.document.store)
         }
         .defaultSize(width: 1360, height: 840)
+        .commands { ViewCommands() }
         Window("Езда", id: "ride") { RideView() }
             .defaultSize(width: 1000, height: 760)
         Settings {

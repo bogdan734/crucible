@@ -26,6 +26,8 @@ public struct MainWindow: View {
     @State private var tools = ViewportTools()
     @State private var hover = ViewportHover()
     @State private var world = WorldModeModel()
+    @State private var navigator = ViewportNavigator()
+    @Environment(\.colorScheme) private var colorScheme
     @State private var side: Side = .parameters
     @State private var chat: ChatModel?
     /// Draws CAD parts with FreeCAD for the steps in the inspector and for the chat; nil where FreeCAD is not installed.
@@ -66,8 +68,19 @@ public struct MainWindow: View {
                 onSelect: { selection = $0 }, onPreview: { preview = $0 }, onCommit: perform, onMeasure: tools.place,
                 hover: live.isOn ? nil : hover)
                 .showing(world)
+                .navigating(navigator)
                 .overlay(alignment: .topLeading) { FlowHUD(flow: flow, live: live) }
-                .overlay(alignment: .top) { HoverCaptionView(hover: hover, scene: scene, graph: store.graph).padding(12) }
+                .overlay(alignment: .top) {
+                    VStack(spacing: 8) {
+                        if !world.isOn { ViewToolbar(navigator: navigator) }
+                        HoverCaptionView(hover: hover, scene: scene, graph: store.graph)
+                    }
+                    .padding(8)
+                }
+                // The cube turns the model's camera; the world has its own.
+                .overlay(alignment: .topTrailing) {
+                    if !world.isOn { ViewCubeView(navigator: navigator).padding(10) }
+                }
                 .overlay(alignment: .bottomLeading) {
                     VStack(alignment: .leading, spacing: 8) {
                         ExplodeControl(tools: tools, group: ViewportTools.group(for: selection, in: store.graph, registry: store.registry))
@@ -76,6 +89,9 @@ public struct MainWindow: View {
                         if world.status != .noPlace { WorldModeControl(world: world) }
                     }
                     .padding(12)
+                }
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    ViewportStatusBar(selection: ViewportStatusBar.selection(selection, in: store.graph, registry: store.registry), navigator: navigator)
                 }
                 .inspector(isPresented: .constant(true)) {
                     VStack(spacing: 0) {
@@ -124,6 +140,12 @@ public struct MainWindow: View {
             Task { [cad] in await cad?.stop() }
         }
         .onChange(of: undoManager, initial: true) { store.undoManager = undoManager }
+        .onChange(of: colorScheme, initial: true) {
+            navigator.background = colorScheme == .dark ? .dark : .cad
+            navigator.redraw()
+        }
+        // The world has its own camera: the Views menu is greyed while it is on.
+        .focusedSceneValue(\.viewportNavigator, world.isOn ? nil : navigator)
         .onChange(of: store.graph) { _, graph in
             if live.isOn, let tunnel { live.follow(graph: graph, tunnel: tunnel) }
         }

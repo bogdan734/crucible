@@ -52,7 +52,8 @@ import simd
         let scene = try graph([("left", -1), ("right", 1)])
         let offset = Float(0.2 / tan(0.35) / 1.5)
         func covered(_ image: RenderedImage, _ ndcX: Float) -> Bool {
-            let empty = image.pixel(width / 2, 4)
+            // The background is a gradient: compare with it at the same height, left of everything.
+            let empty = image.pixel(4, height / 2)
             let here = image.pixel(Int((ndcX + 1) / 2 * Float(width)), height / 2)
             return abs(here.r - empty.r) + abs(here.g - empty.g) + abs(here.b - empty.b) > 40
         }

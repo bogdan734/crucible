@@ -21,6 +21,8 @@ public struct ViewportView: NSViewRepresentable {
     public let hover: ViewportHover?
     /// While it is on, the view shows the world round the project's place and the camera is its own.
     private(set) var world: WorldModeModel?
+    /// Where the view looks from, shared with the view cube and the standard views; without it the view keeps its own.
+    private(set) var navigator: ViewportNavigator?
 
     public init(
         scene: ViewportScene, overlay: FlowOverlay? = nil, onSelect: @escaping (ComponentID?) -> Void = { _ in },
@@ -45,6 +47,20 @@ public struct ViewportView: NSViewRepresentable {
         return shown
     }
 
+    /// The same view looking from where `navigator` says, and moved by the pointer through it.
+    func navigating(_ navigator: ViewportNavigator) -> ViewportView {
+        var shown = self
+        shown.navigator = navigator
+        return shown
+    }
+
+    /// Gives the renderer the shared navigator, which draws the view again when a control moves it.
+    private func adopt(_ renderer: ViewportRenderer, _ view: MTKView) {
+        guard let navigator else { return }
+        if renderer.navigator !== navigator { renderer.navigator = navigator }
+        navigator.redraw = { [weak view] in view?.needsDisplay = true }
+    }
+
     public func makeCoordinator() -> Coordinator { Coordinator() }
 
     public func makeNSView(context: Context) -> MTKView {
@@ -54,23 +70,32 @@ public struct ViewportView: NSViewRepresentable {
         renderer.scene = scene
         renderer.overlay = overlay
         renderer.world = world
+        adopt(renderer, view)
         view.onOrbit = { [weak renderer, weak view] dx, dy in
             if let world = renderer?.world, renderer?.showsWorld == true {
                 world.orbit(dx: dx, dy: dy)
             } else {
+                renderer?.navigator.userMoved()
                 renderer?.camera.orbit(deltaYaw: -dx * 0.008, deltaPitch: dy * 0.008)
             }
             view?.needsDisplay = true
         }
         view.onPan = { [weak renderer, weak view] dx, dy in
             // The world's camera circles the place; it is not moved off it.
-            if renderer?.showsWorld != true { renderer?.camera.pan(dx: dx, dy: -dy) }
+            if renderer?.showsWorld != true {
+                renderer?.navigator.userMoved()
+                renderer?.camera.pan(dx: dx, dy: -dy)
+            }
             view?.needsDisplay = true
+        }
+        view.onFit = { [weak renderer] in
+            if renderer?.showsWorld != true { renderer?.navigator.fit() }
         }
         view.onZoom = { [weak renderer, weak view] factor in
             if let world = renderer?.world, renderer?.showsWorld == true {
                 world.zoom(factor: factor)
             } else {
+                renderer?.navigator.userMoved()
                 renderer?.camera.zoom(factor: factor)
             }
             view?.needsDisplay = true
@@ -110,6 +135,7 @@ public struct ViewportView: NSViewRepresentable {
         context.coordinator.renderer?.scene = scene
         context.coordinator.renderer?.overlay = overlay
         context.coordinator.renderer?.world = world
+        if let renderer = context.coordinator.renderer { adopt(renderer, view) }
         context.coordinator.callbacks = (onSelect, onPreview, onCommit, onMeasure)
         context.coordinator.hover = hover
         if hover == nil { context.coordinator.renderer?.hovered = nil }
@@ -170,6 +196,10 @@ final class ViewportMTKView: MTKView {
     /// Pointer movement as a fraction of the view height.
     var onPan: (@MainActor (Float, Float) -> Void)?
     var onZoom: (@MainActor (Float) -> Void)?
+    /// A double click of the middle button, which CAD programs take for "show all".
+    var onFit: (@MainActor () -> Void)?
+    /// What the middle button does, read at each drag so a change in the menu applies at once.
+    var middleStyle: @MainActor () -> MiddleButtonStyle = { MiddleButtonStyle.chosen() }
     /// A press and release without dragging, at normalized device coordinates.
     var onClick: (@MainActor (SIMD2<Float>) -> Void)?
     /// A press; true when it grabbed a handle, so the drag moves it instead of the camera.
@@ -234,8 +264,16 @@ final class ViewportMTKView: MTKView {
         pan(Float(event.deltaX), Float(event.deltaY))
     }
 
+    override func otherMouseDown(with event: NSEvent) {
+        if event.clickCount == 2 { onFit?() }
+    }
+
     override func otherMouseDragged(with event: NSEvent) {
-        pan(Float(event.deltaX), Float(event.deltaY))
+        if middleStyle().turns(event.modifierFlags) {
+            onOrbit?(Float(event.deltaX), Float(event.deltaY))
+        } else {
+            pan(Float(event.deltaX), Float(event.deltaY))
+        }
     }
 
     override func scrollWheel(with event: NSEvent) {

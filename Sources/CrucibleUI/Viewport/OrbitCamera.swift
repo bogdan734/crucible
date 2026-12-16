@@ -12,8 +12,8 @@ public struct OrbitCamera: Equatable, Sendable {
 
     public static let initial = OrbitCamera(target: [0, 0, 0.5], distance: 7, yaw: -0.75, pitch: 0.35)
 
-    private static let maxPitch: Float = .pi / 2 - 0.01
-    private static let distanceRange: ClosedRange<Float> = 0.2...500
+    static let maxPitch: Float = .pi / 2 - 0.01
+    static let distanceRange: ClosedRange<Float> = 0.2...500
 
     public var position: SIMD3<Float> {
         target + distance * SIMD3(cos(pitch) * cos(yaw), cos(pitch) * sin(yaw), sin(pitch))
