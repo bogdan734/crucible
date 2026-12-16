@@ -53,38 +53,26 @@ Also there: a view cube with faces, edges and corners; a model tree that opens t
 <table>
 <tr>
 <td width="50%" valign="top">
-
-### CAD and drawings
-Parametric features built by FreeCAD: sketches, pads, pockets, revolves, lofts, sweeps, holes, fillets, shells, patterns; standard parts from bolts to gears and bearings. STEP and STL in and out, sheet metal unfolded, a check for 3D printing, drawing sheets with dimensions.
-
-<img src="docs/images/drawing.png" alt="A drawing sheet of an L bracket: three views and an isometric one, dimensions, a title block">
-
+<h3>CAD and drawings</h3>
+<p>Parametric features built by FreeCAD: sketches, pads, pockets, revolves, lofts, sweeps, holes, fillets, shells, patterns; standard parts from bolts to gears and bearings. STEP and STL in and out, sheet metal unfolded, a check for 3D printing, drawing sheets with dimensions.</p>
+<p><img src="docs/images/drawing.png" alt="A drawing sheet of an L bracket: three views and an isometric one, dimensions, a title block"></p>
 </td>
 <td width="50%" valign="top">
-
-### Structures and heat
-Stress and deflection solved by CalculiX and drawn on the part, from no stress to the yield strength; large deflections, contact and impact; steady heat conduction with heat sources.
-
-<img src="docs/images/stress.png" alt="Von Mises stress on a loaded plate with two holes, with a red peak at the hole nearer the support">
-
+<h3>Structures and heat</h3>
+<p>Stress and deflection solved by CalculiX and drawn on the part, from no stress to the yield strength; large deflections, contact and impact; steady heat conduction with heat sources.</p>
+<p><img src="docs/images/stress.png" alt="Von Mises stress on a loaded plate with two holes, with a red peak at the hole nearer the support"></p>
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
-
-### The world around the project
-Real terrain from Copernicus DEM, the Sun at your date and hour, the weather, roads from OpenStreetMap, and the globe from orbit.
-
-<img src="docs/images/world.png" alt="The Chablais Alps in the morning, rendered from elevation data">
-
+<h3>The world around the project</h3>
+<p>Real terrain from Copernicus DEM, the Sun at your date and hour, the weather, roads from OpenStreetMap, and the globe from orbit.</p>
+<p><img src="docs/images/world.png" alt="The Chablais Alps in the morning, rendered from elevation data"></p>
 </td>
 <td width="50%" valign="top">
-
-### An assistant that edits the model
-Plain words become tool calls; every change is shown and can be undone. This conversation is real: `qwen2.5:3b` running on the Mac through Ollama.
-
-<img src="docs/images/chat.png" width="360" alt="The chat: set the block's height to 300 mm, then the flow speed to 120 km/h">
-
+<h3>An assistant that edits the model</h3>
+<p>Plain words become tool calls; every change is shown and can be undone. This conversation is real: <code>qwen2.5:3b</code> running on the Mac through Ollama.</p>
+<p><img src="docs/images/chat.png" width="360" alt="The chat: set the block's height to 300 mm, then the flow speed to 120 km/h"></p>
 </td>
 </tr>
 </table>
