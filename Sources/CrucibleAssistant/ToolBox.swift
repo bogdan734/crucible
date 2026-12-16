@@ -6,6 +6,18 @@ import CrucibleGeometry
 import CrucibleRocket
 import Foundation
 
+/// How many of the tools a model is offered: all of them; the core that builds and edits a model, measures it and runs the wind tunnel;
+/// or the nine that find, set, add, build, edit and look. The core suits a model with a small window or a free tier that cannot take
+/// thousands of tokens of tools in every request, the nine one that takes 4 000 (about 16 000 characters with the prompt).
+public enum ToolProfile: String, Sendable, CaseIterable {
+    case all, core, mini
+
+    /// The tools of the nine.
+    static let miniNames: Set<String> = [
+        "find_parameters", "get_component", "set_parameter", "add_component", "build", "edit", "scene", "explain", "undo",
+    ]
+}
+
 /// A change one tool call made to the model, with the command that undoes it.
 public struct Edit: Sendable, Equatable, Identifiable {
     public let id = UUID()
@@ -65,7 +77,7 @@ public final class ToolBox {
     public init(
         store: ProjectStore, presets: [ShapePreset], library: PartLibrary?, runner: Runner?,
         scene: SceneProbe? = nil, cell: (@MainActor (AABB, Fidelity) -> Double?)? = nil, cad: CADPartBuilder? = nil, lang: Lang = .ru,
-        speaker: (any EngineSpeaker)? = nil
+        speaker: (any EngineSpeaker)? = nil, profile: ToolProfile = .all
     ) {
         self.store = store
         self.presets = presets
@@ -73,10 +85,12 @@ public final class ToolBox {
         self.runner = runner
         self.scene = scene
         self.cell = cell
-        self.cad = cad
+        // The smaller sets are offered without CAD, in the tools and in what the prompt and the edit verbs say of it.
+        self.cad = profile == .all ? cad : nil
         self.lang = lang
         self.speaker = speaker
-        tools = Self.modelTools + Self.buildTools + Self.editTools + Self.shapeTools + Self.sceneTools + Self.runTools + Self.engineTools
+        let core = Self.modelTools + Self.buildTools + Self.editTools + Self.shapeTools + Self.sceneTools + Self.runTools
+        tools = profile == .mini ? core.filter { ToolProfile.miniNames.contains($0.spec.name) } : profile == .core ? core : core + Self.engineTools
             + Self.rocketTools + Self.worldTools + Self.chemTools + Self.materialTools + Self.vehicleTools + [Self.tankTestTool, Self.gasFlowTool, Self.airMoverTool, Self.droneFlyTool] + Self.circuitTools
             + (cad == nil ? [] : Self.cadTools)
     }

@@ -41,7 +41,7 @@ enum AssistantEval {
     /// node run the cases on a local model, free of charge; the node always gets the tools as Hermes text.
     static func run(
         _ file: URL, provider name: String, split: String?, model: String?, style: OllamaProvider.ToolStyle, only: String?, trace: Bool,
-        constrain: Bool, rounds: Int, keep: URL?, policy: OpusPolicy = .whenNeeded
+        constrain: Bool, rounds: Int, keep: URL?, policy: OpusPolicy = .whenNeeded, profile: ToolProfile? = nil
     ) async throws -> Bool {
         let cases = try JSONDecoder().decode(Cases.self, from: Data(contentsOf: file)).cases.filter { (split == nil || $0.split == split) && (only == nil || $0.id == only) }
         var tally: [String: (passed: Int, total: Int)] = [:]
@@ -50,17 +50,34 @@ enum AssistantEval {
         let probe = try? SceneProbe()
         let cad = CADPartBuilder()
         if cases.contains(where: { $0.cad == true }), !CADEngine.isAvailable() { throw EvalError.noCAD }
+        let tools = profile ?? Self.suitedProfile(for: name)
+        // A case whose reference solution calls a tool this profile does not offer cannot be done: it is skipped, not failed.
+        let offered = Set(ToolBox(store: ProjectStore(registry: FlowKinds.registry), presets: ShapePresets.all, library: nil, runner: nil, cad: cad, profile: tools).specs.map(\.name))
+        var skipped = 0
         for item in cases {
+            if let missing = item.solution.flatMap({ $0 }).map(\.name).first(where: { !offered.contains($0) }) {
+                print("\(item.id) \(item.split) skipped: needs \(missing), which the \(tools.rawValue) tools do not offer")
+                skipped += 1
+                continue
+            }
             let provider: any LLMProvider
             switch name {
             case "scripted": provider = scripted(item)
-            case "ollama": provider = OllamaProvider(model: model ?? OllamaProvider.defaultModel, style: style)
+            case "ollama":
+                let host = DotEnv.value("OLLAMA_HOST").flatMap { URL(string: $0) } ?? OllamaProvider.defaultAddress
+                provider = OllamaProvider(model: model ?? DotEnv.value("OLLAMA_MODEL") ?? OllamaProvider.defaultModel, style: style, address: host)
             case "local": provider = LocalProvider(userID: "crucible-eval", constrainCalls: constrain)
             case "hybrid": provider = try hybrid(meter: meter, policy: policy)
-            default: provider = try claude(model, meter: meter)
+            case "custom":
+                guard let own = ModelServices.custom(model: model) else { throw EvalError.noCustom }
+                provider = own
+            case "claude": provider = try claude(model, meter: meter)
+            default:
+                guard let service = ModelServices.named(name), let found = ModelServices.provider(for: service, model: model) else { throw EvalError.noServiceKey(name) }
+                provider = found
             }
             let started = Date()
-            let result = try await outcome(of: item, provider: provider, trace: trace, rounds: rounds, probe: probe, cad: cad, keep: keep)
+            let result = try await outcome(of: item, provider: provider, trace: trace, rounds: rounds, probe: probe, cad: cad, keep: keep, profile: tools)
             let seconds = Date().timeIntervalSince(started)
             print(
                 "\(item.id) \(item.split) " + (result.problems.isEmpty ? "ok" : "FAIL: " + result.problems.joined(separator: "; "))
@@ -68,6 +85,7 @@ enum AssistantEval {
             let (passed, total) = tally[item.split] ?? (0, 0)
             tally[item.split] = (passed + (result.problems.isEmpty ? 1 : 0), total + 1)
         }
+        if skipped > 0 { print("\(skipped) cases skipped: the \(tools.rawValue) tools do not offer what they need") }
         for (split, count) in tally.sorted(by: { $0.key < $1.key }) {
             print(String(format: "%@: %d of %d (%.0f %%)", split, count.passed, count.total, 100 * Double(count.passed) / Double(count.total)))
         }
@@ -92,7 +110,7 @@ enum AssistantEval {
 
     /// Haiku and Opus on the account's key, each counted by model, as the window's Auto mode builds them (without Local's node).
     private static func hybrid(meter: SpendMeter, policy: OpusPolicy) throws -> RoutedProvider {
-        guard let key = Keychain.read(Keychain.anthropic) ?? ProcessInfo.processInfo.environment["ANTHROPIC_API_KEY"] else { throw EvalError.noKey }
+        guard let key = ModelServices.anthropicKey() else { throw EvalError.noKey }
         let (cheapModel, strongModel) = (ClaudeProvider.defaultModel, "claude-opus-5-5")
         let cheap = ClaudeProvider(model: cheapModel, key: key, onUsage: { meter.add($0, model: cheapModel) })
         let strong = ClaudeProvider(model: strongModel, key: key, onUsage: { meter.add($0, model: strongModel) })
@@ -102,9 +120,7 @@ enum AssistantEval {
     }
 
     private static func claude(_ model: String?, meter: SpendMeter) throws -> ClaudeProvider {
-        guard let key = Keychain.read(Keychain.anthropic) ?? ProcessInfo.processInfo.environment["ANTHROPIC_API_KEY"] else {
-            throw EvalError.noKey
-        }
+        guard let key = ModelServices.anthropicKey() else { throw EvalError.noKey }
         let chosen = model ?? ClaudeProvider.defaultModel
         return ClaudeProvider(model: chosen, key: key, onUsage: { meter.add($0, model: chosen) })
     }
@@ -112,10 +128,14 @@ enum AssistantEval {
     enum EvalError: Error, CustomStringConvertible {
         case noKey
         case noCAD
+        case noCustom
+        case noServiceKey(String)
         case unknownStart(String)
         var description: String {
             switch self {
-            case .noKey: "no Claude API key: save one in the app's settings or set ANTHROPIC_API_KEY"
+            case .noCustom: "your own API needs CRUCIBLE_OPENAI_BASE_URL and CRUCIBLE_OPENAI_MODEL in the environment or .env"
+            case .noServiceKey(let name): "\(name): no such service, or its key is missing: set \(ModelServices.named(name)?.keyName ?? "its key") in the environment or .env (see .env.example)"
+            case .noKey: "no Claude API key: save one in the app's settings or set ANTHROPIC_API_KEY in the environment or .env"
             case .noCAD: "the cases need FreeCAD at \(CADEngine.defaultApp.path); scripts/fetch-freecad puts it there"
             case .unknownStart(let name): "no start project \(name)"
             }
@@ -130,8 +150,17 @@ enum AssistantEval {
         let errors: Int
     }
 
+    /// The tools a provider is offered unless the run says otherwise: the core where the window is small.
+    private static func suitedProfile(for provider: String) -> ToolProfile {
+        switch provider {
+        case "scripted", "claude", "hybrid", "custom": ModelServices.profile(for: nil)
+        case "ollama", "local": DotEnv.value("CRUCIBLE_TOOLS").flatMap(ToolProfile.init(rawValue:)) ?? .core
+        default: ModelServices.profile(for: ModelServices.named(provider))
+        }
+    }
+
     private static func outcome(
-        of item: Case, provider: any LLMProvider, trace: Bool, rounds: Int, probe: SceneProbe?, cad: CADPartBuilder, keep: URL?
+        of item: Case, provider: any LLMProvider, trace: Bool, rounds: Int, probe: SceneProbe?, cad: CADPartBuilder, keep: URL?, profile: ToolProfile
     ) async throws -> Outcome {
         let (graph, runs) = try project(item.start)
         let store = ProjectStore(registry: FlowKinds.registry, graph: graph, runs: runs)
@@ -144,7 +173,7 @@ enum AssistantEval {
         }
         let session = AssistantSession(
             provider: provider,
-            tools: ToolBox(store: store, presets: ShapePresets.all, library: nil, runner: runner, scene: probe, cad: item.cad == true ? cad : nil),
+            tools: ToolBox(store: store, presets: ShapePresets.all, library: nil, runner: runner, scene: probe, cad: item.cad == true ? cad : nil, profile: profile),
             maxRounds: rounds)
         var found: [String] = []
         for (index, text) in item.say.enumerated() {

@@ -136,7 +136,7 @@ public final class ChatModel {
         let provider = await Task.detached(priority: .userInitiated) { [makeProvider] in makeProvider(meter) }.value
         preparing = false
         guard let provider else {
-            error = "Нужен ключ Claude API: Crucible → Настройки"
+            error = Self.missingProviderMessage()
             return
         }
         let session = session ?? newSession(provider: provider)
@@ -181,7 +181,7 @@ public final class ChatModel {
     private func newSession(provider: any LLMProvider) -> AssistantSession {
         let tools = ToolBox(
             store: store, presets: ShapePresets.all, library: library, runner: runner, scene: try? SceneProbe(),
-            cell: { [weak self] body, fidelity in self?.cellSize(of: body, at: fidelity) }, cad: cad, speaker: speaker)
+            cell: { [weak self] body, fidelity in self?.cellSize(of: body, at: fidelity) }, cad: cad, speaker: speaker, profile: Self.toolProfile())
         return AssistantSession(provider: provider, tools: tools)
     }
 
@@ -223,26 +223,82 @@ public final class ChatModel {
         }
     }
 
-    /// The provider the settings name now: Claude with the key from the keychain, a local Ollama model, or Local's
-    /// node; nil when Claude is chosen and there is no key.
+    /// What the settings name, else what the person's `.env` names in `CRUCIBLE_PROVIDER`; when nothing is named, Claude if its key is in
+    /// the environment or `.env`, else the first free service whose key is there, else Claude. With the service when it is one. The
+    /// keychain is not read here: this is asked each time the panel is drawn.
+    nonisolated static func choice(
+        defaults: UserDefaults = .standard, environment: [String: String] = ProcessInfo.processInfo.environment, files: [URL] = DotEnv.locations()
+    ) -> (provider: AssistantProvider, service: ModelService?) {
+        if let raw = defaults.string(forKey: AssistantSettings.providerKey), let provider = AssistantProvider(rawValue: raw) {
+            guard provider == .service else { return (provider, nil) }
+            let id = defaults.string(forKey: AssistantSettings.serviceKey) ?? AssistantSettings.defaultService
+            return id == ModelServices.customID ? (.custom, nil) : (provider, ModelServices.named(id))
+        }
+        guard let name = DotEnv.value("CRUCIBLE_PROVIDER", environment: environment, files: files) else {
+            if DotEnv.value("ANTHROPIC_API_KEY", environment: environment, files: files) != nil { return (.claude, nil) }
+            let keyed = ModelServices.all.first { ModelServices.key(for: $0, environment: environment, files: files, keychain: { _ in nil }) != nil }
+            return keyed.map { (.service, $0) } ?? (.claude, nil)
+        }
+        if let service = ModelServices.named(name) { return (.service, service) }
+        return (AssistantProvider(rawValue: name) ?? .claude, nil)
+    }
+
+    /// The provider the settings name now: Claude with the key from `.env` or the keychain, a local Ollama model, Local's node, a
+    /// free service with the person's key, or their own API; nil when it needs something that is not there.
     public nonisolated static func fromSettings(meter: SpendMeter = SpendMeter()) -> (any LLMProvider)? {
         let defaults = UserDefaults.standard
-        switch AssistantProvider(rawValue: defaults.string(forKey: AssistantSettings.providerKey) ?? "") {
+        func setting(_ key: String) -> String? { defaults.string(forKey: key).flatMap { $0.isEmpty ? nil : $0 } }
+        let (provider, service) = choice(defaults: defaults)
+        switch provider {
         case .ollama:
-            let model = defaults.string(forKey: AssistantSettings.ollamaModelKey) ?? ""
-            return OllamaProvider(model: model.isEmpty ? OllamaProvider.defaultModel : model)
+            let host = DotEnv.value("OLLAMA_HOST").flatMap { URL(string: $0) } ?? OllamaProvider.defaultAddress
+            return OllamaProvider(model: setting(AssistantSettings.ollamaModelKey) ?? DotEnv.value("OLLAMA_MODEL") ?? OllamaProvider.defaultModel, address: host)
         case .local:
-            let address = URL(string: defaults.string(forKey: AssistantSettings.localAddressKey) ?? "")
+            let address = URL(string: defaults.string(forKey: AssistantSettings.localAddressKey) ?? "") ?? DotEnv.value("LOCAL_ADDRESS").flatMap { URL(string: $0) }
             return LocalProvider(address: address ?? LocalProvider.defaultAddress, constrainCalls: true)
         case .hybrid:
-            guard let key = Keychain.read(Keychain.anthropic), !key.isEmpty else { return nil }
+            guard let key = ModelServices.anthropicKey(), !key.isEmpty else { return nil }
             return hybrid(key: key, defaults: defaults, meter: meter)
-        case .claude, nil:
-            guard let key = Keychain.read(Keychain.anthropic), !key.isEmpty else { return nil }
-            let chosen = defaults.string(forKey: AssistantSettings.modelKey) ?? ""
-            let model = chosen.isEmpty ? ClaudeProvider.defaultModel : chosen
+        case .service:
+            return service.flatMap { ModelServices.provider(for: $0, model: setting(AssistantSettings.serviceModelKey)) }
+        case .custom:
+            return ModelServices.custom()
+        case .claude:
+            guard let key = ModelServices.anthropicKey(), !key.isEmpty else { return nil }
+            let model = setting(AssistantSettings.modelKey) ?? ClaudeProvider.defaultModel
             return ClaudeProvider(model: model, key: key, onUsage: { meter.add($0, model: model) })
         }
+    }
+
+    /// What to tell the person when the provider they chose cannot start for want of a key or an address.
+    nonisolated static func missingProviderMessage(
+        defaults: UserDefaults = .standard, environment: [String: String] = ProcessInfo.processInfo.environment, files: [URL] = DotEnv.locations()
+    ) -> String {
+        let (provider, service) = choice(defaults: defaults, environment: environment, files: files)
+        switch provider {
+        case .service:
+            guard let key = service?.keyName else { return "Выберите сервис: Crucible → Настройки → Помощник" }
+            return "Нужен ключ \(key): положите его в файл .env или в Настройки → Помощник"
+        case .custom:
+            return "Не заданы CRUCIBLE_OPENAI_BASE_URL и CRUCIBLE_OPENAI_MODEL в файле .env"
+        default:
+            return "Нужен ключ Claude API: Crucible → Настройки (или ANTHROPIC_API_KEY в файле .env)"
+        }
+    }
+
+    /// The tools the model is offered: the person's `CRUCIBLE_TOOLS`, else the core for a model with a small window (on this Mac, a free
+    /// tier) and all of them for the rest.
+    nonisolated static func toolProfile(
+        defaults: UserDefaults = .standard, environment: [String: String] = ProcessInfo.processInfo.environment, files: [URL] = DotEnv.locations()
+    ) -> ToolProfile {
+        let (provider, service) = choice(defaults: defaults, environment: environment, files: files)
+        let suited: ToolProfile
+        switch provider {
+        case .ollama, .local: suited = .core
+        case .service: suited = service?.profile ?? .all
+        default: suited = .all
+        }
+        return DotEnv.value("CRUCIBLE_TOOLS", environment: environment, files: files).flatMap(ToolProfile.init(rawValue:)) ?? suited
     }
 
     /// Haiku and Opus on one key, Opus as far as the policy in `defaults` lets it be used, and, when it is switched on, Local's node
@@ -280,6 +336,13 @@ public final class ChatModel {
         case LocalProvider.Failure.cutOff: "Ответ обрезан на полуслове, попробуйте ещё раз"
         case LocalProvider.Failure.stopped(let reason): "Узел Local оборвал ответ (\(reason)): попробуйте сказать иначе"
         case LocalProvider.Failure.badAnswer(let message): "Узел Local ответил непонятно: \(message)"
+        case OpenAICompatibleProvider.Failure.http(401, _), OpenAICompatibleProvider.Failure.http(403, _): "Сервис не принял ключ: проверьте его в .env или в настройках"
+        case OpenAICompatibleProvider.Failure.http(429, _): "Лимит бесплатного уровня: подождите минуту или выберите другую модель"
+        case OpenAICompatibleProvider.Failure.http(let status, let message): "Ошибка сервиса \(status): \(message)"
+        case OpenAICompatibleProvider.Failure.noTools(let model): "Модель «\(model)» не умеет вызывать инструменты: выберите другую (список — `crucible models <сервис>`)"
+        case OpenAICompatibleProvider.Failure.cutOff: "Ответ обрезан на полуслове, попробуйте ещё раз"
+        case OpenAICompatibleProvider.Failure.stream(let message): "Поток оборвался: \(message)"
+        case OpenAICompatibleProvider.Failure.notRunning(let address): "Сервис не отвечает: \(address)"
         case let error as URLError: "Нет связи: \(error.localizedDescription)"
         default: "\(error)"
         }

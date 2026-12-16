@@ -13,7 +13,8 @@ let usage = """
            crucible new <path.crucible>
            crucible eightbit-verilog <program.asm> | --core
            crucible validate --suite quick|full|perf|accuracy|shapes|walls|ahmed-fine|foam|foam-airfoil|foam-fluids|foam-heat|foam-gas|foam-wind|study|screening [--only <part of a case's name>] [--refs <folder>]
-           crucible assistant-eval [--provider scripted|claude|hybrid|ollama|local] [--split tune|hidden] [--model <id>] [--tools native|hermes] [--only <case id>] [--trace] [--constrain] [--rounds <n>] [--keep <folder>] [--file <json>] [--opus never|whenNeeded|always] (hybrid)
+           crucible services | models <service>
+       crucible assistant-eval [--provider scripted|claude|hybrid|ollama|local|custom|<service>] [--split tune|hidden] [--model <id>] [--tools native|hermes] [--only <case id>] [--trace] [--constrain] [--rounds <n>] [--keep <folder>] [--file <json>] [--opus never|whenNeeded|always] (hybrid) [--profile mini|core|all]
 
     """
 let arguments = Array(CommandLine.arguments.dropFirst())
@@ -62,14 +63,34 @@ case "validate":
     }
 case "assistant-eval":
     let provider = option("--provider") ?? "scripted"
-    guard ["scripted", "claude", "hybrid", "ollama", "local"].contains(provider) else { fail(usage, code: 2) }
+    guard ["scripted", "claude", "hybrid", "ollama", "local", ModelServices.customID].contains(provider) || ModelServices.named(provider) != nil else { fail(usage, code: 2) }
+    let profile: ToolProfile? = option("--profile").flatMap(ToolProfile.init(rawValue:))
+    if option("--profile") != nil, profile == nil { fail(usage, code: 2) }
     let file = URL(fileURLWithPath: option("--file") ?? "Validation/assistant/commands.json")
     guard let style = ["native": OllamaProvider.ToolStyle.native, "hermes": .hermes][option("--tools") ?? "native"] else { fail(usage, code: 2) }
     guard let rounds = option("--rounds").map({ Int($0) }) ?? AssistantEval.rounds, rounds > 0 else { fail(usage, code: 2) }
     do {
-        if try await !AssistantEval.run(file, provider: provider, split: option("--split"), model: option("--model"), style: style, only: option("--only"), trace: arguments.contains("--trace"), constrain: arguments.contains("--constrain"), rounds: rounds, keep: option("--keep").map { URL(fileURLWithPath: $0) }, policy: option("--opus").flatMap(OpusPolicy.init(rawValue:)) ?? .whenNeeded) { exit(1) }
+        if try await !AssistantEval.run(file, provider: provider, split: option("--split"), model: option("--model"), style: style, only: option("--only"), trace: arguments.contains("--trace"), constrain: arguments.contains("--constrain"), rounds: rounds, keep: option("--keep").map { URL(fileURLWithPath: $0) }, policy: option("--opus").flatMap(OpusPolicy.init(rawValue:)) ?? .whenNeeded, profile: profile) { exit(1) }
     } catch {
         fail("assistant-eval: \(error)", code: 1)
+    }
+case "services":
+    // The services a person can turn on and whether their environment, `.env` or keychain holds the key of each; never the key itself.
+    for service in ModelServices.all {
+        print([service.id, ModelServices.key(for: service) == nil ? "no key" : "key", service.keyName ?? "-", ModelServices.model(for: service), service.base.absoluteString].joined(separator: "\t"))
+    }
+    print([ModelServices.customID, ModelServices.custom() == nil ? "no key" : "key", "CRUCIBLE_OPENAI_BASE_URL", DotEnv.value("CRUCIBLE_OPENAI_MODEL") ?? "-", DotEnv.value("CRUCIBLE_OPENAI_BASE_URL") ?? "-"].joined(separator: "\t"))
+    let read = DotEnv.locations().filter { FileManager.default.fileExists(atPath: $0.path) }.map(\.path)
+    FileHandle.standardError.write(Data(("env files read: " + (read.isEmpty ? "none (copy .env.example to .env)" : read.joined(separator: ", ")) + "\n").utf8))
+case "models":
+    // What a service offers, so that a person can name a model that exists: the free ones that take tools for a list that prices them.
+    guard arguments.count > 1, let service = ModelServices.named(arguments[1]) else {
+        fail("usage: crucible models <\(ModelServices.all.map(\.id).joined(separator: "|"))>", code: 2)
+    }
+    do {
+        for id in try await ModelServices.list(of: service, key: ModelServices.key(for: service)) { print(id) }
+    } catch {
+        fail("models: \(error)", code: 1)
     }
 default:
     fail(usage, code: 2)

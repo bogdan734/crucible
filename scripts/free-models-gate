@@ -1,0 +1,37 @@
+#!/bin/sh
+# Runs the chat's gate commands (Validation/assistant/commands.json) on every free model within reach and prints how many each one does:
+# the models on this Mac under Ollama that take tools, and each free service whose key is in your .env (see .env.example). A service with
+# no key is skipped, not failed. No paid service is called; a free tier may slow or stop a run at its own limits (the provider retries
+# a rate limit three times).
+# Usage: scripts/free-models-gate [--skip-build]     SPLIT=tune|hidden (default tune), ROUNDS (default 8), PROFILE=core|all (default: what suits)
+set -eu
+cd "$(dirname "$0")/.."
+[ "${1:-}" = "--skip-build" ] || swift build
+tool="$(swift build --show-bin-path)/crucible"
+split="${SPLIT:-tune}"
+rounds="${ROUNDS:-8}"
+profile=""
+[ -n "${PROFILE:-}" ] && profile="--profile $PROFILE"
+if command -v ollama >/dev/null 2>&1; then
+  for model in $(ollama list 2>/dev/null | awk 'NR>1 {print $1}'); do
+    if ollama show "$model" 2>/dev/null | grep -qw tools; then
+      echo "=== ollama $model"
+      # shellcheck disable=SC2086
+      "$tool" assistant-eval --provider ollama --model "$model" --split "$split" --rounds "$rounds" $profile | tail -n 4 || true
+    else
+      echo "=== ollama $model: skipped, the model does not take tools"
+    fi
+  done
+else
+  echo "=== ollama: not installed"
+fi
+"$tool" services | while IFS="$(printf '\t')" read -r id has name model address; do
+  if [ "$has" = "key" ]; then
+    echo "=== $id $model"
+    # shellcheck disable=SC2086
+    "$tool" assistant-eval --provider "$id" --split "$split" --rounds "$rounds" $profile | tail -n 4 || true
+  else
+    echo "=== $id: skipped, no $name in the environment or .env"
+  fi
+done
+echo "=== done"

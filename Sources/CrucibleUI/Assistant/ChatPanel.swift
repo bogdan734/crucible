@@ -8,13 +8,21 @@ struct ChatPanel: View {
     @AppStorage(AssistantSettings.providerKey) private var provider = AssistantProvider.claude
     @AppStorage(AssistantSettings.modelKey) private var claudeModel = ClaudeProvider.defaultModel
     @AppStorage(AssistantSettings.ollamaModelKey) private var ollamaModel = OllamaProvider.defaultModel
+    @AppStorage(AssistantSettings.serviceKey) private var service = AssistantSettings.defaultService
 
     private var title: String {
-        switch provider {
+        let chosen = ChatModel.choice()
+        switch chosen.provider {
+        case .service: return chosen.service?.title ?? "Бесплатные и свои API"
+        case .custom: return "Свой API"
+        default: break
+        }
+        return switch provider {
         case .claude: "Claude \(ClaudeProvider.choices.first { $0.id == claudeModel }?.title.components(separatedBy: " · ")[0] ?? claudeModel)"
         case .hybrid: "Авто · Haiku + Opus"
         case .ollama: "Ollama · локально"
         case .local: "Local · свой движок"
+        case .service, .custom: "Бесплатные и свои API"
         }
     }
 
@@ -37,6 +45,18 @@ struct ChatPanel: View {
                         get: { provider == .ollama }, set: { _ in provider = .ollama }))
                     Toggle("Local · свой движок, бесплатно", isOn: Binding(
                         get: { provider == .local }, set: { _ in provider = .local }))
+                    Divider()
+                    Menu("Бесплатные и свои API") {
+                        ForEach(ModelServices.all) { item in
+                            Toggle(item.title, isOn: Binding(
+                                get: { provider == .service && service == item.id },
+                                set: { _ in
+                                    provider = .service
+                                    service = item.id
+                                }))
+                        }
+                        Toggle("Свой API (из файла .env)", isOn: Binding(get: { provider == .custom }, set: { _ in provider = .custom }))
+                    }
                 } label: {
                     Label(title, systemImage: provider == .claude || provider == .hybrid ? "cloud" : "desktopcomputer")
                 }
