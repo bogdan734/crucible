@@ -40,6 +40,17 @@ import Testing
         #expect(found.magneticField == nil && found.magneticNote?.contains("2025") == true && found.air.pressure > 0)
     }
 
+    @Test func theFirstPlaceOfAProjectIsTheOneWithTheLowestId() throws {
+        var registry = ComponentRegistry()
+        try WorldKinds.register(in: &registry)
+        var graph = ModelGraph()
+        #expect(WorldKinds.firstSiteID(in: graph) == nil)
+        for id in ["site2", "site1"] {
+            graph = try graph.applying(.add(Component(id: ComponentID(id), kind: "site", name: id)), registry: registry).graph
+        }
+        #expect(WorldKinds.firstSiteID(in: graph) == "site1")
+    }
+
     @Test func aDayThatIsNoDayIsRefused() {
         // 30 February is no day.
         #expect(throws: WorldKinds.Problem.self) { try site(["month": .integer(2), "day": .integer(30)]) }

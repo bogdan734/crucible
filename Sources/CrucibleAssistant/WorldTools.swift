@@ -28,7 +28,7 @@ extension ToolBox {
         let component: Component
         if arguments["site"]?.string != nil {
             component = try self.component(arguments, "site")
-        } else if let first = store.graph.components.values.filter({ $0.kind == WorldKinds.site.kind }).min(by: { $0.id.raw < $1.id.raw }) {
+        } else if let first = WorldKinds.firstSiteID(in: store.graph).flatMap({ store.graph.components[$0] }) {
             component = first
         } else {
             return nil

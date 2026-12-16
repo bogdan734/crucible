@@ -2,6 +2,7 @@ import CrucibleAssistant
 import CrucibleCAD
 import CrucibleCore
 import CrucibleGeometry
+import CrucibleWorld
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -24,6 +25,7 @@ public struct MainWindow: View {
     @State private var preview: Command?
     @State private var tools = ViewportTools()
     @State private var hover = ViewportHover()
+    @State private var world = WorldModeModel()
     @State private var side: Side = .parameters
     @State private var chat: ChatModel?
     /// Draws CAD parts with FreeCAD for the steps in the inspector and for the chat; nil where FreeCAD is not installed.
@@ -61,6 +63,7 @@ public struct MainWindow: View {
                 scene: scene, overlay: live.isOn ? live.overlay : flow.overlay,
                 onSelect: { selection = $0 }, onPreview: { preview = $0 }, onCommit: perform, onMeasure: tools.place,
                 hover: live.isOn ? nil : hover)
+                .showing(world)
                 .overlay(alignment: .topLeading) { FlowHUD(flow: flow, live: live) }
                 .overlay(alignment: .top) { HoverCaptionView(hover: hover, scene: scene, graph: store.graph).padding(12) }
                 .overlay(alignment: .bottomLeading) {
@@ -68,6 +71,7 @@ public struct MainWindow: View {
                         ExplodeControl(tools: tools, group: ViewportTools.group(for: selection, in: store.graph, registry: store.registry))
                         RulerControl(tools: tools)
                         SectionControl(tools: tools, bounds: scene.shapes?.bounds)
+                        if world.status != .noPlace { WorldModeControl(world: world) }
                     }
                     .padding(12)
                 }
@@ -129,6 +133,8 @@ public struct MainWindow: View {
         }
         // The parts of a project that was just opened have no mesh yet.
         .task { await features.buildAll() }
+        // The ground round the project's place is read when the place changes, not at each edit of the model.
+        .task(id: place) { await world.refresh(site: place) }
         .onDeleteCommand(perform: removeSelection)
         .frame(minWidth: 960, minHeight: 600)
     }
@@ -200,6 +206,11 @@ public struct MainWindow: View {
             Button("Найти параметр", systemImage: "magnifyingglass") { showsPalette = true }
                 .keyboardShortcut("k")
         }
+    }
+
+    /// The first place in the world the project has, as it is now.
+    private var place: WorldSite? {
+        WorldKinds.firstSiteID(in: store.graph).flatMap { try? WorldKinds.site(of: $0, in: store.graph, registry: store.registry) }
     }
 
     private var tunnel: ComponentID? {

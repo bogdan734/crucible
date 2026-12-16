@@ -19,6 +19,8 @@ public struct ViewportView: NSViewRepresentable {
     public let onMeasure: (SIMD3<Float>) -> Void
     /// Names the part under the pointer; nil keeps the view from tinting parts, as while the flow runs and the GPU is busy.
     public let hover: ViewportHover?
+    /// While it is on, the view shows the world round the project's place and the camera is its own.
+    private(set) var world: WorldModeModel?
 
     public init(
         scene: ViewportScene, overlay: FlowOverlay? = nil, onSelect: @escaping (ComponentID?) -> Void = { _ in },
@@ -34,6 +36,15 @@ public struct ViewportView: NSViewRepresentable {
         self.hover = hover
     }
 
+    /// The same view with the world of `model` in it. The window that makes the view reads the model's revision here, so that it makes
+    /// the view again, and the view is drawn again, when the picture changes by anything but a drag or a zoom.
+    func showing(_ model: WorldModeModel) -> ViewportView {
+        _ = model.revision
+        var shown = self
+        shown.world = model
+        return shown
+    }
+
     public func makeCoordinator() -> Coordinator { Coordinator() }
 
     public func makeNSView(context: Context) -> MTKView {
@@ -42,16 +53,26 @@ public struct ViewportView: NSViewRepresentable {
         context.coordinator.renderer = renderer
         renderer.scene = scene
         renderer.overlay = overlay
+        renderer.world = world
         view.onOrbit = { [weak renderer, weak view] dx, dy in
-            renderer?.camera.orbit(deltaYaw: -dx * 0.008, deltaPitch: dy * 0.008)
+            if let world = renderer?.world, renderer?.showsWorld == true {
+                world.orbit(dx: dx, dy: dy)
+            } else {
+                renderer?.camera.orbit(deltaYaw: -dx * 0.008, deltaPitch: dy * 0.008)
+            }
             view?.needsDisplay = true
         }
         view.onPan = { [weak renderer, weak view] dx, dy in
-            renderer?.camera.pan(dx: dx, dy: -dy)
+            // The world's camera circles the place; it is not moved off it.
+            if renderer?.showsWorld != true { renderer?.camera.pan(dx: dx, dy: -dy) }
             view?.needsDisplay = true
         }
         view.onZoom = { [weak renderer, weak view] factor in
-            renderer?.camera.zoom(factor: factor)
+            if let world = renderer?.world, renderer?.showsWorld == true {
+                world.zoom(factor: factor)
+            } else {
+                renderer?.camera.zoom(factor: factor)
+            }
             view?.needsDisplay = true
         }
         let coordinator = context.coordinator
@@ -88,6 +109,7 @@ public struct ViewportView: NSViewRepresentable {
     public func updateNSView(_ view: MTKView, context: Context) {
         context.coordinator.renderer?.scene = scene
         context.coordinator.renderer?.overlay = overlay
+        context.coordinator.renderer?.world = world
         context.coordinator.callbacks = (onSelect, onPreview, onCommit, onMeasure)
         context.coordinator.hover = hover
         if hover == nil { context.coordinator.renderer?.hovered = nil }

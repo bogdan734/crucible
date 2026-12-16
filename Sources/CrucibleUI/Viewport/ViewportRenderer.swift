@@ -59,6 +59,10 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
         }
     }
     var camera = OrbitCamera.initial
+    /// The world round the project's place, drawn in place of the floor while it is on.
+    var world: WorldModeModel?
+    private var worldRenderer: WorldRenderer?
+    private var worldFieldID = -1
     /// The arrow being dragged, drawn brighter.
     var activeHandle: Int?
     /// The shape node under the pointer, tinted; the view sets it, and asks for a new picture itself.
@@ -129,8 +133,12 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
 
     /// The shape node under a point of a view of the given aspect, in normalized device coordinates, and where its surface is.
     func hit(ndc: SIMD2<Float>, aspect: Float) -> ViewportHit? {
-        shapes.hit(ndc: ndc, camera: camera, aspect: aspect, clip: scene.section?.clip ?? ViewportSection.none)
+        guard !showsWorld else { return nil }
+        return shapes.hit(ndc: ndc, camera: camera, aspect: aspect, clip: scene.section?.clip ?? ViewportSection.none)
     }
+
+    /// The world is on and has a place to show: the camera is the world's and nothing in the scene can be picked.
+    var showsWorld: Bool { world?.frame != nil }
 
     func pick(ndc: SIMD2<Float>, aspect: Float) -> ComponentID? { hit(ndc: ndc, aspect: aspect)?.node }
 
@@ -200,6 +208,10 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
         let uniformsLength = MemoryLayout<SceneUniforms>.stride
 
         encoder.setDepthStencilState(depthState)
+        if let frame = world?.frame, drawWorld(frame, into: encoder, size: size) {
+            encoder.endEncoding()
+            return
+        }
         // Shapes first: they write depth, so the grid and the flow are hidden where they should be.
         shapes.encode(
             encoder, camera: camera, size: size, selected: scene.selection, hovered: hovered, clip: scene.section?.clip ?? ViewportSection.none)
@@ -240,6 +252,30 @@ final class ViewportRenderer: NSObject, MTKViewDelegate {
         }
         encoder.endEncoding()
     }
+
+    /// The world round the place, with the model standing on its ground when the eye is near enough to see it; false when the world's
+    /// shader cannot be built, and the scene is drawn as without it.
+    private func drawWorld(_ frame: WorldModeModel.Frame, into encoder: any MTLRenderCommandEncoder, size: SIMD2<Float>) -> Bool {
+        if worldRenderer == nil {
+            worldRenderer = try? WorldRenderer(context: context, colorFormat: Self.colorFormat, depthFormat: Self.depthFormat, sampleCount: Self.sampleCount)
+        }
+        guard let worldRenderer else { return false }
+        if worldFieldID != frame.fieldID {
+            guard (try? worldRenderer.update(frame.field)) != nil else { return false }
+            worldFieldID = frame.fieldID
+        }
+        encoder.setDepthStencilState(onTopState)
+        worldRenderer.encode(encoder, view: frame.view, size: size)
+        encoder.setDepthStencilState(depthState)
+        if let camera = OrbitCamera(seeing: frame.view, groundAtPlace: frame.groundAtPlace, within: Self.modelRange) {
+            shapes.encode(
+                encoder, camera: camera, size: size, selected: nil, hovered: nil, clip: scene.section?.clip ?? ViewportSection.none)
+        }
+        return true
+    }
+
+    /// How near the eye is to the place, m, for the model to be drawn on it.
+    private static let modelRange = 3000.0
 
     /// Each arrow as a 3-pixel band with a head, in clip space; arrows come with x stretched by the aspect.
     private static func arrowVertices(

@@ -52,6 +52,22 @@ public struct WorldTerrain: Sendable {
         return Corner(latitude: north == "N" ? latitude : -latitude, longitude: east == "E" ? longitude : -longitude)
     }
 
+    /// The south-west corners of the tiles `directory` holds by their file names, south to north and west to east; none when the folder
+    /// cannot be read.
+    public static func corners(in directory: URL) -> [(latitude: Int, longitude: Int)] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        return names.compactMap(corner(named:)).sorted { ($0.latitude, $0.longitude) < ($1.latitude, $1.longitude) }.map { ($0.latitude, $0.longitude) }
+    }
+
+    /// A tile's corner as the file names write it: `N50 E030`, `S17 W069`.
+    public static func label(latitude: Int, longitude: Int) -> String {
+        func padded(_ value: Int, _ width: Int) -> String {
+            let digits = String(abs(value))
+            return String(repeating: "0", count: max(0, width - digits.count)) + digits
+        }
+        return "\(latitude < 0 ? "S" : "N")\(padded(latitude, 2)) \(longitude < 0 ? "W" : "E")\(padded(longitude, 3))"
+    }
+
     /// m above the geoid at geodetic `latitude` and `longitude`, rad.
     public func height(latitude: Double, longitude: Double) throws(Problem) -> Double {
         let (north, east) = (latitude * 180 / .pi, longitude * 180 / .pi)

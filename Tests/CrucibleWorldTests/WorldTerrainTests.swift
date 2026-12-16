@@ -35,6 +35,27 @@ import Testing
         ])
     }
 
+    @Test func theTilesOfAFolderAreListedByTheirNamesSouthToNorthAndWestToEast() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tiles-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for name in [
+            "Copernicus_DSM_COG_10_N50_00_E030_00_DEM.tif", "Copernicus_DSM_COG_10_S17_00_W069_00_DEM.tif", "Copernicus_DSM_COG_10_N46_00_E006_00_DEM.tif",
+            "Copernicus_DSM_COG_10_N50_00_E006_00_DEM.tif", "notes.txt", "Copernicus_DSM_COG_10_N50_00_E030_00_DEM.tif.aux.xml",
+        ] {
+            try Data().write(to: folder.appendingPathComponent(name))
+        }
+        let corners = WorldTerrain.corners(in: folder).map { "\($0.latitude) \($0.longitude)" }
+        #expect(corners == ["-17 -69", "46 6", "50 6", "50 30"], "\(corners)")
+        #expect(WorldTerrain.corners(in: folder.appendingPathComponent("not-there")).isEmpty)
+    }
+
+    @Test func aCornerIsLabelledAsTheFileNamesWriteIt() {
+        #expect(WorldTerrain.label(latitude: 50, longitude: 30) == "N50 E030")
+        #expect(WorldTerrain.label(latitude: -17, longitude: -69) == "S17 W069")
+        #expect(WorldTerrain.label(latitude: 5, longitude: 6) == "N05 E006")
+    }
+
     @Test func tilesAreStitchedAtTheirEdges() throws {
         // Interpolated straight between samples, the plane comes back anywhere: inside a tile, between its last row and the first of the
         // tile south of it (whose columns lie elsewhere), between its last column and the first of the tile east of it, and in the corner.

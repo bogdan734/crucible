@@ -42,6 +42,11 @@ public enum WorldKinds {
         try registry.register(site)
     }
 
+    /// The first place of the project by id, or none.
+    public static func firstSiteID(in graph: ModelGraph) -> ComponentID? {
+        graph.components.values.filter { $0.kind == site.kind }.map(\.id).min { $0.raw < $1.raw }
+    }
+
     /// The place `id` names.
     public static func site(of id: ComponentID, in graph: ModelGraph, registry: ComponentRegistry) throws(Problem) -> WorldSite {
         guard let component = graph.components[id] else { throw Problem("there is no component \(id.raw)") }
