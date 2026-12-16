@@ -48,6 +48,7 @@ public struct ClaudeProvider: LLMProvider {
     static let fallbackModels: Set<String> = ["claude-opus-5-5", "claude-opus-5", "claude-fable-5-1", "claude-sonnet-5-5"]
 
     public let name = "claude"
+    public var seesImages: Bool { true }
     public let model: String
     private let key: String
     private let onUsage: (@Sendable (ClaudeUsage) -> Void)?
@@ -118,6 +119,10 @@ public struct ClaudeProvider: LLMProvider {
         return .object(body)
     }
 
+    private static func imageBlock(_ image: ChatImage) -> JSONValue {
+        ["type": "image", "source": ["type": "base64", "media_type": .string(image.mediaType), "data": .string(image.data.base64EncodedString())]]
+    }
+
     /// The conversation as API messages: tool results join the next user message, as one message holding all
     /// results of a turn; an assistant turn goes back as its record when there is one.
     static func messages(_ conversation: Conversation) -> [JSONValue] {
@@ -133,7 +138,8 @@ public struct ClaudeProvider: LLMProvider {
         for message in conversation.messages {
             switch message.role {
             case .user:
-                add("user", [["type": "text", "text": .string(message.text)]])
+                // Pictures come first, as the API's guidance has it.
+                add("user", message.images.map(imageBlock) + [["type": "text", "text": .string(message.text)]])
             case .tool:
                 var block: [String: JSONValue] = [
                     "type": "tool_result", "tool_use_id": .string(message.callID ?? ""), "content": .string(message.text),

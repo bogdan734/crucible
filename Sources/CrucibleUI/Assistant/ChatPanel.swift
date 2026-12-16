@@ -1,3 +1,4 @@
+import AppKit
 import CrucibleAssistant
 import SwiftUI
 
@@ -64,7 +65,21 @@ struct ChatPanel: View {
                 Text(error).font(.callout).foregroundStyle(.red).padding(.horizontal, 12)
             }
             Divider()
+            if !model.attachments.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        ForEach(model.attachments) { attachment in
+                            AttachmentThumbnail(attachment: attachment) { model.detach(attachment.id) }
+                        }
+                    }
+                    .padding(.horizontal, 10).padding(.top, 8)
+                }
+            }
             HStack(alignment: .bottom, spacing: 8) {
+                Button("Приложить чертёж или фото", systemImage: "paperclip", action: choose)
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .help("Картинка или PDF: чертёж детали, который помощник прочитает и построит")
                 TextField("Сообщение помощнику", text: $model.draft, axis: .vertical)
                     .lineLimit(1...6)
                     .textFieldStyle(.plain)
@@ -74,15 +89,65 @@ struct ChatPanel: View {
                 } else {
                     Button("Отправить", systemImage: "paperplane.fill", action: send)
                         .labelStyle(.iconOnly)
-                        .disabled(model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && model.attachments.isEmpty)
                         .keyboardShortcut(.return, modifiers: .command)
                 }
             }
             .padding(10)
         }
+        .onDrop(of: [.fileURL], isTargeted: nil) { providers in
+            for provider in providers {
+                _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                    if let url { Task { @MainActor in model.attach([url]) } }
+                }
+            }
+            return true
+        }
     }
 
     private func send() { Task { await model.send() } }
+
+    private func choose() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image, .pdf]
+        panel.allowsMultipleSelection = true
+        if panel.runModal() == .OK { model.attach(panel.urls) }
+    }
+}
+
+/// A picture waiting to go with the message, with a button that takes it off.
+struct AttachmentThumbnail: View {
+    let attachment: ChatModel.Attachment
+    let remove: () -> Void
+
+    var body: some View {
+        ChatThumbnail(image: attachment.image, height: 56)
+            .help(attachment.name)
+            .overlay(alignment: .topTrailing) {
+                Button("Убрать", systemImage: "xmark.circle.fill", action: remove)
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .padding(2)
+            }
+    }
+}
+
+/// A picture of the chat drawn at a height, or nothing where its bytes are not an image.
+struct ChatThumbnail: View {
+    let image: ChatImage
+    let height: CGFloat
+
+    var body: some View {
+        if let picture = NSImage(data: image.data) {
+            Image(nsImage: picture)
+                .resizable()
+                .scaledToFit()
+                .frame(height: height)
+                .background(.white)
+                .clipShape(.rect(cornerRadius: 4))
+                .overlay(RoundedRectangle(cornerRadius: 4).stroke(.separator))
+        }
+    }
 }
 
 /// The conversation as the chat shows it, without scrolling, so it also draws off screen.
@@ -103,12 +168,18 @@ struct ChatTranscript: View {
 
     @ViewBuilder private func view(of row: ChatModel.Row) -> some View {
         switch row {
-        case .user(_, let text):
-            Text(text)
-                .padding(.horizontal, 10).padding(.vertical, 6)
-                .background(Color.accentColor.opacity(0.15), in: .rect(cornerRadius: 10))
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .textSelection(.enabled)
+        case .user(_, let text, let images):
+            VStack(alignment: .trailing, spacing: 6) {
+                if !images.isEmpty {
+                    HStack {
+                        ForEach(images.indices, id: \.self) { ChatThumbnail(image: images[$0], height: 64) }
+                    }
+                }
+                Text(text).textSelection(.enabled)
+            }
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .background(Color.accentColor.opacity(0.15), in: .rect(cornerRadius: 10))
+            .frame(maxWidth: .infinity, alignment: .trailing)
         case .assistant(_, let text):
             Text((try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text))
                 .frame(maxWidth: .infinity, alignment: .leading)

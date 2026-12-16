@@ -44,6 +44,11 @@ enum Prompt {
         `cad_edit`, and read the exact volume, size and diagnosis in the answer. The answer also gives the volume after \
         each step: check it against what you expect (a pocket lowers it, a pad raises it); a step named in noEffect \
         changed nothing, so fix that step before going on.
+        - A drawing or a photo of a part attached to the message is read before anything is built: say which views it has, read \
+        the overall size and every dimension, tolerance and fit written on it, and name what you cannot read or the drawing \
+        leaves out instead of guessing it. Then build the part from those numbers in one `cad_build` call, check the volume \
+        and the size in the answer against the drawing, and tell the person the readings you took so that they can correct \
+        them. A fit such as 47 H7 does not change the size you model; it goes to the fits of the drawing tool.
         - Holes or bosses that repeat (a row, a bolt circle) are made once, repeated by a linear_array or circular_array \
         step, and cut from or joined to the part: not a pocket for each.
         - A number that has to be worked out (a point on a circle, a corner of a hexagon, a length from two others) is \

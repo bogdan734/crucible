@@ -9,5 +9,11 @@ public enum AssistantEvent: Sendable, Equatable {
 /// A language model behind the chat: Apple's on the device, Claude over the API, or a script for tests.
 public protocol LLMProvider: Sendable {
     var name: String { get }
+    /// Whether the model looks at the pictures in a conversation; one that does not would answer as if there were none.
+    var seesImages: Bool { get }
     func respond(_ conversation: Conversation, tools: [ToolSpec]) -> AsyncThrowingStream<AssistantEvent, any Error>
+}
+
+extension LLMProvider {
+    public var seesImages: Bool { false }
 }

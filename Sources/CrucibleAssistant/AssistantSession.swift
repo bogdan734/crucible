@@ -40,14 +40,20 @@ public final class AssistantSession {
         tools.onProgress = { [weak self] line in self?.progress = line }
     }
 
-    /// Sends the person's message and goes on until the model answers without calling a tool. All changes of
-    /// this message share one turn, which the store keeps as their origin.
-    public func send(_ text: String) async throws {
+    public enum Failure: Error, Equatable {
+        /// A picture was given to a model that cannot look at one; nothing was sent.
+        case noVision(provider: String)
+    }
+
+    /// Sends the person's message, with the pictures that go with it, and goes on until the model answers without calling a tool. All
+    /// changes of this message share one turn, which the store keeps as their origin.
+    public func send(_ text: String, images: [ChatImage] = []) async throws {
+        guard provider.seesImages || (images.isEmpty && !conversation.hasImages) else { throw Failure.noVision(provider: provider.name) }
         busy = true
         notice = nil
         defer { busy = false }
         let turn = UUID()
-        conversation.messages.append(ChatMessage(role: .user, text: text))
+        conversation.messages.append(ChatMessage(role: .user, text: text, images: images))
         for _ in 0..<maxRounds {
             // A changed project goes in as a note, never into the system prompt: Claude's thinking blocks are bound
             // to the exact history before them, so the conversation is only ever appended to.

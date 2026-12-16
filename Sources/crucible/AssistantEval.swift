@@ -25,6 +25,8 @@ enum AssistantEval {
         /// The case is about CAD parts: the chat gets the CAD tools and FreeCAD builds what it draws. The sets on record
         /// were measured without them and stay as they were.
         let cad: Bool?
+        /// Files, from the repository's root, that go with the first message: drawings for the model to look at.
+        let images: [String]?
     }
 
     struct Call: Decodable {
@@ -82,9 +84,10 @@ enum AssistantEval {
 
     /// Plays the case's solution: per message its calls, then a word.
     private static func scripted(_ item: Case) -> ScriptedProvider {
-        ScriptedProvider(turns: item.solution.flatMap { calls in
-            [calls.enumerated().map { .call(ToolCall(id: "call\($0.offset)", name: $0.element.name, arguments: $0.element.arguments)) }, [.text("Готово.")]]
-        })
+        ScriptedProvider(
+            turns: item.solution.flatMap { calls in
+                [calls.enumerated().map { .call(ToolCall(id: "call\($0.offset)", name: $0.element.name, arguments: $0.element.arguments)) }, [.text("Готово.")]]
+            }, seesImages: item.images != nil)
     }
 
     /// Haiku and Opus on the account's key, each counted by model, as the window's Auto mode builds them (without Local's node).
@@ -144,9 +147,10 @@ enum AssistantEval {
             tools: ToolBox(store: store, presets: ShapePresets.all, library: nil, runner: runner, scene: probe, cad: item.cad == true ? cad : nil),
             maxRounds: rounds)
         var found: [String] = []
-        for text in item.say {
+        for (index, text) in item.say.enumerated() {
             do {
-                try await session.send(text)
+                let pictures = try index == 0 ? (item.images ?? []).flatMap { try DrawingPicture.images(from: URL(fileURLWithPath: $0)) } : []
+                try await session.send(text, images: pictures)
             } catch {
                 found = ["\(error)"]
                 break
@@ -259,6 +263,10 @@ enum AssistantEval {
         }
         if let tool = expectation["called"]?.string {
             return conversation.messages.contains { $0.calls.contains { $0.name == tool } } ? [] : ["\(tool) was not called"]
+        }
+        if let wanted = expectation["pictures"]?.number {
+            let sent = conversation.messages.reduce(0) { $0 + $1.images.count }
+            return sent == Int(wanted) ? [] : ["\(sent) pictures went to the model, \(Int(wanted)) were to"]
         }
         if case .object(let wanted)? = expectation["stress"] { return stressProblems(wanted, conversation: conversation) }
         if case .object(let wanted)? = expectation["drawing"] { return drawingProblems(wanted, conversation: conversation) }

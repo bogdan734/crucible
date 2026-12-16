@@ -42,7 +42,10 @@ import Testing
         #expect(named.isSuperset(of: ["cad_build", "cad_edit", "cad_assemble", "cad_export", "cad_import", "cad_drawing", "cad_flat", "cad_print", "cad_stress", "cad_heat", "cad_wear", "cad_modes"]))
         #expect(named.filter { $0.allSatisfy { $0.isLowercase || $0 == "_" } }.subtracting(["place"]).isSubset(of: real))
         // What a drawing and the standard parts can do is said, so that a request for them is not answered with boxes and cylinders.
-        for phrase in ["a key step", "a bearing step", "head socket", "exploded {axis, factor}", "fits: {", "paper A3 or A2"] {
+        for phrase in [
+            "a key step", "a bearing step", "head socket", "exploded {axis, factor}", "fits: {", "paper A3 or A2",
+            "A drawing or a photo of a part attached to the message", "name what you cannot read",
+        ] {
             #expect(system.contains(phrase), "the CAD rule says \(phrase)")
         }
     }

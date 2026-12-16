@@ -30,6 +30,17 @@ public struct ToolCall: Codable, Sendable, Equatable {
     }
 }
 
+/// A picture for the model to look at: the bytes of a PNG or a JPEG.
+public struct ChatImage: Codable, Sendable, Equatable {
+    public let mediaType: String
+    public let data: Data
+
+    public init(mediaType: String, data: Data) {
+        self.mediaType = mediaType
+        self.data = data
+    }
+}
+
 /// `system` is a note the app adds mid-conversation, such as the project tree after it changed.
 public enum ChatRole: String, Codable, Sendable {
     case user, assistant, tool, system
@@ -41,6 +52,8 @@ public struct ChatMessage: Codable, Sendable, Equatable, Identifiable {
     public let id: UUID
     public let role: ChatRole
     public var text: String
+    /// Pictures that go with the person's words, such as a drawing of a part, shown to the model before them.
+    public var images: [ChatImage]
     public var calls: [ToolCall]
     public let callID: String?
     /// The provider's own record of an assistant turn, sent back unchanged: Claude binds its thinking blocks to
@@ -48,11 +61,13 @@ public struct ChatMessage: Codable, Sendable, Equatable, Identifiable {
     public var record: JSONValue?
 
     public init(
-        id: UUID = UUID(), role: ChatRole, text: String, calls: [ToolCall] = [], callID: String? = nil, record: JSONValue? = nil
+        id: UUID = UUID(), role: ChatRole, text: String, images: [ChatImage] = [], calls: [ToolCall] = [], callID: String? = nil,
+        record: JSONValue? = nil
     ) {
         self.id = id
         self.role = role
         self.text = text
+        self.images = images
         self.calls = calls
         self.callID = callID
         self.record = record
@@ -68,4 +83,7 @@ public struct Conversation: Codable, Sendable, Equatable {
         self.system = system
         self.messages = messages
     }
+
+    /// Some message has a picture, so whoever answers has to be able to look at it.
+    public var hasImages: Bool { messages.contains { !$0.images.isEmpty } }
 }

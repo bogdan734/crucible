@@ -11,7 +11,7 @@ import Observation
 @MainActor @Observable
 public final class ChatModel {
     public enum Row: Identifiable, Equatable {
-        case user(id: UUID, text: String)
+        case user(id: UUID, text: String, images: [ChatImage])
         case assistant(id: UUID, text: String)
         /// A tool the assistant called.
         case tool(id: String, name: String)
@@ -21,7 +21,7 @@ public final class ChatModel {
 
         public var id: String {
             switch self {
-            case .user(let id, _), .assistant(let id, _): id.uuidString
+            case .user(let id, _, _), .assistant(let id, _): id.uuidString
             case .cost(let id, _): "cost-" + id.uuidString
             case .tool(let id, _): "tool-" + id
             case .chip(let chip): "chip-" + chip.id.uuidString
@@ -32,7 +32,20 @@ public final class ChatModel {
     /// What this chat has spent on Claude by list price, every provider the settings build for it counting into it.
     public nonisolated let meter = SpendMeter()
 
+    /// A picture on its way with the next message, such as a drawing of a part to build.
+    public struct Attachment: Identifiable, Equatable, Sendable {
+        public let id = UUID()
+        public let name: String
+        public let image: ChatImage
+    }
+
+    /// The most pictures that go with one message: each is read by the model and paid for.
+    public static let mostAttachments = 6
+    /// What is sent when only pictures were given.
+    static let drawingRequest = "Построй деталь по приложенному чертежу."
+
     public var draft = ""
+    public private(set) var attachments: [Attachment] = []
     public private(set) var error: String?
     /// The words under each message of the person's that cost something, by the message.
     private var costs: [UUID: String] = [:]
@@ -77,7 +90,7 @@ public final class ChatModel {
             case .user:
                 if let turn, let cost = costs[turn] { rows.append(.cost(id: turn, text: cost)) }
                 turn = message.id
-                rows.append(.user(id: message.id, text: message.text))
+                rows.append(.user(id: message.id, text: message.text, images: message.images))
             case .assistant:
                 if !message.text.isEmpty { rows.append(.assistant(id: message.id, text: message.text)) }
                 rows += message.calls.map { .tool(id: $0.id, name: $0.name) }
@@ -90,9 +103,32 @@ public final class ChatModel {
         return rows
     }
 
+    /// Puts the pictures of `files` (an image, or the first pages of a PDF) with the next message; a file that cannot be read is told
+    /// about and the others still go.
+    public func attach(_ files: [URL]) {
+        error = nil
+        for file in files {
+            do {
+                let images = try DrawingPicture.images(from: file)
+                for (page, image) in images.enumerated() {
+                    guard attachments.count < Self.mostAttachments else {
+                        error = "К одному сообщению не больше \(Self.mostAttachments) картинок"
+                        return
+                    }
+                    let name = images.count > 1 ? "\(file.lastPathComponent), стр. \(page + 1)" : file.lastPathComponent
+                    attachments.append(Attachment(name: name, image: image))
+                }
+            } catch {
+                self.error = "\(error)"
+            }
+        }
+    }
+
+    public func detach(_ id: UUID) { attachments.removeAll { $0.id == id } }
+
     public func send() async {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !busy, !preparing else { return }
+        guard !text.isEmpty || !attachments.isEmpty, !busy, !preparing else { return }
         // Reading the key can make macOS ask the person for access, and the call waits for the answer: away from the main
         // thread, so that the window does not look frozen while the question is open.
         preparing = true
@@ -106,12 +142,19 @@ public final class ChatModel {
         let session = session ?? newSession(provider: provider)
         session.provider = provider
         self.session = session
+        let pictures = attachments
         draft = ""
+        attachments = []
         error = nil
         let spentBefore = meter.dollars()
         do {
-            try await session.send(text)
+            try await session.send(text.isEmpty ? Self.drawingRequest : text, images: pictures.map(\.image))
         } catch {
+            // Nothing was sent to a model that cannot look at pictures: the words and the pictures stay for another model.
+            if case AssistantSession.Failure.noVision = error {
+                draft = text
+                attachments = pictures
+            }
             self.error = Self.describe(error)
         }
         let spent = meter.dollars() - spentBefore
@@ -220,6 +263,7 @@ public final class ChatModel {
 
     private static func describe(_ error: any Error) -> String {
         switch error {
+        case AssistantSession.Failure.noVision(let name): "Модель «\(name)» не видит картинки: выберите Claude в меню над чатом"
         case ClaudeProvider.Failure.http(401, _): "Ключ Claude API не подошёл"
         case ClaudeProvider.Failure.http(429, _): "Слишком много запросов к Claude, подождите минуту"
         case ClaudeProvider.Failure.http(let status, _) where status >= 500: "Claude сейчас перегружен (\(status)), попробуйте ещё раз"

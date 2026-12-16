@@ -6278,6 +6278,420 @@
      }
     ]
    ]
+  },
+  {
+   "id": "drawing-bracket",
+   "lang": "ru",
+   "split": "tune",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Построй деталь по приложенному чертежу."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "bracket",
+         "features": [
+          {
+           "kind": "pad",
+           "id": "profile",
+           "distance": -40,
+           "sketch": {
+            "plane": "xz",
+            "polygon": [
+             [
+              0,
+              0
+             ],
+             [
+              80,
+              0
+             ],
+             [
+              80,
+              5
+             ],
+             [
+              5,
+              5
+             ],
+             [
+              5,
+              50
+             ],
+             [
+              0,
+              50
+             ]
+            ]
+           }
+          },
+          {
+           "kind": "pocket",
+           "id": "hole1",
+           "base": "profile",
+           "distance": 5,
+           "sketch": {
+            "circle": 3,
+            "at": [
+             30,
+             20
+            ]
+           }
+          },
+          {
+           "kind": "pocket",
+           "id": "hole2",
+           "base": "hole1",
+           "distance": 5,
+           "sketch": {
+            "circle": 3,
+            "at": [
+             60,
+             20
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "pictures": 1
+    },
+    {
+     "cad": {
+      "volume": [
+       2.47173e-05,
+       0.01
+      ],
+      "size": [
+       0.08,
+       0.04,
+       0.05
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    }
+   ],
+   "images": [
+    "Validation/assistant/images/drawing-bracket.pdf"
+   ]
+  },
+  {
+   "id": "drawing-flange",
+   "lang": "en",
+   "split": "tune",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Построй деталь по приложенному чертежу."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "flange",
+         "features": [
+          {
+           "kind": "pad",
+           "id": "disc",
+           "distance": 10,
+           "sketch": {
+            "circle": 60
+           }
+          },
+          {
+           "kind": "pocket",
+           "id": "bore",
+           "base": "disc",
+           "distance": 10,
+           "sketch": {
+            "circle": 20
+           }
+          },
+          {
+           "kind": "pocket",
+           "id": "bolt1",
+           "base": "bore",
+           "distance": 10,
+           "sketch": {
+            "circle": 4,
+            "at": [
+             45.0,
+             0.0
+            ]
+           }
+          },
+          {
+           "kind": "pocket",
+           "id": "bolt2",
+           "base": "bolt1",
+           "distance": 10,
+           "sketch": {
+            "circle": 4,
+            "at": [
+             22.5,
+             38.971143
+            ]
+           }
+          },
+          {
+           "kind": "pocket",
+           "id": "bolt3",
+           "base": "bolt2",
+           "distance": 10,
+           "sketch": {
+            "circle": 4,
+            "at": [
+             -22.5,
+             38.971143
+            ]
+           }
+          },
+          {
+           "kind": "pocket",
+           "id": "bolt4",
+           "base": "bolt3",
+           "distance": 10,
+           "sketch": {
+            "circle": 4,
+            "at": [
+             -45.0,
+             0.0
+            ]
+           }
+          },
+          {
+           "kind": "pocket",
+           "id": "bolt5",
+           "base": "bolt4",
+           "distance": 10,
+           "sketch": {
+            "circle": 4,
+            "at": [
+             -22.5,
+             -38.971143
+            ]
+           }
+          },
+          {
+           "kind": "pocket",
+           "id": "bolt6",
+           "base": "bolt5",
+           "distance": 10,
+           "sketch": {
+            "circle": 4,
+            "at": [
+             22.5,
+             -38.971143
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "pictures": 1
+    },
+    {
+     "cad": {
+      "volume": [
+       9.7515e-05,
+       0.01
+      ],
+      "size": [
+       0.12,
+       0.12,
+       0.01
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    }
+   ],
+   "images": [
+    "Validation/assistant/images/drawing-flange.pdf"
+   ]
+  },
+  {
+   "id": "drawing-row",
+   "lang": "ru",
+   "split": "hidden",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Построй деталь по приложенному чертежу."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "row",
+         "features": [
+          {
+           "kind": "box",
+           "id": "plate",
+           "size": [
+            100,
+            60,
+            8
+           ]
+          },
+          {
+           "kind": "cylinder",
+           "id": "hole",
+           "diameter": 6,
+           "height": 8,
+           "at": [
+            20,
+            30,
+            0
+           ]
+          },
+          {
+           "kind": "linear_array",
+           "id": "holes",
+           "base": "hole",
+           "count": 4,
+           "step": [
+            20,
+            0,
+            0
+           ]
+          },
+          {
+           "kind": "cut",
+           "id": "result",
+           "base": "plate",
+           "tool": "holes"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "pictures": 1
+    },
+    {
+     "cad": {
+      "volume": [
+       4.7095221315766144e-05,
+       0.01
+      ],
+      "size": [
+       0.1,
+       0.06,
+       0.008
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    }
+   ],
+   "images": [
+    "Validation/assistant/images/drawing-row.pdf"
+   ]
+  },
+  {
+   "id": "drawing-shaft",
+   "lang": "uk",
+   "split": "hidden",
+   "start": "tunnel",
+   "cad": true,
+   "say": [
+    "Построй деталь по приложенному чертежу."
+   ],
+   "solution": [
+    [
+     {
+      "name": "cad_build",
+      "arguments": {
+       "parts": [
+        {
+         "id": "shaft",
+         "features": [
+          {
+           "kind": "cylinder",
+           "id": "rod",
+           "diameter": 20,
+           "height": 100
+          },
+          {
+           "kind": "box",
+           "id": "key",
+           "size": [
+            6,
+            6,
+            100
+           ],
+           "at": [
+            -3,
+            6.5,
+            0
+           ]
+          },
+          {
+           "kind": "cut",
+           "id": "keyed",
+           "base": "rod",
+           "tool": "key"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": [
+    {
+     "pictures": 1
+    },
+    {
+     "cad": {
+      "volume": [
+       2.94072e-05,
+       0.01
+      ],
+      "size": [
+       0.02,
+       0.019539,
+       0.1
+      ],
+      "tol": 0.02,
+      "valid": true
+     }
+    }
+   ],
+   "images": [
+    "Validation/assistant/images/drawing-shaft.pdf"
+   ]
   }
  ]
 }

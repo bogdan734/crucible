@@ -25,6 +25,7 @@ public enum OpusPolicy: String, Sendable, CaseIterable {
 /// below the top tier gets a worksheet first from the `sheetWriter`, shown in the chat and handed to the tier that follows it.
 public final class RoutedProvider: LLMProvider, @unchecked Sendable {
     public let name = "hybrid"
+    public var seesImages: Bool { tiers.contains { $0.provider.seesImages } }
     /// The rungs, cheapest first.
     public let tiers: [Tier]
     public let policy: OpusPolicy
@@ -54,7 +55,7 @@ public final class RoutedProvider: LLMProvider, @unchecked Sendable {
                 do {
                     guard let asked = conversation.messages.lastIndex(where: { $0.role == .user }) else { throw Failure.noMessage }
                     let kind = try await kind(of: conversation.messages[asked])
-                    let index = tier(for: kind, turn: conversation.messages[(asked + 1)...])
+                    let index = tier(for: kind, turn: conversation.messages[(asked + 1)...], sighted: conversation.hasImages)
                     let tier = tiers[index]
                     lock.withLock { answered.append(tier.name) }
                     var shown = history(conversation, for: tier)
@@ -92,10 +93,11 @@ public final class RoutedProvider: LLMProvider, @unchecked Sendable {
     }
 
     /// The index of the tier a round answers on: the cheapest that takes the kind (the top under `always`), a tier up for each sign of
-    /// trouble in the turn so far, the top never reached under `never`.
-    private func tier(for kind: RequestKind, turn: ArraySlice<ChatMessage>) -> Int {
+    /// trouble in the turn so far, the top never reached under `never`. With pictures in the conversation only a tier that looks at
+    /// pictures starts it.
+    private func tier(for kind: RequestKind, turn: ArraySlice<ChatMessage>, sighted: Bool) -> Int {
         let top = policy == .never && tiers.count > 1 ? tiers.count - 2 : tiers.count - 1
-        let start = policy == .always ? tiers.count - 1 : min(top, tiers.firstIndex { $0.starts.contains(kind) } ?? top)
+        let start = policy == .always ? tiers.count - 1 : min(top, tiers.firstIndex { $0.starts.contains(kind) && (!sighted || $0.provider.seesImages) } ?? top)
         let climbed = TurnWatch.tiers(in: turn, start: start, strict: tiers.map(\.strict))
         return min(climbed, top)
     }
