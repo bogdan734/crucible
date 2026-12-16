@@ -3,6 +3,15 @@
 # Keep it under ~2 minutes and quiet on success (CHECK_TIMEOUT raises the limit).
 set -eu
 cd "$(dirname "$0")/.."
+# No secret goes into the repository: a person's .env is not tracked, and no tracked file has the shape of a key.
+if git ls-files '.env' '.env.*' | grep -qv '^\.env\.example$'; then
+  echo "a .env file is tracked: keys belong in each user's own .env, which .gitignore keeps out" >&2
+  exit 1
+fi
+if git grep -n -I -E 'sk-ant-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{40,}|AIza[0-9A-Za-z_-]{35}|ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}|gsk_[A-Za-z0-9]{40,}|xox[baprs]-[A-Za-z0-9-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY' -- . >&2; then
+  echo "a file in the repository holds what looks like a key" >&2
+  exit 1
+fi
 swift build
 swift test
 # The CLI writes a project the app can open.

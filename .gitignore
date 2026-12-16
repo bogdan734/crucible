@@ -5,3 +5,8 @@
 .sign-identity
 vendor/
 __pycache__/
+
+# Per-user settings and keys
+.env
+.env.*
+!.env.example
