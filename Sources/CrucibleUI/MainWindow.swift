@@ -32,6 +32,7 @@ public struct MainWindow: View {
     @State private var cad: CADPartBuilder?
     @State private var features: FeatureTreeModel
     @State private var strength: StrengthModel
+    @State private var heat: HeatModel
     @State private var drawing: DrawingModel
     @State private var flat: FlatModel
     @State private var printing: PrintModel
@@ -45,6 +46,7 @@ public struct MainWindow: View {
         _cad = State(initialValue: builder)
         _features = State(initialValue: FeatureTreeModel(store: store, builder: builder))
         _strength = State(initialValue: StrengthModel(store: store, builder: builder))
+        _heat = State(initialValue: HeatModel(store: store, builder: builder))
         _drawing = State(initialValue: DrawingModel(store: store, builder: builder))
         _flat = State(initialValue: FlatModel(store: store, builder: builder))
         _printing = State(initialValue: PrintModel(store: store, builder: builder))
@@ -88,7 +90,7 @@ public struct MainWindow: View {
                         case .parameters:
                             InspectorView(
                                 model: InspectorModel(store: store), component: selection, level: level, highlight: highlight,
-                                features: features, strength: strength, drawing: drawing, flat: flat, printing: printing)
+                                features: features, strength: strength, heat: heat, drawing: drawing, flat: flat, printing: printing)
                         case .chat:
                             if let chat { ChatPanel(model: chat) }
                         }

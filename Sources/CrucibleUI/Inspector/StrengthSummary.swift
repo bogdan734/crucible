@@ -25,7 +25,7 @@ enum StrengthSummary {
         return lines
     }
 
-    private static func number(_ value: Double) -> String {
-        value.formatted(.number.precision(.significantDigits(3)).locale(Locale(identifier: "ru_RU")))
+    static func number(_ value: Double) -> String {
+        value.formatted(.number.precision(.significantDigits(1...3)).locale(Locale(identifier: "ru_RU")))
     }
 }

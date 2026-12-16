@@ -10,6 +10,8 @@ struct InspectorView: View {
     var features: FeatureTreeModel?
     /// Asks whether a CAD part holds a load; without it a CAD part has no such section.
     var strength: StrengthModel?
+    /// Asks where the temperature of a CAD part settles, and whether it holds there; without it a CAD part has no such section.
+    var heat: HeatModel?
     /// Puts a CAD part, or an assembly, on paper; without it they have no such section.
     var drawing: DrawingModel?
     /// Lays a sheet-metal CAD part flat; without it such a part has no such section.
@@ -29,6 +31,9 @@ struct InspectorView: View {
                 }
                 if steps, let component, let strength {
                     Section("Прочность") { StrengthView(model: strength, part: component) }
+                }
+                if steps, let component, let heat {
+                    Section("Нагрев") { HeatView(model: heat, part: component) }
                 }
                 if let component, let drawing, steps || drawing.isAssembly(component) {
                     Section("Чертёж") { DrawingView(model: drawing, part: component) }
