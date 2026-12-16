@@ -92,6 +92,9 @@ public struct CADStudy: Equatable, Sendable {
     /// Solved with the part's turning and stretching as large as they come (CalculiX's NLGEOM): the loads keep their direction while
     /// the part bends away under them. Off, the part is solved as if it hardly moved, right while its deflections are small.
     public var largeDeflection: Bool
+    /// Asks for the stress at every node of the mesh in a file, `CADStress.fieldFile`, to colour the part by. Off, the answer is the
+    /// peaks and the safety factors alone.
+    public var plot = false
 
     public init(
         material: CADMaterial, supports: [CADRegion], loads: [CADLoad], gravity: SIMD3<Double>? = nil, hardening: Double? = nil, meshSize: Double? = nil,
@@ -169,6 +172,9 @@ public struct CADStress: Equatable, Sendable {
     /// The element size the mesh was made with, millimetres.
     public var meshSize: Double
     public var seconds: Double
+    /// The stress at each node of the mesh, when the study asked for it (`CADStudy.plot`): rows of x, y, z (millimetres) and von Mises
+    /// stress (megapascals), read by `CADStressField(file:)`.
+    public var fieldFile: URL?
 
     public var verdict: Verdict { safetyFactor >= 1 ? .holds : (safetyFactorAway >= 1 ? .yieldsOnlyAtASupport : .yields) }
 }

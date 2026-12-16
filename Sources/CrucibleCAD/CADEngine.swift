@@ -107,6 +107,9 @@ public actor CADEngine {
         FileManager.default.isExecutableFile(atPath: app.appendingPathComponent("Contents/Resources/bin/freecadcmd").path)
     }
 
+    /// A new file in the engine's work folder, for a result too big to send back in a reply.
+    func newFile(extension name: String) -> URL { work.appendingPathComponent("\(UUID().uuidString).\(name)") }
+
     /// The answer this engine already has for `key`, when its files are still there.
     private func answered(_ key: String) -> CADResult? {
         guard let hit = cache[key], FileManager.default.fileExists(atPath: hit.step.path) else { return nil }

@@ -216,6 +216,22 @@ private let engineIsThere = CADEngine.isAvailable()
         await rig.builder.stop()
     }
 
+    @Test func theAnswerOfARunHasTheFieldOfItsStressAndAPlotIsLoadedFromItOnThePartsMesh() async throws {
+        let rig = try Rig()
+        await rig.strength.run("beam")
+        guard case .answered(let stress, _)? = rig.strength.outcome(of: "beam"), let field = stress.fieldFile else {
+            Issue.record("no field: \(String(describing: rig.strength.outcome(of: "beam")))")
+            return
+        }
+        let plot = StressPlotModel(limit: 235)
+        await rig.strength.loadPlot(plot, of: "beam", field: field)
+        guard case .ready = plot.state else {
+            Issue.record("\(plot.state)")
+            return
+        }
+        await rig.builder.stop()
+    }
+
     @Test func theInspectorHasASectionForTheStudyWithItsAnswer() async throws {
         let rig = try Rig()
         await rig.strength.run("beam")

@@ -6,6 +6,7 @@ import SwiftUI
 struct StrengthView: View {
     let model: StrengthModel
     let part: ComponentID
+    @State private var plot: StressPlotModel?
 
     var body: some View {
         let draft = model.draft(of: part)
@@ -44,6 +45,12 @@ struct StrengthView: View {
             outcome
         }
         .padding(.vertical, 2)
+        .sheet(item: $plot) { shown in
+            VStack(spacing: 0) {
+                StressPlotView(model: shown)
+                Button("Закрыть") { plot = nil }.keyboardShortcut(.cancelAction).padding(.bottom, 12)
+            }
+        }
     }
 
     private var material: Binding<String> {
@@ -95,6 +102,14 @@ struct StrengthView: View {
                 .foregroundStyle(Self.color(of: verdict)).font(.callout.weight(.semibold))
             ForEach(StrengthSummary.details(stress, material: material), id: \.self) { line in
                 Text(line).font(.caption).foregroundStyle(.secondary)
+            }
+            if let field = stress.fieldFile {
+                Button("Показать напряжения", systemImage: "cube.transparent") {
+                    let shown = StressPlotModel(limit: Float(material.yieldStrength / 1e6))
+                    plot = shown
+                    Task { await model.loadPlot(shown, of: part, field: field) }
+                }
+                .help("Деталь, раскрашенная напряжением по Мизесу: синее — без нагрузки, красное — на пределе текучести")
             }
         case .refused(let message)?:
             Text(message).font(.caption).foregroundStyle(.red)

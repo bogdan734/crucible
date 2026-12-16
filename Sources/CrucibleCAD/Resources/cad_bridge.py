@@ -2106,6 +2106,8 @@ def stress(request):
         result = results[0]
         reply = strained(result, mesh, size, held, shape)
         reply.update(ok=True, nodes=mesh.FemMesh.NodeCount, elements=mesh.FemMesh.VolumeCount, mesh_size=size, seconds=time.time() - started)
+        if request.get("field"):
+            reply["field"] = write_field(request["field"], result, mesh)
         if request.get("plastic"):
             flow = list(result.Peeq)
             most = max(range(len(flow)), key=flow.__getitem__)
@@ -2113,6 +2115,19 @@ def stress(request):
         return reply
 
     return solved(request, shape, "static", constrain, read)
+
+
+def write_field(path, result, mesh):
+    """The von Mises stress at every node, for a plot to colour the part by: little-endian float32 rows of x, y, z (millimetres) and
+    the stress (megapascals), in the order of the result's nodes."""
+    import struct
+
+    nodes = mesh.FemMesh.Nodes
+    with open(path, "wb") as out:
+        for number, value in zip(result.NodeNumbers, result.vonMises):
+            point = nodes[number]
+            out.write(struct.pack("<4f", point.x, point.y, point.z, value))
+    return path
 
 
 def strained(result, mesh, size, held, shape):

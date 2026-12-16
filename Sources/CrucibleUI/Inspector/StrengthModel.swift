@@ -72,7 +72,8 @@ public final class StrengthModel {
                     ? CADLoad(region: load.place.region, pressure: load.pressure)
                     : CADLoad(region: load.place.region, force: [load.force.x, load.force.y, load.force.z])
             }
-            let study = CADStudy(material: material, supports: supports.map { $0.place.region }, loads: loads)
+            var study = CADStudy(material: material, supports: supports.map { $0.place.region }, loads: loads)
+            study.plot = true
             return study.problem().map { .failure(Refusal(message: $0)) } ?? .success(study)
         }
 
@@ -177,6 +178,14 @@ public final class StrengthModel {
         guard draft(of: part) == asked else { return }
         outcomes[part] = outcome
         solvedOn[part] = recipe
+    }
+
+    /// Fills `plot` with the stress at `field` on the mesh of `part` as the model stands now: an answer is shown only while the solid it
+    /// was solved on is the one the part has, so the field and the mesh are of the same part.
+    func loadPlot(_ plot: StressPlotModel, of part: ComponentID, field: URL) async {
+        guard let builder else { return }
+        let (graph, registry) = (store.graph, store.registry)
+        await plot.load(field: field) { try await builder.build(part, in: graph, registry: registry).stl }
     }
 
     /// A material as the window names it.
