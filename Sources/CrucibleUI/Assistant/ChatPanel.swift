@@ -5,24 +5,21 @@ import SwiftUI
 /// The chat beside the 3D view: the conversation, each change with a button to take it back, and the input.
 struct ChatPanel: View {
     @Bindable var model: ChatModel
-    @AppStorage(AssistantSettings.providerKey) private var provider = AssistantProvider.claude
+    // With nothing chosen in the settings, the person's `.env` says who answers, and the menu shows that.
+    @AppStorage(AssistantSettings.providerKey) private var provider = ChatModel.choice().provider
     @AppStorage(AssistantSettings.modelKey) private var claudeModel = ClaudeProvider.defaultModel
     @AppStorage(AssistantSettings.ollamaModelKey) private var ollamaModel = OllamaProvider.defaultModel
-    @AppStorage(AssistantSettings.serviceKey) private var service = AssistantSettings.defaultService
+    @AppStorage(AssistantSettings.serviceKey) private var service = ChatModel.choice().service?.id ?? AssistantSettings.defaultService
 
-    private var title: String {
-        let chosen = ChatModel.choice()
+    /// The name of who answers, on the panel's menu.
+    static func title(_ chosen: (provider: AssistantProvider, service: ModelService?), claudeModel: String) -> String {
         switch chosen.provider {
-        case .service: return chosen.service?.title ?? "Бесплатные и свои API"
-        case .custom: return "Свой API"
-        default: break
-        }
-        return switch provider {
         case .claude: "Claude \(ClaudeProvider.choices.first { $0.id == claudeModel }?.title.components(separatedBy: " · ")[0] ?? claudeModel)"
         case .hybrid: "Авто · Haiku + Opus"
         case .ollama: "Ollama · локально"
         case .local: "Local · свой движок"
-        case .service, .custom: "Бесплатные и свои API"
+        case .service: chosen.service?.title ?? "Бесплатные и свои API"
+        case .custom: "Свой API"
         }
     }
 
@@ -58,7 +55,9 @@ struct ChatPanel: View {
                         Toggle("Свой API (из файла .env)", isOn: Binding(get: { provider == .custom }, set: { _ in provider = .custom }))
                     }
                 } label: {
-                    Label(title, systemImage: provider == .claude || provider == .hybrid ? "cloud" : "desktopcomputer")
+                    Label(
+                        Self.title((provider, ModelServices.named(service)), claudeModel: claudeModel),
+                        systemImage: provider == .ollama || provider == .local ? "desktopcomputer" : "cloud")
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()

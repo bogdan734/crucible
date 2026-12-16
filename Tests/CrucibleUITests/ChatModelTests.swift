@@ -82,6 +82,17 @@ import Testing
         #expect(chat.error?.contains("ключ") == true && chat.rows.isEmpty && chat.draft == "Привет")
     }
 
+    /// A provider named only in `.env` is the one the panel's header names, not the settings' first choice.
+    @Test func theHeaderNamesTheProviderTheEnvFileChooses() throws {
+        let empty = try #require(UserDefaults(suiteName: "crucible-tests-nothing-chosen"))
+        let service = try #require(ModelServices.all.first)
+        for (name, title) in [("ollama", "Ollama · локально"), ("local", "Local · свой движок"), (service.id, service.title), ("custom", "Свой API")] {
+            let chosen = ChatModel.choice(defaults: empty, environment: ["CRUCIBLE_PROVIDER": name], files: [])
+            #expect(ChatPanel.title(chosen, claudeModel: ClaudeProvider.defaultModel) == title, "\(name)")
+        }
+        #expect(ChatPanel.title((.claude, nil), claudeModel: "claude-haiku-5-5").hasPrefix("Claude "))
+    }
+
     /// The settings choose who answers; the user defaults are put back as they were.
     @Test func providerFollowsSettings() {
         let defaults = UserDefaults.standard

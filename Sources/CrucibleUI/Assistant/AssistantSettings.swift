@@ -26,14 +26,14 @@ public struct AssistantSettings: View {
     public static let serviceModelKey = "assistantServiceModel"
     public static let defaultOpusModel = "claude-opus-5-5"
 
-    @AppStorage(Self.providerKey) private var provider = AssistantProvider.claude
+    @AppStorage(Self.providerKey) private var provider = ChatModel.choice().provider
     @AppStorage(Self.modelKey) private var model = ClaudeProvider.defaultModel
     @AppStorage(Self.ollamaModelKey) private var ollamaModel = OllamaProvider.defaultModel
     @AppStorage(Self.localAddressKey) private var localAddress = ""
     @AppStorage(Self.opusModelKey) private var opusModel = AssistantSettings.defaultOpusModel
     @AppStorage(Self.opusPolicyKey) private var opusPolicy = OpusPolicy.whenNeeded
     @AppStorage(Self.hybridLocalKey) private var hybridLocal = false
-    @AppStorage(Self.serviceKey) private var service = AssistantSettings.defaultService
+    @AppStorage(Self.serviceKey) private var service = ChatModel.choice().service?.id ?? AssistantSettings.defaultService
     @AppStorage(Self.serviceModelKey) private var serviceModel = ""
     @State private var serviceKeyText = ""
     @State private var serviceKeyVersion = 0
